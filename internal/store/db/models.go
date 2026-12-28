@@ -1585,6 +1585,7 @@ type Notification struct {
 	AccessAgentID         *uuid.UUID
 	AccessTokenApprovalID *uuid.UUID
 	ReleaseID             *uuid.UUID
+	AdvisoryID            *uuid.UUID
 }
 
 type NotificationCursor struct {
@@ -2362,31 +2363,32 @@ type ReleaseDownload struct {
 }
 
 type Repo struct {
-	ID                  uuid.UUID
-	EnterpriseID        uuid.UUID
-	OrgID               uuid.UUID
-	Name                string
-	Description         string
-	Visibility          string
-	DefaultBranch       string
-	ObjectFormat        string
-	Archived            bool
-	Version             int64
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
-	DeletedAt           *time.Time
-	GitdbID             *int64
-	DeletedWithOrg      bool
-	Properties          []byte
-	Topics              []string
-	ForkOf              *uuid.UUID
-	ForkRoot            *uuid.UUID
-	Importing           bool
-	ImportGeneration    *int64
-	IsTemplate          bool
-	RestoreIncompleteAt *time.Time
-	WikiEnabled         bool
-	WikiGitdbID         *int64
+	ID                            uuid.UUID
+	EnterpriseID                  uuid.UUID
+	OrgID                         uuid.UUID
+	Name                          string
+	Description                   string
+	Visibility                    string
+	DefaultBranch                 string
+	ObjectFormat                  string
+	Archived                      bool
+	Version                       int64
+	CreatedAt                     time.Time
+	UpdatedAt                     time.Time
+	DeletedAt                     *time.Time
+	GitdbID                       *int64
+	DeletedWithOrg                bool
+	Properties                    []byte
+	Topics                        []string
+	ForkOf                        *uuid.UUID
+	ForkRoot                      *uuid.UUID
+	Importing                     bool
+	ImportGeneration              *int64
+	IsTemplate                    bool
+	RestoreIncompleteAt           *time.Time
+	WikiEnabled                   bool
+	WikiGitdbID                   *int64
+	PrivateVulnerabilityReporting bool
 }
 
 type RepoGrant struct {
@@ -2595,6 +2597,45 @@ type SearchReplica struct {
 	Node  *string
 	Epoch int64
 	Ready bool
+}
+
+type SecurityAdvisory struct {
+	ID              uuid.UUID
+	EnterpriseID    uuid.UUID
+	RepoID          uuid.UUID
+	GhsaID          string
+	State           string
+	Reported        bool
+	Summary         string
+	Description     string
+	Severity        *string
+	CvssVector      *string
+	CvssScore       pgtype.Numeric
+	CweIds          []string
+	Vulnerabilities []byte
+	AuthorID        *uuid.UUID
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	AcceptedAt      *time.Time
+	PublishedAt     *time.Time
+	PublishedBy     *uuid.UUID
+	ClosedAt        *time.Time
+	ClosedBy        *uuid.UUID
+}
+
+type SecurityAdvisoryCollaborator struct {
+	AdvisoryID  uuid.UUID
+	PrincipalID uuid.UUID
+	AddedBy     *uuid.UUID
+	At          time.Time
+}
+
+type SecurityAdvisoryComment struct {
+	ID         uuid.UUID
+	AdvisoryID uuid.UUID
+	AuthorID   *uuid.UUID
+	Body       string
+	CreatedAt  time.Time
 }
 
 type SecurityAppeal struct {

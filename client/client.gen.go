@@ -111,6 +111,105 @@ func (e ActivitySubjectRefKind) Valid() bool {
 	}
 }
 
+// Defines values for AdvisoryEcosystem.
+const (
+	EcosystemActions  AdvisoryEcosystem = "actions"
+	EcosystemComposer AdvisoryEcosystem = "composer"
+	EcosystemErlang   AdvisoryEcosystem = "erlang"
+	EcosystemGo       AdvisoryEcosystem = "go"
+	EcosystemMaven    AdvisoryEcosystem = "maven"
+	EcosystemNpm      AdvisoryEcosystem = "npm"
+	EcosystemNuget    AdvisoryEcosystem = "nuget"
+	EcosystemOther    AdvisoryEcosystem = "other"
+	EcosystemPip      AdvisoryEcosystem = "pip"
+	EcosystemPub      AdvisoryEcosystem = "pub"
+	EcosystemRubygems AdvisoryEcosystem = "rubygems"
+	EcosystemRust     AdvisoryEcosystem = "rust"
+	EcosystemSwift    AdvisoryEcosystem = "swift"
+)
+
+// Valid indicates whether the value is a known member of the AdvisoryEcosystem enum.
+func (e AdvisoryEcosystem) Valid() bool {
+	switch e {
+	case EcosystemActions:
+		return true
+	case EcosystemComposer:
+		return true
+	case EcosystemErlang:
+		return true
+	case EcosystemGo:
+		return true
+	case EcosystemMaven:
+		return true
+	case EcosystemNpm:
+		return true
+	case EcosystemNuget:
+		return true
+	case EcosystemOther:
+		return true
+	case EcosystemPip:
+		return true
+	case EcosystemPub:
+		return true
+	case EcosystemRubygems:
+		return true
+	case EcosystemRust:
+		return true
+	case EcosystemSwift:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdvisorySeverity.
+const (
+	SeverityCritical AdvisorySeverity = "critical"
+	SeverityHigh     AdvisorySeverity = "high"
+	SeverityLow      AdvisorySeverity = "low"
+	SeverityMedium   AdvisorySeverity = "medium"
+)
+
+// Valid indicates whether the value is a known member of the AdvisorySeverity enum.
+func (e AdvisorySeverity) Valid() bool {
+	switch e {
+	case SeverityCritical:
+		return true
+	case SeverityHigh:
+		return true
+	case SeverityLow:
+		return true
+	case SeverityMedium:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdvisoryState.
+const (
+	AdvisoryClosed    AdvisoryState = "closed"
+	AdvisoryDraft     AdvisoryState = "draft"
+	AdvisoryPublished AdvisoryState = "published"
+	AdvisoryTriage    AdvisoryState = "triage"
+)
+
+// Valid indicates whether the value is a known member of the AdvisoryState enum.
+func (e AdvisoryState) Valid() bool {
+	switch e {
+	case AdvisoryClosed:
+		return true
+	case AdvisoryDraft:
+		return true
+	case AdvisoryPublished:
+		return true
+	case AdvisoryTriage:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AgentIssuerPlatform.
 const (
 	Anthropic AgentIssuerPlatform = "anthropic"
@@ -2388,6 +2487,7 @@ func (e NotificationConversationKind) Valid() bool {
 // Defines values for NotificationSubject.
 const (
 	SubjectAccess       NotificationSubject = "access"
+	SubjectAdvisory     NotificationSubject = "advisory"
 	SubjectConversation NotificationSubject = "conversation"
 	SubjectIssue        NotificationSubject = "issue"
 	SubjectRelease      NotificationSubject = "release"
@@ -2397,6 +2497,8 @@ const (
 func (e NotificationSubject) Valid() bool {
 	switch e {
 	case SubjectAccess:
+		return true
+	case SubjectAdvisory:
 		return true
 	case SubjectConversation:
 		return true
@@ -2420,6 +2522,7 @@ const (
 	ReasonMention         NotificationReason = "mention"
 	ReasonParticipating   NotificationReason = "participating"
 	ReasonReviewRequested NotificationReason = "review_requested"
+	ReasonSecurity        NotificationReason = "security"
 	ReasonSubscribed      NotificationReason = "subscribed"
 	ReasonTeamMention     NotificationReason = "team_mention"
 	ReasonWatching        NotificationReason = "watching"
@@ -2445,6 +2548,8 @@ func (e NotificationReason) Valid() bool {
 	case ReasonParticipating:
 		return true
 	case ReasonReviewRequested:
+		return true
+	case ReasonSecurity:
 		return true
 	case ReasonSubscribed:
 		return true
@@ -4782,6 +4887,57 @@ func (e UpdatePullBranchMethod) Valid() bool {
 	}
 }
 
+// Defines values for UpdateSecurityAdvisorySeverity.
+const (
+	UpdateSeverityCritical UpdateSecurityAdvisorySeverity = "critical"
+	UpdateSeverityHigh     UpdateSecurityAdvisorySeverity = "high"
+	UpdateSeverityLow      UpdateSecurityAdvisorySeverity = "low"
+	UpdateSeverityMedium   UpdateSecurityAdvisorySeverity = "medium"
+	UpdateSeverityNone     UpdateSecurityAdvisorySeverity = ""
+)
+
+// Valid indicates whether the value is a known member of the UpdateSecurityAdvisorySeverity enum.
+func (e UpdateSecurityAdvisorySeverity) Valid() bool {
+	switch e {
+	case UpdateSeverityCritical:
+		return true
+	case UpdateSeverityHigh:
+		return true
+	case UpdateSeverityLow:
+		return true
+	case UpdateSeverityMedium:
+		return true
+	case UpdateSeverityNone:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpdateSecurityAdvisoryState.
+const (
+	UpdateAdvisoryClosed    UpdateSecurityAdvisoryState = "closed"
+	UpdateAdvisoryDraft     UpdateSecurityAdvisoryState = "draft"
+	UpdateAdvisoryPublished UpdateSecurityAdvisoryState = "published"
+	UpdateAdvisoryTriage    UpdateSecurityAdvisoryState = "triage"
+)
+
+// Valid indicates whether the value is a known member of the UpdateSecurityAdvisoryState enum.
+func (e UpdateSecurityAdvisoryState) Valid() bool {
+	switch e {
+	case UpdateAdvisoryClosed:
+		return true
+	case UpdateAdvisoryDraft:
+		return true
+	case UpdateAdvisoryPublished:
+		return true
+	case UpdateAdvisoryTriage:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UpdateSignalSettingsGeo.
 const (
 	UpdateSignalSettingsGeoCity    UpdateSignalSettingsGeo = "city"
@@ -6174,6 +6330,60 @@ func (e ListSecretFindingsParamsState) Valid() bool {
 	}
 }
 
+// Defines values for ListSecurityAdvisoriesParamsState.
+const (
+	ListAdvisoriesClosed    ListSecurityAdvisoriesParamsState = "closed"
+	ListAdvisoriesDraft     ListSecurityAdvisoriesParamsState = "draft"
+	ListAdvisoriesPublished ListSecurityAdvisoriesParamsState = "published"
+	ListAdvisoriesTriage    ListSecurityAdvisoriesParamsState = "triage"
+)
+
+// Valid indicates whether the value is a known member of the ListSecurityAdvisoriesParamsState enum.
+func (e ListSecurityAdvisoriesParamsState) Valid() bool {
+	switch e {
+	case ListAdvisoriesClosed:
+		return true
+	case ListAdvisoriesDraft:
+		return true
+	case ListAdvisoriesPublished:
+		return true
+	case ListAdvisoriesTriage:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetSecurityAdvisoryParamsRender.
+const (
+	GetSecurityAdvisoryParamsRenderRenderHTML GetSecurityAdvisoryParamsRender = "html"
+)
+
+// Valid indicates whether the value is a known member of the GetSecurityAdvisoryParamsRender enum.
+func (e GetSecurityAdvisoryParamsRender) Valid() bool {
+	switch e {
+	case GetSecurityAdvisoryParamsRenderRenderHTML:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListSecurityAdvisoryCommentsParamsRender.
+const (
+	ListSecurityAdvisoryCommentsParamsRenderRenderHTML ListSecurityAdvisoryCommentsParamsRender = "html"
+)
+
+// Valid indicates whether the value is a known member of the ListSecurityAdvisoryCommentsParamsRender enum.
+func (e ListSecurityAdvisoryCommentsParamsRender) Valid() bool {
+	switch e {
+	case ListSecurityAdvisoryCommentsParamsRenderRenderHTML:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListTagsParamsSort.
 const (
 	Created ListTagsParamsSort = "created"
@@ -6749,6 +6959,51 @@ type AddSubIssue struct {
 	// Repository Example: acme/widgets
 	Repository *string             `json:"repository,omitempty"`
 	SubIssueId *openapi_types.UUID `json:"sub_issue_id,omitempty"`
+}
+
+// AdvisoryCVSS defines model for AdvisoryCVSS.
+type AdvisoryCVSS struct {
+	// Score The base score, worked out from the vector.
+	//
+	// Example: 9.8
+	Score float64 `json:"score"`
+
+	// VectorString Example: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H
+	VectorString string `json:"vector_string"`
+}
+
+// AdvisoryEcosystem GitHub's names for the package registries.
+type AdvisoryEcosystem string
+
+// AdvisoryPackage defines model for AdvisoryPackage.
+type AdvisoryPackage struct {
+	// Ecosystem GitHub's names for the package registries.
+	Ecosystem AdvisoryEcosystem `json:"ecosystem"`
+	Name      string            `json:"name"`
+}
+
+// AdvisorySeverity defines model for AdvisorySeverity.
+type AdvisorySeverity string
+
+// AdvisoryState triage: a private vulnerability report, not yet accepted. draft: being
+// written. published: public on the repo, for good. closed: a report or
+// a draft not taken further (it can be reopened as a draft).
+type AdvisoryState string
+
+// AdvisoryVulnerability One affected package.
+type AdvisoryVulnerability struct {
+	Package AdvisoryPackage `json:"package"`
+
+	// PatchedVersions The versions that fix it, as text.
+	//
+	// Example: 1.2.3
+	PatchedVersions     *string   `json:"patched_versions,omitempty"`
+	VulnerableFunctions *[]string `json:"vulnerable_functions,omitempty"`
+
+	// VulnerableVersionRange The versions affected: "= 1.2.0", or a lower bound ">= 1.0.0", an upper bound "< 1.2.3" or "<= 1.2.2", or both, separated by a comma. Empty is every version.
+	//
+	// Example: >= 1.0.0, < 1.2.3
+	VulnerableVersionRange *string `json:"vulnerable_version_range,omitempty"`
 }
 
 // Agent defines model for Agent.
@@ -9158,6 +9413,21 @@ type CreateRunnerToken struct {
 
 	// ExpiresIn Seconds it lasts; one hour by default, a week at most.
 	ExpiresIn *int `json:"expires_in,omitempty"`
+}
+
+// CreateSecurityAdvisory severity alone, or cvss_vector_string (CVSS 3.0 or 3.1, base metrics), from which the score and severity are worked out; with both, they must agree.
+type CreateSecurityAdvisory struct {
+	CvssVectorString *string                  `json:"cvss_vector_string,omitempty"`
+	CweIds           *[]string                `json:"cwe_ids,omitempty"`
+	Description      *string                  `json:"description,omitempty"`
+	Severity         *AdvisorySeverity        `json:"severity,omitempty"`
+	Summary          string                   `json:"summary"`
+	Vulnerabilities  *[]AdvisoryVulnerability `json:"vulnerabilities,omitempty"`
+}
+
+// CreateSecurityAdvisoryComment defines model for CreateSecurityAdvisoryComment.
+type CreateSecurityAdvisoryComment struct {
+	Body string `json:"body"`
 }
 
 // CreateSecurityRule defines model for CreateSecurityRule.
@@ -13013,6 +13283,14 @@ type Notification struct {
 	// Actor Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
 	Actor PrincipalRef `json:"actor"`
 
+	// AdvisoryGhsaId A security advisory's: its id. Its repository is in repository, and its summary in title.
+	AdvisoryGhsaId *string `json:"advisory_ghsa_id,omitempty"`
+
+	// AdvisoryState triage: a private vulnerability report, not yet accepted. draft: being
+	// written. published: public on the repo, for good. closed: a report or
+	// a draft not taken further (it can be reopened as a draft).
+	AdvisoryState *AdvisoryState `json:"advisory_state,omitempty"`
+
 	// CommentId The comment it was, if one.
 	CommentId        *openapi_types.UUID           `json:"comment_id,omitempty"`
 	ConversationKind *NotificationConversationKind `json:"conversation_kind,omitempty"`
@@ -13045,7 +13323,8 @@ type Notification struct {
 	// access (to an org, a team, a repo or an agent's management); @channel in a
 	// channel you're in; @here in one (never mailed); you opened it; you
 	// commented, reviewed, wrote in its chat or are assigned; you subscribed
-	// to it; you watch the repo.
+	// to it; you watch the repo; you manage the repo's security advisories
+	// (a report or a draft's, never mailed).
 	Reason NotificationReason `json:"reason"`
 
 	// ReleaseTag A release's: its tag. Its repository is in repository, and its title in title.
@@ -13102,11 +13381,15 @@ type NotificationPage struct {
 // access (to an org, a team, a repo or an agent's management); @channel in a
 // channel you're in; @here in one (never mailed); you opened it; you
 // commented, reviewed, wrote in its chat or are assigned; you subscribed
-// to it; you watch the repo.
+// to it; you watch the repo; you manage the repo's security advisories
+// (a report or a draft's, never mailed).
 type NotificationReason string
 
 // NotificationState defines model for NotificationState.
 type NotificationState string
+
+// OSVRecord An OSV 1.6 record (https://ossf.github.io/osv-schema/).
+type OSVRecord map[string]any
 
 // OauthFinish defines model for OauthFinish.
 type OauthFinish struct {
@@ -13652,6 +13935,12 @@ type PrincipalRef struct {
 
 // PrincipalRefKind defines model for PrincipalRef.Kind.
 type PrincipalRefKind string
+
+// PrivateVulnerabilityReporting defines model for PrivateVulnerabilityReporting.
+type PrivateVulnerabilityReporting struct {
+	// Enabled Anyone who reads the code may report a vulnerability privately.
+	Enabled bool `json:"enabled"`
+}
 
 // Problem An error, as RFC 9457 problem details.
 type Problem struct {
@@ -15573,6 +15862,81 @@ type SecretScanning struct {
 // approval, a scan too big is refused, and the repo can't be public.
 type SecretScanningProtectionLevel string
 
+// SecurityAdvisory defines model for SecurityAdvisory.
+type SecurityAdvisory struct {
+	AcceptedAt *time.Time `json:"accepted_at"`
+
+	// Author Who reported or made it; only for those who see it unpublished.
+	Author   *PrincipalRef `json:"author,omitempty"`
+	ClosedAt *time.Time    `json:"closed_at"`
+
+	// Collaborators Only for those who see it unpublished.
+	Collaborators *[]PrincipalRef `json:"collaborators,omitempty"`
+	CreatedAt     time.Time       `json:"created_at"`
+	Cvss          *AdvisoryCVSS   `json:"cvss,omitempty"`
+	CweIds        []string        `json:"cwe_ids"`
+
+	// Description Markdown.
+	Description string `json:"description"`
+
+	// DescriptionHtml The description as sanitized HTML; only with render=html.
+	DescriptionHtml *string `json:"description_html,omitempty"`
+
+	// GhsaId HGSA- and three groups of four.
+	//
+	// Example: HGSA-8cpv-q2wm-3hxr
+	GhsaId      string     `json:"ghsa_id"`
+	HtmlUrl     string     `json:"html_url"`
+	PublishedAt *time.Time `json:"published_at"`
+
+	// Publisher Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	Publisher *PrincipalRef `json:"publisher,omitempty"`
+
+	// Reported It came as a private vulnerability report.
+	Reported bool              `json:"reported"`
+	Severity *AdvisorySeverity `json:"severity,omitempty"`
+
+	// State triage: a private vulnerability report, not yet accepted. draft: being
+	// written. published: public on the repo, for good. closed: a report or
+	// a draft not taken further (it can be reopened as a draft).
+	State     AdvisoryState `json:"state"`
+	Summary   string        `json:"summary"`
+	UpdatedAt time.Time     `json:"updated_at"`
+
+	// ViewerCanEdit The caller may edit its text now.
+	ViewerCanEdit *bool `json:"viewer_can_edit,omitempty"`
+
+	// ViewerCanManage The caller holds repo.advisories.write: may change its state, collaborators and, once published, its text.
+	ViewerCanManage *bool                   `json:"viewer_can_manage,omitempty"`
+	Vulnerabilities []AdvisoryVulnerability `json:"vulnerabilities"`
+}
+
+// SecurityAdvisoryComment defines model for SecurityAdvisoryComment.
+type SecurityAdvisoryComment struct {
+	// Author Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	Author PrincipalRef `json:"author"`
+
+	// Body Markdown.
+	Body string `json:"body"`
+
+	// BodyHtml The body as sanitized HTML; only with render=html.
+	BodyHtml  *string            `json:"body_html,omitempty"`
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+}
+
+// SecurityAdvisoryCommentList defines model for SecurityAdvisoryCommentList.
+type SecurityAdvisoryCommentList struct {
+	// Items Oldest first, at most 1000.
+	Items []SecurityAdvisoryComment `json:"items"`
+}
+
+// SecurityAdvisoryPage defines model for SecurityAdvisoryPage.
+type SecurityAdvisoryPage struct {
+	Items      []SecurityAdvisory `json:"items"`
+	NextCursor *string            `json:"next_cursor,omitempty"`
+}
+
 // SecurityAppeal defines model for SecurityAppeal.
 type SecurityAppeal struct {
 	Message string `json:"message"`
@@ -17319,6 +17683,23 @@ type UpdateRuleset struct {
 	Target       *RulesetTarget      `json:"target,omitempty"`
 }
 
+// UpdateSecurityAdvisory What is given changes. state: draft accepts a report or reopens a closed one, published publishes a draft, closed closes either; only those who hold repo.advisories.write change it. An empty cvss_vector_string or severity clears it.
+type UpdateSecurityAdvisory struct {
+	CvssVectorString *string                         `json:"cvss_vector_string,omitempty"`
+	CweIds           *[]string                       `json:"cwe_ids,omitempty"`
+	Description      *string                         `json:"description,omitempty"`
+	Severity         *UpdateSecurityAdvisorySeverity `json:"severity,omitempty"`
+	State            *UpdateSecurityAdvisoryState    `json:"state,omitempty"`
+	Summary          *string                         `json:"summary,omitempty"`
+	Vulnerabilities  *[]AdvisoryVulnerability        `json:"vulnerabilities,omitempty"`
+}
+
+// UpdateSecurityAdvisorySeverity defines model for UpdateSecurityAdvisory.Severity.
+type UpdateSecurityAdvisorySeverity string
+
+// UpdateSecurityAdvisoryState defines model for UpdateSecurityAdvisory.State.
+type UpdateSecurityAdvisoryState string
+
 // UpdateSecurityRule defines model for UpdateSecurityRule.
 type UpdateSecurityRule struct {
 	// Definition A custom rule's new definition, replacing it; built-ins have none to change.
@@ -17993,6 +18374,9 @@ type ExportParam = openapi_types.UUID
 
 // FilePathParam defines model for FilePathParam.
 type FilePathParam = string
+
+// GhsaIDParam defines model for GhsaIDParam.
+type GhsaIDParam = string
 
 // GraphBranchParam defines model for GraphBranchParam.
 type GraphBranchParam = string
@@ -20462,6 +20846,43 @@ type ListSecretFindingsParams struct {
 // ListSecretFindingsParamsState defines parameters for ListSecretFindings.
 type ListSecretFindingsParamsState string
 
+// ListSecurityAdvisoriesParams defines parameters for ListSecurityAdvisories.
+type ListSecurityAdvisoriesParams struct {
+	// State One state; all by default.
+	State *ListSecurityAdvisoriesParamsState `form:"state,omitempty" json:"state,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListSecurityAdvisoriesParamsState defines parameters for ListSecurityAdvisories.
+type ListSecurityAdvisoriesParamsState string
+
+// GetSecurityAdvisoryParams defines parameters for GetSecurityAdvisory.
+type GetSecurityAdvisoryParams struct {
+	// Render html adds `body_html` to the issues, comments and reviews in the answer: the
+	// Markdown body as sanitized HTML, as getRenderedFile renders a README
+	// at the default branch. Insert it only through a sanitizer again
+	// (ui-security.md §2.2).
+	Render *GetSecurityAdvisoryParamsRender `form:"render,omitempty" json:"render,omitempty"`
+}
+
+// GetSecurityAdvisoryParamsRender defines parameters for GetSecurityAdvisory.
+type GetSecurityAdvisoryParamsRender string
+
+// ListSecurityAdvisoryCommentsParams defines parameters for ListSecurityAdvisoryComments.
+type ListSecurityAdvisoryCommentsParams struct {
+	// Render html adds `body_html` to the issues, comments and reviews in the answer: the
+	// Markdown body as sanitized HTML, as getRenderedFile renders a README
+	// at the default branch. Insert it only through a sanitizer again
+	// (ui-security.md §2.2).
+	Render *ListSecurityAdvisoryCommentsParamsRender `form:"render,omitempty" json:"render,omitempty"`
+}
+
+// ListSecurityAdvisoryCommentsParamsRender defines parameters for ListSecurityAdvisoryComments.
+type ListSecurityAdvisoryCommentsParamsRender string
+
 // ListStargazersParams defines parameters for ListStargazers.
 type ListStargazersParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
@@ -21506,6 +21927,18 @@ type CreateBypassApprovalJSONRequestBody = CreateBypassApproval
 
 // ResolveSecretFindingJSONRequestBody defines body for ResolveSecretFinding for application/json ContentType.
 type ResolveSecretFindingJSONRequestBody = ResolveSecretFinding
+
+// CreateSecurityAdvisoryJSONRequestBody defines body for CreateSecurityAdvisory for application/json ContentType.
+type CreateSecurityAdvisoryJSONRequestBody = CreateSecurityAdvisory
+
+// ReportSecurityVulnerabilityJSONRequestBody defines body for ReportSecurityVulnerability for application/json ContentType.
+type ReportSecurityVulnerabilityJSONRequestBody = CreateSecurityAdvisory
+
+// UpdateSecurityAdvisoryJSONRequestBody defines body for UpdateSecurityAdvisory for application/json ContentType.
+type UpdateSecurityAdvisoryJSONRequestBody = UpdateSecurityAdvisory
+
+// CreateSecurityAdvisoryCommentJSONRequestBody defines body for CreateSecurityAdvisoryComment for application/json ContentType.
+type CreateSecurityAdvisoryCommentJSONRequestBody = CreateSecurityAdvisoryComment
 
 // CreateCommitStatusJSONRequestBody defines body for CreateCommitStatus for application/json ContentType.
 type CreateCommitStatusJSONRequestBody = CreateCommitStatus
@@ -29196,6 +29629,23 @@ type ClientInterface interface {
 	// Corresponds with POST /repos/{owner}/{repo}/packages/{format}/{name}/versions/{version}/release (the `ReleaseLibraryVersion` operationId).
 	ReleaseLibraryVersion(ctx context.Context, owner OwnerParam, repo RepoParam, format LibraryFormatParam, name LibraryNameParam, version LibraryVersionParam, params *ReleaseLibraryVersionParams, body ReleaseLibraryVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DisablePrivateVulnerabilityReporting Stop taking private vulnerability reports
+	//
+	// Reports already made stay, and are still decided.
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/private-vulnerability-reporting (the `DisablePrivateVulnerabilityReporting` operationId).
+	DisablePrivateVulnerabilityReporting(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPrivateVulnerabilityReporting Whether the repo takes private vulnerability reports
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/private-vulnerability-reporting (the `GetPrivateVulnerabilityReporting` operationId).
+	GetPrivateVulnerabilityReporting(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EnablePrivateVulnerabilityReporting Take private vulnerability reports
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/private-vulnerability-reporting (the `EnablePrivateVulnerabilityReporting` operationId).
+	EnablePrivateVulnerabilityReporting(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListRepoProjects List the repo's projects
 	//
 	// The projects linked to the repo that you can read, newest first. A
@@ -29998,6 +30448,133 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo}/secret-scanning/findings/{finding_id} (the `ResolveSecretFinding` operationId).
 	ResolveSecretFinding(ctx context.Context, owner OwnerParam, repo RepoParam, findingId int64, body ResolveSecretFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListSecurityAdvisories List the repo's security advisories
+	//
+	// Published ones, for everyone who sees the repo; reports and drafts too
+	// for their insiders: the repo's managers (repo.advisories.write), their
+	// author and their collaborators. Never an unpublished one to an agent.
+	// Newest first.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/security-advisories (the `ListSecurityAdvisories` operationId).
+	ListSecurityAdvisories(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListSecurityAdvisoriesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateSecurityAdvisoryWithBody Draft a security advisory
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/security-advisories (the `CreateSecurityAdvisory` operationId).
+	CreateSecurityAdvisoryWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateSecurityAdvisory Draft a security advisory
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/security-advisories (the `CreateSecurityAdvisory` operationId).
+	CreateSecurityAdvisory(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateSecurityAdvisoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReportSecurityVulnerabilityWithBody Report a vulnerability privately
+	//
+	// Only while the repo has private vulnerability reporting on (409
+	// otherwise). The report is an advisory in triage that only its reporter
+	// and the repo's managers see, until a manager accepts it as a draft or
+	// closes it. People and bots report; agents don't. A narrowed token must
+	// carry repo:advisories to read the report back (403 otherwise).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/security-advisories/reports (the `ReportSecurityVulnerability` operationId).
+	ReportSecurityVulnerabilityWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReportSecurityVulnerability Report a vulnerability privately
+	//
+	// Only while the repo has private vulnerability reporting on (409
+	// otherwise). The report is an advisory in triage that only its reporter
+	// and the repo's managers see, until a manager accepts it as a draft or
+	// closes it. People and bots report; agents don't. A narrowed token must
+	// carry repo:advisories to read the report back (403 otherwise).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/security-advisories/reports (the `ReportSecurityVulnerability` operationId).
+	ReportSecurityVulnerability(ctx context.Context, owner OwnerParam, repo RepoParam, body ReportSecurityVulnerabilityJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetSecurityAdvisory Get a security advisory
+	//
+	// 404 for one the caller doesn't see, as for an id never used.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/security-advisories/{ghsa_id} (the `GetSecurityAdvisory` operationId).
+	GetSecurityAdvisory(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, params *GetSecurityAdvisoryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateSecurityAdvisoryWithBody Edit a security advisory, or change its state
+	//
+	// Managers edit any and change the state; the author and collaborators
+	// edit a report's or a draft's text. A published advisory stays
+	// published. 409 for a move its state doesn't have.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/security-advisories/{ghsa_id} (the `UpdateSecurityAdvisory` operationId).
+	UpdateSecurityAdvisoryWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateSecurityAdvisory Edit a security advisory, or change its state
+	//
+	// Managers edit any and change the state; the author and collaborators
+	// edit a report's or a draft's text. A published advisory stays
+	// published. 409 for a move its state doesn't have.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/security-advisories/{ghsa_id} (the `UpdateSecurityAdvisory` operationId).
+	UpdateSecurityAdvisory(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, body UpdateSecurityAdvisoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveSecurityAdvisoryCollaborator Remove a collaborator from a security advisory
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/security-advisories/{ghsa_id}/collaborators/{login} (the `RemoveSecurityAdvisoryCollaborator` operationId).
+	RemoveSecurityAdvisoryCollaborator(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddSecurityAdvisoryCollaborator Add a collaborator to a security advisory
+	//
+	// A person who already sees the repo, to see and edit a report or a
+	// draft. Not once it is published (409).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/security-advisories/{ghsa_id}/collaborators/{login} (the `AddSecurityAdvisoryCollaborator` operationId).
+	AddSecurityAdvisoryCollaborator(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListSecurityAdvisoryComments Read a security advisory's private conversation
+	//
+	// Its insiders' only, published or not.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/security-advisories/{ghsa_id}/comments (the `ListSecurityAdvisoryComments` operationId).
+	ListSecurityAdvisoryComments(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, params *ListSecurityAdvisoryCommentsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateSecurityAdvisoryCommentWithBody Write in a security advisory's private conversation
+	//
+	// Its other insiders are told in their inbox.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/security-advisories/{ghsa_id}/comments (the `CreateSecurityAdvisoryComment` operationId).
+	CreateSecurityAdvisoryCommentWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateSecurityAdvisoryComment Write in a security advisory's private conversation
+	//
+	// Its other insiders are told in their inbox.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/security-advisories/{ghsa_id}/comments (the `CreateSecurityAdvisoryComment` operationId).
+	CreateSecurityAdvisoryComment(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, body CreateSecurityAdvisoryCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetSecurityAdvisoryOSV Get a security advisory as an OSV record
+	//
+	// The OSV 1.6 record of an advisory the caller sees: its id, summary,
+	// details, CVSS vector, CWE ids, and its affected packages, with OSV's
+	// ecosystem names and its ranges' events. A package of the other
+	// ecosystem is left out.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/security-advisories/{ghsa_id}/osv (the `GetSecurityAdvisoryOSV` operationId).
+	GetSecurityAdvisoryOSV(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UnstarRepo Take your star off a repository
 	//
@@ -46850,6 +47427,53 @@ func (c *Client) ReleaseLibraryVersion(ctx context.Context, owner OwnerParam, re
 	return c.Client.Do(req)
 }
 
+// DisablePrivateVulnerabilityReporting Stop taking private vulnerability reports
+//
+// Reports already made stay, and are still decided.
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/private-vulnerability-reporting (the `DisablePrivateVulnerabilityReporting` operationId).
+func (c *Client) DisablePrivateVulnerabilityReporting(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDisablePrivateVulnerabilityReportingRequest(c.Server, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPrivateVulnerabilityReporting Whether the repo takes private vulnerability reports
+//
+// Corresponds with GET /repos/{owner}/{repo}/private-vulnerability-reporting (the `GetPrivateVulnerabilityReporting` operationId).
+func (c *Client) GetPrivateVulnerabilityReporting(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPrivateVulnerabilityReportingRequest(c.Server, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// EnablePrivateVulnerabilityReporting Take private vulnerability reports
+//
+// Corresponds with PUT /repos/{owner}/{repo}/private-vulnerability-reporting (the `EnablePrivateVulnerabilityReporting` operationId).
+func (c *Client) EnablePrivateVulnerabilityReporting(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEnablePrivateVulnerabilityReportingRequest(c.Server, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListRepoProjects List the repo's projects
 //
 // The projects linked to the repo that you can read, newest first. A
@@ -48473,6 +49097,273 @@ func (c *Client) ResolveSecretFindingWithBody(ctx context.Context, owner OwnerPa
 // Corresponds with PATCH /repos/{owner}/{repo}/secret-scanning/findings/{finding_id} (the `ResolveSecretFinding` operationId).
 func (c *Client) ResolveSecretFinding(ctx context.Context, owner OwnerParam, repo RepoParam, findingId int64, body ResolveSecretFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewResolveSecretFindingRequest(c.Server, owner, repo, findingId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListSecurityAdvisories List the repo's security advisories
+//
+// Published ones, for everyone who sees the repo; reports and drafts too
+// for their insiders: the repo's managers (repo.advisories.write), their
+// author and their collaborators. Never an unpublished one to an agent.
+// Newest first.
+//
+// Corresponds with GET /repos/{owner}/{repo}/security-advisories (the `ListSecurityAdvisories` operationId).
+func (c *Client) ListSecurityAdvisories(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListSecurityAdvisoriesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListSecurityAdvisoriesRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateSecurityAdvisoryWithBody Draft a security advisory
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/security-advisories (the `CreateSecurityAdvisory` operationId).
+func (c *Client) CreateSecurityAdvisoryWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateSecurityAdvisoryRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateSecurityAdvisory Draft a security advisory
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/security-advisories (the `CreateSecurityAdvisory` operationId).
+func (c *Client) CreateSecurityAdvisory(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateSecurityAdvisoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateSecurityAdvisoryRequest(c.Server, owner, repo, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReportSecurityVulnerabilityWithBody Report a vulnerability privately
+//
+// Only while the repo has private vulnerability reporting on (409
+// otherwise). The report is an advisory in triage that only its reporter
+// and the repo's managers see, until a manager accepts it as a draft or
+// closes it. People and bots report; agents don't. A narrowed token must
+// carry repo:advisories to read the report back (403 otherwise).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/security-advisories/reports (the `ReportSecurityVulnerability` operationId).
+func (c *Client) ReportSecurityVulnerabilityWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReportSecurityVulnerabilityRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReportSecurityVulnerability Report a vulnerability privately
+//
+// Only while the repo has private vulnerability reporting on (409
+// otherwise). The report is an advisory in triage that only its reporter
+// and the repo's managers see, until a manager accepts it as a draft or
+// closes it. People and bots report; agents don't. A narrowed token must
+// carry repo:advisories to read the report back (403 otherwise).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/security-advisories/reports (the `ReportSecurityVulnerability` operationId).
+func (c *Client) ReportSecurityVulnerability(ctx context.Context, owner OwnerParam, repo RepoParam, body ReportSecurityVulnerabilityJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReportSecurityVulnerabilityRequest(c.Server, owner, repo, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetSecurityAdvisory Get a security advisory
+//
+// 404 for one the caller doesn't see, as for an id never used.
+//
+// Corresponds with GET /repos/{owner}/{repo}/security-advisories/{ghsa_id} (the `GetSecurityAdvisory` operationId).
+func (c *Client) GetSecurityAdvisory(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, params *GetSecurityAdvisoryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSecurityAdvisoryRequest(c.Server, owner, repo, ghsaId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateSecurityAdvisoryWithBody Edit a security advisory, or change its state
+//
+// Managers edit any and change the state; the author and collaborators
+// edit a report's or a draft's text. A published advisory stays
+// published. 409 for a move its state doesn't have.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/security-advisories/{ghsa_id} (the `UpdateSecurityAdvisory` operationId).
+func (c *Client) UpdateSecurityAdvisoryWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateSecurityAdvisoryRequestWithBody(c.Server, owner, repo, ghsaId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateSecurityAdvisory Edit a security advisory, or change its state
+//
+// Managers edit any and change the state; the author and collaborators
+// edit a report's or a draft's text. A published advisory stays
+// published. 409 for a move its state doesn't have.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/security-advisories/{ghsa_id} (the `UpdateSecurityAdvisory` operationId).
+func (c *Client) UpdateSecurityAdvisory(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, body UpdateSecurityAdvisoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateSecurityAdvisoryRequest(c.Server, owner, repo, ghsaId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoveSecurityAdvisoryCollaborator Remove a collaborator from a security advisory
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/security-advisories/{ghsa_id}/collaborators/{login} (the `RemoveSecurityAdvisoryCollaborator` operationId).
+func (c *Client) RemoveSecurityAdvisoryCollaborator(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveSecurityAdvisoryCollaboratorRequest(c.Server, owner, repo, ghsaId, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddSecurityAdvisoryCollaborator Add a collaborator to a security advisory
+//
+// A person who already sees the repo, to see and edit a report or a
+// draft. Not once it is published (409).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/security-advisories/{ghsa_id}/collaborators/{login} (the `AddSecurityAdvisoryCollaborator` operationId).
+func (c *Client) AddSecurityAdvisoryCollaborator(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddSecurityAdvisoryCollaboratorRequest(c.Server, owner, repo, ghsaId, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListSecurityAdvisoryComments Read a security advisory's private conversation
+//
+// Its insiders' only, published or not.
+//
+// Corresponds with GET /repos/{owner}/{repo}/security-advisories/{ghsa_id}/comments (the `ListSecurityAdvisoryComments` operationId).
+func (c *Client) ListSecurityAdvisoryComments(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, params *ListSecurityAdvisoryCommentsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListSecurityAdvisoryCommentsRequest(c.Server, owner, repo, ghsaId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateSecurityAdvisoryCommentWithBody Write in a security advisory's private conversation
+//
+// Its other insiders are told in their inbox.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/security-advisories/{ghsa_id}/comments (the `CreateSecurityAdvisoryComment` operationId).
+func (c *Client) CreateSecurityAdvisoryCommentWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateSecurityAdvisoryCommentRequestWithBody(c.Server, owner, repo, ghsaId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateSecurityAdvisoryComment Write in a security advisory's private conversation
+//
+// Its other insiders are told in their inbox.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/security-advisories/{ghsa_id}/comments (the `CreateSecurityAdvisoryComment` operationId).
+func (c *Client) CreateSecurityAdvisoryComment(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, body CreateSecurityAdvisoryCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateSecurityAdvisoryCommentRequest(c.Server, owner, repo, ghsaId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetSecurityAdvisoryOSV Get a security advisory as an OSV record
+//
+// The OSV 1.6 record of an advisory the caller sees: its id, summary,
+// details, CVSS vector, CWE ids, and its affected packages, with OSV's
+// ecosystem names and its ranges' events. A package of the other
+// ecosystem is left out.
+//
+// Corresponds with GET /repos/{owner}/{repo}/security-advisories/{ghsa_id}/osv (the `GetSecurityAdvisoryOSV` operationId).
+func (c *Client) GetSecurityAdvisoryOSV(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSecurityAdvisoryOSVRequest(c.Server, owner, repo, ghsaId)
 	if err != nil {
 		return nil, err
 	}
@@ -87572,6 +88463,129 @@ func NewReleaseLibraryVersionRequestWithBody(server string, owner OwnerParam, re
 	return req, nil
 }
 
+// NewDisablePrivateVulnerabilityReportingRequest constructs an http.Request for the DisablePrivateVulnerabilityReporting method
+func NewDisablePrivateVulnerabilityReportingRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/private-vulnerability-reporting"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetPrivateVulnerabilityReportingRequest constructs an http.Request for the GetPrivateVulnerabilityReporting method
+func NewGetPrivateVulnerabilityReportingRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/private-vulnerability-reporting"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewEnablePrivateVulnerabilityReportingRequest constructs an http.Request for the EnablePrivateVulnerabilityReporting method
+func NewEnablePrivateVulnerabilityReportingRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/private-vulnerability-reporting"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListRepoProjectsRequest constructs an http.Request for the ListRepoProjects method
 func NewListRepoProjectsRequest(server string, owner OwnerParam, repo RepoParam, params *ListRepoProjectsParams) (*http.Request, error) {
 	var err error
@@ -91457,6 +92471,636 @@ func NewResolveSecretFindingRequestWithBody(server string, owner OwnerParam, rep
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListSecurityAdvisoriesRequest constructs an http.Request for the ListSecurityAdvisories method
+func NewListSecurityAdvisoriesRequest(server string, owner OwnerParam, repo RepoParam, params *ListSecurityAdvisoriesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/security-advisories"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateSecurityAdvisoryRequest calls the generic CreateSecurityAdvisory builder with application/json body
+func NewCreateSecurityAdvisoryRequest(server string, owner OwnerParam, repo RepoParam, body CreateSecurityAdvisoryJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateSecurityAdvisoryRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewCreateSecurityAdvisoryRequestWithBody constructs an http.Request for the CreateSecurityAdvisory method, with any body, and a specified content type
+func NewCreateSecurityAdvisoryRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/security-advisories"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewReportSecurityVulnerabilityRequest calls the generic ReportSecurityVulnerability builder with application/json body
+func NewReportSecurityVulnerabilityRequest(server string, owner OwnerParam, repo RepoParam, body ReportSecurityVulnerabilityJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReportSecurityVulnerabilityRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewReportSecurityVulnerabilityRequestWithBody constructs an http.Request for the ReportSecurityVulnerability method, with any body, and a specified content type
+func NewReportSecurityVulnerabilityRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/security-advisories/reports"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetSecurityAdvisoryRequest constructs an http.Request for the GetSecurityAdvisory method
+func NewGetSecurityAdvisoryRequest(server string, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, params *GetSecurityAdvisoryParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "ghsa_id", ghsaId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/security-advisories/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Render != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "render", *params.Render, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateSecurityAdvisoryRequest calls the generic UpdateSecurityAdvisory builder with application/json body
+func NewUpdateSecurityAdvisoryRequest(server string, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, body UpdateSecurityAdvisoryJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateSecurityAdvisoryRequestWithBody(server, owner, repo, ghsaId, "application/json", bodyReader)
+}
+
+// NewUpdateSecurityAdvisoryRequestWithBody constructs an http.Request for the UpdateSecurityAdvisory method, with any body, and a specified content type
+func NewUpdateSecurityAdvisoryRequestWithBody(server string, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "ghsa_id", ghsaId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/security-advisories/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRemoveSecurityAdvisoryCollaboratorRequest constructs an http.Request for the RemoveSecurityAdvisoryCollaborator method
+func NewRemoveSecurityAdvisoryCollaboratorRequest(server string, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "ghsa_id", ghsaId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/security-advisories/" + pathParam2 + "/collaborators/" + pathParam3
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAddSecurityAdvisoryCollaboratorRequest constructs an http.Request for the AddSecurityAdvisoryCollaborator method
+func NewAddSecurityAdvisoryCollaboratorRequest(server string, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "ghsa_id", ghsaId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/security-advisories/" + pathParam2 + "/collaborators/" + pathParam3
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListSecurityAdvisoryCommentsRequest constructs an http.Request for the ListSecurityAdvisoryComments method
+func NewListSecurityAdvisoryCommentsRequest(server string, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, params *ListSecurityAdvisoryCommentsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "ghsa_id", ghsaId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/security-advisories/" + pathParam2 + "/comments"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Render != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "render", *params.Render, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateSecurityAdvisoryCommentRequest calls the generic CreateSecurityAdvisoryComment builder with application/json body
+func NewCreateSecurityAdvisoryCommentRequest(server string, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, body CreateSecurityAdvisoryCommentJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateSecurityAdvisoryCommentRequestWithBody(server, owner, repo, ghsaId, "application/json", bodyReader)
+}
+
+// NewCreateSecurityAdvisoryCommentRequestWithBody constructs an http.Request for the CreateSecurityAdvisoryComment method, with any body, and a specified content type
+func NewCreateSecurityAdvisoryCommentRequestWithBody(server string, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "ghsa_id", ghsaId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/security-advisories/" + pathParam2 + "/comments"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetSecurityAdvisoryOSVRequest constructs an http.Request for the GetSecurityAdvisoryOSV method
+func NewGetSecurityAdvisoryOSVRequest(server string, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "ghsa_id", ghsaId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/security-advisories/" + pathParam2 + "/osv"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -104912,6 +106556,29 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /repos/{owner}/{repo}/packages/{format}/{name}/versions/{version}/release (the `ReleaseLibraryVersion` operationId).
 	ReleaseLibraryVersionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, format LibraryFormatParam, name LibraryNameParam, version LibraryVersionParam, params *ReleaseLibraryVersionParams, body ReleaseLibraryVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*ReleaseLibraryVersionResponse, error)
 
+	// DisablePrivateVulnerabilityReportingWithResponse Stop taking private vulnerability reports
+	//
+	// Reports already made stay, and are still decided.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/private-vulnerability-reporting (the `DisablePrivateVulnerabilityReporting` operationId).
+	DisablePrivateVulnerabilityReportingWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*DisablePrivateVulnerabilityReportingResponse, error)
+
+	// GetPrivateVulnerabilityReportingWithResponse Whether the repo takes private vulnerability reports
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/private-vulnerability-reporting (the `GetPrivateVulnerabilityReporting` operationId).
+	GetPrivateVulnerabilityReportingWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*GetPrivateVulnerabilityReportingResponse, error)
+
+	// EnablePrivateVulnerabilityReportingWithResponse Take private vulnerability reports
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/private-vulnerability-reporting (the `EnablePrivateVulnerabilityReporting` operationId).
+	EnablePrivateVulnerabilityReportingWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*EnablePrivateVulnerabilityReportingResponse, error)
+
 	// ListRepoProjectsWithResponse List the repo's projects
 	//
 	// The projects linked to the repo that you can read, newest first. A
@@ -105790,6 +107457,145 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo}/secret-scanning/findings/{finding_id} (the `ResolveSecretFinding` operationId).
 	ResolveSecretFindingWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, findingId int64, body ResolveSecretFindingJSONRequestBody, reqEditors ...RequestEditorFn) (*ResolveSecretFindingResponse, error)
+
+	// ListSecurityAdvisoriesWithResponse List the repo's security advisories
+	//
+	// Published ones, for everyone who sees the repo; reports and drafts too
+	// for their insiders: the repo's managers (repo.advisories.write), their
+	// author and their collaborators. Never an unpublished one to an agent.
+	// Newest first.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/security-advisories (the `ListSecurityAdvisories` operationId).
+	ListSecurityAdvisoriesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListSecurityAdvisoriesParams, reqEditors ...RequestEditorFn) (*ListSecurityAdvisoriesResponse, error)
+
+	// CreateSecurityAdvisoryWithBodyWithResponse Draft a security advisory
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/security-advisories (the `CreateSecurityAdvisory` operationId).
+	CreateSecurityAdvisoryWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSecurityAdvisoryResponse, error)
+
+	// CreateSecurityAdvisoryWithResponse Draft a security advisory
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/security-advisories (the `CreateSecurityAdvisory` operationId).
+	CreateSecurityAdvisoryWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateSecurityAdvisoryJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSecurityAdvisoryResponse, error)
+
+	// ReportSecurityVulnerabilityWithBodyWithResponse Report a vulnerability privately
+	//
+	// Only while the repo has private vulnerability reporting on (409
+	// otherwise). The report is an advisory in triage that only its reporter
+	// and the repo's managers see, until a manager accepts it as a draft or
+	// closes it. People and bots report; agents don't. A narrowed token must
+	// carry repo:advisories to read the report back (403 otherwise).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/security-advisories/reports (the `ReportSecurityVulnerability` operationId).
+	ReportSecurityVulnerabilityWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportSecurityVulnerabilityResponse, error)
+
+	// ReportSecurityVulnerabilityWithResponse Report a vulnerability privately
+	//
+	// Only while the repo has private vulnerability reporting on (409
+	// otherwise). The report is an advisory in triage that only its reporter
+	// and the repo's managers see, until a manager accepts it as a draft or
+	// closes it. People and bots report; agents don't. A narrowed token must
+	// carry repo:advisories to read the report back (403 otherwise).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/security-advisories/reports (the `ReportSecurityVulnerability` operationId).
+	ReportSecurityVulnerabilityWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body ReportSecurityVulnerabilityJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportSecurityVulnerabilityResponse, error)
+
+	// GetSecurityAdvisoryWithResponse Get a security advisory
+	//
+	// 404 for one the caller doesn't see, as for an id never used.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/security-advisories/{ghsa_id} (the `GetSecurityAdvisory` operationId).
+	GetSecurityAdvisoryWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, params *GetSecurityAdvisoryParams, reqEditors ...RequestEditorFn) (*GetSecurityAdvisoryResponse, error)
+
+	// UpdateSecurityAdvisoryWithBodyWithResponse Edit a security advisory, or change its state
+	//
+	// Managers edit any and change the state; the author and collaborators
+	// edit a report's or a draft's text. A published advisory stays
+	// published. 409 for a move its state doesn't have.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/security-advisories/{ghsa_id} (the `UpdateSecurityAdvisory` operationId).
+	UpdateSecurityAdvisoryWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSecurityAdvisoryResponse, error)
+
+	// UpdateSecurityAdvisoryWithResponse Edit a security advisory, or change its state
+	//
+	// Managers edit any and change the state; the author and collaborators
+	// edit a report's or a draft's text. A published advisory stays
+	// published. 409 for a move its state doesn't have.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/security-advisories/{ghsa_id} (the `UpdateSecurityAdvisory` operationId).
+	UpdateSecurityAdvisoryWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, body UpdateSecurityAdvisoryJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSecurityAdvisoryResponse, error)
+
+	// RemoveSecurityAdvisoryCollaboratorWithResponse Remove a collaborator from a security advisory
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/security-advisories/{ghsa_id}/collaborators/{login} (the `RemoveSecurityAdvisoryCollaborator` operationId).
+	RemoveSecurityAdvisoryCollaboratorWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, login LoginParam, reqEditors ...RequestEditorFn) (*RemoveSecurityAdvisoryCollaboratorResponse, error)
+
+	// AddSecurityAdvisoryCollaboratorWithResponse Add a collaborator to a security advisory
+	//
+	// A person who already sees the repo, to see and edit a report or a
+	// draft. Not once it is published (409).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/security-advisories/{ghsa_id}/collaborators/{login} (the `AddSecurityAdvisoryCollaborator` operationId).
+	AddSecurityAdvisoryCollaboratorWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, login LoginParam, reqEditors ...RequestEditorFn) (*AddSecurityAdvisoryCollaboratorResponse, error)
+
+	// ListSecurityAdvisoryCommentsWithResponse Read a security advisory's private conversation
+	//
+	// Its insiders' only, published or not.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/security-advisories/{ghsa_id}/comments (the `ListSecurityAdvisoryComments` operationId).
+	ListSecurityAdvisoryCommentsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, params *ListSecurityAdvisoryCommentsParams, reqEditors ...RequestEditorFn) (*ListSecurityAdvisoryCommentsResponse, error)
+
+	// CreateSecurityAdvisoryCommentWithBodyWithResponse Write in a security advisory's private conversation
+	//
+	// Its other insiders are told in their inbox.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/security-advisories/{ghsa_id}/comments (the `CreateSecurityAdvisoryComment` operationId).
+	CreateSecurityAdvisoryCommentWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSecurityAdvisoryCommentResponse, error)
+
+	// CreateSecurityAdvisoryCommentWithResponse Write in a security advisory's private conversation
+	//
+	// Its other insiders are told in their inbox.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/security-advisories/{ghsa_id}/comments (the `CreateSecurityAdvisoryComment` operationId).
+	CreateSecurityAdvisoryCommentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, body CreateSecurityAdvisoryCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSecurityAdvisoryCommentResponse, error)
+
+	// GetSecurityAdvisoryOSVWithResponse Get a security advisory as an OSV record
+	//
+	// The OSV 1.6 record of an advisory the caller sees: its id, summary,
+	// details, CVSS vector, CWE ids, and its affected packages, with OSV's
+	// ecosystem names and its ranges' events. A package of the other
+	// ecosystem is left out.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/security-advisories/{ghsa_id}/osv (the `GetSecurityAdvisoryOSV` operationId).
+	GetSecurityAdvisoryOSVWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, reqEditors ...RequestEditorFn) (*GetSecurityAdvisoryOSVResponse, error)
 
 	// UnstarRepoWithResponse Take your star off a repository
 	//
@@ -144819,6 +146625,185 @@ func (r ReleaseLibraryVersionResponse) ContentType() string {
 	return ""
 }
 
+type DisablePrivateVulnerabilityReportingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PrivateVulnerabilityReporting
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DisablePrivateVulnerabilityReportingResponse) GetJSON200() *PrivateVulnerabilityReporting {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DisablePrivateVulnerabilityReportingResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DisablePrivateVulnerabilityReportingResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DisablePrivateVulnerabilityReportingResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DisablePrivateVulnerabilityReportingResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DisablePrivateVulnerabilityReportingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DisablePrivateVulnerabilityReportingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DisablePrivateVulnerabilityReportingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPrivateVulnerabilityReportingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PrivateVulnerabilityReporting
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPrivateVulnerabilityReportingResponse) GetJSON200() *PrivateVulnerabilityReporting {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPrivateVulnerabilityReportingResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetPrivateVulnerabilityReportingResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPrivateVulnerabilityReportingResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPrivateVulnerabilityReportingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPrivateVulnerabilityReportingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPrivateVulnerabilityReportingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type EnablePrivateVulnerabilityReportingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PrivateVulnerabilityReporting
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r EnablePrivateVulnerabilityReportingResponse) GetJSON200() *PrivateVulnerabilityReporting {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r EnablePrivateVulnerabilityReportingResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r EnablePrivateVulnerabilityReportingResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r EnablePrivateVulnerabilityReportingResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r EnablePrivateVulnerabilityReportingResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r EnablePrivateVulnerabilityReportingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r EnablePrivateVulnerabilityReportingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r EnablePrivateVulnerabilityReportingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListRepoProjectsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -148703,6 +150688,626 @@ func (r ResolveSecretFindingResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ResolveSecretFindingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListSecurityAdvisoriesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecurityAdvisoryPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListSecurityAdvisoriesResponse) GetJSON200() *SecurityAdvisoryPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListSecurityAdvisoriesResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListSecurityAdvisoriesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListSecurityAdvisoriesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListSecurityAdvisoriesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListSecurityAdvisoriesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListSecurityAdvisoriesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListSecurityAdvisoriesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateSecurityAdvisoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *SecurityAdvisory
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateSecurityAdvisoryResponse) GetJSON201() *SecurityAdvisory {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateSecurityAdvisoryResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateSecurityAdvisoryResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateSecurityAdvisoryResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateSecurityAdvisoryResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateSecurityAdvisoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateSecurityAdvisoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateSecurityAdvisoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateSecurityAdvisoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReportSecurityVulnerabilityResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *SecurityAdvisory
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r ReportSecurityVulnerabilityResponse) GetJSON201() *SecurityAdvisory {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ReportSecurityVulnerabilityResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ReportSecurityVulnerabilityResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ReportSecurityVulnerabilityResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ReportSecurityVulnerabilityResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReportSecurityVulnerabilityResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReportSecurityVulnerabilityResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReportSecurityVulnerabilityResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReportSecurityVulnerabilityResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetSecurityAdvisoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecurityAdvisory
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetSecurityAdvisoryResponse) GetJSON200() *SecurityAdvisory {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetSecurityAdvisoryResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetSecurityAdvisoryResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetSecurityAdvisoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSecurityAdvisoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSecurityAdvisoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetSecurityAdvisoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateSecurityAdvisoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecurityAdvisory
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateSecurityAdvisoryResponse) GetJSON200() *SecurityAdvisory {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateSecurityAdvisoryResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateSecurityAdvisoryResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdateSecurityAdvisoryResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateSecurityAdvisoryResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateSecurityAdvisoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateSecurityAdvisoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateSecurityAdvisoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateSecurityAdvisoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemoveSecurityAdvisoryCollaboratorResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecurityAdvisory
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RemoveSecurityAdvisoryCollaboratorResponse) GetJSON200() *SecurityAdvisory {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RemoveSecurityAdvisoryCollaboratorResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RemoveSecurityAdvisoryCollaboratorResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoveSecurityAdvisoryCollaboratorResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoveSecurityAdvisoryCollaboratorResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoveSecurityAdvisoryCollaboratorResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoveSecurityAdvisoryCollaboratorResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AddSecurityAdvisoryCollaboratorResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecurityAdvisory
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AddSecurityAdvisoryCollaboratorResponse) GetJSON200() *SecurityAdvisory {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AddSecurityAdvisoryCollaboratorResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AddSecurityAdvisoryCollaboratorResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AddSecurityAdvisoryCollaboratorResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AddSecurityAdvisoryCollaboratorResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AddSecurityAdvisoryCollaboratorResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddSecurityAdvisoryCollaboratorResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddSecurityAdvisoryCollaboratorResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddSecurityAdvisoryCollaboratorResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListSecurityAdvisoryCommentsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecurityAdvisoryCommentList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListSecurityAdvisoryCommentsResponse) GetJSON200() *SecurityAdvisoryCommentList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListSecurityAdvisoryCommentsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListSecurityAdvisoryCommentsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListSecurityAdvisoryCommentsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListSecurityAdvisoryCommentsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListSecurityAdvisoryCommentsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListSecurityAdvisoryCommentsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateSecurityAdvisoryCommentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *SecurityAdvisoryComment
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateSecurityAdvisoryCommentResponse) GetJSON201() *SecurityAdvisoryComment {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateSecurityAdvisoryCommentResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateSecurityAdvisoryCommentResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateSecurityAdvisoryCommentResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateSecurityAdvisoryCommentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateSecurityAdvisoryCommentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateSecurityAdvisoryCommentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateSecurityAdvisoryCommentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetSecurityAdvisoryOSVResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OSVRecord
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetSecurityAdvisoryOSVResponse) GetJSON200() *OSVRecord {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetSecurityAdvisoryOSVResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetSecurityAdvisoryOSVResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetSecurityAdvisoryOSVResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSecurityAdvisoryOSVResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSecurityAdvisoryOSVResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetSecurityAdvisoryOSVResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -168119,6 +170724,47 @@ func (c *ClientWithResponses) ReleaseLibraryVersionWithResponse(ctx context.Cont
 	return ParseReleaseLibraryVersionResponse(rsp)
 }
 
+// DisablePrivateVulnerabilityReportingWithResponse Stop taking private vulnerability reports
+//
+// Reports already made stay, and are still decided.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/private-vulnerability-reporting (the `DisablePrivateVulnerabilityReporting` operationId).
+func (c *ClientWithResponses) DisablePrivateVulnerabilityReportingWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*DisablePrivateVulnerabilityReportingResponse, error) {
+	rsp, err := c.DisablePrivateVulnerabilityReporting(ctx, owner, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDisablePrivateVulnerabilityReportingResponse(rsp)
+}
+
+// GetPrivateVulnerabilityReportingWithResponse Whether the repo takes private vulnerability reports
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/private-vulnerability-reporting (the `GetPrivateVulnerabilityReporting` operationId).
+func (c *ClientWithResponses) GetPrivateVulnerabilityReportingWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*GetPrivateVulnerabilityReportingResponse, error) {
+	rsp, err := c.GetPrivateVulnerabilityReporting(ctx, owner, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPrivateVulnerabilityReportingResponse(rsp)
+}
+
+// EnablePrivateVulnerabilityReportingWithResponse Take private vulnerability reports
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/private-vulnerability-reporting (the `EnablePrivateVulnerabilityReporting` operationId).
+func (c *ClientWithResponses) EnablePrivateVulnerabilityReportingWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*EnablePrivateVulnerabilityReportingResponse, error) {
+	rsp, err := c.EnablePrivateVulnerabilityReporting(ctx, owner, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEnablePrivateVulnerabilityReportingResponse(rsp)
+}
+
 // ListRepoProjectsWithResponse List the repo's projects
 //
 // The projects linked to the repo that you can read, newest first. A
@@ -169494,6 +172140,229 @@ func (c *ClientWithResponses) ResolveSecretFindingWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParseResolveSecretFindingResponse(rsp)
+}
+
+// ListSecurityAdvisoriesWithResponse List the repo's security advisories
+//
+// Published ones, for everyone who sees the repo; reports and drafts too
+// for their insiders: the repo's managers (repo.advisories.write), their
+// author and their collaborators. Never an unpublished one to an agent.
+// Newest first.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/security-advisories (the `ListSecurityAdvisories` operationId).
+func (c *ClientWithResponses) ListSecurityAdvisoriesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListSecurityAdvisoriesParams, reqEditors ...RequestEditorFn) (*ListSecurityAdvisoriesResponse, error) {
+	rsp, err := c.ListSecurityAdvisories(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListSecurityAdvisoriesResponse(rsp)
+}
+
+// CreateSecurityAdvisoryWithBodyWithResponse Draft a security advisory
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/security-advisories (the `CreateSecurityAdvisory` operationId).
+func (c *ClientWithResponses) CreateSecurityAdvisoryWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSecurityAdvisoryResponse, error) {
+	rsp, err := c.CreateSecurityAdvisoryWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateSecurityAdvisoryResponse(rsp)
+}
+
+// CreateSecurityAdvisoryWithResponse Draft a security advisory
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/security-advisories (the `CreateSecurityAdvisory` operationId).
+func (c *ClientWithResponses) CreateSecurityAdvisoryWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateSecurityAdvisoryJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSecurityAdvisoryResponse, error) {
+	rsp, err := c.CreateSecurityAdvisory(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateSecurityAdvisoryResponse(rsp)
+}
+
+// ReportSecurityVulnerabilityWithBodyWithResponse Report a vulnerability privately
+//
+// Only while the repo has private vulnerability reporting on (409
+// otherwise). The report is an advisory in triage that only its reporter
+// and the repo's managers see, until a manager accepts it as a draft or
+// closes it. People and bots report; agents don't. A narrowed token must
+// carry repo:advisories to read the report back (403 otherwise).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/security-advisories/reports (the `ReportSecurityVulnerability` operationId).
+func (c *ClientWithResponses) ReportSecurityVulnerabilityWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportSecurityVulnerabilityResponse, error) {
+	rsp, err := c.ReportSecurityVulnerabilityWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReportSecurityVulnerabilityResponse(rsp)
+}
+
+// ReportSecurityVulnerabilityWithResponse Report a vulnerability privately
+//
+// Only while the repo has private vulnerability reporting on (409
+// otherwise). The report is an advisory in triage that only its reporter
+// and the repo's managers see, until a manager accepts it as a draft or
+// closes it. People and bots report; agents don't. A narrowed token must
+// carry repo:advisories to read the report back (403 otherwise).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/security-advisories/reports (the `ReportSecurityVulnerability` operationId).
+func (c *ClientWithResponses) ReportSecurityVulnerabilityWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body ReportSecurityVulnerabilityJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportSecurityVulnerabilityResponse, error) {
+	rsp, err := c.ReportSecurityVulnerability(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReportSecurityVulnerabilityResponse(rsp)
+}
+
+// GetSecurityAdvisoryWithResponse Get a security advisory
+//
+// 404 for one the caller doesn't see, as for an id never used.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/security-advisories/{ghsa_id} (the `GetSecurityAdvisory` operationId).
+func (c *ClientWithResponses) GetSecurityAdvisoryWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, params *GetSecurityAdvisoryParams, reqEditors ...RequestEditorFn) (*GetSecurityAdvisoryResponse, error) {
+	rsp, err := c.GetSecurityAdvisory(ctx, owner, repo, ghsaId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSecurityAdvisoryResponse(rsp)
+}
+
+// UpdateSecurityAdvisoryWithBodyWithResponse Edit a security advisory, or change its state
+//
+// Managers edit any and change the state; the author and collaborators
+// edit a report's or a draft's text. A published advisory stays
+// published. 409 for a move its state doesn't have.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/security-advisories/{ghsa_id} (the `UpdateSecurityAdvisory` operationId).
+func (c *ClientWithResponses) UpdateSecurityAdvisoryWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSecurityAdvisoryResponse, error) {
+	rsp, err := c.UpdateSecurityAdvisoryWithBody(ctx, owner, repo, ghsaId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateSecurityAdvisoryResponse(rsp)
+}
+
+// UpdateSecurityAdvisoryWithResponse Edit a security advisory, or change its state
+//
+// Managers edit any and change the state; the author and collaborators
+// edit a report's or a draft's text. A published advisory stays
+// published. 409 for a move its state doesn't have.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/security-advisories/{ghsa_id} (the `UpdateSecurityAdvisory` operationId).
+func (c *ClientWithResponses) UpdateSecurityAdvisoryWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, body UpdateSecurityAdvisoryJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSecurityAdvisoryResponse, error) {
+	rsp, err := c.UpdateSecurityAdvisory(ctx, owner, repo, ghsaId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateSecurityAdvisoryResponse(rsp)
+}
+
+// RemoveSecurityAdvisoryCollaboratorWithResponse Remove a collaborator from a security advisory
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/security-advisories/{ghsa_id}/collaborators/{login} (the `RemoveSecurityAdvisoryCollaborator` operationId).
+func (c *ClientWithResponses) RemoveSecurityAdvisoryCollaboratorWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, login LoginParam, reqEditors ...RequestEditorFn) (*RemoveSecurityAdvisoryCollaboratorResponse, error) {
+	rsp, err := c.RemoveSecurityAdvisoryCollaborator(ctx, owner, repo, ghsaId, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveSecurityAdvisoryCollaboratorResponse(rsp)
+}
+
+// AddSecurityAdvisoryCollaboratorWithResponse Add a collaborator to a security advisory
+//
+// A person who already sees the repo, to see and edit a report or a
+// draft. Not once it is published (409).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/security-advisories/{ghsa_id}/collaborators/{login} (the `AddSecurityAdvisoryCollaborator` operationId).
+func (c *ClientWithResponses) AddSecurityAdvisoryCollaboratorWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, login LoginParam, reqEditors ...RequestEditorFn) (*AddSecurityAdvisoryCollaboratorResponse, error) {
+	rsp, err := c.AddSecurityAdvisoryCollaborator(ctx, owner, repo, ghsaId, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddSecurityAdvisoryCollaboratorResponse(rsp)
+}
+
+// ListSecurityAdvisoryCommentsWithResponse Read a security advisory's private conversation
+//
+// Its insiders' only, published or not.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/security-advisories/{ghsa_id}/comments (the `ListSecurityAdvisoryComments` operationId).
+func (c *ClientWithResponses) ListSecurityAdvisoryCommentsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, params *ListSecurityAdvisoryCommentsParams, reqEditors ...RequestEditorFn) (*ListSecurityAdvisoryCommentsResponse, error) {
+	rsp, err := c.ListSecurityAdvisoryComments(ctx, owner, repo, ghsaId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListSecurityAdvisoryCommentsResponse(rsp)
+}
+
+// CreateSecurityAdvisoryCommentWithBodyWithResponse Write in a security advisory's private conversation
+//
+// Its other insiders are told in their inbox.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/security-advisories/{ghsa_id}/comments (the `CreateSecurityAdvisoryComment` operationId).
+func (c *ClientWithResponses) CreateSecurityAdvisoryCommentWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSecurityAdvisoryCommentResponse, error) {
+	rsp, err := c.CreateSecurityAdvisoryCommentWithBody(ctx, owner, repo, ghsaId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateSecurityAdvisoryCommentResponse(rsp)
+}
+
+// CreateSecurityAdvisoryCommentWithResponse Write in a security advisory's private conversation
+//
+// Its other insiders are told in their inbox.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/security-advisories/{ghsa_id}/comments (the `CreateSecurityAdvisoryComment` operationId).
+func (c *ClientWithResponses) CreateSecurityAdvisoryCommentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, body CreateSecurityAdvisoryCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSecurityAdvisoryCommentResponse, error) {
+	rsp, err := c.CreateSecurityAdvisoryComment(ctx, owner, repo, ghsaId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateSecurityAdvisoryCommentResponse(rsp)
+}
+
+// GetSecurityAdvisoryOSVWithResponse Get a security advisory as an OSV record
+//
+// The OSV 1.6 record of an advisory the caller sees: its id, summary,
+// details, CVSS vector, CWE ids, and its affected packages, with OSV's
+// ecosystem names and its ranges' events. A package of the other
+// ecosystem is left out.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/security-advisories/{ghsa_id}/osv (the `GetSecurityAdvisoryOSV` operationId).
+func (c *ClientWithResponses) GetSecurityAdvisoryOSVWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, ghsaId GhsaIDParam, reqEditors ...RequestEditorFn) (*GetSecurityAdvisoryOSVResponse, error) {
+	rsp, err := c.GetSecurityAdvisoryOSV(ctx, owner, repo, ghsaId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSecurityAdvisoryOSVResponse(rsp)
 }
 
 // UnstarRepoWithResponse Take your star off a repository
@@ -201401,6 +204270,140 @@ func ParseReleaseLibraryVersionResponse(rsp *http.Response) (*ReleaseLibraryVers
 	return response, nil
 }
 
+// ParseDisablePrivateVulnerabilityReportingResponse parses an HTTP response from a DisablePrivateVulnerabilityReportingWithResponse call
+func ParseDisablePrivateVulnerabilityReportingResponse(rsp *http.Response) (*DisablePrivateVulnerabilityReportingResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DisablePrivateVulnerabilityReportingResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PrivateVulnerabilityReporting
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPrivateVulnerabilityReportingResponse parses an HTTP response from a GetPrivateVulnerabilityReportingWithResponse call
+func ParseGetPrivateVulnerabilityReportingResponse(rsp *http.Response) (*GetPrivateVulnerabilityReportingResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPrivateVulnerabilityReportingResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PrivateVulnerabilityReporting
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseEnablePrivateVulnerabilityReportingResponse parses an HTTP response from a EnablePrivateVulnerabilityReportingWithResponse call
+func ParseEnablePrivateVulnerabilityReportingResponse(rsp *http.Response) (*EnablePrivateVulnerabilityReportingResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &EnablePrivateVulnerabilityReportingResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PrivateVulnerabilityReporting
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListRepoProjectsResponse parses an HTTP response from a ListRepoProjectsWithResponse call
 func ParseListRepoProjectsResponse(rsp *http.Response) (*ListRepoProjectsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -204483,6 +207486,476 @@ func ParseResolveSecretFindingResponse(rsp *http.Response) (*ResolveSecretFindin
 			return nil, err
 		}
 		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListSecurityAdvisoriesResponse parses an HTTP response from a ListSecurityAdvisoriesWithResponse call
+func ParseListSecurityAdvisoriesResponse(rsp *http.Response) (*ListSecurityAdvisoriesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListSecurityAdvisoriesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecurityAdvisoryPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateSecurityAdvisoryResponse parses an HTTP response from a CreateSecurityAdvisoryWithResponse call
+func ParseCreateSecurityAdvisoryResponse(rsp *http.Response) (*CreateSecurityAdvisoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateSecurityAdvisoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest SecurityAdvisory
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReportSecurityVulnerabilityResponse parses an HTTP response from a ReportSecurityVulnerabilityWithResponse call
+func ParseReportSecurityVulnerabilityResponse(rsp *http.Response) (*ReportSecurityVulnerabilityResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReportSecurityVulnerabilityResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest SecurityAdvisory
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetSecurityAdvisoryResponse parses an HTTP response from a GetSecurityAdvisoryWithResponse call
+func ParseGetSecurityAdvisoryResponse(rsp *http.Response) (*GetSecurityAdvisoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSecurityAdvisoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecurityAdvisory
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateSecurityAdvisoryResponse parses an HTTP response from a UpdateSecurityAdvisoryWithResponse call
+func ParseUpdateSecurityAdvisoryResponse(rsp *http.Response) (*UpdateSecurityAdvisoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateSecurityAdvisoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecurityAdvisory
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRemoveSecurityAdvisoryCollaboratorResponse parses an HTTP response from a RemoveSecurityAdvisoryCollaboratorWithResponse call
+func ParseRemoveSecurityAdvisoryCollaboratorResponse(rsp *http.Response) (*RemoveSecurityAdvisoryCollaboratorResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoveSecurityAdvisoryCollaboratorResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecurityAdvisory
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddSecurityAdvisoryCollaboratorResponse parses an HTTP response from a AddSecurityAdvisoryCollaboratorWithResponse call
+func ParseAddSecurityAdvisoryCollaboratorResponse(rsp *http.Response) (*AddSecurityAdvisoryCollaboratorResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddSecurityAdvisoryCollaboratorResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecurityAdvisory
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListSecurityAdvisoryCommentsResponse parses an HTTP response from a ListSecurityAdvisoryCommentsWithResponse call
+func ParseListSecurityAdvisoryCommentsResponse(rsp *http.Response) (*ListSecurityAdvisoryCommentsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListSecurityAdvisoryCommentsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecurityAdvisoryCommentList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateSecurityAdvisoryCommentResponse parses an HTTP response from a CreateSecurityAdvisoryCommentWithResponse call
+func ParseCreateSecurityAdvisoryCommentResponse(rsp *http.Response) (*CreateSecurityAdvisoryCommentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateSecurityAdvisoryCommentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest SecurityAdvisoryComment
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetSecurityAdvisoryOSVResponse parses an HTTP response from a GetSecurityAdvisoryOSVWithResponse call
+func ParseGetSecurityAdvisoryOSVResponse(rsp *http.Response) (*GetSecurityAdvisoryOSVResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSecurityAdvisoryOSVResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OSVRecord
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

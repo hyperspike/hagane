@@ -1,0 +1,42 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/GhsaIDParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/LoginParam'}
+put:
+  operationId: addSecurityAdvisoryCollaborator
+  summary: Add a collaborator to a security advisory
+  description: |
+    A person who already sees the repo, to see and edit a report or a
+    draft. Not once it is published (409).
+  tags: [advisories]
+  x-permission: repo.advisories.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: advisory.collaborator.added}
+  responses:
+    '200':
+      description: The advisory.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SecurityAdvisory'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: removeSecurityAdvisoryCollaborator
+  summary: Remove a collaborator from a security advisory
+  tags: [advisories]
+  x-permission: repo.advisories.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: advisory.collaborator.removed}
+  responses:
+    '200':
+      description: The advisory.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SecurityAdvisory'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

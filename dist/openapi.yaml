@@ -99,6 +99,12 @@ tags:
       changed. Clones and fetches, refusals, and downloads, kept in a
       database of their own for the enterprise's signal retention. An hour
       of them is anchored in the audit chain once it has passed.
+  - name: advisories
+    description: |
+      Private vulnerability reports and repository security advisories
+      (docs/design/security-advisories.md): a report only its reporter and
+      the repo's managers see, drafted into an advisory with its severity
+      and affected packages, and published on the repo.
   - name: security
     description: |
       Detection and response: findings the rules raise from security
@@ -11718,6 +11724,402 @@ paths:
           $ref: '#/components/responses/ConflictResponse'
         '503':
           $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/security-advisories:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listSecurityAdvisories
+      summary: List the repo's security advisories
+      description: |
+        Published ones, for everyone who sees the repo; reports and drafts too
+        for their insiders: the repo's managers (repo.advisories.write), their
+        author and their collaborators. Never an unpublished one to an agent.
+        Newest first.
+      tags:
+        - advisories
+      x-permission: repo.metadata.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: untrusted
+      parameters:
+        - name: state
+          in: query
+          description: One state; all by default.
+          schema:
+            type: string
+            enum:
+              - triage
+              - draft
+              - published
+              - closed
+            x-enum-varnames:
+              - ListAdvisoriesTriage
+              - ListAdvisoriesDraft
+              - ListAdvisoriesPublished
+              - ListAdvisoriesClosed
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of advisories.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityAdvisoryPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createSecurityAdvisory
+      summary: Draft a security advisory
+      tags:
+        - advisories
+      x-permission: repo.advisories.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: advisory.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSecurityAdvisory'
+      responses:
+        '201':
+          description: The draft.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityAdvisory'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/security-advisories/reports:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    post:
+      operationId: reportSecurityVulnerability
+      summary: Report a vulnerability privately
+      description: |
+        Only while the repo has private vulnerability reporting on (409
+        otherwise). The report is an advisory in triage that only its reporter
+        and the repo's managers see, until a manager accepts it as a draft or
+        closes it. People and bots report; agents don't. A narrowed token must
+        carry repo:advisories to read the report back (403 otherwise).
+      tags:
+        - advisories
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: advisory.reported
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSecurityAdvisory'
+      responses:
+        '201':
+          description: The report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityAdvisory'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/security-advisories/{ghsa_id}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/GhsaIDParam'
+    get:
+      operationId: getSecurityAdvisory
+      summary: Get a security advisory
+      description: 404 for one the caller doesn't see, as for an id never used.
+      tags:
+        - advisories
+      x-permission: repo.metadata.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: untrusted
+      parameters:
+        - $ref: '#/components/parameters/RenderParam'
+      responses:
+        '200':
+          description: The advisory.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityAdvisory'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateSecurityAdvisory
+      summary: Edit a security advisory, or change its state
+      description: |
+        Managers edit any and change the state; the author and collaborators
+        edit a report's or a draft's text. A published advisory stays
+        published. 409 for a move its state doesn't have.
+      tags:
+        - advisories
+      x-permission: repo.metadata.read
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: advisory.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSecurityAdvisory'
+      responses:
+        '200':
+          description: The advisory.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityAdvisory'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/security-advisories/{ghsa_id}/osv:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/GhsaIDParam'
+    get:
+      operationId: getSecurityAdvisoryOSV
+      summary: Get a security advisory as an OSV record
+      description: |
+        The OSV 1.6 record of an advisory the caller sees: its id, summary,
+        details, CVSS vector, CWE ids, and its affected packages, with OSV's
+        ecosystem names and its ranges' events. A package of the other
+        ecosystem is left out.
+      tags:
+        - advisories
+      x-permission: repo.metadata.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: untrusted
+      responses:
+        '200':
+          description: The record.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OSVRecord'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/security-advisories/{ghsa_id}/comments:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/GhsaIDParam'
+    get:
+      operationId: listSecurityAdvisoryComments
+      summary: Read a security advisory's private conversation
+      description: Its insiders' only, published or not.
+      tags:
+        - advisories
+      x-permission: repo.metadata.read
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - $ref: '#/components/parameters/RenderParam'
+      responses:
+        '200':
+          description: The comments.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityAdvisoryCommentList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createSecurityAdvisoryComment
+      summary: Write in a security advisory's private conversation
+      description: Its other insiders are told in their inbox.
+      tags:
+        - advisories
+      x-permission: repo.metadata.read
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: advisory.commented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSecurityAdvisoryComment'
+      responses:
+        '201':
+          description: The comment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityAdvisoryComment'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/security-advisories/{ghsa_id}/collaborators/{login}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/GhsaIDParam'
+      - $ref: '#/components/parameters/LoginParam'
+    put:
+      operationId: addSecurityAdvisoryCollaborator
+      summary: Add a collaborator to a security advisory
+      description: |
+        A person who already sees the repo, to see and edit a report or a
+        draft. Not once it is published (409).
+      tags:
+        - advisories
+      x-permission: repo.advisories.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: advisory.collaborator.added
+      responses:
+        '200':
+          description: The advisory.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityAdvisory'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: removeSecurityAdvisoryCollaborator
+      summary: Remove a collaborator from a security advisory
+      tags:
+        - advisories
+      x-permission: repo.advisories.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: advisory.collaborator.removed
+      responses:
+        '200':
+          description: The advisory.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityAdvisory'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/private-vulnerability-reporting:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: getPrivateVulnerabilityReporting
+      summary: Whether the repo takes private vulnerability reports
+      tags:
+        - advisories
+      x-permission: repo.metadata.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The setting.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrivateVulnerabilityReporting'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: enablePrivateVulnerabilityReporting
+      summary: Take private vulnerability reports
+      tags:
+        - advisories
+      x-permission: repo.advisories.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: repo.vulnreporting.enabled
+      responses:
+        '200':
+          description: The setting.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrivateVulnerabilityReporting'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: disablePrivateVulnerabilityReporting
+      summary: Stop taking private vulnerability reports
+      description: Reports already made stay, and are still decided.
+      tags:
+        - advisories
+      x-permission: repo.advisories.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: repo.vulnreporting.disabled
+      responses:
+        '200':
+          description: The setting.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrivateVulnerabilityReporting'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/secret-scanning/findings:
@@ -25656,6 +26058,7 @@ components:
             repo:status: Set commit statuses, as CI does, and read the code they are about.
             org:webhooks: See and manage orgs' webhooks.
             repo:runners: See, register and remove repositories' Actions runners.
+            repo:advisories: Read and decide private vulnerability reports and the repo's security advisories, and read your own reports.
             repo:findings: Upload and read CI's lint and security findings, as CI does, and read the code they are about.
             org:runners: See, register and remove orgs' Actions runners.
             org:graph: See and set orgs' code graph settings, such as their private Go modules.
@@ -26139,6 +26542,14 @@ components:
         type: integer
         format: int64
         minimum: 1
+    GhsaIDParam:
+      name: ghsa_id
+      in: path
+      required: true
+      description: A security advisory's id, HGSA-xxxx-xxxx-xxxx.
+      schema:
+        type: string
+        pattern: ^HGSA(-[23456789cfghjmpqrvwx]{4}){3}$
     ChatMessageIDParam:
       name: message_id
       in: path
@@ -35122,7 +35533,8 @@ components:
         access (to an org, a team, a repo or an agent's management); @channel in a
         channel you're in; @here in one (never mailed); you opened it; you
         commented, reviewed, wrote in its chat or are assigned; you subscribed
-        to it; you watch the repo.
+        to it; you watch the repo; you manage the repo's security advisories
+        (a report or a draft's, never mailed).
       enum:
         - mention
         - team_mention
@@ -35136,6 +35548,7 @@ components:
         - participating
         - subscribed
         - watching
+        - security
       x-enum-varnames:
         - ReasonMention
         - ReasonTeamMention
@@ -35149,6 +35562,7 @@ components:
         - ReasonParticipating
         - ReasonSubscribed
         - ReasonWatching
+        - ReasonSecurity
     NotificationState:
       type: string
       enum:
@@ -35193,11 +35607,18 @@ components:
             - conversation
             - access
             - release
+            - advisory
           x-enum-varnames:
             - SubjectIssue
             - SubjectConversation
             - SubjectAccess
             - SubjectRelease
+            - SubjectAdvisory
+        advisory_ghsa_id:
+          type: string
+          description: 'A security advisory''s: its id. Its repository is in repository, and its summary in title.'
+        advisory_state:
+          $ref: '#/components/schemas/AdvisoryState'
         release_tag:
           type: string
           description: 'A release''s: its tag. Its repository is in repository, and its title in title.'
@@ -37772,6 +38193,348 @@ components:
             too slow is let through and rescanned. On restricted, personal data
             and export markings are refused too, a bypass also needs an admin's
             approval, a scan too big is refused, and the repo can't be public.
+    AdvisoryState:
+      type: string
+      description: |
+        triage: a private vulnerability report, not yet accepted. draft: being
+        written. published: public on the repo, for good. closed: a report or
+        a draft not taken further (it can be reopened as a draft).
+      enum:
+        - triage
+        - draft
+        - published
+        - closed
+      x-enum-varnames:
+        - AdvisoryTriage
+        - AdvisoryDraft
+        - AdvisoryPublished
+        - AdvisoryClosed
+    AdvisorySeverity:
+      type: string
+      enum:
+        - critical
+        - high
+        - medium
+        - low
+      x-enum-varnames:
+        - SeverityCritical
+        - SeverityHigh
+        - SeverityMedium
+        - SeverityLow
+    AdvisoryEcosystem:
+      type: string
+      description: GitHub's names for the package registries.
+      enum:
+        - actions
+        - composer
+        - erlang
+        - go
+        - maven
+        - npm
+        - nuget
+        - other
+        - pip
+        - pub
+        - rubygems
+        - rust
+        - swift
+      x-enum-varnames:
+        - EcosystemActions
+        - EcosystemComposer
+        - EcosystemErlang
+        - EcosystemGo
+        - EcosystemMaven
+        - EcosystemNpm
+        - EcosystemNuget
+        - EcosystemOther
+        - EcosystemPip
+        - EcosystemPub
+        - EcosystemRubygems
+        - EcosystemRust
+        - EcosystemSwift
+    AdvisoryPackage:
+      type: object
+      required:
+        - ecosystem
+        - name
+      properties:
+        ecosystem:
+          $ref: '#/components/schemas/AdvisoryEcosystem'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 1024
+    AdvisoryVulnerability:
+      type: object
+      required:
+        - package
+      description: One affected package.
+      properties:
+        package:
+          $ref: '#/components/schemas/AdvisoryPackage'
+        vulnerable_version_range:
+          type: string
+          maxLength: 200
+          description: 'The versions affected: "= 1.2.0", or a lower bound ">= 1.0.0", an upper bound "< 1.2.3" or "<= 1.2.2", or both, separated by a comma. Empty is every version.'
+          example: '>= 1.0.0, < 1.2.3'
+        patched_versions:
+          type: string
+          maxLength: 200
+          description: The versions that fix it, as text.
+          example: 1.2.3
+        vulnerable_functions:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 500
+    AdvisoryCVSS:
+      type: object
+      required:
+        - vector_string
+        - score
+      properties:
+        vector_string:
+          type: string
+          example: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H
+        score:
+          type: number
+          format: double
+          description: The base score, worked out from the vector.
+          example: 9.8
+    SecurityAdvisory:
+      type: object
+      required:
+        - ghsa_id
+        - state
+        - summary
+        - description
+        - cwe_ids
+        - vulnerabilities
+        - reported
+        - created_at
+        - updated_at
+        - html_url
+      properties:
+        ghsa_id:
+          type: string
+          description: HGSA- and three groups of four.
+          example: HGSA-8cpv-q2wm-3hxr
+        state:
+          $ref: '#/components/schemas/AdvisoryState'
+        summary:
+          type: string
+        description:
+          type: string
+          description: Markdown.
+        description_html:
+          type: string
+          description: The description as sanitized HTML; only with render=html.
+        severity:
+          $ref: '#/components/schemas/AdvisorySeverity'
+        cvss:
+          $ref: '#/components/schemas/AdvisoryCVSS'
+        cwe_ids:
+          type: array
+          items:
+            type: string
+            example: CWE-79
+        vulnerabilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdvisoryVulnerability'
+        reported:
+          type: boolean
+          description: It came as a private vulnerability report.
+        author:
+          allOf:
+            - $ref: '#/components/schemas/PrincipalRef'
+          description: Who reported or made it; only for those who see it unpublished.
+        publisher:
+          $ref: '#/components/schemas/PrincipalRef'
+        collaborators:
+          type: array
+          items:
+            $ref: '#/components/schemas/PrincipalRef'
+          description: Only for those who see it unpublished.
+        viewer_can_manage:
+          type: boolean
+          description: 'The caller holds repo.advisories.write: may change its state, collaborators and, once published, its text.'
+        viewer_can_edit:
+          type: boolean
+          description: The caller may edit its text now.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        accepted_at:
+          type: string
+          format: date-time
+          nullable: true
+        published_at:
+          type: string
+          format: date-time
+          nullable: true
+        closed_at:
+          type: string
+          format: date-time
+          nullable: true
+        html_url:
+          type: string
+    SecurityAdvisoryPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SecurityAdvisory'
+        next_cursor:
+          type: string
+    CreateSecurityAdvisory:
+      type: object
+      required:
+        - summary
+      description: severity alone, or cvss_vector_string (CVSS 3.0 or 3.1, base metrics), from which the score and severity are worked out; with both, they must agree.
+      properties:
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        description:
+          type: string
+          maxLength: 65536
+        severity:
+          $ref: '#/components/schemas/AdvisorySeverity'
+        cvss_vector_string:
+          type: string
+          maxLength: 200
+        cwe_ids:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            pattern: ^CWE-[0-9]{1,5}$
+        vulnerabilities:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/AdvisoryVulnerability'
+    UpdateSecurityAdvisory:
+      type: object
+      description: 'What is given changes. state: draft accepts a report or reopens a closed one, published publishes a draft, closed closes either; only those who hold repo.advisories.write change it. An empty cvss_vector_string or severity clears it.'
+      properties:
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 1024
+          x-go-type-skip-optional-pointer: false
+        description:
+          type: string
+          maxLength: 65536
+          x-go-type-skip-optional-pointer: false
+        severity:
+          type: string
+          enum:
+            - critical
+            - high
+            - medium
+            - low
+            - ''
+          x-enum-varnames:
+            - UpdateSeverityCritical
+            - UpdateSeverityHigh
+            - UpdateSeverityMedium
+            - UpdateSeverityLow
+            - UpdateSeverityNone
+          x-go-type-skip-optional-pointer: false
+        cvss_vector_string:
+          type: string
+          maxLength: 200
+          x-go-type-skip-optional-pointer: false
+        cwe_ids:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            pattern: ^CWE-[0-9]{1,5}$
+          x-go-type-skip-optional-pointer: false
+        vulnerabilities:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/AdvisoryVulnerability'
+          x-go-type-skip-optional-pointer: false
+        state:
+          type: string
+          enum:
+            - triage
+            - draft
+            - published
+            - closed
+          x-enum-varnames:
+            - UpdateAdvisoryTriage
+            - UpdateAdvisoryDraft
+            - UpdateAdvisoryPublished
+            - UpdateAdvisoryClosed
+          x-go-type-skip-optional-pointer: false
+    SecurityAdvisoryComment:
+      type: object
+      required:
+        - id
+        - author
+        - body
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        author:
+          $ref: '#/components/schemas/PrincipalRef'
+        body:
+          type: string
+          description: Markdown.
+        body_html:
+          type: string
+          description: The body as sanitized HTML; only with render=html.
+        created_at:
+          type: string
+          format: date-time
+    SecurityAdvisoryCommentList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SecurityAdvisoryComment'
+          description: Oldest first, at most 1000.
+    CreateSecurityAdvisoryComment:
+      type: object
+      required:
+        - body
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 65536
+    PrivateVulnerabilityReporting:
+      type: object
+      required:
+        - enabled
+      properties:
+        enabled:
+          type: boolean
+          description: Anyone who reads the code may report a vulnerability privately.
+    OSVRecord:
+      type: object
+      description: An OSV 1.6 record (https://ossf.github.io/osv-schema/).
+      additionalProperties: true
     SecretFinding:
       type: object
       required:

@@ -10564,6 +10564,51 @@
     }
   },
   {
+    "name": "get_private_vulnerability_reporting",
+    "title": "Whether the repo takes private vulnerability reports",
+    "description": "Whether the repo takes private vulnerability reports.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getPrivateVulnerabilityReporting",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/private-vulnerability-reporting"
+    }
+  },
+  {
     "name": "get_project",
     "title": "Get a project",
     "description": "Get a project. An org's project, or a user's. 404 when you can't read it.",
@@ -12118,6 +12163,127 @@
       "id": "getSecretScanning",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/secret-scanning"
+    }
+  },
+  {
+    "name": "get_security_advisory",
+    "title": "Get a security advisory",
+    "description": "Get a security advisory. 404 for one the caller doesn't see, as for an id never used.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "ghsa_id": {
+          "description": "A security advisory's id, HGSA-xxxx-xxxx-xxxx.",
+          "pattern": "^HGSA(-[23456789cfghjmpqrvwx]{4}){3}$",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "render": {
+          "description": "html adds `body_html` to the issues, comments and reviews in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
+          "enum": [
+            "html"
+          ],
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ghsa_id",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "ghsa_id": {
+          "in": "path",
+          "name": "ghsa_id"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "render": {
+          "in": "query",
+          "name": "render"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getSecurityAdvisory",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/security-advisories/{ghsa_id}"
+    }
+  },
+  {
+    "name": "get_security_advisory_o_s_v",
+    "title": "Get a security advisory as an OSV record",
+    "description": "Get a security advisory as an OSV record. The OSV 1.6 record of an advisory the caller sees: its id, summary,\ndetails, CVSS vector, CWE ids, and its affected packages, with OSV's\necosystem names and its ranges' events. A package of the other\necosystem is left out.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "ghsa_id": {
+          "description": "A security advisory's id, HGSA-xxxx-xxxx-xxxx.",
+          "pattern": "^HGSA(-[23456789cfghjmpqrvwx]{4}){3}$",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ghsa_id",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "ghsa_id": {
+          "in": "path",
+          "name": "ghsa_id"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getSecurityAdvisoryOSV",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/security-advisories/{ghsa_id}/osv"
     }
   },
   {
@@ -19937,6 +20103,84 @@
       "id": "listRunSummaries",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/actions/runs/{run_number}/summaries"
+    }
+  },
+  {
+    "name": "list_security_advisories",
+    "title": "List the repo's security advisories",
+    "description": "List the repo's security advisories. Published ones, for everyone who sees the repo; reports and drafts too\nfor their insiders: the repo's managers (repo.advisories.write), their\nauthor and their collaborators. Never an unpublished one to an agent.\nNewest first.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "state": {
+          "description": "One state; all by default.",
+          "enum": [
+            "triage",
+            "draft",
+            "published",
+            "closed"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "state": {
+          "in": "query",
+          "name": "state"
+        }
+      },
+      "id": "listSecurityAdvisories",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/security-advisories"
     }
   },
   {

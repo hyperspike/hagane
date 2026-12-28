@@ -77,6 +77,13 @@ func (s *Server) renderBodies(f StrictHandlerFunc, _ string) StrictHandlerFunc {
 			chat = (*api.ChatMessage)(&v)
 		case api.UpdateConversationMessage200JSONResponse:
 			chat = (*api.ChatMessage)(&v)
+		case api.GetSecurityAdvisory200JSONResponse:
+			add(v.Description, &v.DescriptionHtml)
+			resp = &v
+		case api.ListSecurityAdvisoryComments200JSONResponse:
+			for i := range v.Items {
+				add(v.Items[i].Body, &v.Items[i].BodyHtml)
+			}
 		case api.ListPullReviewComments200JSONResponse:
 			for i := range v.Items {
 				add(v.Items[i].Body, &v.Items[i].BodyHtml)
@@ -112,6 +119,9 @@ func (s *Server) renderBodies(f StrictHandlerFunc, _ string) StrictHandlerFunc {
 		}
 		if issue != nil {
 			return api.GetIssue200JSONResponse(*issue), nil
+		}
+		if v, ok := resp.(*api.GetSecurityAdvisory200JSONResponse); ok {
+			return *v, nil
 		}
 		switch resp.(type) {
 		case api.CreateIssueChatMessage201JSONResponse:

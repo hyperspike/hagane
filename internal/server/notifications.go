@@ -311,6 +311,10 @@ func (s *Server) ListNotifications(ctx context.Context, req api.ListNotification
 		case r.ReleaseTag != "":
 			// A release of a repo you watch (00268).
 			n.Subject, n.ReleaseTag, n.Repository, n.Title = api.SubjectRelease, r.ReleaseTag, r.ReleaseRepo, r.ReleaseTitle
+		case r.AdvisoryGhsaID != "":
+			// A security advisory you're an insider of (00340).
+			n.Subject, n.AdvisoryGhsaId, n.Repository, n.Title = api.SubjectAdvisory, r.AdvisoryGhsaID, r.AdvisoryRepo, r.AdvisorySummary
+			n.AdvisoryState = api.AdvisoryState(r.AdvisoryState)
 		default:
 			n.Repository, n.Number, n.Title = r.Owner+"/"+r.Repo, r.Number, r.Title
 			n.PullRequest, n.IssueState, n.Merged, n.Draft = r.Kind == "pull", api.IssueState(r.IssueState), r.Merged, r.Draft

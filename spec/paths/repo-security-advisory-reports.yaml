@@ -1,0 +1,32 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+post:
+  operationId: reportSecurityVulnerability
+  summary: Report a vulnerability privately
+  description: |
+    Only while the repo has private vulnerability reporting on (409
+    otherwise). The report is an advisory in triage that only its reporter
+    and the repo's managers see, until a manager accepts it as a draft or
+    closes it. People and bots report; agents don't. A narrowed token must
+    carry repo:advisories to read the report back (403 otherwise).
+  tags: [advisories]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: advisory.reported}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateSecurityAdvisory'}
+  responses:
+    '201':
+      description: The report.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SecurityAdvisory'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

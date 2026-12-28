@@ -1,0 +1,45 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/GhsaIDParam'}
+get:
+  operationId: listSecurityAdvisoryComments
+  summary: Read a security advisory's private conversation
+  description: Its insiders' only, published or not.
+  tags: [advisories]
+  x-permission: repo.metadata.read
+  x-surface: both
+  x-agent: deny
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/RenderParam'}
+  responses:
+    '200':
+      description: The comments.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SecurityAdvisoryCommentList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createSecurityAdvisoryComment
+  summary: Write in a security advisory's private conversation
+  description: Its other insiders are told in their inbox.
+  tags: [advisories]
+  x-permission: repo.metadata.read
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: advisory.commented}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateSecurityAdvisoryComment'}
+  responses:
+    '201':
+      description: The comment.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SecurityAdvisoryComment'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

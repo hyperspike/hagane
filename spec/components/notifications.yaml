@@ -7,10 +7,11 @@ NotificationReason:
     access (to an org, a team, a repo or an agent's management); @channel in a
     channel you're in; @here in one (never mailed); you opened it; you
     commented, reviewed, wrote in its chat or are assigned; you subscribed
-    to it; you watch the repo.
-  enum: [mention, team_mention, direct, review_requested, assigned, access, channel, here, author, participating, subscribed, watching]
+    to it; you watch the repo; you manage the repo's security advisories
+    (a report or a draft's, never mailed).
+  enum: [mention, team_mention, direct, review_requested, assigned, access, channel, here, author, participating, subscribed, watching, security]
   x-enum-varnames: [ReasonMention, ReasonTeamMention, ReasonDirect, ReasonReviewRequested, ReasonAssigned, ReasonAccess, ReasonChannel, ReasonHere,
-                    ReasonAuthor, ReasonParticipating, ReasonSubscribed, ReasonWatching]
+                    ReasonAuthor, ReasonParticipating, ReasonSubscribed, ReasonWatching, ReasonSecurity]
 NotificationState:
   type: string
   enum: [unread, read, done]
@@ -26,7 +27,9 @@ Notification:
   required: [id, subject, reason, state, event, actor, updated_at, repository, number, title, pull_request, merged, draft]
   properties:
     id: {type: string, format: uuid, description: "The issue's or pull request's id, or the conversation's: what markNotification takes."}
-    subject: {type: string, enum: [issue, conversation, access, release], x-enum-varnames: [SubjectIssue, SubjectConversation, SubjectAccess, SubjectRelease]}
+    subject: {type: string, enum: [issue, conversation, access, release, advisory], x-enum-varnames: [SubjectIssue, SubjectConversation, SubjectAccess, SubjectRelease, SubjectAdvisory]}
+    advisory_ghsa_id: {type: string, description: "A security advisory's: its id. Its repository is in repository, and its summary in title."}
+    advisory_state: {$ref: 'advisories.yaml#/AdvisoryState'}
     release_tag: {type: string, description: "A release's: its tag. Its repository is in repository, and its title in title."}
     access_kind:
       type: string

@@ -1009,7 +1009,7 @@ func (q *Queries) ListProjectItems(ctx context.Context, arg ListProjectItemsPara
 }
 
 const listProjectRepos = `-- name: ListProjectRepos :many
-SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, r.importing, r.import_generation, r.is_template, r.restore_incomplete_at, r.wiki_enabled, r.wiki_gitdb_id, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
+SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, r.importing, r.import_generation, r.is_template, r.restore_incomplete_at, r.wiki_enabled, r.wiki_gitdb_id, r.private_vulnerability_reporting, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
 FROM project_repos l JOIN repos r ON r.id = l.repo_id JOIN orgs o ON o.id = r.org_id
 WHERE l.project_id = $1 AND r.deleted_at IS NULL AND r.name COLLATE "C" > $2::text
 ORDER BY r.name COLLATE "C"
@@ -1023,34 +1023,35 @@ type ListProjectReposParams struct {
 }
 
 type ListProjectReposRow struct {
-	ID                  uuid.UUID
-	EnterpriseID        uuid.UUID
-	OrgID               uuid.UUID
-	Name                string
-	Description         string
-	Visibility          string
-	DefaultBranch       string
-	ObjectFormat        string
-	Archived            bool
-	Version             int64
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
-	DeletedAt           *time.Time
-	GitdbID             *int64
-	DeletedWithOrg      bool
-	Properties          []byte
-	Topics              []string
-	ForkOf              *uuid.UUID
-	ForkRoot            *uuid.UUID
-	Importing           bool
-	ImportGeneration    *int64
-	IsTemplate          bool
-	RestoreIncompleteAt *time.Time
-	WikiEnabled         bool
-	WikiGitdbID         *int64
-	OwnerLogin          string
-	GitdbOrg            string
-	OwnerUser           *uuid.UUID
+	ID                            uuid.UUID
+	EnterpriseID                  uuid.UUID
+	OrgID                         uuid.UUID
+	Name                          string
+	Description                   string
+	Visibility                    string
+	DefaultBranch                 string
+	ObjectFormat                  string
+	Archived                      bool
+	Version                       int64
+	CreatedAt                     time.Time
+	UpdatedAt                     time.Time
+	DeletedAt                     *time.Time
+	GitdbID                       *int64
+	DeletedWithOrg                bool
+	Properties                    []byte
+	Topics                        []string
+	ForkOf                        *uuid.UUID
+	ForkRoot                      *uuid.UUID
+	Importing                     bool
+	ImportGeneration              *int64
+	IsTemplate                    bool
+	RestoreIncompleteAt           *time.Time
+	WikiEnabled                   bool
+	WikiGitdbID                   *int64
+	PrivateVulnerabilityReporting bool
+	OwnerLogin                    string
+	GitdbOrg                      string
+	OwnerUser                     *uuid.UUID
 }
 
 // A project's linked repos that the request reads, by name.
@@ -1089,6 +1090,7 @@ func (q *Queries) ListProjectRepos(ctx context.Context, arg ListProjectReposPara
 			&i.RestoreIncompleteAt,
 			&i.WikiEnabled,
 			&i.WikiGitdbID,
+			&i.PrivateVulnerabilityReporting,
 			&i.OwnerLogin,
 			&i.GitdbOrg,
 			&i.OwnerUser,

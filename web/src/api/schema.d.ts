@@ -6484,6 +6484,209 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/security-advisories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the repo's security advisories
+         * @description Published ones, for everyone who sees the repo; reports and drafts too
+         *     for their insiders: the repo's managers (repo.advisories.write), their
+         *     author and their collaborators. Never an unpublished one to an agent.
+         *     Newest first.
+         */
+        get: operations["listSecurityAdvisories"];
+        put?: never;
+        /** Draft a security advisory */
+        post: operations["createSecurityAdvisory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/security-advisories/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report a vulnerability privately
+         * @description Only while the repo has private vulnerability reporting on (409
+         *     otherwise). The report is an advisory in triage that only its reporter
+         *     and the repo's managers see, until a manager accepts it as a draft or
+         *     closes it. People and bots report; agents don't. A narrowed token must
+         *     carry repo:advisories to read the report back (403 otherwise).
+         */
+        post: operations["reportSecurityVulnerability"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/security-advisories/{ghsa_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A security advisory's id, HGSA-xxxx-xxxx-xxxx. */
+                ghsa_id: components["parameters"]["GhsaIDParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a security advisory
+         * @description 404 for one the caller doesn't see, as for an id never used.
+         */
+        get: operations["getSecurityAdvisory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit a security advisory, or change its state
+         * @description Managers edit any and change the state; the author and collaborators
+         *     edit a report's or a draft's text. A published advisory stays
+         *     published. 409 for a move its state doesn't have.
+         */
+        patch: operations["updateSecurityAdvisory"];
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/security-advisories/{ghsa_id}/osv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A security advisory's id, HGSA-xxxx-xxxx-xxxx. */
+                ghsa_id: components["parameters"]["GhsaIDParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a security advisory as an OSV record
+         * @description The OSV 1.6 record of an advisory the caller sees: its id, summary,
+         *     details, CVSS vector, CWE ids, and its affected packages, with OSV's
+         *     ecosystem names and its ranges' events. A package of the other
+         *     ecosystem is left out.
+         */
+        get: operations["getSecurityAdvisoryOSV"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/security-advisories/{ghsa_id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A security advisory's id, HGSA-xxxx-xxxx-xxxx. */
+                ghsa_id: components["parameters"]["GhsaIDParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read a security advisory's private conversation
+         * @description Its insiders' only, published or not.
+         */
+        get: operations["listSecurityAdvisoryComments"];
+        put?: never;
+        /**
+         * Write in a security advisory's private conversation
+         * @description Its other insiders are told in their inbox.
+         */
+        post: operations["createSecurityAdvisoryComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/security-advisories/{ghsa_id}/collaborators/{login}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A security advisory's id, HGSA-xxxx-xxxx-xxxx. */
+                ghsa_id: components["parameters"]["GhsaIDParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Add a collaborator to a security advisory
+         * @description A person who already sees the repo, to see and edit a report or a
+         *     draft. Not once it is published (409).
+         */
+        put: operations["addSecurityAdvisoryCollaborator"];
+        post?: never;
+        /** Remove a collaborator from a security advisory */
+        delete: operations["removeSecurityAdvisoryCollaborator"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/private-vulnerability-reporting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /** Whether the repo takes private vulnerability reports */
+        get: operations["getPrivateVulnerabilityReporting"];
+        /** Take private vulnerability reports */
+        put: operations["enablePrivateVulnerabilityReporting"];
+        post?: never;
+        /**
+         * Stop taking private vulnerability reports
+         * @description Reports already made stay, and are still decided.
+         */
+        delete: operations["disablePrivateVulnerabilityReporting"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/secret-scanning/findings": {
         parameters: {
             query?: never;
@@ -18313,10 +18516,11 @@ export interface components {
          *     access (to an org, a team, a repo or an agent's management); @channel in a
          *     channel you're in; @here in one (never mailed); you opened it; you
          *     commented, reviewed, wrote in its chat or are assigned; you subscribed
-         *     to it; you watch the repo.
+         *     to it; you watch the repo; you manage the repo's security advisories
+         *     (a report or a draft's, never mailed).
          * @enum {string}
          */
-        NotificationReason: "mention" | "team_mention" | "direct" | "review_requested" | "assigned" | "access" | "channel" | "here" | "author" | "participating" | "subscribed" | "watching";
+        NotificationReason: "mention" | "team_mention" | "direct" | "review_requested" | "assigned" | "access" | "channel" | "here" | "author" | "participating" | "subscribed" | "watching" | "security";
         /** @enum {string} */
         NotificationState: "unread" | "read" | "done";
         /**
@@ -18333,7 +18537,10 @@ export interface components {
              */
             id: string;
             /** @enum {string} */
-            subject: "issue" | "conversation" | "access" | "release";
+            subject: "issue" | "conversation" | "access" | "release" | "advisory";
+            /** @description A security advisory's: its id. Its repository is in repository, and its summary in title. */
+            advisory_ghsa_id?: string;
+            advisory_state?: components["schemas"]["AdvisoryState"];
             /** @description A release's: its tag. Its repository is in repository, and its title in title. */
             release_tag?: string;
             /**
@@ -19592,6 +19799,139 @@ export interface components {
              * @enum {string}
              */
             protection_level: "standard" | "restricted";
+        };
+        /**
+         * @description triage: a private vulnerability report, not yet accepted. draft: being
+         *     written. published: public on the repo, for good. closed: a report or
+         *     a draft not taken further (it can be reopened as a draft).
+         * @enum {string}
+         */
+        AdvisoryState: "triage" | "draft" | "published" | "closed";
+        /** @enum {string} */
+        AdvisorySeverity: "critical" | "high" | "medium" | "low";
+        /**
+         * @description GitHub's names for the package registries.
+         * @enum {string}
+         */
+        AdvisoryEcosystem: "actions" | "composer" | "erlang" | "go" | "maven" | "npm" | "nuget" | "other" | "pip" | "pub" | "rubygems" | "rust" | "swift";
+        AdvisoryPackage: {
+            ecosystem: components["schemas"]["AdvisoryEcosystem"];
+            name: string;
+        };
+        /** @description One affected package. */
+        AdvisoryVulnerability: {
+            package: components["schemas"]["AdvisoryPackage"];
+            /**
+             * @description The versions affected: "= 1.2.0", or a lower bound ">= 1.0.0", an upper bound "< 1.2.3" or "<= 1.2.2", or both, separated by a comma. Empty is every version.
+             * @example >= 1.0.0, < 1.2.3
+             */
+            vulnerable_version_range?: string;
+            /**
+             * @description The versions that fix it, as text.
+             * @example 1.2.3
+             */
+            patched_versions?: string;
+            vulnerable_functions?: string[];
+        };
+        AdvisoryCVSS: {
+            /** @example CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H */
+            vector_string: string;
+            /**
+             * Format: double
+             * @description The base score, worked out from the vector.
+             * @example 9.8
+             */
+            score: number;
+        };
+        SecurityAdvisory: {
+            /**
+             * @description HGSA- and three groups of four.
+             * @example HGSA-8cpv-q2wm-3hxr
+             */
+            ghsa_id: string;
+            state: components["schemas"]["AdvisoryState"];
+            summary: string;
+            /** @description Markdown. */
+            description: string;
+            /** @description The description as sanitized HTML; only with render=html. */
+            description_html?: string;
+            severity?: components["schemas"]["AdvisorySeverity"];
+            cvss?: components["schemas"]["AdvisoryCVSS"];
+            cwe_ids: string[];
+            vulnerabilities: components["schemas"]["AdvisoryVulnerability"][];
+            /** @description It came as a private vulnerability report. */
+            reported: boolean;
+            /** @description Who reported or made it; only for those who see it unpublished. */
+            author?: components["schemas"]["PrincipalRef"];
+            publisher?: components["schemas"]["PrincipalRef"];
+            /** @description Only for those who see it unpublished. */
+            collaborators?: components["schemas"]["PrincipalRef"][];
+            /** @description The caller holds repo.advisories.write: may change its state, collaborators and, once published, its text. */
+            viewer_can_manage?: boolean;
+            /** @description The caller may edit its text now. */
+            viewer_can_edit?: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: date-time */
+            accepted_at?: string | null;
+            /** Format: date-time */
+            published_at?: string | null;
+            /** Format: date-time */
+            closed_at?: string | null;
+            html_url: string;
+        };
+        SecurityAdvisoryPage: {
+            items: components["schemas"]["SecurityAdvisory"][];
+            next_cursor?: string;
+        };
+        /** @description severity alone, or cvss_vector_string (CVSS 3.0 or 3.1, base metrics), from which the score and severity are worked out; with both, they must agree. */
+        CreateSecurityAdvisory: {
+            summary: string;
+            description?: string;
+            severity?: components["schemas"]["AdvisorySeverity"];
+            cvss_vector_string?: string;
+            cwe_ids?: string[];
+            vulnerabilities?: components["schemas"]["AdvisoryVulnerability"][];
+        };
+        /** @description What is given changes. state: draft accepts a report or reopens a closed one, published publishes a draft, closed closes either; only those who hold repo.advisories.write change it. An empty cvss_vector_string or severity clears it. */
+        UpdateSecurityAdvisory: {
+            summary?: string;
+            description?: string;
+            /** @enum {string} */
+            severity?: "critical" | "high" | "medium" | "low" | "";
+            cvss_vector_string?: string;
+            cwe_ids?: string[];
+            vulnerabilities?: components["schemas"]["AdvisoryVulnerability"][];
+            /** @enum {string} */
+            state?: "triage" | "draft" | "published" | "closed";
+        };
+        SecurityAdvisoryComment: {
+            /** Format: uuid */
+            id: string;
+            author: components["schemas"]["PrincipalRef"];
+            /** @description Markdown. */
+            body: string;
+            /** @description The body as sanitized HTML; only with render=html. */
+            body_html?: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        SecurityAdvisoryCommentList: {
+            /** @description Oldest first, at most 1000. */
+            items: components["schemas"]["SecurityAdvisoryComment"][];
+        };
+        CreateSecurityAdvisoryComment: {
+            body: string;
+        };
+        PrivateVulnerabilityReporting: {
+            /** @description Anyone who reads the code may report a vulnerability privately. */
+            enabled: boolean;
+        };
+        /** @description An OSV 1.6 record (https://ossf.github.io/osv-schema/). */
+        OSVRecord: {
+            [key: string]: unknown;
         };
         SecretFinding: {
             /** Format: int64 */
@@ -24100,6 +24440,8 @@ export interface components {
         /** @description Retrying with the same key returns the first result. */
         IdempotencyKeyParam: string;
         IssueNumberParam: number;
+        /** @description A security advisory's id, HGSA-xxxx-xxxx-xxxx. */
+        GhsaIDParam: string;
         ChatMessageIDParam: string;
         ChatInvitationIDParam: string;
         /** @description A conversation's id; a thread's is its issue's. */
@@ -35153,6 +35495,412 @@ export interface operations {
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
             503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listSecurityAdvisories: {
+        parameters: {
+            query?: {
+                /** @description One state; all by default. */
+                state?: "triage" | "draft" | "published" | "closed";
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of advisories. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityAdvisoryPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createSecurityAdvisory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSecurityAdvisory"];
+            };
+        };
+        responses: {
+            /** @description The draft. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityAdvisory"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    reportSecurityVulnerability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSecurityAdvisory"];
+            };
+        };
+        responses: {
+            /** @description The report. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityAdvisory"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getSecurityAdvisory: {
+        parameters: {
+            query?: {
+                /**
+                 * @description html adds `body_html` to the issues, comments and reviews in the answer: the
+                 *     Markdown body as sanitized HTML, as getRenderedFile renders a README
+                 *     at the default branch. Insert it only through a sanitizer again
+                 *     (ui-security.md §2.2).
+                 */
+                render?: components["parameters"]["RenderParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A security advisory's id, HGSA-xxxx-xxxx-xxxx. */
+                ghsa_id: components["parameters"]["GhsaIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The advisory. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityAdvisory"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateSecurityAdvisory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A security advisory's id, HGSA-xxxx-xxxx-xxxx. */
+                ghsa_id: components["parameters"]["GhsaIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSecurityAdvisory"];
+            };
+        };
+        responses: {
+            /** @description The advisory. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityAdvisory"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getSecurityAdvisoryOSV: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A security advisory's id, HGSA-xxxx-xxxx-xxxx. */
+                ghsa_id: components["parameters"]["GhsaIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OSVRecord"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listSecurityAdvisoryComments: {
+        parameters: {
+            query?: {
+                /**
+                 * @description html adds `body_html` to the issues, comments and reviews in the answer: the
+                 *     Markdown body as sanitized HTML, as getRenderedFile renders a README
+                 *     at the default branch. Insert it only through a sanitizer again
+                 *     (ui-security.md §2.2).
+                 */
+                render?: components["parameters"]["RenderParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A security advisory's id, HGSA-xxxx-xxxx-xxxx. */
+                ghsa_id: components["parameters"]["GhsaIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The comments. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityAdvisoryCommentList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createSecurityAdvisoryComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A security advisory's id, HGSA-xxxx-xxxx-xxxx. */
+                ghsa_id: components["parameters"]["GhsaIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSecurityAdvisoryComment"];
+            };
+        };
+        responses: {
+            /** @description The comment. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityAdvisoryComment"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    addSecurityAdvisoryCollaborator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A security advisory's id, HGSA-xxxx-xxxx-xxxx. */
+                ghsa_id: components["parameters"]["GhsaIDParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The advisory. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityAdvisory"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    removeSecurityAdvisoryCollaborator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                /** @description A security advisory's id, HGSA-xxxx-xxxx-xxxx. */
+                ghsa_id: components["parameters"]["GhsaIDParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The advisory. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityAdvisory"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getPrivateVulnerabilityReporting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The setting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivateVulnerabilityReporting"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    enablePrivateVulnerabilityReporting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The setting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivateVulnerabilityReporting"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    disablePrivateVulnerabilityReporting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The setting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivateVulnerabilityReporting"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

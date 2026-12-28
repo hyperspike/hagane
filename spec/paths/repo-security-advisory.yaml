@@ -1,0 +1,50 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/GhsaIDParam'}
+get:
+  operationId: getSecurityAdvisory
+  summary: Get a security advisory
+  description: 404 for one the caller doesn't see, as for an id never used.
+  tags: [advisories]
+  x-permission: repo.metadata.read
+  x-surface: both
+  x-agent: allow
+  x-agent-taint: untrusted
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/RenderParam'}
+  responses:
+    '200':
+      description: The advisory.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SecurityAdvisory'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+patch:
+  operationId: updateSecurityAdvisory
+  summary: Edit a security advisory, or change its state
+  description: |
+    Managers edit any and change the state; the author and collaborators
+    edit a report's or a draft's text. A published advisory stays
+    published. 409 for a move its state doesn't have.
+  tags: [advisories]
+  x-permission: repo.metadata.read
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: advisory.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateSecurityAdvisory'}
+  responses:
+    '200':
+      description: The advisory.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SecurityAdvisory'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

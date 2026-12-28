@@ -99,6 +99,12 @@ tags:
       changed. Clones and fetches, refusals, and downloads, kept in a
       database of their own for the enterprise's signal retention. An hour
       of them is anchored in the audit chain once it has passed.
+  - name: advisories
+    description: |
+      Private vulnerability reports and repository security advisories
+      (docs/design/security-advisories.md): a report only its reporter and
+      the repo's managers see, drafted into an advisory with its severity
+      and affected packages, and published on the repo.
   - name: security
     description: |
       Detection and response: findings the rules raise from security
@@ -651,6 +657,20 @@ paths:
     $ref: paths/repo-pull-team-reviewer.yaml
   /repos/{owner}/{repo}/secret-scanning:
     $ref: paths/repo-secret-scanning.yaml
+  /repos/{owner}/{repo}/security-advisories:
+    $ref: paths/repo-security-advisories.yaml
+  /repos/{owner}/{repo}/security-advisories/reports:
+    $ref: paths/repo-security-advisory-reports.yaml
+  /repos/{owner}/{repo}/security-advisories/{ghsa_id}:
+    $ref: paths/repo-security-advisory.yaml
+  /repos/{owner}/{repo}/security-advisories/{ghsa_id}/osv:
+    $ref: paths/repo-security-advisory-osv.yaml
+  /repos/{owner}/{repo}/security-advisories/{ghsa_id}/comments:
+    $ref: paths/repo-security-advisory-comments.yaml
+  /repos/{owner}/{repo}/security-advisories/{ghsa_id}/collaborators/{login}:
+    $ref: paths/repo-security-advisory-collaborator.yaml
+  /repos/{owner}/{repo}/private-vulnerability-reporting:
+    $ref: paths/repo-private-vulnerability-reporting.yaml
   /repos/{owner}/{repo}/secret-scanning/findings:
     $ref: paths/repo-secret-findings.yaml
   /repos/{owner}/{repo}/secret-scanning/findings/{finding_id}:
@@ -1311,6 +1331,7 @@ components:
             repo:status: Set commit statuses, as CI does, and read the code they are about.
             org:webhooks: See and manage orgs' webhooks.
             repo:runners: See, register and remove repositories' Actions runners.
+            repo:advisories: Read and decide private vulnerability reports and the repo's security advisories, and read your own reports.
             repo:findings: Upload and read CI's lint and security findings, as CI does, and read the code they are about.
             org:runners: See, register and remove orgs' Actions runners.
             org:graph: See and set orgs' code graph settings, such as their private Go modules.
@@ -1659,6 +1680,12 @@ components:
       in: path
       required: true
       schema: {type: integer, format: int64, minimum: 1}
+    GhsaIDParam:
+      name: ghsa_id
+      in: path
+      required: true
+      description: A security advisory's id, HGSA-xxxx-xxxx-xxxx.
+      schema: {type: string, pattern: '^HGSA(-[23456789cfghjmpqrvwx]{4}){3}$'}
     ChatMessageIDParam:
       name: message_id
       in: path
@@ -2930,6 +2957,36 @@ components:
       $ref: components/users.yaml#/AddSSHKey
     SecretScanning:
       $ref: components/repos.yaml#/SecretScanning
+    AdvisoryState:
+      $ref: components/advisories.yaml#/AdvisoryState
+    AdvisorySeverity:
+      $ref: components/advisories.yaml#/AdvisorySeverity
+    AdvisoryEcosystem:
+      $ref: components/advisories.yaml#/AdvisoryEcosystem
+    AdvisoryPackage:
+      $ref: components/advisories.yaml#/AdvisoryPackage
+    AdvisoryVulnerability:
+      $ref: components/advisories.yaml#/AdvisoryVulnerability
+    AdvisoryCVSS:
+      $ref: components/advisories.yaml#/AdvisoryCVSS
+    SecurityAdvisory:
+      $ref: components/advisories.yaml#/SecurityAdvisory
+    SecurityAdvisoryPage:
+      $ref: components/advisories.yaml#/SecurityAdvisoryPage
+    CreateSecurityAdvisory:
+      $ref: components/advisories.yaml#/CreateSecurityAdvisory
+    UpdateSecurityAdvisory:
+      $ref: components/advisories.yaml#/UpdateSecurityAdvisory
+    SecurityAdvisoryComment:
+      $ref: components/advisories.yaml#/SecurityAdvisoryComment
+    SecurityAdvisoryCommentList:
+      $ref: components/advisories.yaml#/SecurityAdvisoryCommentList
+    CreateSecurityAdvisoryComment:
+      $ref: components/advisories.yaml#/CreateSecurityAdvisoryComment
+    PrivateVulnerabilityReporting:
+      $ref: components/advisories.yaml#/PrivateVulnerabilityReporting
+    OSVRecord:
+      $ref: components/advisories.yaml#/OSVRecord
     SecretFinding:
       $ref: components/repos.yaml#/SecretFinding
     SecretFindingList:

@@ -188,7 +188,9 @@ SELECT count(*) FROM (
       OR EXISTS (SELECT 1 FROM principals x WHERE x.id = n.access_agent_id AND x.deleted_at IS NULL)
       OR hagane_token_approval_label(n.access_token_approval_id) IS NOT NULL
       OR EXISTS (SELECT 1 FROM releases x JOIN repos y ON y.id = x.repo_id AND y.deleted_at IS NULL
-        WHERE x.id = n.release_id AND NOT x.draft AND 'repo.contents.read' = ANY(hagane_request_repo_perms(y.id))))
+        WHERE x.id = n.release_id AND NOT x.draft AND 'repo.contents.read' = ANY(hagane_request_repo_perms(y.id)))
+      OR EXISTS (SELECT 1 FROM security_advisories x JOIN repos y ON y.id = x.repo_id AND y.deleted_at IS NULL
+        JOIN orgs z ON z.id = y.org_id AND z.deleted_at IS NULL WHERE x.id = n.advisory_id))
     AND (NOT $1::boolean OR n.reason = ANY(hagane_chat_reasons()))
   LIMIT $2::int) x
 `
@@ -240,7 +242,10 @@ SELECT n.subject::uuid AS subject, n.conversation_id, n.reason, n.state, n.event
            hagane_token_approval_label(n.access_token_approval_id), '')::text AS access_name,
   -- A release (00268): its tag and title, and its repo.
   coalesce(rl.tag, '')::text AS release_tag, coalesce(nullif(rl.title, ''), rl.tag, '')::text AS release_title,
-  coalesce(rlo.login || '/' || rlr.name, '')::text AS release_repo
+  coalesce(rlo.login || '/' || rlr.name, '')::text AS release_repo,
+  -- A security advisory (00340): its id and summary, and its repo.
+  coalesce(sa.ghsa_id, '')::text AS advisory_ghsa_id, coalesce(sa.summary, '')::text AS advisory_summary,
+  coalesce(sa.state, '')::text AS advisory_state, coalesce(sao.login || '/' || sar.name, '')::text AS advisory_repo
 FROM notifications n
 LEFT JOIN issues i ON i.id = n.issue_id AND i.deleted_at IS NULL
 LEFT JOIN repos r ON r.id = i.repo_id AND r.deleted_at IS NULL LEFT JOIN orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
@@ -253,13 +258,17 @@ LEFT JOIN repos ar ON ar.id = n.access_repo_id AND ar.deleted_at IS NULL LEFT JO
 LEFT JOIN principals aa ON aa.id = n.access_agent_id AND aa.deleted_at IS NULL LEFT JOIN orgs aao ON aao.id = aa.org_id AND aao.deleted_at IS NULL
 LEFT JOIN releases rl ON rl.id = n.release_id AND NOT rl.draft
 LEFT JOIN repos rlr ON rlr.id = rl.repo_id AND rlr.deleted_at IS NULL LEFT JOIN orgs rlo ON rlo.id = rlr.org_id AND rlo.deleted_at IS NULL
+LEFT JOIN security_advisories sa ON sa.id = n.advisory_id
+LEFT JOIN repos sar ON sar.id = sa.repo_id AND sar.deleted_at IS NULL LEFT JOIN orgs sao ON sao.id = sar.org_id AND sao.deleted_at IS NULL
 WHERE n.principal_id = hagane_current_principal() AND n.state = ANY($1::text[])
   AND ((n.issue_id IS NOT NULL AND o.id IS NOT NULL AND (i.kind = 'issue' OR p.issue_id IS NOT NULL))
     OR (n.conversation_id IS NOT NULL AND hagane_chat_reads(n.conversation_id))
     OR ao.id IS NOT NULL OR tao.id IS NOT NULL OR aro.id IS NOT NULL OR aa.id IS NOT NULL
     -- A decision on your token's approval (00246).
     OR hagane_token_approval_label(n.access_token_approval_id) IS NOT NULL
-    OR (rlo.id IS NOT NULL AND 'repo.contents.read' = ANY(hagane_request_repo_perms(rlr.id))))
+    OR (rlo.id IS NOT NULL AND 'repo.contents.read' = ANY(hagane_request_repo_perms(rlr.id)))
+    -- An advisory you still see (its row policy).
+    OR sao.id IS NOT NULL)
   -- Your Hagane conversation (00230): only what you route to chat.
   AND (NOT $2::boolean OR n.reason = ANY(hagane_chat_reasons()))
   AND ($3::timestamptz IS NULL OR (n.updated_at, n.subject) < ($3, $4::uuid))
@@ -301,6 +310,10 @@ type ListNotificationsRow struct {
 	ReleaseTag       string
 	ReleaseTitle     string
 	ReleaseRepo      string
+	AdvisoryGhsaID   string
+	AdvisorySummary  string
+	AdvisoryState    string
+	AdvisoryRepo     string
 }
 
 // The caller's, newest first, of threads and conversations they can still
@@ -347,6 +360,10 @@ func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsPa
 			&i.ReleaseTag,
 			&i.ReleaseTitle,
 			&i.ReleaseRepo,
+			&i.AdvisoryGhsaID,
+			&i.AdvisorySummary,
+			&i.AdvisoryState,
+			&i.AdvisoryRepo,
 		); err != nil {
 			return nil, err
 		}

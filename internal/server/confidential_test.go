@@ -3,6 +3,7 @@ package server_test
 import (
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -23,10 +24,18 @@ const secretWord = "xylophonic"
 // numbers in place of {number}, and gives those whose answer has the word.
 func (h *harness) sweep(token string, numbers ...int64) []string {
 	h.t.Helper()
+	return h.sweepWith(token, nil, numbers...)
+}
+
+// sweepWith is sweep with more path parameters' values (a security
+// advisory's ghsa_id).
+func (h *harness) sweepWith(token string, more map[string]string, numbers ...int64) []string {
+	h.t.Helper()
 	param := regexp.MustCompile(`\{(\w+)\}`)
 	known := map[string]string{"owner": "acme", "org": "acme", "repo": "site", "enterprise": "acme", "login": "dave", "username": "dave",
 		"branch": "main", "ref": "main", "sha": "main", "path": "README.md",
 		"project_number": "1", "view_number": "1", "workflow": "status_closes"}
+	maps.Copy(known, more)
 	var out []string
 	for id, op := range specmeta.Operations {
 		if op.Method != http.MethodGet {

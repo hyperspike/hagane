@@ -117,6 +117,11 @@ permissions:
   repo.graph.settings.write:
     resource: repo
     description: Change the repo's code graph settings, such as fetching its public dependencies.
+  repo.advisories.write:
+    resource: repo
+    description: >-
+      Read and decide private vulnerability reports, make, edit, publish and close the repo's security advisories,
+      add their collaborators, and turn private reporting on or off. Never an agent's.
   repo.secretalerts.read:
     resource: repo
     description: See the repo's secret scanning level and findings (which never hold a secret).
@@ -545,6 +550,8 @@ scopes:
     permissions: [org.webhooks.read, org.webhooks.write, org.integrations.write]
   repo:runners:
     permissions: [repo.runners.write]
+  repo:advisories:
+    permissions: [repo.advisories.write, repo.metadata.read]
   repo:findings:
     permissions: [repo.findings.read, repo.findings.write, repo.contents.read, repo.metadata.read]
   org:runners:
@@ -584,7 +591,7 @@ scopes:
     permissions: [repo.settings.write, repo.delete, repo.restore, repo.transfer,
                   repo.properties.write, repo.collaborators.write, repo.rulesets.write, repo.graph.settings.write,
                   repo.deploykeys.read, repo.deploykeys.write, repo.secretalerts.read, repo.secretalerts.write,
-                  repo.environments.write]
+                  repo.environments.write, repo.advisories.write]
   org:repos:
     permissions: [org.read, org.repos.list, org.repos.create, org.transfers.respond]
   org:members:read:
@@ -690,7 +697,7 @@ roles:
                     repo.properties.write, repo.collaborators.write, repo.rulesets.write, repo.issues.delete,
                     repo.webhooks.read, repo.webhooks.write, repo.runners.write, repo.secrets.write,
                     repo.graph.settings.write, repo.deploykeys.read, repo.deploykeys.write, repo.secretalerts.read, repo.secretalerts.write,
-                    repo.environments.write]
+                    repo.environments.write, repo.advisories.write]
   org:
     # Everyone, signed in or not, holds viewer on every org; what they can
     # see in a listing is still filtered by each repo's visibility.

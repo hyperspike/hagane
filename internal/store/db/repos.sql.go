@@ -234,40 +234,41 @@ func (q *Queries) GetOrg(ctx context.Context, id uuid.UUID) (Org, error) {
 }
 
 const getRepo = `-- name: GetRepo :one
-SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, r.importing, r.import_generation, r.is_template, r.restore_incomplete_at, r.wiki_enabled, r.wiki_gitdb_id, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
+SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, r.importing, r.import_generation, r.is_template, r.restore_incomplete_at, r.wiki_enabled, r.wiki_gitdb_id, r.private_vulnerability_reporting, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
 FROM repos r JOIN orgs o ON o.id = r.org_id
 WHERE r.id = $1
 `
 
 type GetRepoRow struct {
-	ID                  uuid.UUID
-	EnterpriseID        uuid.UUID
-	OrgID               uuid.UUID
-	Name                string
-	Description         string
-	Visibility          string
-	DefaultBranch       string
-	ObjectFormat        string
-	Archived            bool
-	Version             int64
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
-	DeletedAt           *time.Time
-	GitdbID             *int64
-	DeletedWithOrg      bool
-	Properties          []byte
-	Topics              []string
-	ForkOf              *uuid.UUID
-	ForkRoot            *uuid.UUID
-	Importing           bool
-	ImportGeneration    *int64
-	IsTemplate          bool
-	RestoreIncompleteAt *time.Time
-	WikiEnabled         bool
-	WikiGitdbID         *int64
-	OwnerLogin          string
-	GitdbOrg            string
-	OwnerUser           *uuid.UUID
+	ID                            uuid.UUID
+	EnterpriseID                  uuid.UUID
+	OrgID                         uuid.UUID
+	Name                          string
+	Description                   string
+	Visibility                    string
+	DefaultBranch                 string
+	ObjectFormat                  string
+	Archived                      bool
+	Version                       int64
+	CreatedAt                     time.Time
+	UpdatedAt                     time.Time
+	DeletedAt                     *time.Time
+	GitdbID                       *int64
+	DeletedWithOrg                bool
+	Properties                    []byte
+	Topics                        []string
+	ForkOf                        *uuid.UUID
+	ForkRoot                      *uuid.UUID
+	Importing                     bool
+	ImportGeneration              *int64
+	IsTemplate                    bool
+	RestoreIncompleteAt           *time.Time
+	WikiEnabled                   bool
+	WikiGitdbID                   *int64
+	PrivateVulnerabilityReporting bool
+	OwnerLogin                    string
+	GitdbOrg                      string
+	OwnerUser                     *uuid.UUID
 }
 
 func (q *Queries) GetRepo(ctx context.Context, id uuid.UUID) (GetRepoRow, error) {
@@ -299,6 +300,7 @@ func (q *Queries) GetRepo(ctx context.Context, id uuid.UUID) (GetRepoRow, error)
 		&i.RestoreIncompleteAt,
 		&i.WikiEnabled,
 		&i.WikiGitdbID,
+		&i.PrivateVulnerabilityReporting,
 		&i.OwnerLogin,
 		&i.GitdbOrg,
 		&i.OwnerUser,
@@ -345,7 +347,7 @@ func (q *Queries) ListDeletedBranches(ctx context.Context, arg ListDeletedBranch
 }
 
 const listForks = `-- name: ListForks :many
-SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, r.importing, r.import_generation, r.is_template, r.restore_incomplete_at, r.wiki_enabled, r.wiki_gitdb_id, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
+SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, r.importing, r.import_generation, r.is_template, r.restore_incomplete_at, r.wiki_enabled, r.wiki_gitdb_id, r.private_vulnerability_reporting, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
 FROM repos r JOIN orgs o ON o.id = r.org_id
 WHERE r.fork_of = $1 AND r.deleted_at IS NULL
   AND (o.login, r.name) > ($2::text, $3::text)
@@ -362,34 +364,35 @@ type ListForksParams struct {
 }
 
 type ListForksRow struct {
-	ID                  uuid.UUID
-	EnterpriseID        uuid.UUID
-	OrgID               uuid.UUID
-	Name                string
-	Description         string
-	Visibility          string
-	DefaultBranch       string
-	ObjectFormat        string
-	Archived            bool
-	Version             int64
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
-	DeletedAt           *time.Time
-	GitdbID             *int64
-	DeletedWithOrg      bool
-	Properties          []byte
-	Topics              []string
-	ForkOf              *uuid.UUID
-	ForkRoot            *uuid.UUID
-	Importing           bool
-	ImportGeneration    *int64
-	IsTemplate          bool
-	RestoreIncompleteAt *time.Time
-	WikiEnabled         bool
-	WikiGitdbID         *int64
-	OwnerLogin          string
-	GitdbOrg            string
-	OwnerUser           *uuid.UUID
+	ID                            uuid.UUID
+	EnterpriseID                  uuid.UUID
+	OrgID                         uuid.UUID
+	Name                          string
+	Description                   string
+	Visibility                    string
+	DefaultBranch                 string
+	ObjectFormat                  string
+	Archived                      bool
+	Version                       int64
+	CreatedAt                     time.Time
+	UpdatedAt                     time.Time
+	DeletedAt                     *time.Time
+	GitdbID                       *int64
+	DeletedWithOrg                bool
+	Properties                    []byte
+	Topics                        []string
+	ForkOf                        *uuid.UUID
+	ForkRoot                      *uuid.UUID
+	Importing                     bool
+	ImportGeneration              *int64
+	IsTemplate                    bool
+	RestoreIncompleteAt           *time.Time
+	WikiEnabled                   bool
+	WikiGitdbID                   *int64
+	PrivateVulnerabilityReporting bool
+	OwnerLogin                    string
+	GitdbOrg                      string
+	OwnerUser                     *uuid.UUID
 }
 
 func (q *Queries) ListForks(ctx context.Context, arg ListForksParams) ([]ListForksRow, error) {
@@ -432,6 +435,7 @@ func (q *Queries) ListForks(ctx context.Context, arg ListForksParams) ([]ListFor
 			&i.RestoreIncompleteAt,
 			&i.WikiEnabled,
 			&i.WikiGitdbID,
+			&i.PrivateVulnerabilityReporting,
 			&i.OwnerLogin,
 			&i.GitdbOrg,
 			&i.OwnerUser,
@@ -447,7 +451,7 @@ func (q *Queries) ListForks(ctx context.Context, arg ListForksParams) ([]ListFor
 }
 
 const listOrgRepos = `-- name: ListOrgRepos :many
-SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, r.importing, r.import_generation, r.is_template, r.restore_incomplete_at, r.wiki_enabled, r.wiki_gitdb_id, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
+SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, r.importing, r.import_generation, r.is_template, r.restore_incomplete_at, r.wiki_enabled, r.wiki_gitdb_id, r.private_vulnerability_reporting, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
 FROM repos r JOIN orgs o ON o.id = r.org_id
 WHERE r.org_id = $1
   AND (r.deleted_at IS NOT NULL) = $2::boolean
@@ -466,34 +470,35 @@ type ListOrgReposParams struct {
 }
 
 type ListOrgReposRow struct {
-	ID                  uuid.UUID
-	EnterpriseID        uuid.UUID
-	OrgID               uuid.UUID
-	Name                string
-	Description         string
-	Visibility          string
-	DefaultBranch       string
-	ObjectFormat        string
-	Archived            bool
-	Version             int64
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
-	DeletedAt           *time.Time
-	GitdbID             *int64
-	DeletedWithOrg      bool
-	Properties          []byte
-	Topics              []string
-	ForkOf              *uuid.UUID
-	ForkRoot            *uuid.UUID
-	Importing           bool
-	ImportGeneration    *int64
-	IsTemplate          bool
-	RestoreIncompleteAt *time.Time
-	WikiEnabled         bool
-	WikiGitdbID         *int64
-	OwnerLogin          string
-	GitdbOrg            string
-	OwnerUser           *uuid.UUID
+	ID                            uuid.UUID
+	EnterpriseID                  uuid.UUID
+	OrgID                         uuid.UUID
+	Name                          string
+	Description                   string
+	Visibility                    string
+	DefaultBranch                 string
+	ObjectFormat                  string
+	Archived                      bool
+	Version                       int64
+	CreatedAt                     time.Time
+	UpdatedAt                     time.Time
+	DeletedAt                     *time.Time
+	GitdbID                       *int64
+	DeletedWithOrg                bool
+	Properties                    []byte
+	Topics                        []string
+	ForkOf                        *uuid.UUID
+	ForkRoot                      *uuid.UUID
+	Importing                     bool
+	ImportGeneration              *int64
+	IsTemplate                    bool
+	RestoreIncompleteAt           *time.Time
+	WikiEnabled                   bool
+	WikiGitdbID                   *int64
+	PrivateVulnerabilityReporting bool
+	OwnerLogin                    string
+	GitdbOrg                      string
+	OwnerUser                     *uuid.UUID
 }
 
 // One page of an org's repos by name, live or deleted, holding the
@@ -540,6 +545,7 @@ func (q *Queries) ListOrgRepos(ctx context.Context, arg ListOrgReposParams) ([]L
 			&i.RestoreIncompleteAt,
 			&i.WikiEnabled,
 			&i.WikiGitdbID,
+			&i.PrivateVulnerabilityReporting,
 			&i.OwnerLogin,
 			&i.GitdbOrg,
 			&i.OwnerUser,
@@ -625,7 +631,7 @@ func (q *Queries) PutIdempotencyKey(ctx context.Context, arg PutIdempotencyKeyPa
 }
 
 const repoByName = `-- name: RepoByName :one
-SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, r.importing, r.import_generation, r.is_template, r.restore_incomplete_at, r.wiki_enabled, r.wiki_gitdb_id, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
+SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, r.importing, r.import_generation, r.is_template, r.restore_incomplete_at, r.wiki_enabled, r.wiki_gitdb_id, r.private_vulnerability_reporting, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
 FROM repos r JOIN orgs o ON o.id = r.org_id
 WHERE lower(o.login) = lower($1::text) AND lower(r.name) = lower($2::text) AND r.deleted_at IS NULL
 `
@@ -636,34 +642,35 @@ type RepoByNameParams struct {
 }
 
 type RepoByNameRow struct {
-	ID                  uuid.UUID
-	EnterpriseID        uuid.UUID
-	OrgID               uuid.UUID
-	Name                string
-	Description         string
-	Visibility          string
-	DefaultBranch       string
-	ObjectFormat        string
-	Archived            bool
-	Version             int64
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
-	DeletedAt           *time.Time
-	GitdbID             *int64
-	DeletedWithOrg      bool
-	Properties          []byte
-	Topics              []string
-	ForkOf              *uuid.UUID
-	ForkRoot            *uuid.UUID
-	Importing           bool
-	ImportGeneration    *int64
-	IsTemplate          bool
-	RestoreIncompleteAt *time.Time
-	WikiEnabled         bool
-	WikiGitdbID         *int64
-	OwnerLogin          string
-	GitdbOrg            string
-	OwnerUser           *uuid.UUID
+	ID                            uuid.UUID
+	EnterpriseID                  uuid.UUID
+	OrgID                         uuid.UUID
+	Name                          string
+	Description                   string
+	Visibility                    string
+	DefaultBranch                 string
+	ObjectFormat                  string
+	Archived                      bool
+	Version                       int64
+	CreatedAt                     time.Time
+	UpdatedAt                     time.Time
+	DeletedAt                     *time.Time
+	GitdbID                       *int64
+	DeletedWithOrg                bool
+	Properties                    []byte
+	Topics                        []string
+	ForkOf                        *uuid.UUID
+	ForkRoot                      *uuid.UUID
+	Importing                     bool
+	ImportGeneration              *int64
+	IsTemplate                    bool
+	RestoreIncompleteAt           *time.Time
+	WikiEnabled                   bool
+	WikiGitdbID                   *int64
+	PrivateVulnerabilityReporting bool
+	OwnerLogin                    string
+	GitdbOrg                      string
+	OwnerUser                     *uuid.UUID
 }
 
 // A repo by owner and name, as the caller sees it.
@@ -696,6 +703,7 @@ func (q *Queries) RepoByName(ctx context.Context, arg RepoByNameParams) (RepoByN
 		&i.RestoreIncompleteAt,
 		&i.WikiEnabled,
 		&i.WikiGitdbID,
+		&i.PrivateVulnerabilityReporting,
 		&i.OwnerLogin,
 		&i.GitdbOrg,
 		&i.OwnerUser,
@@ -717,7 +725,7 @@ func (q *Queries) RequestRepoPerms(ctx context.Context, repoID uuid.UUID) ([]str
 const restoreRepo = `-- name: RestoreRepo :one
 UPDATE repos SET deleted_at = NULL, version = version + 1, updated_at = $1
 WHERE id = $2 AND deleted_at IS NOT NULL
-RETURNING id, enterprise_id, org_id, name, description, visibility, default_branch, object_format, archived, version, created_at, updated_at, deleted_at, gitdb_id, deleted_with_org, properties, topics, fork_of, fork_root, importing, import_generation, is_template, restore_incomplete_at, wiki_enabled, wiki_gitdb_id
+RETURNING id, enterprise_id, org_id, name, description, visibility, default_branch, object_format, archived, version, created_at, updated_at, deleted_at, gitdb_id, deleted_with_org, properties, topics, fork_of, fork_root, importing, import_generation, is_template, restore_incomplete_at, wiki_enabled, wiki_gitdb_id, private_vulnerability_reporting
 `
 
 type RestoreRepoParams struct {
@@ -754,6 +762,7 @@ func (q *Queries) RestoreRepo(ctx context.Context, arg RestoreRepoParams) (Repo,
 		&i.RestoreIncompleteAt,
 		&i.WikiEnabled,
 		&i.WikiGitdbID,
+		&i.PrivateVulnerabilityReporting,
 	)
 	return i, err
 }
@@ -834,7 +843,7 @@ UPDATE repos SET
   version        = version + 1,
   updated_at     = $7
 WHERE id = $8 AND version = $9
-RETURNING id, enterprise_id, org_id, name, description, visibility, default_branch, object_format, archived, version, created_at, updated_at, deleted_at, gitdb_id, deleted_with_org, properties, topics, fork_of, fork_root, importing, import_generation, is_template, restore_incomplete_at, wiki_enabled, wiki_gitdb_id
+RETURNING id, enterprise_id, org_id, name, description, visibility, default_branch, object_format, archived, version, created_at, updated_at, deleted_at, gitdb_id, deleted_with_org, properties, topics, fork_of, fork_root, importing, import_generation, is_template, restore_incomplete_at, wiki_enabled, wiki_gitdb_id, private_vulnerability_reporting
 `
 
 type UpdateRepoParams struct {
@@ -889,6 +898,7 @@ func (q *Queries) UpdateRepo(ctx context.Context, arg UpdateRepoParams) (Repo, e
 		&i.RestoreIncompleteAt,
 		&i.WikiEnabled,
 		&i.WikiGitdbID,
+		&i.PrivateVulnerabilityReporting,
 	)
 	return i, err
 }
