@@ -79,7 +79,8 @@ func TestAgentRuns(t *testing.T) {
 		Run: ptr("session-42")})
 	want(t, "export the run as CSV", x, err, 200)
 	lines := strings.Split(strings.TrimSpace(string(x.Body)), "\n")
-	if len(lines) != 3 || !strings.HasSuffix(lines[0], ",run") || !strings.HasSuffix(lines[1], ",session-42") {
+	// run, then ent-audit's shredded, after the chain's columns.
+	if len(lines) != 3 || !strings.HasSuffix(lines[0], ",run,shredded") || !strings.HasSuffix(lines[1], ",session-42,") {
 		t.Fatalf("csv %s", x.Body)
 	}
 }
