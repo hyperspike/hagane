@@ -9,7 +9,7 @@ How I read the one line:
 - **"admin"**: the people whose powers the gated operations need: enterprise owners and org owners. Hagane has no instance admins (maintenance-and-upgrades.md §8): the operator's powers are the CLI's, as the schema owner, and stay outside this.
 - **"approval"**: both meanings. The person approves their own risky request with their passkey; and, where the enterprise turns on the two-person rule, a second admin approves it with theirs.
 
-Status: built on `ent-passkeys`. Tried with a software authenticator in Go tests (the real go-webauthn verifier on both ends of the ceremony) and in headless Chromium's virtual authenticator (over CDP) against `hagane serve -fixture`: registering a first and a second passkey through the dialog, and saving the enterprise's policy with one, then cancelling. The two-person approval was tried only in Go tests. Not tried with a hardware key or a platform authenticator.
+Status: on main a89c9856 (migration 00540). Tried with a software authenticator in Go tests (the real go-webauthn verifier on both ends of the ceremony) and in headless Chromium's virtual authenticator (over CDP) against `hagane serve -fixture`: registering a first and a second passkey through the dialog, and saving the enterprise's policy with one, then cancelling. The two-person approval was tried only in Go tests. Not tried with a hardware key or a platform authenticator.
 
 ## 1. Passkeys
 

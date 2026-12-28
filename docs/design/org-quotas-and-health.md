@@ -4,7 +4,7 @@ Two rows of the roadmap's "Enterprise and identity" table:
 - **Storage quotas per org:** one total for everything an org stores, shown to its owners, with a warning before it fills. Over it, uploads and pushes are refused; reads and deletes still work.
 - **An admin health and stats page:** what the cell is running, and whether its parts are well, in one place, as an API operation and an SPA page.
 
-Status: built on `ent-quotas` (migrations 00510–00511), waiting for Dan's review of [Decisions taken](#decisions-taken).
+Status: on main a89c9856 (migrations 00510–00511), waiting for Dan's review of [Decisions taken](#decisions-taken).
 
 ## What there is today
 
