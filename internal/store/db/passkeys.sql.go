@@ -310,18 +310,6 @@ func (q *Queries) MyPasskeys(ctx context.Context) ([]MyPasskeysRow, error) {
 	return items, nil
 }
 
-const mySessionCreated = `-- name: MySessionCreated :one
-SELECT coalesce((SELECT s.created_at FROM hagane_sessions($1::timestamptz) s WHERE s.current), 'epoch')::timestamptz AS created_at
-`
-
-// When the asking session signed in, for or-step-up's fresh sign-in.
-func (q *Queries) MySessionCreated(ctx context.Context, at time.Time) (time.Time, error) {
-	row := q.db.QueryRow(ctx, mySessionCreated, at)
-	var created_at time.Time
-	err := row.Scan(&created_at)
-	return created_at, err
-}
-
 const passkeyApprovals = `-- name: PasskeyApprovals :many
 SELECT id::uuid AS id, login::text AS login, operation::text AS operation, method::text AS method, path::text AS path,
   coalesce(body, '{}')::jsonb AS body, answered_at::timestamptz AS answered_at, expires_at::timestamptz AS expires_at

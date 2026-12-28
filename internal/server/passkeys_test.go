@@ -677,6 +677,57 @@ func TestPasskeyReset(t *testing.T) {
 	}
 }
 
+// TestPasskeyCountsAsStepUp: a passkey check answered for the request
+// stands in for the risky operation's step-up when the sign-in has aged
+// past the max age meanwhile, but never for a session marked for step-up
+// (docs/design/passkey-admin-approval.md §7).
+func TestPasskeyCountsAsStepUp(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	key := newSoftKey(t)
+	// Adding a first passkey is itself a risky operation: an old sign-in
+	// is asked to step up, a recent one isn't.
+	h.idpSession("s-old", 2*time.Hour)
+	reg := h.pk("s-old").must("start", 201, "POST", "/user/passkey-registrations", nil)
+	_, out := h.pk("s-old").do("POST", "/user/passkeys", map[string]any{"registration_id": reg["id"], "credential": key.create(t, reg["options"].(map[string]any))})
+	if out["code"] != "step_up_required" || out["sign_in"] != "/login/acme-idp/step-up" {
+		t.Fatalf("first passkey, old sign-in: %v", out)
+	}
+	h.idpSession("s-new", time.Minute)
+	h.pk("s-new").register(key, "key", nil)
+
+	// setEnterpriseTokenPolicy is x-step-up and x-passkey. Signed in 14
+	// minutes ago (the max age is 15), it asks for the passkey; answered,
+	// the sign-in then ages past the max age.
+	h.idpSession("s-aging", 14*time.Minute)
+	aging := h.pk("s-aging")
+	_, out = aging.do("PUT", "/enterprises/acme/token-policy", tokenPolicy)
+	id, opts := passkeyCheckOf(t, "within the max age", out)
+	aging.must("answer", 200, "POST", "/user/passkey-checks/"+id, map[string]any{"credential": key.get(t, opts)})
+	h.srv.Advance(2 * time.Minute)
+	if _, out := aging.do("PUT", "/enterprises/acme/token-policy", tokenPolicy); out["code"] != "step_up_required" {
+		t.Fatalf("past the max age, no check: %v", out)
+	}
+	if _, out := aging.do("PUT", "/enterprises/acme/token-policy", map[string]any{"max_lifetime_days": 30}, "Passkey-Check", id); out["code"] != "step_up_required" {
+		t.Fatalf("past the max age, a check for another request: %v", out)
+	}
+	aging.must("past the max age, with the check", 200, "PUT", "/enterprises/acme/token-policy", tokenPolicy, "Passkey-Check", id)
+
+	// A session marked for step-up isn't cleared by a passkey.
+	sid := h.idpSession("s-marked", time.Minute)
+	marked := h.pk("s-marked")
+	_, out = marked.do("PUT", "/enterprises/acme/token-policy", tokenPolicy)
+	id, opts = passkeyCheckOf(t, "before the mark", out)
+	marked.must("answer", 200, "POST", "/user/passkey-checks/"+id, map[string]any{"credential": key.get(t, opts)})
+	h.super(`UPDATE credentials SET step_up_after = authenticated_at + interval '1 second' WHERE id = $1`, sid)
+	if _, out := marked.do("PUT", "/enterprises/acme/token-policy", tokenPolicy, "Passkey-Check", id); out["code"] != "step_up_required" {
+		t.Fatalf("marked, with the check: %v", out)
+	}
+	if c := marked.must("the check", 200, "GET", "/user/passkey-checks/"+id, nil); c["state"] != "answered" {
+		t.Fatalf("the check was taken: %v", c)
+	}
+}
+
 // TestPasskeyGatedOperations is the list of x-passkey operations
 // (docs/design/passkey-admin-approval.md §6): a new one is added here,
 // and to the design, on purpose.

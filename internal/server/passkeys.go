@@ -34,7 +34,6 @@ const (
 	passkeyChallengeTTL = 5 * time.Minute  // to answer a check, or finish a registration
 	passkeyAnsweredTTL  = 5 * time.Minute  // to use an answered check
 	passkeyPendingTTL   = time.Hour        // for a second admin to decide
-	passkeyFreshSignIn  = 15 * time.Minute // or-step-up's fresh sign-in
 	maxPasskeys         = 10
 	passkeyEnrolPath    = "/settings/passkeys"
 )
@@ -103,6 +102,37 @@ func (s *Server) requirePasskey(ctx context.Context, mode string) error {
 	return s.passkeyGate(ctx, pr, mode)
 }
 
+// passkeyPeek says whether the request carries a passkey check answered
+// (or approved) for this very request, by this session, still usable,
+// without taking it: authorize asks it before sec-stepup's step-up, which
+// a passkey check satisfies for a risky operation (§7). The gate takes
+// the check afterwards, in the request's transaction.
+func (s *Server) passkeyPeek(ctx context.Context, pr *passkeyRequest) (bool, error) {
+	if pr == nil || pr.meta.Passkey == "" {
+		return false, nil
+	}
+	cred := credentialFrom(ctx)
+	h := strings.TrimSpace(pr.r.Header.Get("Passkey-Check"))
+	if cred == nil || cred.Kind != "session" || h == "" {
+		return false, nil
+	}
+	id, err := uuid.Parse(h)
+	if err != nil {
+		return false, nil
+	}
+	c, err := q(ctx).GetPasskeyCheck(ctx, id)
+	if store.NotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, internalError(err)
+	}
+	digest, _ := requestDigest(pr.meta.ID, pr.r, pr.req)
+	ok := c.CredentialID.String() == cred.ID && c.Kind == "check" && c.Operation == pr.meta.ID && c.RequestDigest == digest &&
+		(c.State == "answered" || c.State == "approved") && c.ExpiresAt.After(s.now())
+	return ok, nil
+}
+
 // passkeyGate is the check (docs/design/passkey-admin-approval.md §2).
 func (s *Server) passkeyGate(ctx context.Context, pr *passkeyRequest, mode string) error {
 	if mode == "" || pr.used != nil {
@@ -153,14 +183,12 @@ func (s *Server) passkeyGate(ctx context.Context, pr *passkeyRequest, mode strin
 		return passkeyProblem(op, "This needs your passkey, and you have none: add one in your settings, then try again.",
 			&api.PasskeyChallenge{Enrol: passkeyEnrolPath})
 	}
-	if mode == "or-step-up" {
-		at, err := q(ctx).MySessionCreated(ctx, s.now())
-		if err != nil {
-			return internalError(err)
-		}
-		if s.now().Sub(at) <= passkeyFreshSignIn {
-			return nil
-		}
+	// A fresh step-up counts as a passkey check on or-step-up operations:
+	// a sign-in at the IdP within the enterprise's step-up max age
+	// (sec-stepup's Credential.AuthenticatedAt), not a session marked for
+	// step-up.
+	if mode == "or-step-up" && !cred.StepUpPending && !cred.AuthenticatedAt.IsZero() && s.now().Sub(cred.AuthenticatedAt) <= cred.StepUpMaxAge {
+		return nil
 	}
 	ch, err := s.issuePasskeyCheck(ctx, pr, op, digest, body, twoPerson)
 	if err != nil {
@@ -171,7 +199,13 @@ func (s *Server) passkeyGate(ctx context.Context, pr *passkeyRequest, mode strin
 	if twoPerson {
 		what = "This is a sensitive action: confirm it with your passkey, and another admin must approve it too."
 	}
-	return passkeyProblem(op, detail+what, ch)
+	prob := passkeyProblem(op, detail+what, ch)
+	// or-step-up: signing in again at the IdP would do too, so the
+	// dialog can offer either.
+	if mode == "or-step-up" && cred.Provider != "" {
+		prob.SignIn = "/login/" + cred.Provider + "/step-up"
+	}
+	return prob
 }
 
 func passkeyProblem(op, detail string, ch *api.PasskeyChallenge) *Problem {

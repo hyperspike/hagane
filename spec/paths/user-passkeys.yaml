@@ -31,6 +31,7 @@ post:
   x-surface: ui
   x-agent: deny
   x-passkey: required
+  x-step-up: true
   x-audit: {event: passkey.registered}
   requestBody:
     required: true

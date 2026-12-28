@@ -377,12 +377,18 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 				return nil, blockedProblem()
 			}
 		}
-		if err := s.stepUp(ctx, meta, operationID); err != nil {
+		// Step-up at the IdP, then a sensitive operation's passkey check
+		// (passkey-admin-approval.md §7). A passkey check answered for
+		// this very request counts as the risky operation's step-up; it
+		// never clears a session marked for step-up.
+		ctx = withPasskeyRequest(ctx, r, req, meta)
+		pk, err := s.passkeyPeek(ctx, passkeyRequestFrom(ctx))
+		if err != nil {
 			return nil, err
 		}
-		// A sensitive operation's passkey check (passkeys.go), once the
-		// caller is known to be allowed it.
-		ctx = withPasskeyRequest(ctx, r, req, meta)
+		if err := s.stepUp(ctx, meta, operationID, pk); err != nil {
+			return nil, err
+		}
 		if err := s.passkeyGate(ctx, passkeyRequestFrom(ctx), meta.Passkey); err != nil {
 			return nil, err
 		}

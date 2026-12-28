@@ -114,21 +114,21 @@ To come from other branches when they land: ent-admin's impersonation start, ent
 
 ## 7. Composing with step-up at the IdP (sec-stepup)
 
-`sec-stepup` (unlanded; docs/design/step-up-ssf-dbsc.md) adds `x-step-up: true`, `specmeta.Operation.StepUp`, `s.requireStepUp`, `403 step_up_required` with `sign_in`, and an SPA dialog. The two are built to sit side by side:
+`sec-stepup` (on main; docs/design/step-up-ssf-dbsc.md) adds `x-step-up: true`, `specmeta.Operation.StepUp`, `s.requireStepUp`, `403 step_up_required` with `sign_in`, and an SPA dialog. The two sit side by side:
 
-- **Shapes match.** Both are spec extensions carried by specgen to a field of `specmeta.Operation`, checked in `authorize` after the permission check, with a handler-level helper, answering a 403 problem with a stable code and a field saying what to do (`sign_in`, `passkey`). Many operations will carry both marks (the IdP, audit and freeze operations).
+- **Shapes match.** Both are spec extensions carried by specgen to a field of `specmeta.Operation`, checked in `authorize` after the permission check, with a handler-level helper, answering a 403 problem with a stable code and a field saying what to do (`sign_in`, `passkey`). Many operations carry both marks (the IdP, audit and freeze operations).
 - **An operation may need both.** Order in `authorize`: frozen, permission, step-up, passkey. A request that needs both first gets `step_up_required`, signs in again, and is then asked for the passkey.
 - **A passkey check counts as a step-up** for the one request it's bound to: phishing-resistant, user-verified and fresh is at least what a re-sign-in proves. It doesn't clear a session *marked* for step-up (by a rule or a shared signal): that is the IdP's to clear.
 - **A fresh step-up counts as a passkey check** only on `or-step-up` operations.
 
-What to reconcile when both land (whichever lands second):
-1. `cmd/specgen/main.go`: both add a field to `op` and `specmeta.Operation` and to the generated line's format; keep both (`StepUp bool`, `Passkey string`).
-2. `internal/server/authz.go`: both add a call before `passedAuthorize`. Make it: `pk, err := s.passkeyPeek(ctx, meta)` (validates the `Passkey-Check` header without taking it); `s.stepUp(ctx, meta, operationID, pk != nil)` skipping the *risky* (not the *marked*) condition when `pk != nil`; then `s.passkeyGate(...)`.
-3. `freshSignIn` in `internal/server/passkeys.go` is a stand-in: a session made within the last 15 minutes. Replace it with sec-stepup's `Credential.AuthenticatedAt` and the enterprise's `StepUpMaxAge`, and give the `or-step-up` 403 a `sign_in` (sec-stepup's `/login/{idp}/step-up`) beside its passkey check, so the dialog can offer either.
-4. Mark `deleteUserPasskey` and `createUserPasskey` `x-step-up: true` too.
-5. `spec/components/problem.yaml`: both edit `Problem` (`sign_in`'s description; `passkey`); keep both.
-6. The SPA: both are openapi-fetch middlewares on `api`, and each acts on its own code only, so they compose as they are. sec-stepup's (`web/src/lib/stepupState.ts`, registered when main.ts imports it) shows `StepUpDialog.vue`, which sends the person to sign in again; this one (`web/src/lib/reauth.ts`, `api.use(reauth)` in main.ts) shows `PasskeyDialog.vue` and repeats the write. openapi-fetch runs `onResponse` last-registered first, so reauth's repeated answer is what stepupState then sees: a repeat refused `step_up_required` still gets its dialog. Keep both lines in main.ts, and both lines in `failure()` (lib/mutate.ts) if this side adds one. Merging the two dialogs into one is optional; nothing needs it.
-7. Op lists: sec-stepup marks many of §6's operations; that's intended.
+Done on `ent-all`, where both are combined:
+1. `cmd/specgen/main.go` keeps both fields of `op` and `specmeta.Operation` (`StepUp bool`, `Passkey string`), and both in the generated line.
+2. `internal/server/authz.go`, after the tenant-key lock and the org block: `withPasskeyRequest`, then `s.passkeyPeek(ctx, pr)`, which checks the `Passkey-Check` header (this session's check, for this operation and request digest, answered or approved, unexpired) without taking it; then `s.stepUp(ctx, meta, operationID, pk)`, which skips the *risky* condition when `pk` but still refuses a *marked* session; then `s.passkeyGate(...)`, which takes the check in the request's transaction.
+3. `freshSignIn` and its query (`MySessionCreated`) are gone: `or-step-up` passes for a session that signed in within the enterprise's `StepUpMaxAge` (`Credential.AuthenticatedAt`) and isn't marked. Its 403 `passkey_required` also carries `sign_in` (`/login/{idp}/step-up`) for a session with an IdP, and `PasskeyDialog.vue` offers "Sign in again instead" beside the passkey. As `deleteUserPasskey` is `x-step-up` too, a session past the max age is asked to step up first, so in practice the `sign_in` shows only for operations marked `or-step-up` without `x-step-up` (none today).
+4. `deleteUserPasskey` and `createUserPasskey` are `x-step-up: true`. Adding a first passkey needs a fresh sign-in; adding another, or removing one, is satisfied by a passkey check too.
+5. `spec/components/problem.yaml` keeps both `sign_in` (its description now names `passkey_required`) and `passkey`.
+6. The SPA: both are openapi-fetch middlewares on `api`, and each acts on its own code only, so they compose as they are. sec-stepup's (`web/src/lib/stepupState.ts`, registered when main.ts imports it) shows `StepUpDialog.vue`, which sends the person to sign in again; this one (`web/src/lib/reauth.ts`, `api.use(reauth)` in main.ts) shows `PasskeyDialog.vue` and repeats the write. openapi-fetch runs `onResponse` last-registered first, so reauth's repeated answer is what stepupState then sees: a repeat refused `step_up_required` still gets its dialog. Both lines stay in main.ts; `failure()` (lib/mutate.ts) has only sec-stepup's. The dialogs stay two.
+7. Op lists: sec-stepup marks many of §6's operations; that's intended. The other ent branches' operations are gated as §6 lists.
 8. Migrations don't overlap (00364–00366 there, 00540–00549 here), and neither touches the other's functions.
 
 ## Decisions taken

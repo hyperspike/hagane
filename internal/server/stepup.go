@@ -28,7 +28,11 @@ var stepUpAllowed = map[string]bool{
 }
 
 // stepUp is the request's step-up check, after it was authorized.
-func (s *Server) stepUp(ctx context.Context, meta specmeta.Operation, operationID string) error {
+// passkeyChecked is a passkey check answered for this very request
+// (passkeyPeek): phishing-resistant, user-verified and fresh, it counts as
+// a risky operation's step-up, but never clears a session marked for one,
+// which is the IdP's to clear (passkey-admin-approval.md §7).
+func (s *Server) stepUp(ctx context.Context, meta specmeta.Operation, operationID string, passkeyChecked bool) error {
 	write := meta.Method != http.MethodGet && meta.Method != http.MethodHead
 	cred := credentialFrom(ctx)
 	if cred == nil || !write {
@@ -37,7 +41,7 @@ func (s *Server) stepUp(ctx context.Context, meta specmeta.Operation, operationI
 	if cred.StepUpPending && !stepUpAllowed[operationID] {
 		return stepUpProblem(cred, "marked")
 	}
-	if meta.StepUp {
+	if meta.StepUp && !passkeyChecked {
 		return s.requireStepUp(ctx)
 	}
 	return nil

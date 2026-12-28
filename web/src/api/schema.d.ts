@@ -15941,8 +15941,8 @@ export interface paths {
         post?: never;
         /**
          * Remove a passkey
-         * @description Needs a passkey check, or a sign-in at your identity provider in the
-         *     last 15 minutes, for a passkey you lost. You can't remove your last one
+         * @description Needs a passkey check, or a sign-in at your identity provider within
+         *     the enterprise's step-up max age, for a passkey you lost. You can't remove your last one
          *     while the enterprise requires one of you: an owner resets you instead.
          *     You're told by email.
          */
@@ -21007,7 +21007,7 @@ export interface components {
             /** @description A stable machine-readable code, e.g. `agent_approval_required` or `passkey_required`. */
             code?: string;
             errors?: components["schemas"]["FieldError"][];
-            /** @description Set with sso_required: where to sign in, such as /login/acme-okta; and with step_up_required: where to sign in again, such as /login/acme-okta/step-up. A client adds its own return_to. */
+            /** @description Set with sso_required: where to sign in, such as /login/acme-okta; with step_up_required: where to sign in again, such as /login/acme-okta/step-up; and with passkey_required on an operation a fresh sign-in also allows (deleteUserPasskey), where to sign in again instead of the passkey check. A client adds its own return_to. */
             sign_in?: string;
             /**
              * Format: uuid

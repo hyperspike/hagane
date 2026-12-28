@@ -121,6 +121,7 @@ async function confirm() {
           <button v-if="!waiting" type="button" class="btn btn-primary" :disabled="busy || !passkeysSupported()" @click="confirm">
             {{ busy ? "Waiting for your passkey…" : "Use my passkey" }}
           </button>
+          <a v-if="prompt.signIn && !waiting" class="btn" :href="prompt.signIn">Sign in again instead</a>
           <button type="button" class="btn" @click="cancel">Cancel</button>
         </div>
       </template>

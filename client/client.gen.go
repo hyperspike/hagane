@@ -15916,7 +15916,7 @@ type Problem struct {
 	// Passkey Set with passkey_required. Either a check to answer (check_id and options: run navigator.credentials.get, post the answer to answerPasskeyCheck, then repeat the request with a Passkey-Check header), or enrol: where to add a passkey first. With neither, a token was refused: do this in the browser.
 	Passkey *PasskeyChallenge `json:"passkey,omitempty"`
 
-	// SignIn Set with sso_required: where to sign in, such as /login/acme-okta; and with step_up_required: where to sign in again, such as /login/acme-okta/step-up. A client adds its own return_to.
+	// SignIn Set with sso_required: where to sign in, such as /login/acme-okta; with step_up_required: where to sign in again, such as /login/acme-okta/step-up; and with passkey_required on an operation a fresh sign-in also allows (deleteUserPasskey), where to sign in again instead of the passkey check. A client adds its own return_to.
 	SignIn *string `json:"sign_in,omitempty"`
 	Status int     `json:"status"`
 	Title  string  `json:"title"`
@@ -35327,8 +35327,8 @@ type ClientInterface interface {
 
 	// DeleteUserPasskey Remove a passkey
 	//
-	// Needs a passkey check, or a sign-in at your identity provider in the
-	// last 15 minutes, for a passkey you lost. You can't remove your last one
+	// Needs a passkey check, or a sign-in at your identity provider within
+	// the enterprise's step-up max age, for a passkey you lost. You can't remove your last one
 	// while the enterprise requires one of you: an owner resets you instead.
 	// You're told by email.
 	//
@@ -57220,8 +57220,8 @@ func (c *Client) CreateUserPasskey(ctx context.Context, body CreateUserPasskeyJS
 
 // DeleteUserPasskey Remove a passkey
 //
-// Needs a passkey check, or a sign-in at your identity provider in the
-// last 15 minutes, for a passkey you lost. You can't remove your last one
+// Needs a passkey check, or a sign-in at your identity provider within
+// the enterprise's step-up max age, for a passkey you lost. You can't remove your last one
 // while the enterprise requires one of you: an owner resets you instead.
 // You're told by email.
 //
@@ -120039,8 +120039,8 @@ type ClientWithResponsesInterface interface {
 
 	// DeleteUserPasskeyWithResponse Remove a passkey
 	//
-	// Needs a passkey check, or a sign-in at your identity provider in the
-	// last 15 minutes, for a passkey you lost. You can't remove your last one
+	// Needs a passkey check, or a sign-in at your identity provider within
+	// the enterprise's step-up max age, for a passkey you lost. You can't remove your last one
 	// while the enterprise requires one of you: an owner resets you instead.
 	// You're told by email.
 	//
@@ -192030,8 +192030,8 @@ func (c *ClientWithResponses) CreateUserPasskeyWithResponse(ctx context.Context,
 
 // DeleteUserPasskeyWithResponse Remove a passkey
 //
-// Needs a passkey check, or a sign-in at your identity provider in the
-// last 15 minutes, for a passkey you lost. You can't remove your last one
+// Needs a passkey check, or a sign-in at your identity provider within
+// the enterprise's step-up max age, for a passkey you lost. You can't remove your last one
 // while the enterprise requires one of you: an owner resets you instead.
 // You're told by email.
 //

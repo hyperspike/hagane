@@ -19,7 +19,7 @@ Problem:
       items: {$ref: '#/FieldError'}
     sign_in:
       type: string
-      description: 'Set with sso_required: where to sign in, such as /login/acme-okta; and with step_up_required: where to sign in again, such as /login/acme-okta/step-up. A client adds its own return_to.'
+      description: 'Set with sso_required: where to sign in, such as /login/acme-okta; with step_up_required: where to sign in again, such as /login/acme-okta/step-up; and with passkey_required on an operation a fresh sign-in also allows (deleteUserPasskey), where to sign in again instead of the passkey check. A client adds its own return_to.'
     approval_id:
       type: string
       format: uuid

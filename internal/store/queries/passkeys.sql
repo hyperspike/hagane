@@ -99,10 +99,6 @@ FROM hagane_member_passkeys(sqlc.arg(login)::text);
 SELECT principal_id::uuid AS principal_id, removed::int AS removed
 FROM hagane_reset_passkeys(sqlc.arg(login)::text, sqlc.arg(at)::timestamptz);
 
--- name: MySessionCreated :one
--- When the asking session signed in, for or-step-up's fresh sign-in.
-SELECT coalesce((SELECT s.created_at FROM hagane_sessions(sqlc.arg(at)::timestamptz) s WHERE s.current), 'epoch')::timestamptz AS created_at;
-
 -- name: UsePasskeyRegistration :one
 -- Takes a registration's challenge: once, by the session that began it, in time.
 UPDATE passkey_checks SET state = 'used', used_at = sqlc.arg(at)::timestamptz
