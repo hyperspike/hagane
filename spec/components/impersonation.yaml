@@ -1,0 +1,46 @@
+Impersonation:
+  type: object
+  description: An admin's browser session seeing Hagane as one of the enterprise's people, for a reason and a while.
+  required: [id, admin, subject, mode, reason, active, started_at, ends_at]
+  properties:
+    id: {type: string, format: uuid}
+    admin: {type: string, description: Who impersonates (login).}
+    subject: {type: string, description: Whom (login).}
+    mode: {$ref: '#/ImpersonationMode'}
+    reason: {type: string}
+    active: {type: boolean}
+    started_at: {type: string, format: date-time}
+    ends_at: {type: string, format: date-time, description: When it ends on its own.}
+    ended_at: {type: string, format: date-time, description: When it was ended early.}
+    ended_by: {type: string, description: Who ended it early (login).}
+ImpersonationMode:
+  type: string
+  enum: [read, act]
+  x-enum-varnames: [ImpersonationRead, ImpersonationAct]
+  description: 'read: look only, every write refused. act: act as the person, which needs enterprise.impersonation.act.'
+ImpersonationPage:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      items: {$ref: '#/Impersonation'}
+    next_cursor: {type: string}
+StartImpersonation:
+  type: object
+  required: [login, reason]
+  properties:
+    login: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$', description: 'A person of the enterprise: not a bot or an agent, not frozen, not yourself, not an admin who impersonates.'}
+    reason: {type: string, minLength: 20, maxLength: 2000, description: 'Why: in the audit log, and in what the person is told.'}
+    minutes: {type: integer, minimum: 1, maximum: 60, default: 30, description: How long it lasts. It can't be extended.}
+    mode: {$ref: '#/ImpersonationMode'}
+CurrentImpersonation:
+  type: object
+  description: The impersonation this session is in.
+  required: [id, by, mode, reason, ends_at]
+  properties:
+    id: {type: string, format: uuid}
+    by: {type: string, description: The admin (login).}
+    mode: {$ref: '#/ImpersonationMode'}
+    reason: {type: string}
+    ends_at: {type: string, format: date-time}

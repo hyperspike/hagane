@@ -127,6 +127,11 @@ tags:
       for the enterprise's retention, then is purged; a legal hold stops
       that for what it covers, and stops the audit log being pruned, until
       it is released.
+  - name: moderation
+    description: |
+      Abuse reports and what is done about them: a queue for each repo's
+      maintainers and one for the enterprise's admins, hidden comments,
+      and people blocked from an org.
   - name: workloads
     description: |
       Bots and agents. Each belongs to an org and is a member of it, and
@@ -6175,6 +6180,488 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         '409':
           $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/impersonations:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: listImpersonations
+      summary: List the enterprise's impersonations
+      description: Newest first.
+      tags:
+        - security
+      x-permission: enterprise.impersonation.read
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - name: active
+          in: query
+          description: Only those still active.
+          schema:
+            type: boolean
+            default: false
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of impersonations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImpersonationPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: startImpersonation
+      summary: See Hagane as one of the enterprise's people
+      description: |
+        From now until it ends, this browser session's requests run as the
+        person: you see what they see. read (the default) refuses every write;
+        act acts as them, and needs enterprise.impersonation.act. Neither ever
+        reaches their credentials, tokens, keys or security settings. It lasts
+        up to 60 minutes and can't be extended; it is audited with you as the
+        actor and them as on_behalf_of, and they are told at once, on their
+        security page and by email. Only a person may, from their own browser
+        session. 409 active when you have one already; 409 not_allowed for
+        yourself, a frozen person, or an admin who impersonates.
+      tags:
+        - security
+      x-permission: enterprise.impersonation.write
+      x-surface: ui
+      x-agent: deny
+      x-audit:
+        event: impersonation.started
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartImpersonation'
+      responses:
+        '201':
+          description: Started.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Impersonation'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/impersonations/{impersonation_id}/end:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/ImpersonationIDParam'
+    post:
+      operationId: endEnterpriseImpersonation
+      summary: End an impersonation
+      description: Yours, or anyone's. Ending one that has ended changes nothing.
+      tags:
+        - security
+      x-permission: enterprise.impersonation.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: impersonation.ended
+      responses:
+        '200':
+          description: The impersonation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Impersonation'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/impersonation:
+    delete:
+      operationId: endMyImpersonation
+      summary: End the impersonation this session is in
+      description: Back to your own view. 404 when this session isn't impersonating.
+      tags:
+        - security
+      x-permission: user.read
+      x-surface: ui
+      x-agent: deny
+      x-audit:
+        event: impersonation.ended
+      responses:
+        '200':
+          description: The impersonation, ended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Impersonation'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /abuse-reports:
+    post:
+      operationId: createAbuseReport
+      summary: Report content or a person
+      description: |
+        A repo, an issue or pull request, a comment, a person or a package you
+        can see. It goes to the repo's maintainers when it is about a thread or
+        a comment and is abuse, off_topic or other; everything else goes to the
+        enterprise's admins. Only a person reports: never a bot or an agent. 10
+        an hour and 50 a day (429), and one open report of yours per target
+        (409).
+      tags:
+        - moderation
+      x-permission: abuse.report
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: abuse.report.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAbuseReport'
+      responses:
+        '201':
+          description: Reported.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AbuseReport'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/abuse-reports:
+    get:
+      operationId: listMyAbuseReports
+      summary: List your reports
+      description: Newest first, with their state.
+      tags:
+        - moderation
+      x-permission: abuse.report
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of reports.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AbuseReportPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/abuse-reports:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listRepoAbuseReports
+      summary: List the reports for the repo's maintainers
+      description: Newest first; those routed to the maintainers, about threads you can read.
+      tags:
+        - moderation
+      x-permission: repo.issues.triage
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - $ref: '#/components/parameters/AbuseReportStateFilterParam'
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of reports.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AbuseReportPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/abuse-reports/{report_id}/decision:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/AbuseReportIDParam'
+    post:
+      operationId: decideRepoAbuseReport
+      summary: Decide a report as a maintainer
+      description: |
+        Resolve it, with an action or none, or dismiss it; once. hide needs a
+        comment; lock a thread; block needs org.members.write in the repo's
+        org; suspend is for admins. 409 decided when it has been.
+      tags:
+        - moderation
+      x-permission: repo.issues.triage
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: abuse.report.decided
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecideAbuseReport'
+      responses:
+        '200':
+          description: The report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AbuseReport'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/abuse-reports/{report_id}/escalate:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/AbuseReportIDParam'
+    post:
+      operationId: escalateRepoAbuseReport
+      summary: Hand a report to the enterprise's admins
+      description: It leaves the maintainers' queue, open. 409 decided when it has been decided.
+      tags:
+        - moderation
+      x-permission: repo.issues.triage
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: abuse.report.escalated
+      responses:
+        '200':
+          description: The report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AbuseReport'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/abuse-reports:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: listEnterpriseAbuseReports
+      summary: List the enterprise's reports
+      description: Newest first; both routes unless route says one.
+      tags:
+        - moderation
+      x-permission: enterprise.abuse.read
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - $ref: '#/components/parameters/AbuseReportStateFilterParam'
+        - name: route
+          in: query
+          schema:
+            $ref: '#/components/schemas/AbuseRoute'
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of reports.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AbuseReportPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/abuse-reports/{report_id}/decision:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/AbuseReportIDParam'
+    post:
+      operationId: decideEnterpriseAbuseReport
+      summary: Decide a report as an admin
+      description: |
+        Any report of the enterprise, either route. Resolve it, with an action
+        or none, or dismiss it; once. suspend freezes the account in the
+        enterprise and needs enterprise.security.write too. 409 decided when it
+        has been.
+      tags:
+        - moderation
+      x-permission: enterprise.abuse.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: abuse.report.decided
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecideAbuseReport'
+      responses:
+        '200':
+          description: The report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AbuseReport'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+      - $ref: '#/components/parameters/IssueCommentIDParam'
+    put:
+      operationId: hideIssueComment
+      summary: Hide a comment
+      description: Shown collapsed to everyone, with the reason; anyone who reads it can still open it. Hiding again sets the reason.
+      tags:
+        - moderation
+      x-permission: repo.issues.triage
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: issue.comment.hidden
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HideComment'
+      responses:
+        '204':
+          description: Hidden.
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: unhideIssueComment
+      summary: Show a hidden comment again
+      tags:
+        - moderation
+      x-permission: repo.issues.triage
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: issue.comment.unhidden
+      responses:
+        '204':
+          description: Shown, or wasn't hidden.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/blocks:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listOrgBlocks
+      summary: List the people blocked from the org
+      tags:
+        - moderation
+      x-permission: org.members.write
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: Who is blocked, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgBlockList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/blocks/{login}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/LoginParam'
+    put:
+      operationId: blockOrgPerson
+      summary: Block someone from the org
+      description: |
+        They still read what anyone may, but every write they make in the org,
+        its repos and its projects is refused (403 blocked), as is every write
+        an agent makes for them. Not an org member (409 member: freeze them in
+        the org instead). Blocking again changes nothing.
+      tags:
+        - moderation
+      x-permission: org.members.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.block.added
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BlockOrgPerson'
+      responses:
+        '204':
+          description: Blocked.
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: unblockOrgPerson
+      summary: Unblock someone from the org
+      tags:
+        - moderation
+      x-permission: org.members.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.block.removed
+      responses:
+        '204':
+          description: Unblocked, or wasn't blocked.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/overrides/{override_id}/end:
@@ -27628,6 +28115,9 @@ components:
             legal:read: See the enterprise's legal holds and retention.
             legal:admin: Place and release legal holds.
             overrides: Start and end emergency overrides, and see them.
+            impersonation: See the enterprise's impersonations, and end them. Starting one needs a browser session.
+            enterprise:abuse: See and decide the enterprise's abuse reports.
+            abuse:report: Report content or a person, and see your reports.
             issues:read: Read issues, their comments, labels and milestones.
             issues:confidential: Read confidential issues, as far as your role allows. No other scope grants this.
             issues:write: Open, comment on, triage and delete issues, as far as your role allows; manage labels and milestones.
@@ -27782,6 +28272,37 @@ components:
       schema:
         type: string
         format: uuid
+    ImpersonationIDParam:
+      name: impersonation_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    AbuseReportIDParam:
+      name: report_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    AbuseReportStateFilterParam:
+      name: state
+      in: query
+      description: Open (the default), resolved, dismissed, or all.
+      schema:
+        type: string
+        enum:
+          - open
+          - resolved
+          - dismissed
+          - all
+        default: open
+        x-enum-varnames:
+          - ReportsOpen
+          - ReportsResolved
+          - ReportsDismissed
+          - ReportsAll
     LegalHoldParam:
       name: hold_id
       in: path
@@ -29645,6 +30166,401 @@ components:
           maximum: 240
           default: 60
           description: How long it lasts.
+    Impersonation:
+      type: object
+      description: An admin's browser session seeing Hagane as one of the enterprise's people, for a reason and a while.
+      required:
+        - id
+        - admin
+        - subject
+        - mode
+        - reason
+        - active
+        - started_at
+        - ends_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        admin:
+          type: string
+          description: Who impersonates (login).
+        subject:
+          type: string
+          description: Whom (login).
+        mode:
+          $ref: '#/components/schemas/ImpersonationMode'
+        reason:
+          type: string
+        active:
+          type: boolean
+        started_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+          description: When it ends on its own.
+        ended_at:
+          type: string
+          format: date-time
+          description: When it was ended early.
+        ended_by:
+          type: string
+          description: Who ended it early (login).
+    ImpersonationMode:
+      type: string
+      enum:
+        - read
+        - act
+      x-enum-varnames:
+        - ImpersonationRead
+        - ImpersonationAct
+      description: 'read: look only, every write refused. act: act as the person, which needs enterprise.impersonation.act.'
+    ImpersonationPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Impersonation'
+        next_cursor:
+          type: string
+    StartImpersonation:
+      type: object
+      required:
+        - login
+        - reason
+      properties:
+        login:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$
+          description: 'A person of the enterprise: not a bot or an agent, not frozen, not yourself, not an admin who impersonates.'
+        reason:
+          type: string
+          minLength: 20
+          maxLength: 2000
+          description: 'Why: in the audit log, and in what the person is told.'
+        minutes:
+          type: integer
+          minimum: 1
+          maximum: 60
+          default: 30
+          description: How long it lasts. It can't be extended.
+        mode:
+          $ref: '#/components/schemas/ImpersonationMode'
+    CurrentImpersonation:
+      type: object
+      description: The impersonation this session is in.
+      required:
+        - id
+        - by
+        - mode
+        - reason
+        - ends_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        by:
+          type: string
+          description: The admin (login).
+        mode:
+          $ref: '#/components/schemas/ImpersonationMode'
+        reason:
+          type: string
+        ends_at:
+          type: string
+          format: date-time
+    AbuseCategory:
+      type: string
+      enum:
+        - spam
+        - malware
+        - abuse
+        - off_topic
+        - sensitive_data
+        - copyright
+        - tos
+        - other
+      x-enum-varnames:
+        - AbuseSpam
+        - AbuseMalware
+        - AbuseAbuse
+        - AbuseOffTopic
+        - AbuseSensitiveData
+        - AbuseCopyright
+        - AbuseTos
+        - AbuseOther
+      description: |
+        spam; malware; abuse (harassment, hate, threats); off_topic;
+        sensitive_data (personal data, doxxing); copyright; tos (another breach
+        of the terms of service); other (details required).
+    AbuseTargetKind:
+      type: string
+      enum:
+        - repo
+        - issue
+        - comment
+        - user
+        - package
+      x-enum-varnames:
+        - AbuseTargetRepo
+        - AbuseTargetIssue
+        - AbuseTargetComment
+        - AbuseTargetUser
+        - AbuseTargetPackage
+    AbuseTarget:
+      type: object
+      description: |
+        What is reported. repo: repo. issue: repo and number (an issue or a
+        pull request). comment: repo, number and comment_id. user: login.
+        package: repo and package (the image below the repo, '' for the
+        repo's own).
+      required:
+        - kind
+      properties:
+        kind:
+          $ref: '#/components/schemas/AbuseTargetKind'
+        repo:
+          type: string
+          description: owner/name.
+        number:
+          type: integer
+          format: int64
+          minimum: 1
+        comment_id:
+          type: string
+          format: uuid
+        login:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$
+        package:
+          type: string
+          maxLength: 200
+    CreateAbuseReport:
+      type: object
+      required:
+        - target
+        - category
+      properties:
+        target:
+          $ref: '#/components/schemas/AbuseTarget'
+        category:
+          $ref: '#/components/schemas/AbuseCategory'
+        details:
+          type: string
+          maxLength: 2000
+          description: What's wrong; required for other.
+    AbuseRoute:
+      type: string
+      enum:
+        - maintainers
+        - admins
+      x-enum-varnames:
+        - RouteMaintainers
+        - RouteAdmins
+      description: 'Who triages it: the repo''s maintainers (repo.issues.triage), or the enterprise''s admins (enterprise.abuse.*).'
+    AbuseReportState:
+      type: string
+      enum:
+        - open
+        - resolved
+        - dismissed
+      x-enum-varnames:
+        - AbuseReportOpen
+        - AbuseReportResolved
+        - AbuseReportDismissed
+    AbuseAction:
+      type: string
+      enum:
+        - none
+        - hide
+        - lock
+        - block
+        - suspend
+      x-enum-varnames:
+        - ActionNone
+        - ActionHide
+        - ActionLock
+        - ActionBlock
+        - ActionSuspend
+      description: |
+        none; hide (a comment); lock (the thread); block (the author, or the
+        person reported, from the repo's org); suspend (admins only: freeze the
+        account in the enterprise, which needs enterprise.security.write too).
+    AbuseReport:
+      type: object
+      required:
+        - id
+        - target
+        - category
+        - details
+        - route
+        - state
+        - action
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        target:
+          type: object
+          required:
+            - kind
+            - label
+          properties:
+            kind:
+              $ref: '#/components/schemas/AbuseTargetKind'
+            label:
+              type: string
+              description: 'What it was called when reported: acme/widgets#12, a login, a package.'
+            repo:
+              type: string
+              description: owner/name, as it is named now.
+            number:
+              type: integer
+              format: int64
+            comment_id:
+              type: string
+              format: uuid
+            login:
+              type: string
+            package:
+              type: string
+        category:
+          $ref: '#/components/schemas/AbuseCategory'
+        details:
+          type: string
+        route:
+          $ref: '#/components/schemas/AbuseRoute'
+        state:
+          $ref: '#/components/schemas/AbuseReportState'
+        action:
+          $ref: '#/components/schemas/AbuseAction'
+        reporter:
+          type: string
+          description: Who reported it (login); for its triagers.
+        subject:
+          type: string
+          description: 'Whom it is about: the content''s author, or the person reported (login); for its triagers.'
+        excerpt:
+          type: string
+          description: Its text as it was when reported, up to 4000 characters; for its triagers.
+        note:
+          type: string
+          description: The decider's note; for its triagers.
+        created_at:
+          type: string
+          format: date-time
+        decided_at:
+          type: string
+          format: date-time
+        decided_by:
+          type: string
+          description: Who decided it (login); for its triagers.
+    AbuseReportPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AbuseReport'
+        next_cursor:
+          type: string
+    DecideAbuseReport:
+      type: object
+      required:
+        - state
+      properties:
+        state:
+          type: string
+          enum:
+            - resolved
+            - dismissed
+          x-enum-varnames:
+            - DecideResolved
+            - DecideDismissed
+        action:
+          $ref: '#/components/schemas/AbuseAction'
+        note:
+          type: string
+          maxLength: 2000
+    HiddenReason:
+      type: string
+      enum:
+        - spam
+        - abuse
+        - off_topic
+        - outdated
+        - duplicate
+        - resolved
+      x-enum-varnames:
+        - HiddenSpam
+        - HiddenAbuse
+        - HiddenOffTopic
+        - HiddenOutdated
+        - HiddenDuplicate
+        - HiddenResolved
+    HideComment:
+      type: object
+      required:
+        - reason
+      properties:
+        reason:
+          $ref: '#/components/schemas/HiddenReason'
+    CommentHidden:
+      type: object
+      description: The comment is shown collapsed; it can still be opened.
+      required:
+        - reason
+        - by
+        - at
+      properties:
+        reason:
+          $ref: '#/components/schemas/HiddenReason'
+        by:
+          type: string
+          description: Who hid it (login).
+        at:
+          type: string
+          format: date-time
+    OrgBlock:
+      type: object
+      required:
+        - login
+        - reason
+        - blocked_by
+        - created_at
+      properties:
+        login:
+          type: string
+        reason:
+          type: string
+        blocked_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    OrgBlockList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrgBlock'
+    BlockOrgPerson:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 1024
     MergeBlocker:
       type: object
       required:
@@ -38735,6 +39651,8 @@ components:
           type: string
           format: date-time
           nullable: true
+        hidden:
+          $ref: '#/components/schemas/CommentHidden'
         viewer_can:
           type: object
           required:
@@ -39736,6 +40654,8 @@ components:
           description: |
             What the caller may do across its enterprise, as the token's scopes
             allow (enterprise.orgs.create shows "New organization"); sorted.
+        impersonation:
+          $ref: '#/components/schemas/CurrentImpersonation'
     Meta:
       type: object
       required:
@@ -47482,7 +48402,8 @@ components:
             - subject
             - human
             - appeal
-          description: 'Why you were told: you own the scope, it''s about you, about your agent, or an appeal to you.'
+            - impersonation
+          description: 'Why you were told: you own the scope, it''s about you, about your agent, an appeal to you, or an admin saw Hagane as you.'
         at:
           type: string
           format: date-time
@@ -47498,6 +48419,28 @@ components:
           type: string
         appeal_message:
           type: string
+        impersonation:
+          type: object
+          description: 'For an impersonation: who, in what mode, why, and until when (or when it was ended).'
+          required:
+            - id
+            - by
+            - mode
+            - reason
+            - ends_at
+          properties:
+            id:
+              type: string
+              format: uuid
+            by:
+              type: string
+            mode:
+              $ref: '#/components/schemas/ImpersonationMode'
+            reason:
+              type: string
+            ends_at:
+              type: string
+              format: date-time
     SecurityAppeal:
       type: object
       required:

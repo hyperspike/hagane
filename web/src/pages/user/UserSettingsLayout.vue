@@ -25,6 +25,7 @@ const all = [
   { name: "user-security", label: "Security", icon: "shield", people: true },
   { name: "user-issue-types", label: "Issue types and fields", icon: "issue-opened", people: true },
   { name: "user-saved-replies", label: "Saved replies", icon: "reply", people: true },
+  { name: "user-reports", label: "Your reports", icon: "alert", people: true },
   { name: "user-deleted", label: "Deleted repositories", icon: "trash", people: true },
 ] as const;
 const sections = computed(() => all.filter((s) => !s.people || session.user?.kind === "user"));

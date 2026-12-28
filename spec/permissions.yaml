@@ -403,6 +403,25 @@ permissions:
     description: >-
       Start an emergency override, which bypasses every ruleset on a repo for up to four hours, or end one. Only a person may;
       it is always audited and the repo's org owners are told.
+  enterprise.impersonation.read:
+    resource: enterprise
+    description: See the enterprise's impersonations, and why each was started.
+  enterprise.impersonation.write:
+    resource: enterprise
+    description: >-
+      See Hagane as one of the enterprise's people, read-only, for up to an hour, for a reason; or end anyone's
+      impersonation. Only a person may; it is always audited and the person is told.
+  enterprise.impersonation.act:
+    resource: enterprise
+    description: >-
+      Also act as the person while impersonating them. Their credentials, tokens, keys and security settings stay
+      out of reach either way.
+  enterprise.abuse.read:
+    resource: enterprise
+    description: See every abuse report of the enterprise, whichever way it was routed.
+  enterprise.abuse.write:
+    resource: enterprise
+    description: Decide the enterprise's abuse reports, and act on them (hide, lock, block from an org).
   enterprise.licence.read:
     resource: enterprise
     description: See the cell's licence, its seats and when it expires.
@@ -527,6 +546,9 @@ permissions:
   user.repos.create:
     resource: self
     description: Create repos in your own namespace.
+  abuse.report:
+    resource: self
+    description: Report content or a person, and see your reports.
   user.git.token:
     resource: self
     description: Get a short-lived token for git over HTTPS, within your access and your credential's.
@@ -731,6 +753,13 @@ scopes:
   # Not in enterprise:admin: a token starts an override only if made to.
   overrides:
     permissions: [enterprise.overrides.read, enterprise.overrides.write]
+  # Not in enterprise:admin either; starting one needs a browser session.
+  impersonation:
+    permissions: [enterprise.impersonation.read, enterprise.impersonation.write, enterprise.impersonation.act]
+  enterprise:abuse:
+    permissions: [enterprise.abuse.read, enterprise.abuse.write]
+  abuse:report:
+    permissions: [abuse.report]
 
 roles:
   repo:
@@ -806,4 +835,6 @@ roles:
                     enterprise.imports.read, enterprise.imports.write, enterprise.ipallowlist.read, enterprise.ipallowlist.write,
                     enterprise.ratelimits.read, enterprise.ratelimits.write, enterprise.tokenpolicy.read, enterprise.tokenpolicy.write,
                     enterprise.security.read, enterprise.security.write, enterprise.vulnerabilities.read, enterprise.overrides.read, enterprise.overrides.write,
-                    enterprise.licence.read, enterprise.keys.read, enterprise.keys.write, enterprise.health.read, enterprise.storage.read, enterprise.storage.write]
+                    enterprise.licence.read, enterprise.keys.read, enterprise.keys.write, enterprise.health.read, enterprise.storage.read, enterprise.storage.write,
+                    enterprise.impersonation.read, enterprise.impersonation.write,
+                    enterprise.impersonation.act, enterprise.abuse.read, enterprise.abuse.write]

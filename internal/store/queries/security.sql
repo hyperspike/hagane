@@ -88,7 +88,10 @@ FROM hagane_security_appeal(sqlc.arg(message)::text, sqlc.arg(at)::timestamptz) 
 -- name: MySecurityNotices :many
 SELECT n.id::uuid AS id, coalesce(n.finding_id, '00000000-0000-0000-0000-000000000000')::uuid AS finding_id, coalesce(n.appeal_id, '00000000-0000-0000-0000-000000000000')::uuid AS appeal_id,
   n.reason::text AS reason, n.at::timestamptz AS at, coalesce(n.read_at, 'epoch')::timestamptz AS read_at, n.rule_id::text AS rule_id, n.severity::text AS severity,
-  n.appeal_login::text AS appeal_login, n.appeal_message::text AS appeal_message
+  n.appeal_login::text AS appeal_login, n.appeal_message::text AS appeal_message,
+  coalesce(n.impersonation_id, '00000000-0000-0000-0000-000000000000')::uuid AS impersonation_id, n.impersonator_login::text AS impersonator_login,
+  n.impersonation_mode::text AS impersonation_mode, n.impersonation_reason::text AS impersonation_reason,
+  coalesce(n.impersonation_ends_at, 'epoch')::timestamptz AS impersonation_ends_at
 FROM hagane_my_security_notices(sqlc.arg(lim)::int) AS n;
 
 -- name: SecurityNoticesDue :many

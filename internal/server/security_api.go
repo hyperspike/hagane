@@ -636,6 +636,10 @@ func (s *Server) GetMySecurity(ctx context.Context, _ api.GetMySecurityRequestOb
 		if n.FindingID != uuid.Nil {
 			a.FindingId = n.FindingID.String()
 		}
+		if n.ImpersonationID != uuid.Nil {
+			a.Impersonation.Id, a.Impersonation.By, a.Impersonation.Mode = n.ImpersonationID, n.ImpersonatorLogin, api.ImpersonationMode(n.ImpersonationMode)
+			a.Impersonation.Reason, a.Impersonation.EndsAt = n.ImpersonationReason, n.ImpersonationEndsAt.UTC()
+		}
 		out.Notices = append(out.Notices, a)
 	}
 	return api.GetMySecurity200JSONResponse(out), nil

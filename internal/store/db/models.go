@@ -12,6 +12,34 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AbuseReport struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	ReporterID   *uuid.UUID
+	TargetKind   string
+	RepoID       *uuid.UUID
+	OrgID        *uuid.UUID
+	IssueID      *uuid.UUID
+	CommentID    *uuid.UUID
+	PackageID    *uuid.UUID
+	Package      string
+	SubjectID    *uuid.UUID
+	TargetKey    string
+	TargetLabel  string
+	Excerpt      string
+	Category     string
+	Details      string
+	Route        string
+	State        string
+	Action       string
+	Note         string
+	CreatedAt    time.Time
+	EscalatedBy  *uuid.UUID
+	EscalatedAt  *time.Time
+	DecidedBy    *uuid.UUID
+	DecidedAt    *time.Time
+}
+
 type ActionsCach struct {
 	ID           int64
 	EnterpriseID uuid.UUID
@@ -1053,6 +1081,14 @@ type GraphPlanning struct {
 	Partials    int32
 }
 
+type HiddenComment struct {
+	CommentID uuid.UUID
+	RepoID    uuid.UUID
+	Reason    string
+	HiddenBy  *uuid.UUID
+	HiddenAt  time.Time
+}
+
 type IdempotencyKey struct {
 	PrincipalID uuid.UUID
 	Key         string
@@ -1098,6 +1134,21 @@ type IdpGroup struct {
 type IdpGroupMember struct {
 	GroupID     uuid.UUID
 	PrincipalID uuid.UUID
+}
+
+type Impersonation struct {
+	ID                uuid.UUID
+	EnterpriseID      uuid.UUID
+	AdminID           uuid.UUID
+	SubjectID         uuid.UUID
+	AdminCredentialID uuid.UUID
+	CredentialID      uuid.UUID
+	Mode              string
+	Reason            string
+	StartedAt         time.Time
+	EndsAt            time.Time
+	EndedAt           *time.Time
+	EndedBy           *uuid.UUID
 }
 
 type Import struct {
@@ -1765,6 +1816,15 @@ type Org struct {
 	ChatRetentionChannelDays *int32
 	ChatRetentionThreadDays  *int32
 	ChatPrivateChannelTasks  bool
+}
+
+type OrgBlock struct {
+	OrgID        uuid.UUID
+	PrincipalID  uuid.UUID
+	EnterpriseID uuid.UUID
+	Reason       string
+	BlockedBy    *uuid.UUID
+	CreatedAt    time.Time
 }
 
 type OrgCadence struct {
@@ -2905,14 +2965,15 @@ type SecurityFinding struct {
 }
 
 type SecurityNotice struct {
-	ID          uuid.UUID
-	PrincipalID uuid.UUID
-	FindingID   *uuid.UUID
-	AppealID    *uuid.UUID
-	Reason      string
-	At          time.Time
-	ReadAt      *time.Time
-	Email       string
+	ID              uuid.UUID
+	PrincipalID     uuid.UUID
+	FindingID       *uuid.UUID
+	AppealID        *uuid.UUID
+	Reason          string
+	At              time.Time
+	ReadAt          *time.Time
+	Email           string
+	ImpersonationID *uuid.UUID
 }
 
 type SecurityRule struct {

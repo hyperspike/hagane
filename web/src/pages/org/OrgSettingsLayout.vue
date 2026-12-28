@@ -52,11 +52,12 @@ const sections = computed(() =>
     { key: "ip-allowlist", label: "IP allowlist", icon: "globe", show: can("org.ipallowlist.read") },
     { key: "hooks", label: "Webhooks", icon: "webhook", show: can("org.webhooks.read") },
     { key: "security", label: "Security", icon: "shield", show: can("org.security.read") || can("org.vulnerabilities.read") || can("org.members.read") },
+    { key: "blocks", label: "Blocked people", icon: "blocked", show: can("org.members.write") },
     { key: "audit", label: "Audit log", icon: "log", show: can("org.audit.read") },
   ].filter((s) => s.show) as {
-    key: "" | "members" | "transfers" | "imports" | "export" | "deleted" | "labels" | "issue-types" | "teams" | "bots" | "agents" | "outside-agents" | "agent-budgets" | "agent-models" | "agent-hidden" | "rules" | "approval-rules" | "actions-policy" | "licence-policy" | "code-graph" | "packages" | "storage" | "runners" | "secrets" | "ip-allowlist" | "hooks" | "security" | "audit";
+    key: "" | "members" | "transfers" | "imports" | "export" | "deleted" | "labels" | "issue-types" | "teams" | "bots" | "agents" | "outside-agents" | "agent-budgets" | "agent-models" | "agent-hidden" | "rules" | "approval-rules" | "actions-policy" | "licence-policy" | "code-graph" | "packages" | "storage" | "runners" | "secrets" | "ip-allowlist" | "hooks" | "security" | "blocks" | "audit";
     label: string;
-    icon: "gear" | "person" | "people" | "repo" | "download" | "trash" | "tag" | "issue-opened" | "hubot" | "cpu" | "link" | "pulse" | "eye-closed" | "shield-lock" | "workflow" | "graph" | "package" | "stack" | "lock" | "globe" | "webhook" | "shield" | "log" | "law";
+    icon: "gear" | "person" | "people" | "repo" | "download" | "trash" | "tag" | "issue-opened" | "hubot" | "cpu" | "link" | "pulse" | "eye-closed" | "shield-lock" | "workflow" | "graph" | "package" | "stack" | "lock" | "globe" | "webhook" | "shield" | "blocked" | "log" | "law";
   }[],
 );
 const section = computed(() => {

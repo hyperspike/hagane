@@ -3,12 +3,14 @@ import AppFooter from "@/components/AppFooter.vue";
 import AppHeader from "@/components/AppHeader.vue";
 import LicenceBanner from "@/components/licence/LicenceBanner.vue";
 import MaintenanceBanner from "@/components/MaintenanceBanner.vue";
+import ImpersonationBanner from "@/components/moderation/ImpersonationBanner.vue";
 import StepUpDialog from "@/components/StepUpDialog.vue";
 import { t } from "@/lib/i18n";
 </script>
 
 <template>
   <a class="sr-only skip" href="#main">{{ t("app.skip") }}</a>
+  <ImpersonationBanner />
   <AppHeader />
   <LicenceBanner />
   <MaintenanceBanner />

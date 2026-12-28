@@ -3301,6 +3301,330 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/enterprises/{enterprise}/impersonations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the enterprise's impersonations
+         * @description Newest first.
+         */
+        get: operations["listImpersonations"];
+        put?: never;
+        /**
+         * See Hagane as one of the enterprise's people
+         * @description From now until it ends, this browser session's requests run as the
+         *     person: you see what they see. read (the default) refuses every write;
+         *     act acts as them, and needs enterprise.impersonation.act. Neither ever
+         *     reaches their credentials, tokens, keys or security settings. It lasts
+         *     up to 60 minutes and can't be extended; it is audited with you as the
+         *     actor and them as on_behalf_of, and they are told at once, on their
+         *     security page and by email. Only a person may, from their own browser
+         *     session. 409 active when you have one already; 409 not_allowed for
+         *     yourself, a frozen person, or an admin who impersonates.
+         */
+        post: operations["startImpersonation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/impersonations/{impersonation_id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                impersonation_id: components["parameters"]["ImpersonationIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End an impersonation
+         * @description Yours, or anyone's. Ending one that has ended changes nothing.
+         */
+        post: operations["endEnterpriseImpersonation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/impersonation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * End the impersonation this session is in
+         * @description Back to your own view. 404 when this session isn't impersonating.
+         */
+        delete: operations["endMyImpersonation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/abuse-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report content or a person
+         * @description A repo, an issue or pull request, a comment, a person or a package you
+         *     can see. It goes to the repo's maintainers when it is about a thread or
+         *     a comment and is abuse, off_topic or other; everything else goes to the
+         *     enterprise's admins. Only a person reports: never a bot or an agent. 10
+         *     an hour and 50 a day (429), and one open report of yours per target
+         *     (409).
+         */
+        post: operations["createAbuseReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/abuse-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your reports
+         * @description Newest first, with their state.
+         */
+        get: operations["listMyAbuseReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/abuse-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the reports for the repo's maintainers
+         * @description Newest first; those routed to the maintainers, about threads you can read.
+         */
+        get: operations["listRepoAbuseReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/abuse-reports/{report_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                report_id: components["parameters"]["AbuseReportIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide a report as a maintainer
+         * @description Resolve it, with an action or none, or dismiss it; once. hide needs a
+         *     comment; lock a thread; block needs org.members.write in the repo's
+         *     org; suspend is for admins. 409 decided when it has been.
+         */
+        post: operations["decideRepoAbuseReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/abuse-reports/{report_id}/escalate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                report_id: components["parameters"]["AbuseReportIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hand a report to the enterprise's admins
+         * @description It leaves the maintainers' queue, open. 409 decided when it has been decided.
+         */
+        post: operations["escalateRepoAbuseReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/abuse-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the enterprise's reports
+         * @description Newest first; both routes unless route says one.
+         */
+        get: operations["listEnterpriseAbuseReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/abuse-reports/{report_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                report_id: components["parameters"]["AbuseReportIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide a report as an admin
+         * @description Any report of the enterprise, either route. Resolve it, with an action
+         *     or none, or dismiss it; once. suspend freezes the account in the
+         *     enterprise and needs enterprise.security.write too. 409 decided when it
+         *     has been.
+         */
+        post: operations["decideEnterpriseAbuseReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                comment_id: components["parameters"]["IssueCommentIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Hide a comment
+         * @description Shown collapsed to everyone, with the reason; anyone who reads it can still open it. Hiding again sets the reason.
+         */
+        put: operations["hideIssueComment"];
+        post?: never;
+        /** Show a hidden comment again */
+        delete: operations["unhideIssueComment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /** List the people blocked from the org */
+        get: operations["listOrgBlocks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/blocks/{login}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Block someone from the org
+         * @description They still read what anyone may, but every write they make in the org,
+         *     its repos and its projects is refused (403 blocked), as is every write
+         *     an agent makes for them. Not an org member (409 member: freeze them in
+         *     the org instead). Blocking again changes nothing.
+         */
+        put: operations["blockOrgPerson"];
+        post?: never;
+        /** Unblock someone from the org */
+        delete: operations["unblockOrgPerson"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enterprises/{enterprise}/overrides/{override_id}/end": {
         parameters: {
             query?: never;
@@ -15973,6 +16297,182 @@ export interface components {
              */
             minutes: number;
         };
+        /** @description An admin's browser session seeing Hagane as one of the enterprise's people, for a reason and a while. */
+        Impersonation: {
+            /** Format: uuid */
+            id: string;
+            /** @description Who impersonates (login). */
+            admin: string;
+            /** @description Whom (login). */
+            subject: string;
+            mode: components["schemas"]["ImpersonationMode"];
+            reason: string;
+            active: boolean;
+            /** Format: date-time */
+            started_at: string;
+            /**
+             * Format: date-time
+             * @description When it ends on its own.
+             */
+            ends_at: string;
+            /**
+             * Format: date-time
+             * @description When it was ended early.
+             */
+            ended_at?: string;
+            /** @description Who ended it early (login). */
+            ended_by?: string;
+        };
+        /**
+         * @description read: look only, every write refused. act: act as the person, which needs enterprise.impersonation.act.
+         * @enum {string}
+         */
+        ImpersonationMode: "read" | "act";
+        ImpersonationPage: {
+            items: components["schemas"]["Impersonation"][];
+            next_cursor?: string;
+        };
+        StartImpersonation: {
+            /** @description A person of the enterprise: not a bot or an agent, not frozen, not yourself, not an admin who impersonates. */
+            login: string;
+            /** @description Why: in the audit log, and in what the person is told. */
+            reason: string;
+            /**
+             * @description How long it lasts. It can't be extended.
+             * @default 30
+             */
+            minutes: number;
+            mode?: components["schemas"]["ImpersonationMode"];
+        };
+        /** @description The impersonation this session is in. */
+        CurrentImpersonation: {
+            /** Format: uuid */
+            id: string;
+            /** @description The admin (login). */
+            by: string;
+            mode: components["schemas"]["ImpersonationMode"];
+            reason: string;
+            /** Format: date-time */
+            ends_at: string;
+        };
+        /**
+         * @description spam; malware; abuse (harassment, hate, threats); off_topic;
+         *     sensitive_data (personal data, doxxing); copyright; tos (another breach
+         *     of the terms of service); other (details required).
+         * @enum {string}
+         */
+        AbuseCategory: "spam" | "malware" | "abuse" | "off_topic" | "sensitive_data" | "copyright" | "tos" | "other";
+        /** @enum {string} */
+        AbuseTargetKind: "repo" | "issue" | "comment" | "user" | "package";
+        /**
+         * @description What is reported. repo: repo. issue: repo and number (an issue or a
+         *     pull request). comment: repo, number and comment_id. user: login.
+         *     package: repo and package (the image below the repo, '' for the
+         *     repo's own).
+         */
+        AbuseTarget: {
+            kind: components["schemas"]["AbuseTargetKind"];
+            /** @description owner/name. */
+            repo?: string;
+            /** Format: int64 */
+            number?: number;
+            /** Format: uuid */
+            comment_id?: string;
+            login?: string;
+            package?: string;
+        };
+        CreateAbuseReport: {
+            target: components["schemas"]["AbuseTarget"];
+            category: components["schemas"]["AbuseCategory"];
+            /** @description What's wrong; required for other. */
+            details?: string;
+        };
+        /**
+         * @description Who triages it: the repo's maintainers (repo.issues.triage), or the enterprise's admins (enterprise.abuse.*).
+         * @enum {string}
+         */
+        AbuseRoute: "maintainers" | "admins";
+        /** @enum {string} */
+        AbuseReportState: "open" | "resolved" | "dismissed";
+        /**
+         * @description none; hide (a comment); lock (the thread); block (the author, or the
+         *     person reported, from the repo's org); suspend (admins only: freeze the
+         *     account in the enterprise, which needs enterprise.security.write too).
+         * @enum {string}
+         */
+        AbuseAction: "none" | "hide" | "lock" | "block" | "suspend";
+        AbuseReport: {
+            /** Format: uuid */
+            id: string;
+            target: {
+                kind: components["schemas"]["AbuseTargetKind"];
+                /** @description What it was called when reported: acme/widgets#12, a login, a package. */
+                label: string;
+                /** @description owner/name, as it is named now. */
+                repo?: string;
+                /** Format: int64 */
+                number?: number;
+                /** Format: uuid */
+                comment_id?: string;
+                login?: string;
+                package?: string;
+            };
+            category: components["schemas"]["AbuseCategory"];
+            details: string;
+            route: components["schemas"]["AbuseRoute"];
+            state: components["schemas"]["AbuseReportState"];
+            action: components["schemas"]["AbuseAction"];
+            /** @description Who reported it (login); for its triagers. */
+            reporter?: string;
+            /** @description Whom it is about: the content's author, or the person reported (login); for its triagers. */
+            subject?: string;
+            /** @description Its text as it was when reported, up to 4000 characters; for its triagers. */
+            excerpt?: string;
+            /** @description The decider's note; for its triagers. */
+            note?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            decided_at?: string;
+            /** @description Who decided it (login); for its triagers. */
+            decided_by?: string;
+        };
+        AbuseReportPage: {
+            items: components["schemas"]["AbuseReport"][];
+            next_cursor?: string;
+        };
+        DecideAbuseReport: {
+            /** @enum {string} */
+            state: "resolved" | "dismissed";
+            action?: components["schemas"]["AbuseAction"];
+            note?: string;
+        };
+        /** @enum {string} */
+        HiddenReason: "spam" | "abuse" | "off_topic" | "outdated" | "duplicate" | "resolved";
+        HideComment: {
+            reason: components["schemas"]["HiddenReason"];
+        };
+        /** @description The comment is shown collapsed; it can still be opened. */
+        CommentHidden: {
+            reason: components["schemas"]["HiddenReason"];
+            /** @description Who hid it (login). */
+            by: string;
+            /** Format: date-time */
+            at: string;
+        };
+        OrgBlock: {
+            login: string;
+            reason: string;
+            blocked_by: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        OrgBlockList: {
+            items: components["schemas"]["OrgBlock"][];
+        };
+        BlockOrgPerson: {
+            reason?: string;
+        };
         MergeBlocker: {
             /**
              * @description New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier); approval_rule: one of the repository's approval rules, or its org's, needs more approvals (getPullApprovalRules), and then ruleset and ruleset_id are the approval rule's name and id; licences: a licence_compliance rule refuses a licence the pull request brings in, or waits for the head's code graph (getPullLicences).
@@ -20097,6 +20597,7 @@ export interface components {
             updated_at: string;
             /** Format: date-time */
             edited_at?: string | null;
+            hidden?: components["schemas"]["CommentHidden"];
             viewer_can: {
                 edit: boolean;
                 delete: boolean;
@@ -20588,6 +21089,7 @@ export interface components {
              *     allow (enterprise.orgs.create shows "New organization"); sorted.
              */
             enterprise_permissions: string[];
+            impersonation?: components["schemas"]["CurrentImpersonation"];
         };
         Meta: {
             /** @description The release and the commit it was built from, such as `0.42.0 (1a2b3c4d5e6f)`; `dev` for a development build. */
@@ -24136,10 +24638,10 @@ export interface components {
             /** Format: uuid */
             id: string;
             /**
-             * @description Why you were told: you own the scope, it's about you, about your agent, or an appeal to you.
+             * @description Why you were told: you own the scope, it's about you, about your agent, an appeal to you, or an admin saw Hagane as you.
              * @enum {string}
              */
-            reason: "owner" | "subject" | "human" | "appeal";
+            reason: "owner" | "subject" | "human" | "appeal" | "impersonation";
             /** Format: date-time */
             at: string;
             read: boolean;
@@ -24148,6 +24650,16 @@ export interface components {
             severity: string;
             appeal_from: string;
             appeal_message: string;
+            /** @description For an impersonation: who, in what mode, why, and until when (or when it was ended). */
+            impersonation?: {
+                /** Format: uuid */
+                id: string;
+                by: string;
+                mode: components["schemas"]["ImpersonationMode"];
+                reason: string;
+                /** Format: date-time */
+                ends_at: string;
+            };
         };
         SecurityAppeal: {
             message: string;
@@ -26174,6 +26686,10 @@ export interface components {
         PropertyParam: string;
         DeletedOrgParam: string;
         OverrideIDParam: string;
+        ImpersonationIDParam: string;
+        AbuseReportIDParam: string;
+        /** @description Open (the default), resolved, dismissed, or all. */
+        AbuseReportStateFilterParam: "open" | "resolved" | "dismissed" | "all";
         LegalHoldParam: string;
         AgentIssuerParam: string;
         WagWorkspaceParam: string;
@@ -31937,6 +32453,465 @@ export interface operations {
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listImpersonations: {
+        parameters: {
+            query?: {
+                /** @description Only those still active. */
+                active?: boolean;
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of impersonations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImpersonationPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    startImpersonation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartImpersonation"];
+            };
+        };
+        responses: {
+            /** @description Started. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Impersonation"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    endEnterpriseImpersonation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                impersonation_id: components["parameters"]["ImpersonationIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The impersonation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Impersonation"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    endMyImpersonation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The impersonation, ended. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Impersonation"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createAbuseReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAbuseReport"];
+            };
+        };
+        responses: {
+            /** @description Reported. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbuseReport"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listMyAbuseReports: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of reports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbuseReportPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listRepoAbuseReports: {
+        parameters: {
+            query?: {
+                /** @description Open (the default), resolved, dismissed, or all. */
+                state?: components["parameters"]["AbuseReportStateFilterParam"];
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of reports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbuseReportPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    decideRepoAbuseReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                report_id: components["parameters"]["AbuseReportIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideAbuseReport"];
+            };
+        };
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbuseReport"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    escalateRepoAbuseReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                report_id: components["parameters"]["AbuseReportIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbuseReport"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listEnterpriseAbuseReports: {
+        parameters: {
+            query?: {
+                /** @description Open (the default), resolved, dismissed, or all. */
+                state?: components["parameters"]["AbuseReportStateFilterParam"];
+                route?: components["schemas"]["AbuseRoute"];
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of reports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbuseReportPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    decideEnterpriseAbuseReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                report_id: components["parameters"]["AbuseReportIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideAbuseReport"];
+            };
+        };
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbuseReport"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    hideIssueComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                comment_id: components["parameters"]["IssueCommentIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HideComment"];
+            };
+        };
+        responses: {
+            /** @description Hidden. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    unhideIssueComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                comment_id: components["parameters"]["IssueCommentIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Shown, or wasn't hidden. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listOrgBlocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Who is blocked, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgBlockList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    blockOrgPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BlockOrgPerson"];
+            };
+        };
+        responses: {
+            /** @description Blocked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    unblockOrgPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unblocked, or wasn't blocked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

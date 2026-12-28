@@ -1,0 +1,133 @@
+AbuseCategory:
+  type: string
+  enum: [spam, malware, abuse, off_topic, sensitive_data, copyright, tos, other]
+  x-enum-varnames: [AbuseSpam, AbuseMalware, AbuseAbuse, AbuseOffTopic, AbuseSensitiveData, AbuseCopyright, AbuseTos, AbuseOther]
+  description: |
+    spam; malware; abuse (harassment, hate, threats); off_topic;
+    sensitive_data (personal data, doxxing); copyright; tos (another breach
+    of the terms of service); other (details required).
+AbuseTargetKind:
+  type: string
+  enum: [repo, issue, comment, user, package]
+  x-enum-varnames: [AbuseTargetRepo, AbuseTargetIssue, AbuseTargetComment, AbuseTargetUser, AbuseTargetPackage]
+AbuseTarget:
+  type: object
+  description: |
+    What is reported. repo: repo. issue: repo and number (an issue or a
+    pull request). comment: repo, number and comment_id. user: login.
+    package: repo and package (the image below the repo, '' for the
+    repo's own).
+  required: [kind]
+  properties:
+    kind: {$ref: '#/AbuseTargetKind'}
+    repo: {type: string, description: owner/name.}
+    number: {type: integer, format: int64, minimum: 1}
+    comment_id: {type: string, format: uuid}
+    login: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'}
+    package: {type: string, maxLength: 200}
+CreateAbuseReport:
+  type: object
+  required: [target, category]
+  properties:
+    target: {$ref: '#/AbuseTarget'}
+    category: {$ref: '#/AbuseCategory'}
+    details: {type: string, maxLength: 2000, description: What's wrong; required for other.}
+AbuseRoute:
+  type: string
+  enum: [maintainers, admins]
+  x-enum-varnames: [RouteMaintainers, RouteAdmins]
+  description: 'Who triages it: the repo''s maintainers (repo.issues.triage), or the enterprise''s admins (enterprise.abuse.*).'
+AbuseReportState:
+  type: string
+  enum: [open, resolved, dismissed]
+  x-enum-varnames: [AbuseReportOpen, AbuseReportResolved, AbuseReportDismissed]
+AbuseAction:
+  type: string
+  enum: [none, hide, lock, block, suspend]
+  x-enum-varnames: [ActionNone, ActionHide, ActionLock, ActionBlock, ActionSuspend]
+  description: |
+    none; hide (a comment); lock (the thread); block (the author, or the
+    person reported, from the repo's org); suspend (admins only: freeze the
+    account in the enterprise, which needs enterprise.security.write too).
+AbuseReport:
+  type: object
+  required: [id, target, category, details, route, state, action, created_at]
+  properties:
+    id: {type: string, format: uuid}
+    target:
+      type: object
+      required: [kind, label]
+      properties:
+        kind: {$ref: '#/AbuseTargetKind'}
+        label: {type: string, description: 'What it was called when reported: acme/widgets#12, a login, a package.'}
+        repo: {type: string, description: 'owner/name, as it is named now.'}
+        number: {type: integer, format: int64}
+        comment_id: {type: string, format: uuid}
+        login: {type: string}
+        package: {type: string}
+    category: {$ref: '#/AbuseCategory'}
+    details: {type: string}
+    route: {$ref: '#/AbuseRoute'}
+    state: {$ref: '#/AbuseReportState'}
+    action: {$ref: '#/AbuseAction'}
+    reporter: {type: string, description: Who reported it (login); for its triagers.}
+    subject: {type: string, description: 'Whom it is about: the content''s author, or the person reported (login); for its triagers.'}
+    excerpt: {type: string, description: 'Its text as it was when reported, up to 4000 characters; for its triagers.'}
+    note: {type: string, description: The decider's note; for its triagers.}
+    created_at: {type: string, format: date-time}
+    decided_at: {type: string, format: date-time}
+    decided_by: {type: string, description: Who decided it (login); for its triagers.}
+AbuseReportPage:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      items: {$ref: '#/AbuseReport'}
+    next_cursor: {type: string}
+DecideAbuseReport:
+  type: object
+  required: [state]
+  properties:
+    state:
+      type: string
+      enum: [resolved, dismissed]
+      x-enum-varnames: [DecideResolved, DecideDismissed]
+    action: {$ref: '#/AbuseAction'}
+    note: {type: string, maxLength: 2000}
+HiddenReason:
+  type: string
+  enum: [spam, abuse, off_topic, outdated, duplicate, resolved]
+  x-enum-varnames: [HiddenSpam, HiddenAbuse, HiddenOffTopic, HiddenOutdated, HiddenDuplicate, HiddenResolved]
+HideComment:
+  type: object
+  required: [reason]
+  properties:
+    reason: {$ref: '#/HiddenReason'}
+CommentHidden:
+  type: object
+  description: The comment is shown collapsed; it can still be opened.
+  required: [reason, by, at]
+  properties:
+    reason: {$ref: '#/HiddenReason'}
+    by: {type: string, description: Who hid it (login).}
+    at: {type: string, format: date-time}
+OrgBlock:
+  type: object
+  required: [login, reason, blocked_by, created_at]
+  properties:
+    login: {type: string}
+    reason: {type: string}
+    blocked_by: {type: string}
+    created_at: {type: string, format: date-time}
+OrgBlockList:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      items: {$ref: '#/OrgBlock'}
+BlockOrgPerson:
+  type: object
+  properties:
+    reason: {type: string, maxLength: 1024}

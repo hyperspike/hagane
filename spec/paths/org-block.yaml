@@ -1,0 +1,38 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+  - $ref: '../openapi.yaml#/components/parameters/LoginParam'
+put:
+  operationId: blockOrgPerson
+  summary: Block someone from the org
+  description: |
+    They still read what anyone may, but every write they make in the org,
+    its repos and its projects is refused (403 blocked), as is every write
+    an agent makes for them. Not an org member (409 member: freeze them in
+    the org instead). Blocking again changes nothing.
+  tags: [moderation]
+  x-permission: org.members.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.block.added}
+  requestBody:
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/BlockOrgPerson'}
+  responses:
+    '204': {description: Blocked.}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: unblockOrgPerson
+  summary: Unblock someone from the org
+  tags: [moderation]
+  x-permission: org.members.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.block.removed}
+  responses:
+    '204': {description: "Unblocked, or wasn't blocked."}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

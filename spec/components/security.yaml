@@ -326,7 +326,7 @@ SecurityNotice:
   required: [id, reason, at, read, finding_id, rule, severity, appeal_from, appeal_message]
   properties:
     id: {type: string, format: uuid}
-    reason: {type: string, enum: [owner, subject, human, appeal], description: 'Why you were told: you own the scope, it''s about you, about your agent, or an appeal to you.'}
+    reason: {type: string, enum: [owner, subject, human, appeal, impersonation], description: 'Why you were told: you own the scope, it''s about you, about your agent, an appeal to you, or an admin saw Hagane as you.'}
     at: {type: string, format: date-time}
     read: {type: boolean}
     finding_id: {type: string}
@@ -334,6 +334,16 @@ SecurityNotice:
     severity: {type: string}
     appeal_from: {type: string}
     appeal_message: {type: string}
+    impersonation:
+      type: object
+      description: 'For an impersonation: who, in what mode, why, and until when (or when it was ended).'
+      required: [id, by, mode, reason, ends_at]
+      properties:
+        id: {type: string, format: uuid}
+        by: {type: string}
+        mode: {$ref: '../openapi.yaml#/components/schemas/ImpersonationMode'}
+        reason: {type: string}
+        ends_at: {type: string, format: date-time}
 SecurityAppeal:
   type: object
   required: [message]

@@ -127,6 +127,11 @@ tags:
       for the enterprise's retention, then is purged; a legal hold stops
       that for what it covers, and stops the audit log being pruned, until
       it is released.
+  - name: moderation
+    description: |
+      Abuse reports and what is done about them: a queue for each repo's
+      maintainers and one for the enterprise's admins, hidden comments,
+      and people blocked from an org.
   - name: workloads
     description: |
       Bots and agents. Each belongs to an org and is a member of it, and
@@ -426,6 +431,32 @@ paths:
     $ref: paths/enterprise-legal-hold-export-part.yaml
   /enterprises/{enterprise}/overrides:
     $ref: paths/enterprise-overrides.yaml
+  /enterprises/{enterprise}/impersonations:
+    $ref: paths/enterprise-impersonations.yaml
+  /enterprises/{enterprise}/impersonations/{impersonation_id}/end:
+    $ref: paths/enterprise-impersonation-end.yaml
+  /user/impersonation:
+    $ref: paths/user-impersonation.yaml
+  /abuse-reports:
+    $ref: paths/abuse-reports.yaml
+  /user/abuse-reports:
+    $ref: paths/user-abuse-reports.yaml
+  /repos/{owner}/{repo}/abuse-reports:
+    $ref: paths/repo-abuse-reports.yaml
+  /repos/{owner}/{repo}/abuse-reports/{report_id}/decision:
+    $ref: paths/repo-abuse-report-decision.yaml
+  /repos/{owner}/{repo}/abuse-reports/{report_id}/escalate:
+    $ref: paths/repo-abuse-report-escalate.yaml
+  /enterprises/{enterprise}/abuse-reports:
+    $ref: paths/enterprise-abuse-reports.yaml
+  /enterprises/{enterprise}/abuse-reports/{report_id}/decision:
+    $ref: paths/enterprise-abuse-report-decision.yaml
+  /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden:
+    $ref: paths/issue-comment-hidden.yaml
+  /orgs/{org}/blocks:
+    $ref: paths/org-blocks.yaml
+  /orgs/{org}/blocks/{login}:
+    $ref: paths/org-block.yaml
   /enterprises/{enterprise}/overrides/{override_id}/end:
     $ref: paths/enterprise-override-end.yaml
   /enterprises/{enterprise}/retention:
@@ -1388,6 +1419,9 @@ components:
             legal:read: See the enterprise's legal holds and retention.
             legal:admin: Place and release legal holds.
             overrides: Start and end emergency overrides, and see them.
+            impersonation: See the enterprise's impersonations, and end them. Starting one needs a browser session.
+            enterprise:abuse: See and decide the enterprise's abuse reports.
+            abuse:report: Report content or a person, and see your reports.
             issues:read: Read issues, their comments, labels and milestones.
             issues:confidential: Read confidential issues, as far as your role allows. No other scope grants this.
             issues:write: Open, comment on, triage and delete issues, as far as your role allows; manage labels and milestones.
@@ -1512,6 +1546,21 @@ components:
       in: path
       required: true
       schema: {type: string, format: uuid}
+    ImpersonationIDParam:
+      name: impersonation_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    AbuseReportIDParam:
+      name: report_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    AbuseReportStateFilterParam:
+      name: state
+      in: query
+      description: Open (the default), resolved, dismissed, or all.
+      schema: {type: string, enum: [open, resolved, dismissed, all], default: open, x-enum-varnames: [ReportsOpen, ReportsResolved, ReportsDismissed, ReportsAll]}
     LegalHoldParam:
       name: hold_id
       in: path
@@ -2231,6 +2280,48 @@ components:
       $ref: components/overrides.yaml#/EmergencyOverridePage
     StartEmergencyOverride:
       $ref: components/overrides.yaml#/StartEmergencyOverride
+    Impersonation:
+      $ref: components/impersonation.yaml#/Impersonation
+    ImpersonationMode:
+      $ref: components/impersonation.yaml#/ImpersonationMode
+    ImpersonationPage:
+      $ref: components/impersonation.yaml#/ImpersonationPage
+    StartImpersonation:
+      $ref: components/impersonation.yaml#/StartImpersonation
+    CurrentImpersonation:
+      $ref: components/impersonation.yaml#/CurrentImpersonation
+    AbuseCategory:
+      $ref: components/moderation.yaml#/AbuseCategory
+    AbuseTargetKind:
+      $ref: components/moderation.yaml#/AbuseTargetKind
+    AbuseTarget:
+      $ref: components/moderation.yaml#/AbuseTarget
+    CreateAbuseReport:
+      $ref: components/moderation.yaml#/CreateAbuseReport
+    AbuseRoute:
+      $ref: components/moderation.yaml#/AbuseRoute
+    AbuseReportState:
+      $ref: components/moderation.yaml#/AbuseReportState
+    AbuseAction:
+      $ref: components/moderation.yaml#/AbuseAction
+    AbuseReport:
+      $ref: components/moderation.yaml#/AbuseReport
+    AbuseReportPage:
+      $ref: components/moderation.yaml#/AbuseReportPage
+    DecideAbuseReport:
+      $ref: components/moderation.yaml#/DecideAbuseReport
+    HiddenReason:
+      $ref: components/moderation.yaml#/HiddenReason
+    HideComment:
+      $ref: components/moderation.yaml#/HideComment
+    CommentHidden:
+      $ref: components/moderation.yaml#/CommentHidden
+    OrgBlock:
+      $ref: components/moderation.yaml#/OrgBlock
+    OrgBlockList:
+      $ref: components/moderation.yaml#/OrgBlockList
+    BlockOrgPerson:
+      $ref: components/moderation.yaml#/BlockOrgPerson
     MergeBlocker:
       $ref: components/pulls.yaml#/MergeBlocker
     LicenceAction:

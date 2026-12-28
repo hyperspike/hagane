@@ -387,7 +387,7 @@ func (s *Server) securityMessage(r db.SecurityNoticesDueRow) mail.Message {
 	link := s.baseURL + "/settings/security"
 	key := "other"
 	switch r.Reason {
-	case "appeal", "subject", "human":
+	case "appeal", "subject", "human", "impersonation":
 		key = r.Reason
 	}
 	args := i18n.Args{"login": r.AppealLogin, "severity": r.Severity, "rule": r.RuleID}

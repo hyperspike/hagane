@@ -547,6 +547,15 @@ func (s *Server) sessionAuth(next http.Handler) http.Handler {
 					return
 				}
 				s.sight(r, p, c)
+				// An admin's session that impersonates runs as the person.
+				ip, ic, err := s.impersonating(r.Context(), p, c)
+				if err != nil {
+					writeProblem(w, r, lookupProblem(err))
+					return
+				}
+				if ip != nil {
+					p, c = ip, ic
+				}
 				ctx := context.WithValue(r.Context(), principalKey, p)
 				r = r.WithContext(context.WithValue(ctx, credentialKey, c))
 			}

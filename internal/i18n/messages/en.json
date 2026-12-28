@@ -91,6 +91,8 @@
   "email.security.human": "Hagane's detector raised a {severity} finding ({rule}) about an agent acting for you.",
   "email.security.other.subject": "[Hagane] Security: a {severity} finding",
   "email.security.other": "Hagane's detector raised a {severity} finding ({rule}) where you're responsible for security.",
+  "email.security.impersonation.subject": "[Hagane] {login} is viewing Hagane as you",
+  "email.security.impersonation": "{login}, an admin of your enterprise, started seeing Hagane as you. Why they gave, the mode and until when are on your security page. They can't reach your credentials, tokens, keys or security settings.",
   "email.security.see": "See it: {link}",
   "email.security.footer": "Security notices are always mailed when they're high or critical."
 }

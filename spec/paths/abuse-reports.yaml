@@ -1,0 +1,30 @@
+post:
+  operationId: createAbuseReport
+  summary: Report content or a person
+  description: |
+    A repo, an issue or pull request, a comment, a person or a package you
+    can see. It goes to the repo's maintainers when it is about a thread or
+    a comment and is abuse, off_topic or other; everything else goes to the
+    enterprise's admins. Only a person reports: never a bot or an agent. 10
+    an hour and 50 a day (429), and one open report of yours per target
+    (409).
+  tags: [moderation]
+  x-permission: abuse.report
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: abuse.report.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateAbuseReport'}
+  responses:
+    '201':
+      description: Reported.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AbuseReport'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

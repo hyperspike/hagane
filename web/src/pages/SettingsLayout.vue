@@ -2,8 +2,8 @@
 // A repo's settings: a menu of the sections the viewer may see, and the
 // section. General holds the repo itself, its collaborators and the danger
 // zone; Webhooks its hooks and their deliveries.
-import { computed } from "vue";
-import { useRoute } from "vue-router";
+import { computed, watchEffect } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
 import { hooksLink, rulesLink, settingsLink } from "@/lib/links";
@@ -15,14 +15,19 @@ const route = useRoute();
 const { ref: repoRef, repo } = useRepo();
 const can = (p: string) => !!repo.data?.viewer_permissions?.includes(p);
 const any = computed(() => SETTINGS_PERMS.some(can));
-const general = computed(() => SETTINGS_PERMS.filter((p) => p !== "repo.webhooks.read" && p !== "repo.deploykeys.read" && p !== "repo.secretalerts.read" && p !== "repo.environments.write" && p !== "repo.agenthidden.read").some(can));
+const general = computed(() => SETTINGS_PERMS.filter((p) => p !== "repo.webhooks.read" && p !== "repo.deploykeys.read" && p !== "repo.secretalerts.read" && p !== "repo.environments.write" && p !== "repo.agenthidden.read" && p !== "repo.issues.triage").some(can));
 const section = computed(() => {
   const n = String(route.name);
-  return n.startsWith("settings-hook") ? "hooks" : n.startsWith("settings-rule") ? "rules" : n === "settings-approval-rules" ? "approval-rules" : n === "settings-runners" ? "runners" : n === "settings-secrets" ? "secrets" : n.startsWith("settings-environment") ? "environments" : n === "settings-deploy-keys" ? "deploy-keys" : n === "settings-secret-scanning" ? "secret-scanning" : n === "settings-agent-tasks" ? "agent-tasks" : n === "settings-agent-hidden" ? "agent-hidden" : "general";
+  return n.startsWith("settings-hook") ? "hooks" : n.startsWith("settings-rule") ? "rules" : n === "settings-approval-rules" ? "approval-rules" : n === "settings-runners" ? "runners" : n === "settings-secrets" ? "secrets" : n.startsWith("settings-environment") ? "environments" : n === "settings-deploy-keys" ? "deploy-keys" : n === "settings-secret-scanning" ? "secret-scanning" : n === "settings-agent-tasks" ? "agent-tasks" : n === "settings-agent-hidden" ? "agent-hidden" : n === "settings-reported" ? "reported" : "general";
 });
 const allowed = computed(() =>
-  section.value === "hooks" ? can("repo.webhooks.read") : section.value === "rules" || section.value === "approval-rules" ? can("repo.rulesets.read") : section.value === "runners" ? can("repo.runners.write") : section.value === "secrets" ? can("repo.secrets.write") : section.value === "environments" ? can("repo.environments.write") || can("repo.secrets.write") : section.value === "deploy-keys" ? can("repo.deploykeys.read") : section.value === "secret-scanning" ? can("repo.secretalerts.read") : section.value === "agent-tasks" ? can("repo.settings.write") : section.value === "agent-hidden" ? can("repo.agenthidden.read") : general.value,
+  section.value === "hooks" ? can("repo.webhooks.read") : section.value === "rules" || section.value === "approval-rules" ? can("repo.rulesets.read") : section.value === "runners" ? can("repo.runners.write") : section.value === "secrets" ? can("repo.secrets.write") : section.value === "environments" ? can("repo.environments.write") || can("repo.secrets.write") : section.value === "deploy-keys" ? can("repo.deploykeys.read") : section.value === "secret-scanning" ? can("repo.secretalerts.read") : section.value === "agent-tasks" ? can("repo.settings.write") : section.value === "agent-hidden" ? can("repo.agenthidden.read") : section.value === "reported" ? can("repo.issues.triage") : general.value,
 );
+// Those who only triage have only Reported content: the bare URL opens it.
+const router = useRouter();
+watchEffect(() => {
+  if (repo.data && section.value === "general" && !general.value && can("repo.issues.triage")) void router.replace({ name: "settings-reported", params: { owner: repoRef.value.owner, repo: repoRef.value.repo } });
+});
 const denied = new ApiError(403, { title: "Forbidden", detail: "You can't change this repository's settings." });
 </script>
 
@@ -60,6 +65,9 @@ const denied = new ApiError(403, { title: "Forbidden", detail: "You can't change
         </RouterLink>
         <RouterLink v-if="can('repo.agenthidden.read')" :to="{ name: 'settings-agent-hidden', params: { owner: repoRef.owner, repo: repoRef.repo } }" :class="{ on: section === 'agent-hidden' }" :aria-current="section === 'agent-hidden' ? 'page' : undefined">
           <Icon name="eye-closed" />Hidden from agents
+        </RouterLink>
+        <RouterLink v-if="can('repo.issues.triage')" :to="{ name: 'settings-reported', params: { owner: repoRef.owner, repo: repoRef.repo } }" :class="{ on: section === 'reported' }" :aria-current="section === 'reported' ? 'page' : undefined">
+          <Icon name="alert" />Reported content
         </RouterLink>
         <RouterLink v-if="can('repo.webhooks.read')" :to="hooksLink(repoRef)" :class="{ on: section === 'hooks' }" :aria-current="section === 'hooks' ? 'page' : undefined">
           <Icon name="webhook" />Webhooks

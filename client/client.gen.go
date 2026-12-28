@@ -18,6 +18,135 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AbuseAction.
+const (
+	ActionBlock   AbuseAction = "block"
+	ActionHide    AbuseAction = "hide"
+	ActionLock    AbuseAction = "lock"
+	ActionNone    AbuseAction = "none"
+	ActionSuspend AbuseAction = "suspend"
+)
+
+// Valid indicates whether the value is a known member of the AbuseAction enum.
+func (e AbuseAction) Valid() bool {
+	switch e {
+	case ActionBlock:
+		return true
+	case ActionHide:
+		return true
+	case ActionLock:
+		return true
+	case ActionNone:
+		return true
+	case ActionSuspend:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AbuseCategory.
+const (
+	AbuseAbuse         AbuseCategory = "abuse"
+	AbuseCopyright     AbuseCategory = "copyright"
+	AbuseMalware       AbuseCategory = "malware"
+	AbuseOffTopic      AbuseCategory = "off_topic"
+	AbuseOther         AbuseCategory = "other"
+	AbuseSensitiveData AbuseCategory = "sensitive_data"
+	AbuseSpam          AbuseCategory = "spam"
+	AbuseTos           AbuseCategory = "tos"
+)
+
+// Valid indicates whether the value is a known member of the AbuseCategory enum.
+func (e AbuseCategory) Valid() bool {
+	switch e {
+	case AbuseAbuse:
+		return true
+	case AbuseCopyright:
+		return true
+	case AbuseMalware:
+		return true
+	case AbuseOffTopic:
+		return true
+	case AbuseOther:
+		return true
+	case AbuseSensitiveData:
+		return true
+	case AbuseSpam:
+		return true
+	case AbuseTos:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AbuseReportState.
+const (
+	AbuseReportDismissed AbuseReportState = "dismissed"
+	AbuseReportOpen      AbuseReportState = "open"
+	AbuseReportResolved  AbuseReportState = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the AbuseReportState enum.
+func (e AbuseReportState) Valid() bool {
+	switch e {
+	case AbuseReportDismissed:
+		return true
+	case AbuseReportOpen:
+		return true
+	case AbuseReportResolved:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AbuseRoute.
+const (
+	RouteAdmins      AbuseRoute = "admins"
+	RouteMaintainers AbuseRoute = "maintainers"
+)
+
+// Valid indicates whether the value is a known member of the AbuseRoute enum.
+func (e AbuseRoute) Valid() bool {
+	switch e {
+	case RouteAdmins:
+		return true
+	case RouteMaintainers:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AbuseTargetKind.
+const (
+	AbuseTargetComment AbuseTargetKind = "comment"
+	AbuseTargetIssue   AbuseTargetKind = "issue"
+	AbuseTargetPackage AbuseTargetKind = "package"
+	AbuseTargetRepo    AbuseTargetKind = "repo"
+	AbuseTargetUser    AbuseTargetKind = "user"
+)
+
+// Valid indicates whether the value is a known member of the AbuseTargetKind enum.
+func (e AbuseTargetKind) Valid() bool {
+	switch e {
+	case AbuseTargetComment:
+		return true
+	case AbuseTargetIssue:
+		return true
+	case AbuseTargetPackage:
+		return true
+	case AbuseTargetRepo:
+		return true
+	case AbuseTargetUser:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ActionsCacheTier.
 const (
 	Isolated ActionsCacheTier = "isolated"
@@ -1233,6 +1362,24 @@ func (e CreateRoleLevel) Valid() bool {
 	}
 }
 
+// Defines values for DecideAbuseReportState.
+const (
+	DecideDismissed DecideAbuseReportState = "dismissed"
+	DecideResolved  DecideAbuseReportState = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the DecideAbuseReportState enum.
+func (e DecideAbuseReportState) Valid() bool {
+	switch e {
+	case DecideDismissed:
+		return true
+	case DecideResolved:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DeploymentReason.
 const (
 	DeploymentRejectedByReviewer DeploymentReason = "reviewer"
@@ -1857,6 +2004,36 @@ func (e HealthServiceName) Valid() bool {
 	}
 }
 
+// Defines values for HiddenReason.
+const (
+	HiddenAbuse     HiddenReason = "abuse"
+	HiddenDuplicate HiddenReason = "duplicate"
+	HiddenOffTopic  HiddenReason = "off_topic"
+	HiddenOutdated  HiddenReason = "outdated"
+	HiddenResolved  HiddenReason = "resolved"
+	HiddenSpam      HiddenReason = "spam"
+)
+
+// Valid indicates whether the value is a known member of the HiddenReason enum.
+func (e HiddenReason) Valid() bool {
+	switch e {
+	case HiddenAbuse:
+		return true
+	case HiddenDuplicate:
+		return true
+	case HiddenOffTopic:
+		return true
+	case HiddenOutdated:
+		return true
+	case HiddenResolved:
+		return true
+	case HiddenSpam:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IdpKind.
 const (
 	IdpKindEntra IdpKind = "entra"
@@ -1872,6 +2049,24 @@ func (e IdpKind) Valid() bool {
 	case IdpKindOidc:
 		return true
 	case IdpKindSaml:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ImpersonationMode.
+const (
+	ImpersonationAct  ImpersonationMode = "act"
+	ImpersonationRead ImpersonationMode = "read"
+)
+
+// Valid indicates whether the value is a known member of the ImpersonationMode enum.
+func (e ImpersonationMode) Valid() bool {
+	switch e {
+	case ImpersonationAct:
+		return true
+	case ImpersonationRead:
 		return true
 	default:
 		return false
@@ -4175,22 +4370,25 @@ func (e SecurityFindingState) Valid() bool {
 
 // Defines values for SecurityNoticeReason.
 const (
-	Appeal  SecurityNoticeReason = "appeal"
-	Human   SecurityNoticeReason = "human"
-	Owner   SecurityNoticeReason = "owner"
-	Subject SecurityNoticeReason = "subject"
+	SecurityNoticeReasonAppeal        SecurityNoticeReason = "appeal"
+	SecurityNoticeReasonHuman         SecurityNoticeReason = "human"
+	SecurityNoticeReasonImpersonation SecurityNoticeReason = "impersonation"
+	SecurityNoticeReasonOwner         SecurityNoticeReason = "owner"
+	SecurityNoticeReasonSubject       SecurityNoticeReason = "subject"
 )
 
 // Valid indicates whether the value is a known member of the SecurityNoticeReason enum.
 func (e SecurityNoticeReason) Valid() bool {
 	switch e {
-	case Appeal:
+	case SecurityNoticeReasonAppeal:
 		return true
-	case Human:
+	case SecurityNoticeReasonHuman:
 		return true
-	case Owner:
+	case SecurityNoticeReasonImpersonation:
 		return true
-	case Subject:
+	case SecurityNoticeReasonOwner:
+		return true
+	case SecurityNoticeReasonSubject:
 		return true
 	default:
 		return false
@@ -5898,6 +6096,30 @@ func (e WorkflowRunStatus) Valid() bool {
 	}
 }
 
+// Defines values for AbuseReportStateFilterParam.
+const (
+	AbuseReportStateFilterParamReportsAll       AbuseReportStateFilterParam = "all"
+	AbuseReportStateFilterParamReportsDismissed AbuseReportStateFilterParam = "dismissed"
+	AbuseReportStateFilterParamReportsOpen      AbuseReportStateFilterParam = "open"
+	AbuseReportStateFilterParamReportsResolved  AbuseReportStateFilterParam = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the AbuseReportStateFilterParam enum.
+func (e AbuseReportStateFilterParam) Valid() bool {
+	switch e {
+	case AbuseReportStateFilterParamReportsAll:
+		return true
+	case AbuseReportStateFilterParamReportsDismissed:
+		return true
+	case AbuseReportStateFilterParamReportsOpen:
+		return true
+	case AbuseReportStateFilterParamReportsResolved:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DirectionParam.
 const (
 	DirectionParamDirectionAsc  DirectionParam = "asc"
@@ -6105,6 +6327,30 @@ func (e UpdateConversationMessageParamsRender) Valid() bool {
 	}
 }
 
+// Defines values for ListEnterpriseAbuseReportsParamsState.
+const (
+	ListEnterpriseAbuseReportsParamsStateReportsAll       ListEnterpriseAbuseReportsParamsState = "all"
+	ListEnterpriseAbuseReportsParamsStateReportsDismissed ListEnterpriseAbuseReportsParamsState = "dismissed"
+	ListEnterpriseAbuseReportsParamsStateReportsOpen      ListEnterpriseAbuseReportsParamsState = "open"
+	ListEnterpriseAbuseReportsParamsStateReportsResolved  ListEnterpriseAbuseReportsParamsState = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the ListEnterpriseAbuseReportsParamsState enum.
+func (e ListEnterpriseAbuseReportsParamsState) Valid() bool {
+	switch e {
+	case ListEnterpriseAbuseReportsParamsStateReportsAll:
+		return true
+	case ListEnterpriseAbuseReportsParamsStateReportsDismissed:
+		return true
+	case ListEnterpriseAbuseReportsParamsStateReportsOpen:
+		return true
+	case ListEnterpriseAbuseReportsParamsStateReportsResolved:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportEnterpriseAuditLogParamsFormat.
 const (
 	ExportEnterpriseAuditLogParamsFormatCsv   ExportEnterpriseAuditLogParamsFormat = "csv"
@@ -6279,6 +6525,30 @@ func (e ListOrgTokenApprovalsParamsState) Valid() bool {
 	case ListOrgTokenApprovalsParamsStatePending:
 		return true
 	case ListOrgTokenApprovalsParamsStateRevoked:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListRepoAbuseReportsParamsState.
+const (
+	ListRepoAbuseReportsParamsStateReportsAll       ListRepoAbuseReportsParamsState = "all"
+	ListRepoAbuseReportsParamsStateReportsDismissed ListRepoAbuseReportsParamsState = "dismissed"
+	ListRepoAbuseReportsParamsStateReportsOpen      ListRepoAbuseReportsParamsState = "open"
+	ListRepoAbuseReportsParamsStateReportsResolved  ListRepoAbuseReportsParamsState = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the ListRepoAbuseReportsParamsState enum.
+func (e ListRepoAbuseReportsParamsState) Valid() bool {
+	switch e {
+	case ListRepoAbuseReportsParamsStateReportsAll:
+		return true
+	case ListRepoAbuseReportsParamsStateReportsDismissed:
+		return true
+	case ListRepoAbuseReportsParamsStateReportsOpen:
+		return true
+	case ListRepoAbuseReportsParamsStateReportsResolved:
 		return true
 	default:
 		return false
@@ -7223,6 +7493,95 @@ func (e ListUserRepositoriesParamsState) Valid() bool {
 		return false
 	}
 }
+
+// AbuseAction none; hide (a comment); lock (the thread); block (the author, or the
+// person reported, from the repo's org); suspend (admins only: freeze the
+// account in the enterprise, which needs enterprise.security.write too).
+type AbuseAction string
+
+// AbuseCategory spam; malware; abuse (harassment, hate, threats); off_topic;
+// sensitive_data (personal data, doxxing); copyright; tos (another breach
+// of the terms of service); other (details required).
+type AbuseCategory string
+
+// AbuseReport defines model for AbuseReport.
+type AbuseReport struct {
+	// Action none; hide (a comment); lock (the thread); block (the author, or the
+	// person reported, from the repo's org); suspend (admins only: freeze the
+	// account in the enterprise, which needs enterprise.security.write too).
+	Action AbuseAction `json:"action"`
+
+	// Category spam; malware; abuse (harassment, hate, threats); off_topic;
+	// sensitive_data (personal data, doxxing); copyright; tos (another breach
+	// of the terms of service); other (details required).
+	Category  AbuseCategory `json:"category"`
+	CreatedAt time.Time     `json:"created_at"`
+	DecidedAt *time.Time    `json:"decided_at,omitempty"`
+
+	// DecidedBy Who decided it (login); for its triagers.
+	DecidedBy *string `json:"decided_by,omitempty"`
+	Details   string  `json:"details"`
+
+	// Excerpt Its text as it was when reported, up to 4000 characters; for its triagers.
+	Excerpt *string            `json:"excerpt,omitempty"`
+	Id      openapi_types.UUID `json:"id"`
+
+	// Note The decider's note; for its triagers.
+	Note *string `json:"note,omitempty"`
+
+	// Reporter Who reported it (login); for its triagers.
+	Reporter *string `json:"reporter,omitempty"`
+
+	// Route Who triages it: the repo's maintainers (repo.issues.triage), or the enterprise's admins (enterprise.abuse.*).
+	Route AbuseRoute       `json:"route"`
+	State AbuseReportState `json:"state"`
+
+	// Subject Whom it is about: the content's author, or the person reported (login); for its triagers.
+	Subject *string `json:"subject,omitempty"`
+	Target  struct {
+		CommentId *openapi_types.UUID `json:"comment_id,omitempty"`
+		Kind      AbuseTargetKind     `json:"kind"`
+
+		// Label What it was called when reported: acme/widgets#12, a login, a package.
+		Label   string  `json:"label"`
+		Login   *string `json:"login,omitempty"`
+		Number  *int64  `json:"number,omitempty"`
+		Package *string `json:"package,omitempty"`
+
+		// Repo owner/name, as it is named now.
+		Repo *string `json:"repo,omitempty"`
+	} `json:"target"`
+}
+
+// AbuseReportPage defines model for AbuseReportPage.
+type AbuseReportPage struct {
+	Items      []AbuseReport `json:"items"`
+	NextCursor *string       `json:"next_cursor,omitempty"`
+}
+
+// AbuseReportState defines model for AbuseReportState.
+type AbuseReportState string
+
+// AbuseRoute Who triages it: the repo's maintainers (repo.issues.triage), or the enterprise's admins (enterprise.abuse.*).
+type AbuseRoute string
+
+// AbuseTarget What is reported. repo: repo. issue: repo and number (an issue or a
+// pull request). comment: repo, number and comment_id. user: login.
+// package: repo and package (the image below the repo, ” for the
+// repo's own).
+type AbuseTarget struct {
+	CommentId *openapi_types.UUID `json:"comment_id,omitempty"`
+	Kind      AbuseTargetKind     `json:"kind"`
+	Login     *string             `json:"login,omitempty"`
+	Number    *int64              `json:"number,omitempty"`
+	Package   *string             `json:"package,omitempty"`
+
+	// Repo owner/name.
+	Repo *string `json:"repo,omitempty"`
+}
+
+// AbuseTargetKind defines model for AbuseTargetKind.
+type AbuseTargetKind string
 
 // AcceptTransfer defines model for AcceptTransfer.
 type AcceptTransfer struct {
@@ -8451,9 +8810,12 @@ type AuthenticatedUser struct {
 
 	// EnterprisePermissions What the caller may do across its enterprise, as the token's scopes
 	// allow (enterprise.orgs.create shows "New organization"); sorted.
-	EnterprisePermissions []string              `json:"enterprise_permissions"`
-	Kind                  AuthenticatedUserKind `json:"kind"`
-	Login                 string                `json:"login"`
+	EnterprisePermissions []string `json:"enterprise_permissions"`
+
+	// Impersonation The impersonation this session is in.
+	Impersonation *CurrentImpersonation `json:"impersonation,omitempty"`
+	Kind          AuthenticatedUserKind `json:"kind"`
+	Login         string                `json:"login"`
 
 	// OnBehalfOf For an agent: the login of the human it acts for.
 	OnBehalfOf *string `json:"on_behalf_of,omitempty"`
@@ -8555,6 +8917,11 @@ type BlobView struct {
 
 // BlobViewMode defines model for BlobView.Mode.
 type BlobViewMode string
+
+// BlockOrgPerson defines model for BlockOrgPerson.
+type BlockOrgPerson struct {
+	Reason *string `json:"reason,omitempty"`
+}
 
 // Bot defines model for Bot.
 type Bot struct {
@@ -9158,6 +9525,15 @@ type CombinedStatus struct {
 	Statuses []CommitStatus `json:"statuses"`
 }
 
+// CommentHidden The comment is shown collapsed; it can still be opened.
+type CommentHidden struct {
+	At time.Time `json:"at"`
+
+	// By Who hid it (login).
+	By     string       `json:"by"`
+	Reason HiddenReason `json:"reason"`
+}
+
 // CommitChange defines model for CommitChange.
 type CommitChange struct {
 	// Action `move` renames `from_path` to `path`, with new content when it has some. An update keeps the file's mode.
@@ -9520,6 +9896,23 @@ type CopyChatToComment struct {
 
 	// Note Words of your own above the quotes.
 	Note *string `json:"note,omitempty"`
+}
+
+// CreateAbuseReport defines model for CreateAbuseReport.
+type CreateAbuseReport struct {
+	// Category spam; malware; abuse (harassment, hate, threats); off_topic;
+	// sensitive_data (personal data, doxxing); copyright; tos (another breach
+	// of the terms of service); other (details required).
+	Category AbuseCategory `json:"category"`
+
+	// Details What's wrong; required for other.
+	Details *string `json:"details,omitempty"`
+
+	// Target What is reported. repo: repo. issue: repo and number (an issue or a
+	// pull request). comment: repo, number and comment_id. user: login.
+	// package: repo and package (the image below the repo, '' for the
+	// repo's own).
+	Target AbuseTarget `json:"target"`
 }
 
 // CreateAgent defines model for CreateAgent.
@@ -10376,6 +10769,31 @@ type CredentialUse struct {
 	// Hours Hours it was used in, one a day, oldest first.
 	Hours []int `json:"hours"`
 }
+
+// CurrentImpersonation The impersonation this session is in.
+type CurrentImpersonation struct {
+	// By The admin (login).
+	By     string             `json:"by"`
+	EndsAt time.Time          `json:"ends_at"`
+	Id     openapi_types.UUID `json:"id"`
+
+	// Mode read: look only, every write refused. act: act as the person, which needs enterprise.impersonation.act.
+	Mode   ImpersonationMode `json:"mode"`
+	Reason string            `json:"reason"`
+}
+
+// DecideAbuseReport defines model for DecideAbuseReport.
+type DecideAbuseReport struct {
+	// Action none; hide (a comment); lock (the thread); block (the author, or the
+	// person reported, from the repo's org); suspend (admins only: freeze the
+	// account in the enterprise, which needs enterprise.security.write too).
+	Action *AbuseAction           `json:"action,omitempty"`
+	Note   *string                `json:"note,omitempty"`
+	State  DecideAbuseReportState `json:"state"`
+}
+
+// DecideAbuseReportState defines model for DecideAbuseReport.State.
+type DecideAbuseReportState string
 
 // DeletedOrg defines model for DeletedOrg.
 type DeletedOrg struct {
@@ -12650,6 +13068,14 @@ type HealthWorker struct {
 	Runs int64 `json:"runs"`
 }
 
+// HiddenReason defines model for HiddenReason.
+type HiddenReason string
+
+// HideComment defines model for HideComment.
+type HideComment struct {
+	Reason HiddenReason `json:"reason"`
+}
+
 // HighlightRun [class, text]
 type HighlightRun = []string
 
@@ -12798,6 +13224,41 @@ type IdpSAMLSPCertificate struct {
 	// Sha256 The certificate's SHA-256 fingerprint, hex.
 	Sha256  string `json:"sha256"`
 	Subject string `json:"subject"`
+}
+
+// Impersonation An admin's browser session seeing Hagane as one of the enterprise's people, for a reason and a while.
+type Impersonation struct {
+	Active bool `json:"active"`
+
+	// Admin Who impersonates (login).
+	Admin string `json:"admin"`
+
+	// EndedAt When it was ended early.
+	EndedAt *time.Time `json:"ended_at,omitempty"`
+
+	// EndedBy Who ended it early (login).
+	EndedBy *string `json:"ended_by,omitempty"`
+
+	// EndsAt When it ends on its own.
+	EndsAt time.Time          `json:"ends_at"`
+	Id     openapi_types.UUID `json:"id"`
+
+	// Mode read: look only, every write refused. act: act as the person, which needs enterprise.impersonation.act.
+	Mode      ImpersonationMode `json:"mode"`
+	Reason    string            `json:"reason"`
+	StartedAt time.Time         `json:"started_at"`
+
+	// Subject Whom (login).
+	Subject string `json:"subject"`
+}
+
+// ImpersonationMode read: look only, every write refused. act: act as the person, which needs enterprise.impersonation.act.
+type ImpersonationMode string
+
+// ImpersonationPage defines model for ImpersonationPage.
+type ImpersonationPage struct {
+	Items      []Impersonation `json:"items"`
+	NextCursor *string         `json:"next_cursor,omitempty"`
 }
 
 // Import defines model for Import.
@@ -13292,10 +13753,13 @@ type IssueComment struct {
 	BodyHtml *string `json:"body_html,omitempty"`
 
 	// Confidential Only its author and those with repo.issues.confidential.read see it; the issue's author and assignees do not, unless they wrote it. GitLab calls it an internal note. Once set, it stays.
-	Confidential bool               `json:"confidential"`
-	CreatedAt    time.Time          `json:"created_at"`
-	EditedAt     *time.Time         `json:"edited_at"`
-	Id           openapi_types.UUID `json:"id"`
+	Confidential bool       `json:"confidential"`
+	CreatedAt    time.Time  `json:"created_at"`
+	EditedAt     *time.Time `json:"edited_at"`
+
+	// Hidden The comment is shown collapsed; it can still be opened.
+	Hidden *CommentHidden     `json:"hidden,omitempty"`
+	Id     openapi_types.UUID `json:"id"`
 
 	// Reactions How many of each reaction, and which of them the caller gave.
 	Reactions Reactions `json:"reactions"`
@@ -14584,6 +15048,19 @@ type OauthFinish struct {
 type OauthStart struct {
 	AuthorizeUrl string `json:"authorize_url"`
 	RedirectUri  string `json:"redirect_uri"`
+}
+
+// OrgBlock defines model for OrgBlock.
+type OrgBlock struct {
+	BlockedBy string    `json:"blocked_by"`
+	CreatedAt time.Time `json:"created_at"`
+	Login     string    `json:"login"`
+	Reason    string    `json:"reason"`
+}
+
+// OrgBlockList defines model for OrgBlockList.
+type OrgBlockList struct {
+	Items []OrgBlock `json:"items"`
 }
 
 // OrgChatRetention How long an org keeps its chat messages, separately for its channels
@@ -17389,15 +17866,26 @@ type SecurityNotice struct {
 	At            time.Time          `json:"at"`
 	FindingId     string             `json:"finding_id"`
 	Id            openapi_types.UUID `json:"id"`
-	Read          bool               `json:"read"`
 
-	// Reason Why you were told: you own the scope, it's about you, about your agent, or an appeal to you.
+	// Impersonation For an impersonation: who, in what mode, why, and until when (or when it was ended).
+	Impersonation *struct {
+		By     string             `json:"by"`
+		EndsAt time.Time          `json:"ends_at"`
+		Id     openapi_types.UUID `json:"id"`
+
+		// Mode read: look only, every write refused. act: act as the person, which needs enterprise.impersonation.act.
+		Mode   ImpersonationMode `json:"mode"`
+		Reason string            `json:"reason"`
+	} `json:"impersonation,omitempty"`
+	Read bool `json:"read"`
+
+	// Reason Why you were told: you own the scope, it's about you, about your agent, an appeal to you, or an admin saw Hagane as you.
 	Reason   SecurityNoticeReason `json:"reason"`
 	Rule     string               `json:"rule"`
 	Severity string               `json:"severity"`
 }
 
-// SecurityNoticeReason Why you were told: you own the scope, it's about you, about your agent, or an appeal to you.
+// SecurityNoticeReason Why you were told: you own the scope, it's about you, about your agent, an appeal to you, or an admin saw Hagane as you.
 type SecurityNoticeReason string
 
 // SecurityRule A built-in detection rule and the enterprise's settings for it
@@ -18261,6 +18749,21 @@ type StartGitlabOauth struct {
 
 	// Name The connection's name here.
 	Name string `json:"name"`
+}
+
+// StartImpersonation defines model for StartImpersonation.
+type StartImpersonation struct {
+	// Login A person of the enterprise: not a bot or an agent, not frozen, not yourself, not an admin who impersonates.
+	Login string `json:"login"`
+
+	// Minutes How long it lasts. It can't be extended.
+	Minutes *int `json:"minutes,omitempty"`
+
+	// Mode read: look only, every write refused. act: act as the person, which needs enterprise.impersonation.act.
+	Mode *ImpersonationMode `json:"mode,omitempty"`
+
+	// Reason Why: in the audit log, and in what the person is told.
+	Reason string `json:"reason"`
 }
 
 // StateReason Why the issue is in its state; reopened after a reopen.
@@ -20018,6 +20521,12 @@ type WorkloadTokenPage struct {
 	Items []WorkloadToken `json:"items"`
 }
 
+// AbuseReportIDParam defines model for AbuseReportIDParam.
+type AbuseReportIDParam = openapi_types.UUID
+
+// AbuseReportStateFilterParam defines model for AbuseReportStateFilterParam.
+type AbuseReportStateFilterParam string
+
 // ActionsNameParam defines model for ActionsNameParam.
 type ActionsNameParam = string
 
@@ -20134,6 +20643,9 @@ type IfMatchParam = string
 
 // IfNoneMatchParam defines model for IfNoneMatchParam.
 type IfNoneMatchParam = string
+
+// ImpersonationIDParam defines model for ImpersonationIDParam.
+type ImpersonationIDParam = openapi_types.UUID
 
 // ImportConnectionParam defines model for ImportConnectionParam.
 type ImportConnectionParam = openapi_types.UUID
@@ -20472,6 +20984,20 @@ type UpdateConversationMessageParams struct {
 // UpdateConversationMessageParamsRender defines parameters for UpdateConversationMessage.
 type UpdateConversationMessageParamsRender string
 
+// ListEnterpriseAbuseReportsParams defines parameters for ListEnterpriseAbuseReports.
+type ListEnterpriseAbuseReportsParams struct {
+	// State Open (the default), resolved, dismissed, or all.
+	State *ListEnterpriseAbuseReportsParamsState `form:"state,omitempty" json:"state,omitempty"`
+	Route *AbuseRoute                            `form:"route,omitempty" json:"route,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListEnterpriseAbuseReportsParamsState defines parameters for ListEnterpriseAbuseReports.
+type ListEnterpriseAbuseReportsParamsState string
+
 // ListEnterpriseAuditLogParams defines parameters for ListEnterpriseAuditLog.
 type ListEnterpriseAuditLogParams struct {
 	// Actor The actor's login.
@@ -20535,6 +21061,16 @@ type VerifyEnterpriseAuditLogParams struct {
 
 // ListEnterpriseBotsParams defines parameters for ListEnterpriseBots.
 type ListEnterpriseBotsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListImpersonationsParams defines parameters for ListImpersonations.
+type ListImpersonationsParams struct {
+	// Active Only those still active.
+	Active *bool `form:"active,omitempty" json:"active,omitempty"`
+
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
@@ -21204,6 +21740,19 @@ type UpdateRepositoryParams struct {
 	// 428, and a changed resource gives 412.
 	IfMatch *IfMatchParam `json:"If-Match,omitempty"`
 }
+
+// ListRepoAbuseReportsParams defines parameters for ListRepoAbuseReports.
+type ListRepoAbuseReportsParams struct {
+	// State Open (the default), resolved, dismissed, or all.
+	State *ListRepoAbuseReportsParamsState `form:"state,omitempty" json:"state,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListRepoAbuseReportsParamsState defines parameters for ListRepoAbuseReports.
+type ListRepoAbuseReportsParamsState string
 
 // DeleteActionsCachesByKeyParams defines parameters for DeleteActionsCachesByKey.
 type DeleteActionsCachesByKeyParams struct {
@@ -22954,6 +23503,13 @@ type SearchRepositoriesParams struct {
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListMyAbuseReportsParams defines parameters for ListMyAbuseReports.
+type ListMyAbuseReportsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListMyActivityParams defines parameters for ListMyActivity.
 type ListMyActivityParams struct {
 	// Before The cursor from the last page's `next_before`; none for the newest.
@@ -23134,6 +23690,9 @@ type ListUserRepositoriesParams struct {
 // ListUserRepositoriesParamsState defines parameters for ListUserRepositories.
 type ListUserRepositoriesParamsState string
 
+// CreateAbuseReportJSONRequestBody defines body for CreateAbuseReport for application/json ContentType.
+type CreateAbuseReportJSONRequestBody = CreateAbuseReport
+
 // ApproveApprovalJSONRequestBody defines body for ApproveApproval for application/json ContentType.
 type ApproveApprovalJSONRequestBody = ApprovalDecision
 
@@ -23163,6 +23722,9 @@ type MuteConversationJSONRequestBody = ConversationMute
 
 // MarkConversationReadJSONRequestBody defines body for MarkConversationRead for application/json ContentType.
 type MarkConversationReadJSONRequestBody = ChatReadMarker
+
+// DecideEnterpriseAbuseReportJSONRequestBody defines body for DecideEnterpriseAbuseReport for application/json ContentType.
+type DecideEnterpriseAbuseReportJSONRequestBody = DecideAbuseReport
 
 // CreateAgentIssuerJSONRequestBody defines body for CreateAgentIssuer for application/json ContentType.
 type CreateAgentIssuerJSONRequestBody = CreateAgentIssuer
@@ -23202,6 +23764,9 @@ type UpdateEnterpriseIdentityProviderJSONRequestBody = UpdateEnterpriseIdentityP
 
 // SetIdentityProviderSsfJSONRequestBody defines body for SetIdentityProviderSsf for application/json ContentType.
 type SetIdentityProviderSsfJSONRequestBody = SetSSFReceiver
+
+// StartImpersonationJSONRequestBody defines body for StartImpersonation for application/json ContentType.
+type StartImpersonationJSONRequestBody = StartImpersonation
 
 // CreateImportConnectionJSONRequestBody defines body for CreateImportConnection for application/json ContentType.
 type CreateImportConnectionJSONRequestBody = CreateImportConnection
@@ -23397,6 +23962,9 @@ type UpdateOrgApprovalRuleJSONRequestBody = UpdateApprovalRule
 
 // CreateOrgAutolinkJSONRequestBody defines body for CreateOrgAutolink for application/json ContentType.
 type CreateOrgAutolinkJSONRequestBody = CreateAutolink
+
+// BlockOrgPersonJSONRequestBody defines body for BlockOrgPerson for application/json ContentType.
+type BlockOrgPersonJSONRequestBody = BlockOrgPerson
 
 // CreateBotJSONRequestBody defines body for CreateBot for application/json ContentType.
 type CreateBotJSONRequestBody = CreateBot
@@ -23602,6 +24170,9 @@ type UpdateProjectWorkflowJSONRequestBody = UpdateProjectWorkflow
 // UpdateRepositoryJSONRequestBody defines body for UpdateRepository for application/json ContentType.
 type UpdateRepositoryJSONRequestBody = UpdateRepository
 
+// DecideRepoAbuseReportJSONRequestBody defines body for DecideRepoAbuseReport for application/json ContentType.
+type DecideRepoAbuseReportJSONRequestBody = DecideAbuseReport
+
 // LintWorkflowJSONRequestBody defines body for LintWorkflow for application/json ContentType.
 type LintWorkflowJSONRequestBody = LintWorkflow
 
@@ -23748,6 +24319,9 @@ type CreateIssueCommentJSONRequestBody = IssueCommentBody
 
 // UpdateIssueCommentJSONRequestBody defines body for UpdateIssueComment for application/json ContentType.
 type UpdateIssueCommentJSONRequestBody = IssueCommentBody
+
+// HideIssueCommentJSONRequestBody defines body for HideIssueComment for application/json ContentType.
+type HideIssueCommentJSONRequestBody = HideComment
 
 // AddIssueCommentReactionJSONRequestBody defines body for AddIssueCommentReaction for application/json ContentType.
 type AddIssueCommentReactionJSONRequestBody = CreateReaction
@@ -24219,6 +24793,34 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 // The interface specification for the client above.
 type ClientInterface interface {
 
+	// CreateAbuseReportWithBody Report content or a person
+	//
+	// A repo, an issue or pull request, a comment, a person or a package you
+	// can see. It goes to the repo's maintainers when it is about a thread or
+	// a comment and is abuse, off_topic or other; everything else goes to the
+	// enterprise's admins. Only a person reports: never a bot or an agent. 10
+	// an hour and 50 a day (429), and one open report of yours per target
+	// (409).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /abuse-reports (the `CreateAbuseReport` operationId).
+	CreateAbuseReportWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateAbuseReport Report content or a person
+	//
+	// A repo, an issue or pull request, a comment, a person or a package you
+	// can see. It goes to the repo's maintainers when it is about a thread or
+	// a comment and is abuse, off_topic or other; everything else goes to the
+	// enterprise's admins. Only a person reports: never a bot or an agent. 10
+	// an hour and 50 a day (429), and one open report of yours per target
+	// (409).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /abuse-reports (the `CreateAbuseReport` operationId).
+	CreateAbuseReport(ctx context.Context, body CreateAbuseReportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetApproval Get an approval request
 	//
 	// Visible to the agent that made it and the human it acts for.
@@ -24549,6 +25151,37 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /conversations/{conversation_id}/read (the `MarkConversationRead` operationId).
 	MarkConversationRead(ctx context.Context, conversationId ConversationIDParam, body MarkConversationReadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListEnterpriseAbuseReports List the enterprise's reports
+	//
+	// Newest first; both routes unless route says one.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/abuse-reports (the `ListEnterpriseAbuseReports` operationId).
+	ListEnterpriseAbuseReports(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseAbuseReportsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DecideEnterpriseAbuseReportWithBody Decide a report as an admin
+	//
+	// Any report of the enterprise, either route. Resolve it, with an action
+	// or none, or dismiss it; once. suspend freezes the account in the
+	// enterprise and needs enterprise.security.write too. 409 decided when it
+	// has been.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/abuse-reports/{report_id}/decision (the `DecideEnterpriseAbuseReport` operationId).
+	DecideEnterpriseAbuseReportWithBody(ctx context.Context, enterprise EnterpriseParam, reportId AbuseReportIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DecideEnterpriseAbuseReport Decide a report as an admin
+	//
+	// Any report of the enterprise, either route. Resolve it, with an action
+	// or none, or dismiss it; once. suspend freezes the account in the
+	// enterprise and needs enterprise.security.write too. 409 decided when it
+	// has been.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/abuse-reports/{report_id}/decision (the `DecideEnterpriseAbuseReport` operationId).
+	DecideEnterpriseAbuseReport(ctx context.Context, enterprise EnterpriseParam, reportId AbuseReportIDParam, body DecideEnterpriseAbuseReportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListAgentIssuers List the agent platforms' issuers the enterprise trusts
 	//
@@ -25043,6 +25676,54 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /enterprises/{enterprise}/identity-providers/{idp}/ssf (the `SetIdentityProviderSsf` operationId).
 	SetIdentityProviderSsf(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, body SetIdentityProviderSsfJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListImpersonations List the enterprise's impersonations
+	//
+	// Newest first.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/impersonations (the `ListImpersonations` operationId).
+	ListImpersonations(ctx context.Context, enterprise EnterpriseParam, params *ListImpersonationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartImpersonationWithBody See Hagane as one of the enterprise's people
+	//
+	// From now until it ends, this browser session's requests run as the
+	// person: you see what they see. read (the default) refuses every write;
+	// act acts as them, and needs enterprise.impersonation.act. Neither ever
+	// reaches their credentials, tokens, keys or security settings. It lasts
+	// up to 60 minutes and can't be extended; it is audited with you as the
+	// actor and them as on_behalf_of, and they are told at once, on their
+	// security page and by email. Only a person may, from their own browser
+	// session. 409 active when you have one already; 409 not_allowed for
+	// yourself, a frozen person, or an admin who impersonates.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/impersonations (the `StartImpersonation` operationId).
+	StartImpersonationWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartImpersonation See Hagane as one of the enterprise's people
+	//
+	// From now until it ends, this browser session's requests run as the
+	// person: you see what they see. read (the default) refuses every write;
+	// act acts as them, and needs enterprise.impersonation.act. Neither ever
+	// reaches their credentials, tokens, keys or security settings. It lasts
+	// up to 60 minutes and can't be extended; it is audited with you as the
+	// actor and them as on_behalf_of, and they are told at once, on their
+	// security page and by email. Only a person may, from their own browser
+	// session. 409 active when you have one already; 409 not_allowed for
+	// yourself, a frozen person, or an admin who impersonates.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/impersonations (the `StartImpersonation` operationId).
+	StartImpersonation(ctx context.Context, enterprise EnterpriseParam, body StartImpersonationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EndEnterpriseImpersonation End an impersonation
+	//
+	// Yours, or anyone's. Ending one that has ended changes nothing.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/impersonations/{impersonation_id}/end (the `EndEnterpriseImpersonation` operationId).
+	EndEnterpriseImpersonation(ctx context.Context, enterprise EnterpriseParam, impersonationId ImpersonationIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListImportConnections List the enterprise's connections to other forges
 	//
@@ -27155,6 +27836,40 @@ type ClientInterface interface {
 	// Corresponds with PUT /orgs/{org}/avatar (the `SetOrganizationAvatar` operationId).
 	SetOrganizationAvatarWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListOrgBlocks List the people blocked from the org
+	//
+	// Corresponds with GET /orgs/{org}/blocks (the `ListOrgBlocks` operationId).
+	ListOrgBlocks(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UnblockOrgPerson Unblock someone from the org
+	//
+	// Corresponds with DELETE /orgs/{org}/blocks/{login} (the `UnblockOrgPerson` operationId).
+	UnblockOrgPerson(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BlockOrgPersonWithBody Block someone from the org
+	//
+	// They still read what anyone may, but every write they make in the org,
+	// its repos and its projects is refused (403 blocked), as is every write
+	// an agent makes for them. Not an org member (409 member: freeze them in
+	// the org instead). Blocking again changes nothing.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/blocks/{login} (the `BlockOrgPerson` operationId).
+	BlockOrgPersonWithBody(ctx context.Context, org OrgParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BlockOrgPerson Block someone from the org
+	//
+	// They still read what anyone may, but every write they make in the org,
+	// its repos and its projects is refused (403 blocked), as is every write
+	// an agent makes for them. Not an org member (409 member: freeze them in
+	// the org instead). Blocking again changes nothing.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /orgs/{org}/blocks/{login} (the `BlockOrgPerson` operationId).
+	BlockOrgPerson(ctx context.Context, org OrgParam, login LoginParam, body BlockOrgPersonJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListBots List the org's bots
 	//
 	// Corresponds with GET /orgs/{org}/bots (the `ListBots` operationId).
@@ -29266,6 +29981,42 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo} (the `UpdateRepository` operationId).
 	UpdateRepository(ctx context.Context, owner OwnerParam, repo RepoParam, params *UpdateRepositoryParams, body UpdateRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRepoAbuseReports List the reports for the repo's maintainers
+	//
+	// Newest first; those routed to the maintainers, about threads you can read.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/abuse-reports (the `ListRepoAbuseReports` operationId).
+	ListRepoAbuseReports(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoAbuseReportsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DecideRepoAbuseReportWithBody Decide a report as a maintainer
+	//
+	// Resolve it, with an action or none, or dismiss it; once. hide needs a
+	// comment; lock a thread; block needs org.members.write in the repo's
+	// org; suspend is for admins. 409 decided when it has been.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/abuse-reports/{report_id}/decision (the `DecideRepoAbuseReport` operationId).
+	DecideRepoAbuseReportWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DecideRepoAbuseReport Decide a report as a maintainer
+	//
+	// Resolve it, with an action or none, or dismiss it; once. hide needs a
+	// comment; lock a thread; block needs org.members.write in the repo's
+	// org; suspend is for admins. 409 decided when it has been.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/abuse-reports/{report_id}/decision (the `DecideRepoAbuseReport` operationId).
+	DecideRepoAbuseReport(ctx context.Context, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, body DecideRepoAbuseReportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EscalateRepoAbuseReport Hand a report to the enterprise's admins
+	//
+	// It leaves the maintainers' queue, open. 409 decided when it has been decided.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/abuse-reports/{report_id}/escalate (the `EscalateRepoAbuseReport` operationId).
+	EscalateRepoAbuseReport(ctx context.Context, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteArtifact Delete an artifact
 	//
@@ -31476,6 +32227,29 @@ type ClientInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/edits (the `ListIssueCommentEdits` operationId).
 	ListIssueCommentEdits(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// UnhideIssueComment Show a hidden comment again
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden (the `UnhideIssueComment` operationId).
+	UnhideIssueComment(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// HideIssueCommentWithBody Hide a comment
+	//
+	// Shown collapsed to everyone, with the reason; anyone who reads it can still open it. Hiding again sets the reason.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden (the `HideIssueComment` operationId).
+	HideIssueCommentWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// HideIssueComment Hide a comment
+	//
+	// Shown collapsed to everyone, with the reason; anyone who reads it can still open it. Hiding again sets the reason.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden (the `HideIssueComment` operationId).
+	HideIssueComment(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, body HideIssueCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// AddIssueCommentReactionWithBody React to a comment
 	//
 	// Takes any type of body and a specified content type.
@@ -33593,6 +34367,13 @@ type ClientInterface interface {
 	// Corresponds with GET /user (the `GetAuthenticatedUser` operationId).
 	GetAuthenticatedUser(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListMyAbuseReports List your reports
+	//
+	// Newest first, with their state.
+	//
+	// Corresponds with GET /user/abuse-reports (the `ListMyAbuseReports` operationId).
+	ListMyAbuseReports(ctx context.Context, params *ListMyAbuseReportsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListMyActivity Read your dashboard's activity
 	//
 	// What happened in the orgs you belong to and in your own repos, newest
@@ -33880,6 +34661,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /user/git-tokens (the `CreateGitToken` operationId).
 	CreateGitToken(ctx context.Context, body CreateGitTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EndMyImpersonation End the impersonation this session is in
+	//
+	// Back to your own view. 404 when this session isn't impersonating.
+	//
+	// Corresponds with DELETE /user/impersonation (the `EndMyImpersonation` operationId).
+	EndMyImpersonation(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListUserIssueFields List your own issue fields
 	//
@@ -34474,6 +35262,54 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /users/{login}/repos (the `ListUserRepositories` operationId).
 	ListUserRepositories(ctx context.Context, login LoginParam, params *ListUserRepositoriesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+// CreateAbuseReportWithBody Report content or a person
+//
+// A repo, an issue or pull request, a comment, a person or a package you
+// can see. It goes to the repo's maintainers when it is about a thread or
+// a comment and is abuse, off_topic or other; everything else goes to the
+// enterprise's admins. Only a person reports: never a bot or an agent. 10
+// an hour and 50 a day (429), and one open report of yours per target
+// (409).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /abuse-reports (the `CreateAbuseReport` operationId).
+func (c *Client) CreateAbuseReportWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAbuseReportRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateAbuseReport Report content or a person
+//
+// A repo, an issue or pull request, a comment, a person or a package you
+// can see. It goes to the repo's maintainers when it is about a thread or
+// a comment and is abuse, off_topic or other; everything else goes to the
+// enterprise's admins. Only a person reports: never a bot or an agent. 10
+// an hour and 50 a day (429), and one open report of yours per target
+// (409).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /abuse-reports (the `CreateAbuseReport` operationId).
+func (c *Client) CreateAbuseReport(ctx context.Context, body CreateAbuseReportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAbuseReportRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 // GetApproval Get an approval request
@@ -35147,6 +35983,67 @@ func (c *Client) MarkConversationReadWithBody(ctx context.Context, conversationI
 // Corresponds with PUT /conversations/{conversation_id}/read (the `MarkConversationRead` operationId).
 func (c *Client) MarkConversationRead(ctx context.Context, conversationId ConversationIDParam, body MarkConversationReadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewMarkConversationReadRequest(c.Server, conversationId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListEnterpriseAbuseReports List the enterprise's reports
+//
+// Newest first; both routes unless route says one.
+//
+// Corresponds with GET /enterprises/{enterprise}/abuse-reports (the `ListEnterpriseAbuseReports` operationId).
+func (c *Client) ListEnterpriseAbuseReports(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseAbuseReportsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListEnterpriseAbuseReportsRequest(c.Server, enterprise, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DecideEnterpriseAbuseReportWithBody Decide a report as an admin
+//
+// Any report of the enterprise, either route. Resolve it, with an action
+// or none, or dismiss it; once. suspend freezes the account in the
+// enterprise and needs enterprise.security.write too. 409 decided when it
+// has been.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/abuse-reports/{report_id}/decision (the `DecideEnterpriseAbuseReport` operationId).
+func (c *Client) DecideEnterpriseAbuseReportWithBody(ctx context.Context, enterprise EnterpriseParam, reportId AbuseReportIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDecideEnterpriseAbuseReportRequestWithBody(c.Server, enterprise, reportId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DecideEnterpriseAbuseReport Decide a report as an admin
+//
+// Any report of the enterprise, either route. Resolve it, with an action
+// or none, or dismiss it; once. suspend freezes the account in the
+// enterprise and needs enterprise.security.write too. 409 decided when it
+// has been.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/abuse-reports/{report_id}/decision (the `DecideEnterpriseAbuseReport` operationId).
+func (c *Client) DecideEnterpriseAbuseReport(ctx context.Context, enterprise EnterpriseParam, reportId AbuseReportIDParam, body DecideEnterpriseAbuseReportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDecideEnterpriseAbuseReportRequest(c.Server, enterprise, reportId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -36181,6 +37078,94 @@ func (c *Client) SetIdentityProviderSsfWithBody(ctx context.Context, enterprise 
 // Corresponds with PUT /enterprises/{enterprise}/identity-providers/{idp}/ssf (the `SetIdentityProviderSsf` operationId).
 func (c *Client) SetIdentityProviderSsf(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, body SetIdentityProviderSsfJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetIdentityProviderSsfRequest(c.Server, enterprise, idp, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListImpersonations List the enterprise's impersonations
+//
+// Newest first.
+//
+// Corresponds with GET /enterprises/{enterprise}/impersonations (the `ListImpersonations` operationId).
+func (c *Client) ListImpersonations(ctx context.Context, enterprise EnterpriseParam, params *ListImpersonationsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListImpersonationsRequest(c.Server, enterprise, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartImpersonationWithBody See Hagane as one of the enterprise's people
+//
+// From now until it ends, this browser session's requests run as the
+// person: you see what they see. read (the default) refuses every write;
+// act acts as them, and needs enterprise.impersonation.act. Neither ever
+// reaches their credentials, tokens, keys or security settings. It lasts
+// up to 60 minutes and can't be extended; it is audited with you as the
+// actor and them as on_behalf_of, and they are told at once, on their
+// security page and by email. Only a person may, from their own browser
+// session. 409 active when you have one already; 409 not_allowed for
+// yourself, a frozen person, or an admin who impersonates.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/impersonations (the `StartImpersonation` operationId).
+func (c *Client) StartImpersonationWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartImpersonationRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartImpersonation See Hagane as one of the enterprise's people
+//
+// From now until it ends, this browser session's requests run as the
+// person: you see what they see. read (the default) refuses every write;
+// act acts as them, and needs enterprise.impersonation.act. Neither ever
+// reaches their credentials, tokens, keys or security settings. It lasts
+// up to 60 minutes and can't be extended; it is audited with you as the
+// actor and them as on_behalf_of, and they are told at once, on their
+// security page and by email. Only a person may, from their own browser
+// session. 409 active when you have one already; 409 not_allowed for
+// yourself, a frozen person, or an admin who impersonates.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/impersonations (the `StartImpersonation` operationId).
+func (c *Client) StartImpersonation(ctx context.Context, enterprise EnterpriseParam, body StartImpersonationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartImpersonationRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// EndEnterpriseImpersonation End an impersonation
+//
+// Yours, or anyone's. Ending one that has ended changes nothing.
+//
+// Corresponds with POST /enterprises/{enterprise}/impersonations/{impersonation_id}/end (the `EndEnterpriseImpersonation` operationId).
+func (c *Client) EndEnterpriseImpersonation(ctx context.Context, enterprise EnterpriseParam, impersonationId ImpersonationIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEndEnterpriseImpersonationRequest(c.Server, enterprise, impersonationId)
 	if err != nil {
 		return nil, err
 	}
@@ -40552,6 +41537,80 @@ func (c *Client) GetOrganizationAvatar(ctx context.Context, org OrgParam, params
 // Corresponds with PUT /orgs/{org}/avatar (the `SetOrganizationAvatar` operationId).
 func (c *Client) SetOrganizationAvatarWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetOrganizationAvatarRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListOrgBlocks List the people blocked from the org
+//
+// Corresponds with GET /orgs/{org}/blocks (the `ListOrgBlocks` operationId).
+func (c *Client) ListOrgBlocks(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgBlocksRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UnblockOrgPerson Unblock someone from the org
+//
+// Corresponds with DELETE /orgs/{org}/blocks/{login} (the `UnblockOrgPerson` operationId).
+func (c *Client) UnblockOrgPerson(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUnblockOrgPersonRequest(c.Server, org, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BlockOrgPersonWithBody Block someone from the org
+//
+// They still read what anyone may, but every write they make in the org,
+// its repos and its projects is refused (403 blocked), as is every write
+// an agent makes for them. Not an org member (409 member: freeze them in
+// the org instead). Blocking again changes nothing.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/blocks/{login} (the `BlockOrgPerson` operationId).
+func (c *Client) BlockOrgPersonWithBody(ctx context.Context, org OrgParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBlockOrgPersonRequestWithBody(c.Server, org, login, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BlockOrgPerson Block someone from the org
+//
+// They still read what anyone may, but every write they make in the org,
+// its repos and its projects is refused (403 blocked), as is every write
+// an agent makes for them. Not an org member (409 member: freeze them in
+// the org instead). Blocking again changes nothing.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /orgs/{org}/blocks/{login} (the `BlockOrgPerson` operationId).
+func (c *Client) BlockOrgPerson(ctx context.Context, org OrgParam, login LoginParam, body BlockOrgPersonJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBlockOrgPersonRequest(c.Server, org, login, body)
 	if err != nil {
 		return nil, err
 	}
@@ -45084,6 +46143,82 @@ func (c *Client) UpdateRepositoryWithBody(ctx context.Context, owner OwnerParam,
 // Corresponds with PATCH /repos/{owner}/{repo} (the `UpdateRepository` operationId).
 func (c *Client) UpdateRepository(ctx context.Context, owner OwnerParam, repo RepoParam, params *UpdateRepositoryParams, body UpdateRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateRepositoryRequest(c.Server, owner, repo, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRepoAbuseReports List the reports for the repo's maintainers
+//
+// Newest first; those routed to the maintainers, about threads you can read.
+//
+// Corresponds with GET /repos/{owner}/{repo}/abuse-reports (the `ListRepoAbuseReports` operationId).
+func (c *Client) ListRepoAbuseReports(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoAbuseReportsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRepoAbuseReportsRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DecideRepoAbuseReportWithBody Decide a report as a maintainer
+//
+// Resolve it, with an action or none, or dismiss it; once. hide needs a
+// comment; lock a thread; block needs org.members.write in the repo's
+// org; suspend is for admins. 409 decided when it has been.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/abuse-reports/{report_id}/decision (the `DecideRepoAbuseReport` operationId).
+func (c *Client) DecideRepoAbuseReportWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDecideRepoAbuseReportRequestWithBody(c.Server, owner, repo, reportId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DecideRepoAbuseReport Decide a report as a maintainer
+//
+// Resolve it, with an action or none, or dismiss it; once. hide needs a
+// comment; lock a thread; block needs org.members.write in the repo's
+// org; suspend is for admins. 409 decided when it has been.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/abuse-reports/{report_id}/decision (the `DecideRepoAbuseReport` operationId).
+func (c *Client) DecideRepoAbuseReport(ctx context.Context, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, body DecideRepoAbuseReportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDecideRepoAbuseReportRequest(c.Server, owner, repo, reportId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// EscalateRepoAbuseReport Hand a report to the enterprise's admins
+//
+// It leaves the maintainers' queue, open. 409 decided when it has been decided.
+//
+// Corresponds with POST /repos/{owner}/{repo}/abuse-reports/{report_id}/escalate (the `EscalateRepoAbuseReport` operationId).
+func (c *Client) EscalateRepoAbuseReport(ctx context.Context, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEscalateRepoAbuseReportRequest(c.Server, owner, repo, reportId)
 	if err != nil {
 		return nil, err
 	}
@@ -49633,6 +50768,59 @@ func (c *Client) ListIssueCommentEdits(ctx context.Context, owner OwnerParam, re
 	return c.Client.Do(req)
 }
 
+// UnhideIssueComment Show a hidden comment again
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden (the `UnhideIssueComment` operationId).
+func (c *Client) UnhideIssueComment(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUnhideIssueCommentRequest(c.Server, owner, repo, number, commentId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// HideIssueCommentWithBody Hide a comment
+//
+// Shown collapsed to everyone, with the reason; anyone who reads it can still open it. Hiding again sets the reason.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden (the `HideIssueComment` operationId).
+func (c *Client) HideIssueCommentWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewHideIssueCommentRequestWithBody(c.Server, owner, repo, number, commentId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// HideIssueComment Hide a comment
+//
+// Shown collapsed to everyone, with the reason; anyone who reads it can still open it. Hiding again sets the reason.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden (the `HideIssueComment` operationId).
+func (c *Client) HideIssueComment(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, body HideIssueCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewHideIssueCommentRequest(c.Server, owner, repo, number, commentId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // AddIssueCommentReactionWithBody React to a comment
 //
 // Takes any type of body and a specified content type.
@@ -54140,6 +55328,23 @@ func (c *Client) GetAuthenticatedUser(ctx context.Context, reqEditors ...Request
 	return c.Client.Do(req)
 }
 
+// ListMyAbuseReports List your reports
+//
+// Newest first, with their state.
+//
+// Corresponds with GET /user/abuse-reports (the `ListMyAbuseReports` operationId).
+func (c *Client) ListMyAbuseReports(ctx context.Context, params *ListMyAbuseReportsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListMyAbuseReportsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListMyActivity Read your dashboard's activity
 //
 // What happened in the orgs you belong to and in your own repos, newest
@@ -54728,6 +55933,23 @@ func (c *Client) CreateGitTokenWithBody(ctx context.Context, contentType string,
 // Corresponds with POST /user/git-tokens (the `CreateGitToken` operationId).
 func (c *Client) CreateGitToken(ctx context.Context, body CreateGitTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateGitTokenRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// EndMyImpersonation End the impersonation this session is in
+//
+// Back to your own view. 404 when this session isn't impersonating.
+//
+// Corresponds with DELETE /user/impersonation (the `EndMyImpersonation` operationId).
+func (c *Client) EndMyImpersonation(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEndMyImpersonationRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -55982,6 +57204,46 @@ func (c *Client) ListUserRepositories(ctx context.Context, login LoginParam, par
 	return c.Client.Do(req)
 }
 
+// NewCreateAbuseReportRequest calls the generic CreateAbuseReport builder with application/json body
+func NewCreateAbuseReportRequest(server string, body CreateAbuseReportJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateAbuseReportRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateAbuseReportRequestWithBody constructs an http.Request for the CreateAbuseReport method, with any body, and a specified content type
+func NewCreateAbuseReportRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/abuse-reports"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetApprovalRequest constructs an http.Request for the GetApproval method
 func NewGetApprovalRequest(server string, approvalId ApprovalIDParam) (*http.Request, error) {
 	var err error
@@ -57200,6 +58462,157 @@ func NewMarkConversationReadRequestWithBody(server string, conversationId Conver
 	}
 
 	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListEnterpriseAbuseReportsRequest constructs an http.Request for the ListEnterpriseAbuseReports method
+func NewListEnterpriseAbuseReportsRequest(server string, enterprise EnterpriseParam, params *ListEnterpriseAbuseReportsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/abuse-reports"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Route != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "route", *params.Route, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDecideEnterpriseAbuseReportRequest calls the generic DecideEnterpriseAbuseReport builder with application/json body
+func NewDecideEnterpriseAbuseReportRequest(server string, enterprise EnterpriseParam, reportId AbuseReportIDParam, body DecideEnterpriseAbuseReportJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewDecideEnterpriseAbuseReportRequestWithBody(server, enterprise, reportId, "application/json", bodyReader)
+}
+
+// NewDecideEnterpriseAbuseReportRequestWithBody constructs an http.Request for the DecideEnterpriseAbuseReport method, with any body, and a specified content type
+func NewDecideEnterpriseAbuseReportRequestWithBody(server string, enterprise EnterpriseParam, reportId AbuseReportIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "report_id", reportId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/abuse-reports/" + pathParam1 + "/decision"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -59264,6 +60677,179 @@ func NewSetIdentityProviderSsfRequestWithBody(server string, enterprise Enterpri
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListImpersonationsRequest constructs an http.Request for the ListImpersonations method
+func NewListImpersonationsRequest(server string, enterprise EnterpriseParam, params *ListImpersonationsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/impersonations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Active != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "active", *params.Active, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewStartImpersonationRequest calls the generic StartImpersonation builder with application/json body
+func NewStartImpersonationRequest(server string, enterprise EnterpriseParam, body StartImpersonationJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewStartImpersonationRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewStartImpersonationRequestWithBody constructs an http.Request for the StartImpersonation method, with any body, and a specified content type
+func NewStartImpersonationRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/impersonations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewEndEnterpriseImpersonationRequest constructs an http.Request for the EndEnterpriseImpersonation method
+func NewEndEnterpriseImpersonationRequest(server string, enterprise EnterpriseParam, impersonationId ImpersonationIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "impersonation_id", impersonationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/impersonations/" + pathParam1 + "/end"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -67585,6 +69171,135 @@ func NewSetOrganizationAvatarRequestWithBody(server string, org OrgParam, conten
 	}
 
 	operationPath := "/orgs/" + pathParam0 + "/avatar"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListOrgBlocksRequest constructs an http.Request for the ListOrgBlocks method
+func NewListOrgBlocksRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/blocks"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUnblockOrgPersonRequest constructs an http.Request for the UnblockOrgPerson method
+func NewUnblockOrgPersonRequest(server string, org OrgParam, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/blocks/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewBlockOrgPersonRequest calls the generic BlockOrgPerson builder with application/json body
+func NewBlockOrgPersonRequest(server string, org OrgParam, login LoginParam, body BlockOrgPersonJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewBlockOrgPersonRequestWithBody(server, org, login, "application/json", bodyReader)
+}
+
+// NewBlockOrgPersonRequestWithBody constructs an http.Request for the BlockOrgPerson method, with any body, and a specified content type
+func NewBlockOrgPersonRequestWithBody(server string, org OrgParam, login LoginParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/blocks/" + pathParam1
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -76849,6 +78564,207 @@ func NewUpdateRepositoryRequestWithBody(server string, owner OwnerParam, repo Re
 			req.Header.Set("If-Match", headerParam1)
 		}
 
+	}
+
+	return req, nil
+}
+
+// NewListRepoAbuseReportsRequest constructs an http.Request for the ListRepoAbuseReports method
+func NewListRepoAbuseReportsRequest(server string, owner OwnerParam, repo RepoParam, params *ListRepoAbuseReportsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/abuse-reports"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDecideRepoAbuseReportRequest calls the generic DecideRepoAbuseReport builder with application/json body
+func NewDecideRepoAbuseReportRequest(server string, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, body DecideRepoAbuseReportJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewDecideRepoAbuseReportRequestWithBody(server, owner, repo, reportId, "application/json", bodyReader)
+}
+
+// NewDecideRepoAbuseReportRequestWithBody constructs an http.Request for the DecideRepoAbuseReport method, with any body, and a specified content type
+func NewDecideRepoAbuseReportRequestWithBody(server string, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "report_id", reportId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/abuse-reports/" + pathParam2 + "/decision"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewEscalateRepoAbuseReportRequest constructs an http.Request for the EscalateRepoAbuseReport method
+func NewEscalateRepoAbuseReportRequest(server string, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "report_id", reportId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/abuse-reports/" + pathParam2 + "/escalate"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
 	}
 
 	return req, nil
@@ -90337,6 +92253,129 @@ func NewListIssueCommentEditsRequest(server string, owner OwnerParam, repo RepoP
 	return req, nil
 }
 
+// NewUnhideIssueCommentRequest constructs an http.Request for the UnhideIssueComment method
+func NewUnhideIssueCommentRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "comment_id", commentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/comments/" + pathParam3 + "/hidden"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewHideIssueCommentRequest calls the generic HideIssueComment builder with application/json body
+func NewHideIssueCommentRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, body HideIssueCommentJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewHideIssueCommentRequestWithBody(server, owner, repo, number, commentId, "application/json", bodyReader)
+}
+
+// NewHideIssueCommentRequestWithBody constructs an http.Request for the HideIssueComment method, with any body, and a specified content type
+func NewHideIssueCommentRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "comment_id", commentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/comments/" + pathParam3 + "/hidden"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewAddIssueCommentReactionRequest calls the generic AddIssueCommentReaction builder with application/json body
 func NewAddIssueCommentReactionRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, body AddIssueCommentReactionJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -101760,6 +103799,72 @@ func NewGetAuthenticatedUserRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewListMyAbuseReportsRequest constructs an http.Request for the ListMyAbuseReports method
+func NewListMyAbuseReportsRequest(server string, params *ListMyAbuseReportsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/abuse-reports"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListMyActivityRequest constructs an http.Request for the ListMyActivity method
 func NewListMyActivityRequest(server string, params *ListMyActivityParams) (*http.Request, error) {
 	var err error
@@ -102872,6 +104977,33 @@ func NewCreateGitTokenRequestWithBody(server string, contentType string, body io
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewEndMyImpersonationRequest constructs an http.Request for the EndMyImpersonation method
+func NewEndMyImpersonationRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/impersonation"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -105099,6 +107231,34 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
+	// CreateAbuseReportWithBodyWithResponse Report content or a person
+	//
+	// A repo, an issue or pull request, a comment, a person or a package you
+	// can see. It goes to the repo's maintainers when it is about a thread or
+	// a comment and is abuse, off_topic or other; everything else goes to the
+	// enterprise's admins. Only a person reports: never a bot or an agent. 10
+	// an hour and 50 a day (429), and one open report of yours per target
+	// (409).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /abuse-reports (the `CreateAbuseReport` operationId).
+	CreateAbuseReportWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAbuseReportResponse, error)
+
+	// CreateAbuseReportWithResponse Report content or a person
+	//
+	// A repo, an issue or pull request, a comment, a person or a package you
+	// can see. It goes to the repo's maintainers when it is about a thread or
+	// a comment and is abuse, off_topic or other; everything else goes to the
+	// enterprise's admins. Only a person reports: never a bot or an agent. 10
+	// an hour and 50 a day (429), and one open report of yours per target
+	// (409).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /abuse-reports (the `CreateAbuseReport` operationId).
+	CreateAbuseReportWithResponse(ctx context.Context, body CreateAbuseReportJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAbuseReportResponse, error)
+
 	// GetApprovalWithResponse Get an approval request
 	//
 	// Visible to the agent that made it and the human it acts for.
@@ -105457,6 +107617,39 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /conversations/{conversation_id}/read (the `MarkConversationRead` operationId).
 	MarkConversationReadWithResponse(ctx context.Context, conversationId ConversationIDParam, body MarkConversationReadJSONRequestBody, reqEditors ...RequestEditorFn) (*MarkConversationReadResponse, error)
+
+	// ListEnterpriseAbuseReportsWithResponse List the enterprise's reports
+	//
+	// Newest first; both routes unless route says one.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/abuse-reports (the `ListEnterpriseAbuseReports` operationId).
+	ListEnterpriseAbuseReportsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseAbuseReportsParams, reqEditors ...RequestEditorFn) (*ListEnterpriseAbuseReportsResponse, error)
+
+	// DecideEnterpriseAbuseReportWithBodyWithResponse Decide a report as an admin
+	//
+	// Any report of the enterprise, either route. Resolve it, with an action
+	// or none, or dismiss it; once. suspend freezes the account in the
+	// enterprise and needs enterprise.security.write too. 409 decided when it
+	// has been.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/abuse-reports/{report_id}/decision (the `DecideEnterpriseAbuseReport` operationId).
+	DecideEnterpriseAbuseReportWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, reportId AbuseReportIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DecideEnterpriseAbuseReportResponse, error)
+
+	// DecideEnterpriseAbuseReportWithResponse Decide a report as an admin
+	//
+	// Any report of the enterprise, either route. Resolve it, with an action
+	// or none, or dismiss it; once. suspend freezes the account in the
+	// enterprise and needs enterprise.security.write too. 409 decided when it
+	// has been.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/abuse-reports/{report_id}/decision (the `DecideEnterpriseAbuseReport` operationId).
+	DecideEnterpriseAbuseReportWithResponse(ctx context.Context, enterprise EnterpriseParam, reportId AbuseReportIDParam, body DecideEnterpriseAbuseReportJSONRequestBody, reqEditors ...RequestEditorFn) (*DecideEnterpriseAbuseReportResponse, error)
 
 	// ListAgentIssuersWithResponse List the agent platforms' issuers the enterprise trusts
 	//
@@ -106007,6 +108200,58 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /enterprises/{enterprise}/identity-providers/{idp}/ssf (the `SetIdentityProviderSsf` operationId).
 	SetIdentityProviderSsfWithResponse(ctx context.Context, enterprise EnterpriseParam, idp IdpParam, body SetIdentityProviderSsfJSONRequestBody, reqEditors ...RequestEditorFn) (*SetIdentityProviderSsfResponse, error)
+
+	// ListImpersonationsWithResponse List the enterprise's impersonations
+	//
+	// Newest first.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/impersonations (the `ListImpersonations` operationId).
+	ListImpersonationsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListImpersonationsParams, reqEditors ...RequestEditorFn) (*ListImpersonationsResponse, error)
+
+	// StartImpersonationWithBodyWithResponse See Hagane as one of the enterprise's people
+	//
+	// From now until it ends, this browser session's requests run as the
+	// person: you see what they see. read (the default) refuses every write;
+	// act acts as them, and needs enterprise.impersonation.act. Neither ever
+	// reaches their credentials, tokens, keys or security settings. It lasts
+	// up to 60 minutes and can't be extended; it is audited with you as the
+	// actor and them as on_behalf_of, and they are told at once, on their
+	// security page and by email. Only a person may, from their own browser
+	// session. 409 active when you have one already; 409 not_allowed for
+	// yourself, a frozen person, or an admin who impersonates.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/impersonations (the `StartImpersonation` operationId).
+	StartImpersonationWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartImpersonationResponse, error)
+
+	// StartImpersonationWithResponse See Hagane as one of the enterprise's people
+	//
+	// From now until it ends, this browser session's requests run as the
+	// person: you see what they see. read (the default) refuses every write;
+	// act acts as them, and needs enterprise.impersonation.act. Neither ever
+	// reaches their credentials, tokens, keys or security settings. It lasts
+	// up to 60 minutes and can't be extended; it is audited with you as the
+	// actor and them as on_behalf_of, and they are told at once, on their
+	// security page and by email. Only a person may, from their own browser
+	// session. 409 active when you have one already; 409 not_allowed for
+	// yourself, a frozen person, or an admin who impersonates.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/impersonations (the `StartImpersonation` operationId).
+	StartImpersonationWithResponse(ctx context.Context, enterprise EnterpriseParam, body StartImpersonationJSONRequestBody, reqEditors ...RequestEditorFn) (*StartImpersonationResponse, error)
+
+	// EndEnterpriseImpersonationWithResponse End an impersonation
+	//
+	// Yours, or anyone's. Ending one that has ended changes nothing.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/impersonations/{impersonation_id}/end (the `EndEnterpriseImpersonation` operationId).
+	EndEnterpriseImpersonationWithResponse(ctx context.Context, enterprise EnterpriseParam, impersonationId ImpersonationIDParam, reqEditors ...RequestEditorFn) (*EndEnterpriseImpersonationResponse, error)
 
 	// ListImportConnectionsWithResponse List the enterprise's connections to other forges
 	//
@@ -108308,6 +110553,44 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /orgs/{org}/avatar (the `SetOrganizationAvatar` operationId).
 	SetOrganizationAvatarWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrganizationAvatarResponse, error)
+
+	// ListOrgBlocksWithResponse List the people blocked from the org
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/blocks (the `ListOrgBlocks` operationId).
+	ListOrgBlocksWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListOrgBlocksResponse, error)
+
+	// UnblockOrgPersonWithResponse Unblock someone from the org
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/blocks/{login} (the `UnblockOrgPerson` operationId).
+	UnblockOrgPersonWithResponse(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*UnblockOrgPersonResponse, error)
+
+	// BlockOrgPersonWithBodyWithResponse Block someone from the org
+	//
+	// They still read what anyone may, but every write they make in the org,
+	// its repos and its projects is refused (403 blocked), as is every write
+	// an agent makes for them. Not an org member (409 member: freeze them in
+	// the org instead). Blocking again changes nothing.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/blocks/{login} (the `BlockOrgPerson` operationId).
+	BlockOrgPersonWithBodyWithResponse(ctx context.Context, org OrgParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BlockOrgPersonResponse, error)
+
+	// BlockOrgPersonWithResponse Block someone from the org
+	//
+	// They still read what anyone may, but every write they make in the org,
+	// its repos and its projects is refused (403 blocked), as is every write
+	// an agent makes for them. Not an org member (409 member: freeze them in
+	// the org instead). Blocking again changes nothing.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/blocks/{login} (the `BlockOrgPerson` operationId).
+	BlockOrgPersonWithResponse(ctx context.Context, org OrgParam, login LoginParam, body BlockOrgPersonJSONRequestBody, reqEditors ...RequestEditorFn) (*BlockOrgPersonResponse, error)
 
 	// ListBotsWithResponse List the org's bots
 	//
@@ -110630,6 +112913,46 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo} (the `UpdateRepository` operationId).
 	UpdateRepositoryWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *UpdateRepositoryParams, body UpdateRepositoryJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRepositoryResponse, error)
+
+	// ListRepoAbuseReportsWithResponse List the reports for the repo's maintainers
+	//
+	// Newest first; those routed to the maintainers, about threads you can read.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/abuse-reports (the `ListRepoAbuseReports` operationId).
+	ListRepoAbuseReportsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoAbuseReportsParams, reqEditors ...RequestEditorFn) (*ListRepoAbuseReportsResponse, error)
+
+	// DecideRepoAbuseReportWithBodyWithResponse Decide a report as a maintainer
+	//
+	// Resolve it, with an action or none, or dismiss it; once. hide needs a
+	// comment; lock a thread; block needs org.members.write in the repo's
+	// org; suspend is for admins. 409 decided when it has been.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/abuse-reports/{report_id}/decision (the `DecideRepoAbuseReport` operationId).
+	DecideRepoAbuseReportWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DecideRepoAbuseReportResponse, error)
+
+	// DecideRepoAbuseReportWithResponse Decide a report as a maintainer
+	//
+	// Resolve it, with an action or none, or dismiss it; once. hide needs a
+	// comment; lock a thread; block needs org.members.write in the repo's
+	// org; suspend is for admins. 409 decided when it has been.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/abuse-reports/{report_id}/decision (the `DecideRepoAbuseReport` operationId).
+	DecideRepoAbuseReportWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, body DecideRepoAbuseReportJSONRequestBody, reqEditors ...RequestEditorFn) (*DecideRepoAbuseReportResponse, error)
+
+	// EscalateRepoAbuseReportWithResponse Hand a report to the enterprise's admins
+	//
+	// It leaves the maintainers' queue, open. 409 decided when it has been decided.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/abuse-reports/{report_id}/escalate (the `EscalateRepoAbuseReport` operationId).
+	EscalateRepoAbuseReportWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, reqEditors ...RequestEditorFn) (*EscalateRepoAbuseReportResponse, error)
 
 	// DeleteArtifactWithResponse Delete an artifact
 	//
@@ -113106,6 +115429,31 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/edits (the `ListIssueCommentEdits` operationId).
 	ListIssueCommentEditsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, reqEditors ...RequestEditorFn) (*ListIssueCommentEditsResponse, error)
 
+	// UnhideIssueCommentWithResponse Show a hidden comment again
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden (the `UnhideIssueComment` operationId).
+	UnhideIssueCommentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, reqEditors ...RequestEditorFn) (*UnhideIssueCommentResponse, error)
+
+	// HideIssueCommentWithBodyWithResponse Hide a comment
+	//
+	// Shown collapsed to everyone, with the reason; anyone who reads it can still open it. Hiding again sets the reason.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden (the `HideIssueComment` operationId).
+	HideIssueCommentWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*HideIssueCommentResponse, error)
+
+	// HideIssueCommentWithResponse Hide a comment
+	//
+	// Shown collapsed to everyone, with the reason; anyone who reads it can still open it. Hiding again sets the reason.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden (the `HideIssueComment` operationId).
+	HideIssueCommentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, body HideIssueCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*HideIssueCommentResponse, error)
+
 	// AddIssueCommentReactionWithBodyWithResponse React to a comment
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -115467,6 +117815,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /user (the `GetAuthenticatedUser` operationId).
 	GetAuthenticatedUserWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetAuthenticatedUserResponse, error)
 
+	// ListMyAbuseReportsWithResponse List your reports
+	//
+	// Newest first, with their state.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/abuse-reports (the `ListMyAbuseReports` operationId).
+	ListMyAbuseReportsWithResponse(ctx context.Context, params *ListMyAbuseReportsParams, reqEditors ...RequestEditorFn) (*ListMyAbuseReportsResponse, error)
+
 	// ListMyActivityWithResponse Read your dashboard's activity
 	//
 	// What happened in the orgs you belong to and in your own repos, newest
@@ -115794,6 +118151,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /user/git-tokens (the `CreateGitToken` operationId).
 	CreateGitTokenWithResponse(ctx context.Context, body CreateGitTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateGitTokenResponse, error)
+
+	// EndMyImpersonationWithResponse End the impersonation this session is in
+	//
+	// Back to your own view. 404 when this session isn't impersonating.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /user/impersonation (the `EndMyImpersonation` operationId).
+	EndMyImpersonationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*EndMyImpersonationResponse, error)
 
 	// ListUserIssueFieldsWithResponse List your own issue fields
 	//
@@ -116450,6 +118816,75 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /users/{login}/repos (the `ListUserRepositories` operationId).
 	ListUserRepositoriesWithResponse(ctx context.Context, login LoginParam, params *ListUserRepositoriesParams, reqEditors ...RequestEditorFn) (*ListUserRepositoriesResponse, error)
+}
+
+type CreateAbuseReportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *AbuseReport
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateAbuseReportResponse) GetJSON201() *AbuseReport {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateAbuseReportResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateAbuseReportResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateAbuseReportResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateAbuseReportResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateAbuseReportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateAbuseReportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateAbuseReportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateAbuseReportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
 }
 
 type GetApprovalResponse struct {
@@ -118066,6 +120501,137 @@ func (r MarkConversationReadResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r MarkConversationReadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListEnterpriseAbuseReportsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AbuseReportPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListEnterpriseAbuseReportsResponse) GetJSON200() *AbuseReportPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListEnterpriseAbuseReportsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListEnterpriseAbuseReportsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListEnterpriseAbuseReportsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListEnterpriseAbuseReportsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListEnterpriseAbuseReportsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListEnterpriseAbuseReportsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListEnterpriseAbuseReportsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DecideEnterpriseAbuseReportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AbuseReport
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DecideEnterpriseAbuseReportResponse) GetJSON200() *AbuseReport {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DecideEnterpriseAbuseReportResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DecideEnterpriseAbuseReportResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DecideEnterpriseAbuseReportResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DecideEnterpriseAbuseReportResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DecideEnterpriseAbuseReportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DecideEnterpriseAbuseReportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DecideEnterpriseAbuseReportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DecideEnterpriseAbuseReportResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -120510,6 +123076,192 @@ func (r SetIdentityProviderSsfResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SetIdentityProviderSsfResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListImpersonationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ImpersonationPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListImpersonationsResponse) GetJSON200() *ImpersonationPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListImpersonationsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListImpersonationsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListImpersonationsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListImpersonationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListImpersonationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListImpersonationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListImpersonationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StartImpersonationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Impersonation
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r StartImpersonationResponse) GetJSON201() *Impersonation {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r StartImpersonationResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r StartImpersonationResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r StartImpersonationResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StartImpersonationResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StartImpersonationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StartImpersonationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartImpersonationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StartImpersonationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type EndEnterpriseImpersonationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Impersonation
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r EndEnterpriseImpersonationResponse) GetJSON200() *Impersonation {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r EndEnterpriseImpersonationResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r EndEnterpriseImpersonationResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r EndEnterpriseImpersonationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r EndEnterpriseImpersonationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r EndEnterpriseImpersonationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r EndEnterpriseImpersonationResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -130186,6 +132938,171 @@ func (r SetOrganizationAvatarResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SetOrganizationAvatarResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListOrgBlocksResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgBlockList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgBlocksResponse) GetJSON200() *OrgBlockList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgBlocksResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgBlocksResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgBlocksResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgBlocksResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgBlocksResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgBlocksResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UnblockOrgPersonResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UnblockOrgPersonResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UnblockOrgPersonResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UnblockOrgPersonResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UnblockOrgPersonResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UnblockOrgPersonResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UnblockOrgPersonResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type BlockOrgPersonResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r BlockOrgPersonResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r BlockOrgPersonResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r BlockOrgPersonResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r BlockOrgPersonResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r BlockOrgPersonResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r BlockOrgPersonResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BlockOrgPersonResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r BlockOrgPersonResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -140646,6 +143563,199 @@ func (r UpdateRepositoryResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateRepositoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRepoAbuseReportsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AbuseReportPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRepoAbuseReportsResponse) GetJSON200() *AbuseReportPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListRepoAbuseReportsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRepoAbuseReportsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRepoAbuseReportsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRepoAbuseReportsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRepoAbuseReportsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRepoAbuseReportsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRepoAbuseReportsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DecideRepoAbuseReportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AbuseReport
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DecideRepoAbuseReportResponse) GetJSON200() *AbuseReport {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DecideRepoAbuseReportResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DecideRepoAbuseReportResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DecideRepoAbuseReportResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DecideRepoAbuseReportResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DecideRepoAbuseReportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DecideRepoAbuseReportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DecideRepoAbuseReportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DecideRepoAbuseReportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type EscalateRepoAbuseReportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AbuseReport
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r EscalateRepoAbuseReportResponse) GetJSON200() *AbuseReport {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r EscalateRepoAbuseReportResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r EscalateRepoAbuseReportResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r EscalateRepoAbuseReportResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r EscalateRepoAbuseReportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r EscalateRepoAbuseReportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r EscalateRepoAbuseReportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r EscalateRepoAbuseReportResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -152341,6 +155451,109 @@ func (r ListIssueCommentEditsResponse) ContentType() string {
 	return ""
 }
 
+type UnhideIssueCommentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UnhideIssueCommentResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UnhideIssueCommentResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UnhideIssueCommentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UnhideIssueCommentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UnhideIssueCommentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UnhideIssueCommentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type HideIssueCommentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r HideIssueCommentResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r HideIssueCommentResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r HideIssueCommentResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r HideIssueCommentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r HideIssueCommentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r HideIssueCommentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r HideIssueCommentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type AddIssueCommentReactionResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -163589,6 +166802,61 @@ func (r GetAuthenticatedUserResponse) ContentType() string {
 	return ""
 }
 
+type ListMyAbuseReportsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AbuseReportPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListMyAbuseReportsResponse) GetJSON200() *AbuseReportPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListMyAbuseReportsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListMyAbuseReportsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListMyAbuseReportsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMyAbuseReportsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMyAbuseReportsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMyAbuseReportsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListMyActivityResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -165118,6 +168386,61 @@ func (r CreateGitTokenResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CreateGitTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type EndMyImpersonationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Impersonation
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r EndMyImpersonationResponse) GetJSON200() *Impersonation {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r EndMyImpersonationResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r EndMyImpersonationResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r EndMyImpersonationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r EndMyImpersonationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r EndMyImpersonationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r EndMyImpersonationResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -168010,6 +171333,46 @@ func (r ListUserRepositoriesResponse) ContentType() string {
 	return ""
 }
 
+// CreateAbuseReportWithBodyWithResponse Report content or a person
+//
+// A repo, an issue or pull request, a comment, a person or a package you
+// can see. It goes to the repo's maintainers when it is about a thread or
+// a comment and is abuse, off_topic or other; everything else goes to the
+// enterprise's admins. Only a person reports: never a bot or an agent. 10
+// an hour and 50 a day (429), and one open report of yours per target
+// (409).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /abuse-reports (the `CreateAbuseReport` operationId).
+func (c *ClientWithResponses) CreateAbuseReportWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAbuseReportResponse, error) {
+	rsp, err := c.CreateAbuseReportWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateAbuseReportResponse(rsp)
+}
+
+// CreateAbuseReportWithResponse Report content or a person
+//
+// A repo, an issue or pull request, a comment, a person or a package you
+// can see. It goes to the repo's maintainers when it is about a thread or
+// a comment and is abuse, off_topic or other; everything else goes to the
+// enterprise's admins. Only a person reports: never a bot or an agent. 10
+// an hour and 50 a day (429), and one open report of yours per target
+// (409).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /abuse-reports (the `CreateAbuseReport` operationId).
+func (c *ClientWithResponses) CreateAbuseReportWithResponse(ctx context.Context, body CreateAbuseReportJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAbuseReportResponse, error) {
+	rsp, err := c.CreateAbuseReport(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateAbuseReportResponse(rsp)
+}
+
 // GetApprovalWithResponse Get an approval request
 //
 // Visible to the agent that made it and the human it acts for.
@@ -168577,6 +171940,57 @@ func (c *ClientWithResponses) MarkConversationReadWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParseMarkConversationReadResponse(rsp)
+}
+
+// ListEnterpriseAbuseReportsWithResponse List the enterprise's reports
+//
+// Newest first; both routes unless route says one.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/abuse-reports (the `ListEnterpriseAbuseReports` operationId).
+func (c *ClientWithResponses) ListEnterpriseAbuseReportsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseAbuseReportsParams, reqEditors ...RequestEditorFn) (*ListEnterpriseAbuseReportsResponse, error) {
+	rsp, err := c.ListEnterpriseAbuseReports(ctx, enterprise, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListEnterpriseAbuseReportsResponse(rsp)
+}
+
+// DecideEnterpriseAbuseReportWithBodyWithResponse Decide a report as an admin
+//
+// Any report of the enterprise, either route. Resolve it, with an action
+// or none, or dismiss it; once. suspend freezes the account in the
+// enterprise and needs enterprise.security.write too. 409 decided when it
+// has been.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/abuse-reports/{report_id}/decision (the `DecideEnterpriseAbuseReport` operationId).
+func (c *ClientWithResponses) DecideEnterpriseAbuseReportWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, reportId AbuseReportIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DecideEnterpriseAbuseReportResponse, error) {
+	rsp, err := c.DecideEnterpriseAbuseReportWithBody(ctx, enterprise, reportId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDecideEnterpriseAbuseReportResponse(rsp)
+}
+
+// DecideEnterpriseAbuseReportWithResponse Decide a report as an admin
+//
+// Any report of the enterprise, either route. Resolve it, with an action
+// or none, or dismiss it; once. suspend freezes the account in the
+// enterprise and needs enterprise.security.write too. 409 decided when it
+// has been.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/abuse-reports/{report_id}/decision (the `DecideEnterpriseAbuseReport` operationId).
+func (c *ClientWithResponses) DecideEnterpriseAbuseReportWithResponse(ctx context.Context, enterprise EnterpriseParam, reportId AbuseReportIDParam, body DecideEnterpriseAbuseReportJSONRequestBody, reqEditors ...RequestEditorFn) (*DecideEnterpriseAbuseReportResponse, error) {
+	rsp, err := c.DecideEnterpriseAbuseReport(ctx, enterprise, reportId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDecideEnterpriseAbuseReportResponse(rsp)
 }
 
 // ListAgentIssuersWithResponse List the agent platforms' issuers the enterprise trusts
@@ -169451,6 +172865,82 @@ func (c *ClientWithResponses) SetIdentityProviderSsfWithResponse(ctx context.Con
 		return nil, err
 	}
 	return ParseSetIdentityProviderSsfResponse(rsp)
+}
+
+// ListImpersonationsWithResponse List the enterprise's impersonations
+//
+// Newest first.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/impersonations (the `ListImpersonations` operationId).
+func (c *ClientWithResponses) ListImpersonationsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListImpersonationsParams, reqEditors ...RequestEditorFn) (*ListImpersonationsResponse, error) {
+	rsp, err := c.ListImpersonations(ctx, enterprise, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListImpersonationsResponse(rsp)
+}
+
+// StartImpersonationWithBodyWithResponse See Hagane as one of the enterprise's people
+//
+// From now until it ends, this browser session's requests run as the
+// person: you see what they see. read (the default) refuses every write;
+// act acts as them, and needs enterprise.impersonation.act. Neither ever
+// reaches their credentials, tokens, keys or security settings. It lasts
+// up to 60 minutes and can't be extended; it is audited with you as the
+// actor and them as on_behalf_of, and they are told at once, on their
+// security page and by email. Only a person may, from their own browser
+// session. 409 active when you have one already; 409 not_allowed for
+// yourself, a frozen person, or an admin who impersonates.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/impersonations (the `StartImpersonation` operationId).
+func (c *ClientWithResponses) StartImpersonationWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartImpersonationResponse, error) {
+	rsp, err := c.StartImpersonationWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartImpersonationResponse(rsp)
+}
+
+// StartImpersonationWithResponse See Hagane as one of the enterprise's people
+//
+// From now until it ends, this browser session's requests run as the
+// person: you see what they see. read (the default) refuses every write;
+// act acts as them, and needs enterprise.impersonation.act. Neither ever
+// reaches their credentials, tokens, keys or security settings. It lasts
+// up to 60 minutes and can't be extended; it is audited with you as the
+// actor and them as on_behalf_of, and they are told at once, on their
+// security page and by email. Only a person may, from their own browser
+// session. 409 active when you have one already; 409 not_allowed for
+// yourself, a frozen person, or an admin who impersonates.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/impersonations (the `StartImpersonation` operationId).
+func (c *ClientWithResponses) StartImpersonationWithResponse(ctx context.Context, enterprise EnterpriseParam, body StartImpersonationJSONRequestBody, reqEditors ...RequestEditorFn) (*StartImpersonationResponse, error) {
+	rsp, err := c.StartImpersonation(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartImpersonationResponse(rsp)
+}
+
+// EndEnterpriseImpersonationWithResponse End an impersonation
+//
+// Yours, or anyone's. Ending one that has ended changes nothing.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/impersonations/{impersonation_id}/end (the `EndEnterpriseImpersonation` operationId).
+func (c *ClientWithResponses) EndEnterpriseImpersonationWithResponse(ctx context.Context, enterprise EnterpriseParam, impersonationId ImpersonationIDParam, reqEditors ...RequestEditorFn) (*EndEnterpriseImpersonationResponse, error) {
+	rsp, err := c.EndEnterpriseImpersonation(ctx, enterprise, impersonationId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEndEnterpriseImpersonationResponse(rsp)
 }
 
 // ListImportConnectionsWithResponse List the enterprise's connections to other forges
@@ -173108,6 +176598,68 @@ func (c *ClientWithResponses) SetOrganizationAvatarWithBodyWithResponse(ctx cont
 		return nil, err
 	}
 	return ParseSetOrganizationAvatarResponse(rsp)
+}
+
+// ListOrgBlocksWithResponse List the people blocked from the org
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/blocks (the `ListOrgBlocks` operationId).
+func (c *ClientWithResponses) ListOrgBlocksWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListOrgBlocksResponse, error) {
+	rsp, err := c.ListOrgBlocks(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgBlocksResponse(rsp)
+}
+
+// UnblockOrgPersonWithResponse Unblock someone from the org
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/blocks/{login} (the `UnblockOrgPerson` operationId).
+func (c *ClientWithResponses) UnblockOrgPersonWithResponse(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*UnblockOrgPersonResponse, error) {
+	rsp, err := c.UnblockOrgPerson(ctx, org, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnblockOrgPersonResponse(rsp)
+}
+
+// BlockOrgPersonWithBodyWithResponse Block someone from the org
+//
+// They still read what anyone may, but every write they make in the org,
+// its repos and its projects is refused (403 blocked), as is every write
+// an agent makes for them. Not an org member (409 member: freeze them in
+// the org instead). Blocking again changes nothing.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/blocks/{login} (the `BlockOrgPerson` operationId).
+func (c *ClientWithResponses) BlockOrgPersonWithBodyWithResponse(ctx context.Context, org OrgParam, login LoginParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BlockOrgPersonResponse, error) {
+	rsp, err := c.BlockOrgPersonWithBody(ctx, org, login, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBlockOrgPersonResponse(rsp)
+}
+
+// BlockOrgPersonWithResponse Block someone from the org
+//
+// They still read what anyone may, but every write they make in the org,
+// its repos and its projects is refused (403 blocked), as is every write
+// an agent makes for them. Not an org member (409 member: freeze them in
+// the org instead). Blocking again changes nothing.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/blocks/{login} (the `BlockOrgPerson` operationId).
+func (c *ClientWithResponses) BlockOrgPersonWithResponse(ctx context.Context, org OrgParam, login LoginParam, body BlockOrgPersonJSONRequestBody, reqEditors ...RequestEditorFn) (*BlockOrgPersonResponse, error) {
+	rsp, err := c.BlockOrgPerson(ctx, org, login, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBlockOrgPersonResponse(rsp)
 }
 
 // ListBotsWithResponse List the org's bots
@@ -176882,6 +180434,70 @@ func (c *ClientWithResponses) UpdateRepositoryWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseUpdateRepositoryResponse(rsp)
+}
+
+// ListRepoAbuseReportsWithResponse List the reports for the repo's maintainers
+//
+// Newest first; those routed to the maintainers, about threads you can read.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/abuse-reports (the `ListRepoAbuseReports` operationId).
+func (c *ClientWithResponses) ListRepoAbuseReportsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoAbuseReportsParams, reqEditors ...RequestEditorFn) (*ListRepoAbuseReportsResponse, error) {
+	rsp, err := c.ListRepoAbuseReports(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRepoAbuseReportsResponse(rsp)
+}
+
+// DecideRepoAbuseReportWithBodyWithResponse Decide a report as a maintainer
+//
+// Resolve it, with an action or none, or dismiss it; once. hide needs a
+// comment; lock a thread; block needs org.members.write in the repo's
+// org; suspend is for admins. 409 decided when it has been.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/abuse-reports/{report_id}/decision (the `DecideRepoAbuseReport` operationId).
+func (c *ClientWithResponses) DecideRepoAbuseReportWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DecideRepoAbuseReportResponse, error) {
+	rsp, err := c.DecideRepoAbuseReportWithBody(ctx, owner, repo, reportId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDecideRepoAbuseReportResponse(rsp)
+}
+
+// DecideRepoAbuseReportWithResponse Decide a report as a maintainer
+//
+// Resolve it, with an action or none, or dismiss it; once. hide needs a
+// comment; lock a thread; block needs org.members.write in the repo's
+// org; suspend is for admins. 409 decided when it has been.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/abuse-reports/{report_id}/decision (the `DecideRepoAbuseReport` operationId).
+func (c *ClientWithResponses) DecideRepoAbuseReportWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, body DecideRepoAbuseReportJSONRequestBody, reqEditors ...RequestEditorFn) (*DecideRepoAbuseReportResponse, error) {
+	rsp, err := c.DecideRepoAbuseReport(ctx, owner, repo, reportId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDecideRepoAbuseReportResponse(rsp)
+}
+
+// EscalateRepoAbuseReportWithResponse Hand a report to the enterprise's admins
+//
+// It leaves the maintainers' queue, open. 409 decided when it has been decided.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/abuse-reports/{report_id}/escalate (the `EscalateRepoAbuseReport` operationId).
+func (c *ClientWithResponses) EscalateRepoAbuseReportWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, reqEditors ...RequestEditorFn) (*EscalateRepoAbuseReportResponse, error) {
+	rsp, err := c.EscalateRepoAbuseReport(ctx, owner, repo, reportId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEscalateRepoAbuseReportResponse(rsp)
 }
 
 // DeleteArtifactWithResponse Delete an artifact
@@ -180757,6 +184373,49 @@ func (c *ClientWithResponses) ListIssueCommentEditsWithResponse(ctx context.Cont
 	return ParseListIssueCommentEditsResponse(rsp)
 }
 
+// UnhideIssueCommentWithResponse Show a hidden comment again
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden (the `UnhideIssueComment` operationId).
+func (c *ClientWithResponses) UnhideIssueCommentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, reqEditors ...RequestEditorFn) (*UnhideIssueCommentResponse, error) {
+	rsp, err := c.UnhideIssueComment(ctx, owner, repo, number, commentId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnhideIssueCommentResponse(rsp)
+}
+
+// HideIssueCommentWithBodyWithResponse Hide a comment
+//
+// Shown collapsed to everyone, with the reason; anyone who reads it can still open it. Hiding again sets the reason.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden (the `HideIssueComment` operationId).
+func (c *ClientWithResponses) HideIssueCommentWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*HideIssueCommentResponse, error) {
+	rsp, err := c.HideIssueCommentWithBody(ctx, owner, repo, number, commentId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseHideIssueCommentResponse(rsp)
+}
+
+// HideIssueCommentWithResponse Hide a comment
+//
+// Shown collapsed to everyone, with the reason; anyone who reads it can still open it. Hiding again sets the reason.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden (the `HideIssueComment` operationId).
+func (c *ClientWithResponses) HideIssueCommentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, commentId IssueCommentIDParam, body HideIssueCommentJSONRequestBody, reqEditors ...RequestEditorFn) (*HideIssueCommentResponse, error) {
+	rsp, err := c.HideIssueComment(ctx, owner, repo, number, commentId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseHideIssueCommentResponse(rsp)
+}
+
 // AddIssueCommentReactionWithBodyWithResponse React to a comment
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -184552,6 +188211,21 @@ func (c *ClientWithResponses) GetAuthenticatedUserWithResponse(ctx context.Conte
 	return ParseGetAuthenticatedUserResponse(rsp)
 }
 
+// ListMyAbuseReportsWithResponse List your reports
+//
+// Newest first, with their state.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/abuse-reports (the `ListMyAbuseReports` operationId).
+func (c *ClientWithResponses) ListMyAbuseReportsWithResponse(ctx context.Context, params *ListMyAbuseReportsParams, reqEditors ...RequestEditorFn) (*ListMyAbuseReportsResponse, error) {
+	rsp, err := c.ListMyAbuseReports(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListMyAbuseReportsResponse(rsp)
+}
+
 // ListMyActivityWithResponse Read your dashboard's activity
 //
 // What happened in the orgs you belong to and in your own repos, newest
@@ -185064,6 +188738,21 @@ func (c *ClientWithResponses) CreateGitTokenWithResponse(ctx context.Context, bo
 		return nil, err
 	}
 	return ParseCreateGitTokenResponse(rsp)
+}
+
+// EndMyImpersonationWithResponse End the impersonation this session is in
+//
+// Back to your own view. 404 when this session isn't impersonating.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /user/impersonation (the `EndMyImpersonation` operationId).
+func (c *ClientWithResponses) EndMyImpersonationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*EndMyImpersonationResponse, error) {
+	rsp, err := c.EndMyImpersonation(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEndMyImpersonationResponse(rsp)
 }
 
 // ListUserIssueFieldsWithResponse List your own issue fields
@@ -186110,6 +189799,60 @@ func (c *ClientWithResponses) ListUserRepositoriesWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParseListUserRepositoriesResponse(rsp)
+}
+
+// ParseCreateAbuseReportResponse parses an HTTP response from a CreateAbuseReportWithResponse call
+func ParseCreateAbuseReportResponse(rsp *http.Response) (*CreateAbuseReportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateAbuseReportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest AbuseReport
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
 }
 
 // ParseGetApprovalResponse parses an HTTP response from a GetApprovalWithResponse call
@@ -187365,6 +191108,107 @@ func ParseMarkConversationReadResponse(rsp *http.Response) (*MarkConversationRea
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListEnterpriseAbuseReportsResponse parses an HTTP response from a ListEnterpriseAbuseReportsWithResponse call
+func ParseListEnterpriseAbuseReportsResponse(rsp *http.Response) (*ListEnterpriseAbuseReportsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListEnterpriseAbuseReportsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AbuseReportPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDecideEnterpriseAbuseReportResponse parses an HTTP response from a DecideEnterpriseAbuseReportWithResponse call
+func ParseDecideEnterpriseAbuseReportResponse(rsp *http.Response) (*DecideEnterpriseAbuseReportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DecideEnterpriseAbuseReportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AbuseReport
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
@@ -189214,6 +193058,147 @@ func ParseSetIdentityProviderSsfResponse(rsp *http.Response) (*SetIdentityProvid
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListImpersonationsResponse parses an HTTP response from a ListImpersonationsWithResponse call
+func ParseListImpersonationsResponse(rsp *http.Response) (*ListImpersonationsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListImpersonationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ImpersonationPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStartImpersonationResponse parses an HTTP response from a StartImpersonationWithResponse call
+func ParseStartImpersonationResponse(rsp *http.Response) (*StartImpersonationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartImpersonationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Impersonation
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseEndEnterpriseImpersonationResponse parses an HTTP response from a EndEnterpriseImpersonationWithResponse call
+func ParseEndEnterpriseImpersonationResponse(rsp *http.Response) (*EndEnterpriseImpersonationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &EndEnterpriseImpersonationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Impersonation
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse
@@ -196632,6 +200617,132 @@ func ParseSetOrganizationAvatarResponse(rsp *http.Response) (*SetOrganizationAva
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListOrgBlocksResponse parses an HTTP response from a ListOrgBlocksWithResponse call
+func ParseListOrgBlocksResponse(rsp *http.Response) (*ListOrgBlocksResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgBlocksResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgBlockList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUnblockOrgPersonResponse parses an HTTP response from a UnblockOrgPersonWithResponse call
+func ParseUnblockOrgPersonResponse(rsp *http.Response) (*UnblockOrgPersonResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UnblockOrgPersonResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseBlockOrgPersonResponse parses an HTTP response from a BlockOrgPersonWithResponse call
+func ParseBlockOrgPersonResponse(rsp *http.Response) (*BlockOrgPersonResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &BlockOrgPersonResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
@@ -204646,6 +208757,154 @@ func ParseUpdateRepositoryResponse(rsp *http.Response) (*UpdateRepositoryRespons
 			headers.Location = &value
 		}
 		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListRepoAbuseReportsResponse parses an HTTP response from a ListRepoAbuseReportsWithResponse call
+func ParseListRepoAbuseReportsResponse(rsp *http.Response) (*ListRepoAbuseReportsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRepoAbuseReportsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AbuseReportPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDecideRepoAbuseReportResponse parses an HTTP response from a DecideRepoAbuseReportWithResponse call
+func ParseDecideRepoAbuseReportResponse(rsp *http.Response) (*DecideRepoAbuseReportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DecideRepoAbuseReportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AbuseReport
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseEscalateRepoAbuseReportResponse parses an HTTP response from a EscalateRepoAbuseReportWithResponse call
+func ParseEscalateRepoAbuseReportResponse(rsp *http.Response) (*EscalateRepoAbuseReportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &EscalateRepoAbuseReportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AbuseReport
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
 	}
 
 	return response, nil
@@ -214393,6 +218652,85 @@ func ParseListIssueCommentEditsResponse(rsp *http.Response) (*ListIssueCommentEd
 	return response, nil
 }
 
+// ParseUnhideIssueCommentResponse parses an HTTP response from a UnhideIssueCommentWithResponse call
+func ParseUnhideIssueCommentResponse(rsp *http.Response) (*UnhideIssueCommentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UnhideIssueCommentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseHideIssueCommentResponse parses an HTTP response from a HideIssueCommentWithResponse call
+func ParseHideIssueCommentResponse(rsp *http.Response) (*HideIssueCommentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &HideIssueCommentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseAddIssueCommentReactionResponse parses an HTTP response from a AddIssueCommentReactionWithResponse call
 func ParseAddIssueCommentReactionResponse(rsp *http.Response) (*AddIssueCommentReactionResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -223199,6 +227537,46 @@ func ParseGetAuthenticatedUserResponse(rsp *http.Response) (*GetAuthenticatedUse
 	return response, nil
 }
 
+// ParseListMyAbuseReportsResponse parses an HTTP response from a ListMyAbuseReportsWithResponse call
+func ParseListMyAbuseReportsResponse(rsp *http.Response) (*ListMyAbuseReportsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListMyAbuseReportsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AbuseReportPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListMyActivityResponse parses an HTTP response from a ListMyActivityWithResponse call
 func ParseListMyActivityResponse(rsp *http.Response) (*ListMyActivityResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -224355,6 +228733,46 @@ func ParseCreateGitTokenResponse(rsp *http.Response) (*CreateGitTokenResponse, e
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseEndMyImpersonationResponse parses an HTTP response from a EndMyImpersonationWithResponse call
+func ParseEndMyImpersonationResponse(rsp *http.Response) (*EndMyImpersonationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &EndMyImpersonationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Impersonation
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

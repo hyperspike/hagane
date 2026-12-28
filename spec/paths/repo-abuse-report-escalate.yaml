@@ -1,0 +1,22 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OwnerParam'
+  - $ref: '../openapi.yaml#/components/parameters/RepoParam'
+  - $ref: '../openapi.yaml#/components/parameters/AbuseReportIDParam'
+post:
+  operationId: escalateRepoAbuseReport
+  summary: Hand a report to the enterprise's admins
+  description: It leaves the maintainers' queue, open. 409 decided when it has been decided.
+  tags: [moderation]
+  x-permission: repo.issues.triage
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: abuse.report.escalated}
+  responses:
+    '200':
+      description: The report.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AbuseReport'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

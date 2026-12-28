@@ -127,8 +127,8 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Backup and restore, full export | M | Before a first customer (#11–12) |
 | Clone and fetch auditing | M | Done (00139); security signals slice 1 |
 | SAML's other parts; SSH certificates | S | Done (00178, 00179) |
-| Admin impersonation, audited | S | Later |
-| User blocking, abuse reports | S | Blocking done, for direct messages (00185); abuse reports later, needed for SaaS |
+| Admin impersonation, audited | S | Done (00500): read-only by default, acting behind `enterprise.impersonation.act`; the person is told ([design](design/impersonation-and-abuse.md)) |
+| User blocking, abuse reports | S | Done: blocking for direct messages (00185); abuse reports, routed to maintainers or admins, with hidden comments and org blocks (00501, [design](design/impersonation-and-abuse.md)) |
 | Storage quotas per org | S | Built on ent-quotas (00510): one limit over every kind, instance and enterprise defaults and org overrides, refused at pushes and uploads, owners warned in the inbox; git sizes wait on a gitdb RPC (docs/design/org-quotas-and-health.md) |
 | An admin health and stats page | S | Built on ent-quotas (00511): Enterprise settings › Health, getEnterpriseHealth; gitdb's nodes and quorum wait on a gitdb RPC |
 | Audit log as Iceberg tables | M | Done (00521): the customer's S3 bucket, static keys or web identity; signals not yet ([design](design/audit-iceberg-and-shred.md)) |

@@ -1,0 +1,17 @@
+delete:
+  operationId: endMyImpersonation
+  summary: End the impersonation this session is in
+  description: Back to your own view. 404 when this session isn't impersonating.
+  tags: [security]
+  x-permission: user.read
+  x-surface: ui
+  x-agent: deny
+  x-audit: {event: impersonation.ended}
+  responses:
+    '200':
+      description: The impersonation, ended.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Impersonation'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
