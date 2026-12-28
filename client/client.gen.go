@@ -408,6 +408,24 @@ func (e ApprovalState) Valid() bool {
 	}
 }
 
+// Defines values for ApprovalRuleLevel.
+const (
+	ApprovalRuleOrg  ApprovalRuleLevel = "org"
+	ApprovalRuleRepo ApprovalRuleLevel = "repo"
+)
+
+// Valid indicates whether the value is a known member of the ApprovalRuleLevel enum.
+func (e ApprovalRuleLevel) Valid() bool {
+	switch e {
+	case ApprovalRuleOrg:
+		return true
+	case ApprovalRuleRepo:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AttestationSource.
 const (
 	AttestationSourceJob  AttestationSource = "job"
@@ -3255,6 +3273,27 @@ func (e PullReviewState) Valid() bool {
 	case ReviewDismissed:
 		return true
 	case ReviewPending:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PusherApprovals.
+const (
+	PushersCount      PusherApprovals = "count"
+	PushersExceptAll  PusherApprovals = "except_pushers"
+	PushersExceptLast PusherApprovals = "except_last_pusher"
+)
+
+// Valid indicates whether the value is a known member of the PusherApprovals enum.
+func (e PusherApprovals) Valid() bool {
+	switch e {
+	case PushersCount:
+		return true
+	case PushersExceptAll:
+		return true
+	case PushersExceptLast:
 		return true
 	default:
 		return false
@@ -7657,12 +7696,13 @@ type ApprovalPage struct {
 	NextCursor *string    `json:"next_cursor"`
 }
 
-// ApprovalRule A named approval rule of a repository's: a pull request it applies to merges only once it has required_approvals approvals from its users and the members of its teams (docs/design/approval-rules.md).
+// ApprovalRule A named approval rule, of a repository's or of its org's (level): a pull request it applies to merges only once it has required_approvals approvals from its users and the members of its teams (docs/design/approval-rules.md). A repository inherits the rules of its org that target it, which only the org changes.
 type ApprovalRule struct {
 	// Branches The base branches it applies to, as rulesets' patterns (~DEFAULT_BRANCH, ~ALL, globs). Empty: every branch.
 	Branches  []string           `json:"branches"`
 	CreatedAt time.Time          `json:"created_at"`
 	Id        openapi_types.UUID `json:"id"`
+	Level     ApprovalRuleLevel  `json:"level"`
 
 	// Name Example: Security
 	Name string `json:"name"`
@@ -7670,10 +7710,22 @@ type ApprovalRule struct {
 	// Paths It applies to a pull request that changes a path one of these globs matches (* within a directory, ** across them). Empty: every pull request.
 	Paths []string `json:"paths"`
 
+	// PusherApprovals Whose approval counts among those who pushed to the pull request's head. count: everyone's. except_last_pusher: not that of whoever pushed the head as it is, as GitHub's "require approval of the most recent reviewable push". except_pushers: nobody's who pushed to it while it was open, or pushed the head it opened with. Pushes are recorded as they happen, not read from commit authors.
+	PusherApprovals PusherApprovals `json:"pusher_approvals"`
+
+	// RepositoryName An org's rule: the repositories it applies to by name, as an org ruleset's. Absent: every repository of the org (that repository_property selects).
+	RepositoryName *PatternCondition `json:"repository_name,omitempty"`
+
+	// RepositoryProperty An org's rule: the repositories it applies to by custom property, as an org ruleset's.
+	RepositoryProperty *PropertyCondition `json:"repository_property,omitempty"`
+
 	// RequiredApprovals 0: an optional rule, shown on the pull request and never blocking.
 	RequiredApprovals int `json:"required_approvals"`
 
-	// Teams Teams of the repository's org whose members' approval counts, and that of the members of the teams below them.
+	// Source For an org's rule: the org's login.
+	Source *string `json:"source,omitempty"`
+
+	// Teams Teams of the org whose members' approval counts, and that of the members of the teams below them.
 	Teams     []PullTeamRef `json:"teams"`
 	UpdatedAt time.Time     `json:"updated_at"`
 
@@ -7681,8 +7733,12 @@ type ApprovalRule struct {
 	Users []PrincipalRef `json:"users"`
 }
 
+// ApprovalRuleLevel defines model for ApprovalRuleLevel.
+type ApprovalRuleLevel string
+
 // ApprovalRuleList defines model for ApprovalRuleList.
 type ApprovalRuleList struct {
+	// Items A repository's: its own, then those it inherits from its org, each by name.
 	Items []ApprovalRule `json:"items"`
 }
 
@@ -9111,15 +9167,22 @@ type CreateAgentTask struct {
 
 // CreateApprovalRule defines model for CreateApprovalRule.
 type CreateApprovalRule struct {
-	Branches          *[]string `json:"branches,omitempty"`
-	Name              string    `json:"name"`
-	Paths             *[]string `json:"paths,omitempty"`
-	RequiredApprovals *int      `json:"required_approvals,omitempty"`
+	Branches        *[]string        `json:"branches,omitempty"`
+	Name            string           `json:"name"`
+	Paths           *[]string        `json:"paths,omitempty"`
+	PusherApprovals *PusherApprovals `json:"pusher_approvals,omitempty"`
 
-	// Teams Slugs of teams of the repository's org.
+	// RepositoryName An org's rule only: the repositories it applies to by name. Absent: every repository.
+	RepositoryName *PatternCondition `json:"repository_name,omitempty"`
+
+	// RepositoryProperty An org's rule only, as an org ruleset's.
+	RepositoryProperty *PropertyCondition `json:"repository_property,omitempty"`
+	RequiredApprovals  *int               `json:"required_approvals,omitempty"`
+
+	// Teams Slugs of teams of the org.
 	Teams *[]string `json:"teams,omitempty"`
 
-	// Users Logins of people who may review the repository's pull requests.
+	// Users Logins: for a repository's rule, people who may review its pull requests; for an org's, members of the org.
 	Users *[]string `json:"users,omitempty"`
 }
 
@@ -13594,14 +13657,14 @@ type MergeBlocker struct {
 	// Evaluate The ruleset is in evaluate mode; this only reports.
 	Evaluate bool `json:"evaluate"`
 
-	// Kind New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier); approval_rule: one of the repository's approval rules needs more approvals (getPullApprovalRules), and then ruleset and ruleset_id are the approval rule's name and id; licences: a licence_compliance rule refuses a licence the pull request brings in, or waits for the head's code graph (getPullLicences).
+	// Kind New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier); approval_rule: one of the repository's approval rules, or its org's, needs more approvals (getPullApprovalRules), and then ruleset and ruleset_id are the approval rule's name and id; licences: a licence_compliance rule refuses a licence the pull request brings in, or waits for the head's code graph (getPullLicences).
 	Kind      MergeBlockerKind   `json:"kind"`
 	Message   string             `json:"message"`
 	Ruleset   string             `json:"ruleset"`
 	RulesetId openapi_types.UUID `json:"ruleset_id"`
 }
 
-// MergeBlockerKind New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier); approval_rule: one of the repository's approval rules needs more approvals (getPullApprovalRules), and then ruleset and ruleset_id are the approval rule's name and id; licences: a licence_compliance rule refuses a licence the pull request brings in, or waits for the head's code graph (getPullLicences).
+// MergeBlockerKind New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier); approval_rule: one of the repository's approval rules, or its org's, needs more approvals (getPullApprovalRules), and then ruleset and ruleset_id are the approval rule's name and id; licences: a licence_compliance rule refuses a licence the pull request brings in, or waits for the head's code graph (getPullLicences).
 type MergeBlockerKind string
 
 // MergeMethod merge: a merge commit. squash: one commit of the change. rebase: the
@@ -15001,18 +15064,25 @@ type Pull struct {
 
 // PullApprovalRule An approval rule that applies to a pull request, and where it stands.
 type PullApprovalRule struct {
-	// Approvals Approvals that count for it: the latest review of each of its approvers who may review, not the author, of the head itself when the base's pull_request rules dismiss stale reviews.
+	// Approvals Approvals that count for it: the latest review of each of its approvers who may review, not the author, not a pusher pusher_approvals bars, of the head itself when the base's pull_request rules dismiss stale reviews.
 	Approvals  int            `json:"approvals"`
 	ApprovedBy []PrincipalRef `json:"approved_by"`
 
 	// Bypassed You hold an emergency override on the repository: it doesn't block you.
 	Bypassed bool               `json:"bypassed"`
 	Id       openapi_types.UUID `json:"id"`
+	Level    ApprovalRuleLevel  `json:"level"`
 
 	// MatchedPaths For a rule with paths: the changed paths that brought it in, up to 20.
-	MatchedPaths      []string `json:"matched_paths"`
-	Name              string   `json:"name"`
-	RequiredApprovals int      `json:"required_approvals"`
+	MatchedPaths []string `json:"matched_paths"`
+	Name         string   `json:"name"`
+
+	// PusherApprovals Whose approval counts among those who pushed to the pull request's head. count: everyone's. except_last_pusher: not that of whoever pushed the head as it is, as GitHub's "require approval of the most recent reviewable push". except_pushers: nobody's who pushed to it while it was open, or pushed the head it opened with. Pushes are recorded as they happen, not read from commit authors.
+	PusherApprovals PusherApprovals `json:"pusher_approvals"`
+
+	// PushersExcluded Those whose approval, given or not, doesn't count for it because they pushed to the pull request (pusher_approvals).
+	PushersExcluded   []PrincipalRef `json:"pushers_excluded"`
+	RequiredApprovals int            `json:"required_approvals"`
 
 	// Satisfied approvals is at least required_approvals.
 	Satisfied bool           `json:"satisfied"`
@@ -15431,6 +15501,9 @@ type PullTemplate struct {
 	Error *string `json:"error,omitempty"`
 	Path  string  `json:"path"`
 }
+
+// PusherApprovals Whose approval counts among those who pushed to the pull request's head. count: everyone's. except_last_pusher: not that of whoever pushed the head as it is, as GitHub's "require approval of the most recent reviewable push". except_pushers: nobody's who pushed to it while it was open, or pushed the head it opened with. Pushes are recorded as they happen, not read from commit authors.
+type PusherApprovals string
 
 // PutActionsSecret defines model for PutActionsSecret.
 type PutActionsSecret struct {
@@ -17992,12 +18065,19 @@ type UpdateAgent struct {
 
 // UpdateApprovalRule A partial update; a list given replaces the list.
 type UpdateApprovalRule struct {
-	Branches          *[]string `json:"branches,omitempty"`
-	Name              *string   `json:"name,omitempty"`
-	Paths             *[]string `json:"paths,omitempty"`
-	RequiredApprovals *int      `json:"required_approvals,omitempty"`
-	Teams             *[]string `json:"teams,omitempty"`
-	Users             *[]string `json:"users,omitempty"`
+	Branches        *[]string        `json:"branches,omitempty"`
+	Name            *string          `json:"name,omitempty"`
+	Paths           *[]string        `json:"paths,omitempty"`
+	PusherApprovals *PusherApprovals `json:"pusher_approvals,omitempty"`
+
+	// RepositoryName An org's rule only. ~ALL: every repository.
+	RepositoryName *PatternCondition `json:"repository_name,omitempty"`
+
+	// RepositoryProperty An org's rule only; empty lists select by name alone.
+	RepositoryProperty *PropertyCondition `json:"repository_property,omitempty"`
+	RequiredApprovals  *int               `json:"required_approvals,omitempty"`
+	Teams              *[]string          `json:"teams,omitempty"`
+	Users              *[]string          `json:"users,omitempty"`
 }
 
 // UpdateAuditSettings defines model for UpdateAuditSettings.
@@ -22413,6 +22493,12 @@ type CreateAgentTokenJSONRequestBody = CreateWorkloadToken
 // SetAgentWagJSONRequestBody defines body for SetAgentWag for application/json ContentType.
 type SetAgentWagJSONRequestBody = SetWagBinding
 
+// CreateOrgApprovalRuleJSONRequestBody defines body for CreateOrgApprovalRule for application/json ContentType.
+type CreateOrgApprovalRuleJSONRequestBody = CreateApprovalRule
+
+// UpdateOrgApprovalRuleJSONRequestBody defines body for UpdateOrgApprovalRule for application/json ContentType.
+type UpdateOrgApprovalRuleJSONRequestBody = UpdateApprovalRule
+
 // CreateOrgAutolinkJSONRequestBody defines body for CreateOrgAutolink for application/json ContentType.
 type CreateOrgAutolinkJSONRequestBody = CreateAutolink
 
@@ -25740,6 +25826,61 @@ type ClientInterface interface {
 	// Corresponds with DELETE /orgs/{org}/agents/{login}/wag/taint (the `ClearAgentWagTaint` operationId).
 	ClearAgentWagTaint(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListOrgApprovalRules List the org's approval rules
+	//
+	// By name. Each applies to the org's repositories it targets, which inherit it and can't change it.
+	//
+	// Corresponds with GET /orgs/{org}/approval-rules (the `ListOrgApprovalRules` operationId).
+	ListOrgApprovalRules(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgApprovalRuleWithBody Make an approval rule for the org's repositories
+	//
+	// As a repository's rule, for every repository of the org that repository_name and repository_property select (every one when neither is given). users must be members of the org, and teams be its teams. A repository inherits the rule: it shows in the repository's list, and only the org can change it. At most 50 rules; 409 for a name the org has.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/approval-rules (the `CreateOrgApprovalRule` operationId).
+	CreateOrgApprovalRuleWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgApprovalRule Make an approval rule for the org's repositories
+	//
+	// As a repository's rule, for every repository of the org that repository_name and repository_property select (every one when neither is given). users must be members of the org, and teams be its teams. A repository inherits the rule: it shows in the repository's list, and only the org can change it. At most 50 rules; 409 for a name the org has.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/approval-rules (the `CreateOrgApprovalRule` operationId).
+	CreateOrgApprovalRule(ctx context.Context, org OrgParam, body CreateOrgApprovalRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteOrgApprovalRule Delete one of the org's approval rules
+	//
+	// Its repositories stop inheriting it.
+	//
+	// Corresponds with DELETE /orgs/{org}/approval-rules/{rule_id} (the `DeleteOrgApprovalRule` operationId).
+	DeleteOrgApprovalRule(ctx context.Context, org OrgParam, ruleId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrgApprovalRule Read one of the org's approval rules
+	//
+	// Corresponds with GET /orgs/{org}/approval-rules/{rule_id} (the `GetOrgApprovalRule` operationId).
+	GetOrgApprovalRule(ctx context.Context, org OrgParam, ruleId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateOrgApprovalRuleWithBody Change one of the org's approval rules
+	//
+	// Approvals already given count again under the rule as it is now, in every repository it applies to; none is dismissed.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /orgs/{org}/approval-rules/{rule_id} (the `UpdateOrgApprovalRule` operationId).
+	UpdateOrgApprovalRuleWithBody(ctx context.Context, org OrgParam, ruleId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateOrgApprovalRule Change one of the org's approval rules
+	//
+	// Approvals already given count again under the rule as it is now, in every repository it applies to; none is dismissed.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /orgs/{org}/approval-rules/{rule_id} (the `UpdateOrgApprovalRule` operationId).
+	UpdateOrgApprovalRule(ctx context.Context, org OrgParam, ruleId openapi_types.UUID, body UpdateOrgApprovalRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListOrgAuditLog Read an org's audit log
 	//
 	// The records about the org: its members, teams, rulesets and transfers,
@@ -28406,14 +28547,14 @@ type ClientInterface interface {
 
 	// ListRepoApprovalRules List a repository's approval rules
 	//
-	// By name. Each is checked on its own when a pull request merges, on top of the base's rulesets.
+	// Its own by name, then those it inherits from its org (level org) by name. Each is checked on its own when a pull request merges, on top of the base's rulesets.
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/approval-rules (the `ListRepoApprovalRules` operationId).
 	ListRepoApprovalRules(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateRepoApprovalRuleWithBody Make an approval rule
 	//
-	// A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org. At most 50 rules; 409 for a name the repository has.
+	// A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org; repository_name and repository_property are for an org's rules. At most 50 rules; 409 for a name the repository has.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -28422,7 +28563,7 @@ type ClientInterface interface {
 
 	// CreateRepoApprovalRule Make an approval rule
 	//
-	// A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org. At most 50 rules; 409 for a name the repository has.
+	// A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org; repository_name and repository_property are for an org's rules. At most 50 rules; 409 for a name the repository has.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -28431,17 +28572,21 @@ type ClientInterface interface {
 
 	// DeleteRepoApprovalRule Delete an approval rule
 	//
+	// 409 inherited_rule for a rule the repository inherits from its org.
+	//
 	// Corresponds with DELETE /repos/{owner}/{repo}/approval-rules/{rule_id} (the `DeleteRepoApprovalRule` operationId).
 	DeleteRepoApprovalRule(ctx context.Context, owner OwnerParam, repo RepoParam, ruleId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetRepoApprovalRule Read an approval rule
+	//
+	// The repository's own, or one it inherits from its org.
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/approval-rules/{rule_id} (the `GetRepoApprovalRule` operationId).
 	GetRepoApprovalRule(ctx context.Context, owner OwnerParam, repo RepoParam, ruleId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateRepoApprovalRuleWithBody Change an approval rule
 	//
-	// Approvals already given count again under the rule as it is now; none is dismissed.
+	// Approvals already given count again under the rule as it is now; none is dismissed. 409 inherited_rule for a rule the repository inherits from its org, which only the org changes.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -28450,7 +28595,7 @@ type ClientInterface interface {
 
 	// UpdateRepoApprovalRule Change an approval rule
 	//
-	// Approvals already given count again under the rule as it is now; none is dismissed.
+	// Approvals already given count again under the rule as it is now; none is dismissed. 409 inherited_rule for a rule the repository inherits from its org, which only the org changes.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -38341,6 +38486,131 @@ func (c *Client) ClearAgentWagTaint(ctx context.Context, org OrgParam, login Log
 	return c.Client.Do(req)
 }
 
+// ListOrgApprovalRules List the org's approval rules
+//
+// By name. Each applies to the org's repositories it targets, which inherit it and can't change it.
+//
+// Corresponds with GET /orgs/{org}/approval-rules (the `ListOrgApprovalRules` operationId).
+func (c *Client) ListOrgApprovalRules(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgApprovalRulesRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgApprovalRuleWithBody Make an approval rule for the org's repositories
+//
+// As a repository's rule, for every repository of the org that repository_name and repository_property select (every one when neither is given). users must be members of the org, and teams be its teams. A repository inherits the rule: it shows in the repository's list, and only the org can change it. At most 50 rules; 409 for a name the org has.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/approval-rules (the `CreateOrgApprovalRule` operationId).
+func (c *Client) CreateOrgApprovalRuleWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgApprovalRuleRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgApprovalRule Make an approval rule for the org's repositories
+//
+// As a repository's rule, for every repository of the org that repository_name and repository_property select (every one when neither is given). users must be members of the org, and teams be its teams. A repository inherits the rule: it shows in the repository's list, and only the org can change it. At most 50 rules; 409 for a name the org has.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/approval-rules (the `CreateOrgApprovalRule` operationId).
+func (c *Client) CreateOrgApprovalRule(ctx context.Context, org OrgParam, body CreateOrgApprovalRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgApprovalRuleRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteOrgApprovalRule Delete one of the org's approval rules
+//
+// Its repositories stop inheriting it.
+//
+// Corresponds with DELETE /orgs/{org}/approval-rules/{rule_id} (the `DeleteOrgApprovalRule` operationId).
+func (c *Client) DeleteOrgApprovalRule(ctx context.Context, org OrgParam, ruleId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOrgApprovalRuleRequest(c.Server, org, ruleId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrgApprovalRule Read one of the org's approval rules
+//
+// Corresponds with GET /orgs/{org}/approval-rules/{rule_id} (the `GetOrgApprovalRule` operationId).
+func (c *Client) GetOrgApprovalRule(ctx context.Context, org OrgParam, ruleId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrgApprovalRuleRequest(c.Server, org, ruleId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateOrgApprovalRuleWithBody Change one of the org's approval rules
+//
+// Approvals already given count again under the rule as it is now, in every repository it applies to; none is dismissed.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /orgs/{org}/approval-rules/{rule_id} (the `UpdateOrgApprovalRule` operationId).
+func (c *Client) UpdateOrgApprovalRuleWithBody(ctx context.Context, org OrgParam, ruleId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateOrgApprovalRuleRequestWithBody(c.Server, org, ruleId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateOrgApprovalRule Change one of the org's approval rules
+//
+// Approvals already given count again under the rule as it is now, in every repository it applies to; none is dismissed.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /orgs/{org}/approval-rules/{rule_id} (the `UpdateOrgApprovalRule` operationId).
+func (c *Client) UpdateOrgApprovalRule(ctx context.Context, org OrgParam, ruleId openapi_types.UUID, body UpdateOrgApprovalRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateOrgApprovalRuleRequest(c.Server, org, ruleId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListOrgAuditLog Read an org's audit log
 //
 // The records about the org: its members, teams, rulesets and transfers,
@@ -44107,7 +44377,7 @@ func (c *Client) ReportRepoAgentTaskUsage(ctx context.Context, owner OwnerParam,
 
 // ListRepoApprovalRules List a repository's approval rules
 //
-// By name. Each is checked on its own when a pull request merges, on top of the base's rulesets.
+// Its own by name, then those it inherits from its org (level org) by name. Each is checked on its own when a pull request merges, on top of the base's rulesets.
 //
 // Corresponds with GET /repos/{owner}/{repo}/approval-rules (the `ListRepoApprovalRules` operationId).
 func (c *Client) ListRepoApprovalRules(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -44124,7 +44394,7 @@ func (c *Client) ListRepoApprovalRules(ctx context.Context, owner OwnerParam, re
 
 // CreateRepoApprovalRuleWithBody Make an approval rule
 //
-// A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org. At most 50 rules; 409 for a name the repository has.
+// A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org; repository_name and repository_property are for an org's rules. At most 50 rules; 409 for a name the repository has.
 //
 // Takes any type of body and a specified content type.
 //
@@ -44143,7 +44413,7 @@ func (c *Client) CreateRepoApprovalRuleWithBody(ctx context.Context, owner Owner
 
 // CreateRepoApprovalRule Make an approval rule
 //
-// A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org. At most 50 rules; 409 for a name the repository has.
+// A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org; repository_name and repository_property are for an org's rules. At most 50 rules; 409 for a name the repository has.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -44162,6 +44432,8 @@ func (c *Client) CreateRepoApprovalRule(ctx context.Context, owner OwnerParam, r
 
 // DeleteRepoApprovalRule Delete an approval rule
 //
+// 409 inherited_rule for a rule the repository inherits from its org.
+//
 // Corresponds with DELETE /repos/{owner}/{repo}/approval-rules/{rule_id} (the `DeleteRepoApprovalRule` operationId).
 func (c *Client) DeleteRepoApprovalRule(ctx context.Context, owner OwnerParam, repo RepoParam, ruleId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDeleteRepoApprovalRuleRequest(c.Server, owner, repo, ruleId)
@@ -44176,6 +44448,8 @@ func (c *Client) DeleteRepoApprovalRule(ctx context.Context, owner OwnerParam, r
 }
 
 // GetRepoApprovalRule Read an approval rule
+//
+// The repository's own, or one it inherits from its org.
 //
 // Corresponds with GET /repos/{owner}/{repo}/approval-rules/{rule_id} (the `GetRepoApprovalRule` operationId).
 func (c *Client) GetRepoApprovalRule(ctx context.Context, owner OwnerParam, repo RepoParam, ruleId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -44192,7 +44466,7 @@ func (c *Client) GetRepoApprovalRule(ctx context.Context, owner OwnerParam, repo
 
 // UpdateRepoApprovalRuleWithBody Change an approval rule
 //
-// Approvals already given count again under the rule as it is now; none is dismissed.
+// Approvals already given count again under the rule as it is now; none is dismissed. 409 inherited_rule for a rule the repository inherits from its org, which only the org changes.
 //
 // Takes any type of body and a specified content type.
 //
@@ -44211,7 +44485,7 @@ func (c *Client) UpdateRepoApprovalRuleWithBody(ctx context.Context, owner Owner
 
 // UpdateRepoApprovalRule Change an approval rule
 //
-// Approvals already given count again under the rule as it is now; none is dismissed.
+// Approvals already given count again under the rule as it is now; none is dismissed. 409 inherited_rule for a rule the repository inherits from its org, which only the org changes.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -63920,6 +64194,223 @@ func NewClearAgentWagTaintRequest(server string, org OrgParam, login LoginParam)
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewListOrgApprovalRulesRequest constructs an http.Request for the ListOrgApprovalRules method
+func NewListOrgApprovalRulesRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/approval-rules"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateOrgApprovalRuleRequest calls the generic CreateOrgApprovalRule builder with application/json body
+func NewCreateOrgApprovalRuleRequest(server string, org OrgParam, body CreateOrgApprovalRuleJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateOrgApprovalRuleRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewCreateOrgApprovalRuleRequestWithBody constructs an http.Request for the CreateOrgApprovalRule method, with any body, and a specified content type
+func NewCreateOrgApprovalRuleRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/approval-rules"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteOrgApprovalRuleRequest constructs an http.Request for the DeleteOrgApprovalRule method
+func NewDeleteOrgApprovalRuleRequest(server string, org OrgParam, ruleId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "rule_id", ruleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/approval-rules/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetOrgApprovalRuleRequest constructs an http.Request for the GetOrgApprovalRule method
+func NewGetOrgApprovalRuleRequest(server string, org OrgParam, ruleId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "rule_id", ruleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/approval-rules/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateOrgApprovalRuleRequest calls the generic UpdateOrgApprovalRule builder with application/json body
+func NewUpdateOrgApprovalRuleRequest(server string, org OrgParam, ruleId openapi_types.UUID, body UpdateOrgApprovalRuleJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateOrgApprovalRuleRequestWithBody(server, org, ruleId, "application/json", bodyReader)
+}
+
+// NewUpdateOrgApprovalRuleRequestWithBody constructs an http.Request for the UpdateOrgApprovalRule method, with any body, and a specified content type
+func NewUpdateOrgApprovalRuleRequestWithBody(server string, org OrgParam, ruleId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "rule_id", ruleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/approval-rules/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -104578,6 +105069,67 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /orgs/{org}/agents/{login}/wag/taint (the `ClearAgentWagTaint` operationId).
 	ClearAgentWagTaintWithResponse(ctx context.Context, org OrgParam, login LoginParam, reqEditors ...RequestEditorFn) (*ClearAgentWagTaintResponse, error)
 
+	// ListOrgApprovalRulesWithResponse List the org's approval rules
+	//
+	// By name. Each applies to the org's repositories it targets, which inherit it and can't change it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/approval-rules (the `ListOrgApprovalRules` operationId).
+	ListOrgApprovalRulesWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListOrgApprovalRulesResponse, error)
+
+	// CreateOrgApprovalRuleWithBodyWithResponse Make an approval rule for the org's repositories
+	//
+	// As a repository's rule, for every repository of the org that repository_name and repository_property select (every one when neither is given). users must be members of the org, and teams be its teams. A repository inherits the rule: it shows in the repository's list, and only the org can change it. At most 50 rules; 409 for a name the org has.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/approval-rules (the `CreateOrgApprovalRule` operationId).
+	CreateOrgApprovalRuleWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgApprovalRuleResponse, error)
+
+	// CreateOrgApprovalRuleWithResponse Make an approval rule for the org's repositories
+	//
+	// As a repository's rule, for every repository of the org that repository_name and repository_property select (every one when neither is given). users must be members of the org, and teams be its teams. A repository inherits the rule: it shows in the repository's list, and only the org can change it. At most 50 rules; 409 for a name the org has.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/approval-rules (the `CreateOrgApprovalRule` operationId).
+	CreateOrgApprovalRuleWithResponse(ctx context.Context, org OrgParam, body CreateOrgApprovalRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgApprovalRuleResponse, error)
+
+	// DeleteOrgApprovalRuleWithResponse Delete one of the org's approval rules
+	//
+	// Its repositories stop inheriting it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/approval-rules/{rule_id} (the `DeleteOrgApprovalRule` operationId).
+	DeleteOrgApprovalRuleWithResponse(ctx context.Context, org OrgParam, ruleId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteOrgApprovalRuleResponse, error)
+
+	// GetOrgApprovalRuleWithResponse Read one of the org's approval rules
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/approval-rules/{rule_id} (the `GetOrgApprovalRule` operationId).
+	GetOrgApprovalRuleWithResponse(ctx context.Context, org OrgParam, ruleId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetOrgApprovalRuleResponse, error)
+
+	// UpdateOrgApprovalRuleWithBodyWithResponse Change one of the org's approval rules
+	//
+	// Approvals already given count again under the rule as it is now, in every repository it applies to; none is dismissed.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /orgs/{org}/approval-rules/{rule_id} (the `UpdateOrgApprovalRule` operationId).
+	UpdateOrgApprovalRuleWithBodyWithResponse(ctx context.Context, org OrgParam, ruleId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrgApprovalRuleResponse, error)
+
+	// UpdateOrgApprovalRuleWithResponse Change one of the org's approval rules
+	//
+	// Approvals already given count again under the rule as it is now, in every repository it applies to; none is dismissed.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /orgs/{org}/approval-rules/{rule_id} (the `UpdateOrgApprovalRule` operationId).
+	UpdateOrgApprovalRuleWithResponse(ctx context.Context, org OrgParam, ruleId openapi_types.UUID, body UpdateOrgApprovalRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrgApprovalRuleResponse, error)
+
 	// ListOrgAuditLogWithResponse Read an org's audit log
 	//
 	// The records about the org: its members, teams, rulesets and transfers,
@@ -107532,7 +108084,7 @@ type ClientWithResponsesInterface interface {
 
 	// ListRepoApprovalRulesWithResponse List a repository's approval rules
 	//
-	// By name. Each is checked on its own when a pull request merges, on top of the base's rulesets.
+	// Its own by name, then those it inherits from its org (level org) by name. Each is checked on its own when a pull request merges, on top of the base's rulesets.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -107541,7 +108093,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateRepoApprovalRuleWithBodyWithResponse Make an approval rule
 	//
-	// A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org. At most 50 rules; 409 for a name the repository has.
+	// A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org; repository_name and repository_property are for an org's rules. At most 50 rules; 409 for a name the repository has.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -107550,7 +108102,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateRepoApprovalRuleWithResponse Make an approval rule
 	//
-	// A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org. At most 50 rules; 409 for a name the repository has.
+	// A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org; repository_name and repository_property are for an org's rules. At most 50 rules; 409 for a name the repository has.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -107559,12 +108111,16 @@ type ClientWithResponsesInterface interface {
 
 	// DeleteRepoApprovalRuleWithResponse Delete an approval rule
 	//
+	// 409 inherited_rule for a rule the repository inherits from its org.
+	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with DELETE /repos/{owner}/{repo}/approval-rules/{rule_id} (the `DeleteRepoApprovalRule` operationId).
 	DeleteRepoApprovalRuleWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, ruleId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteRepoApprovalRuleResponse, error)
 
 	// GetRepoApprovalRuleWithResponse Read an approval rule
+	//
+	// The repository's own, or one it inherits from its org.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -107573,7 +108129,7 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateRepoApprovalRuleWithBodyWithResponse Change an approval rule
 	//
-	// Approvals already given count again under the rule as it is now; none is dismissed.
+	// Approvals already given count again under the rule as it is now; none is dismissed. 409 inherited_rule for a rule the repository inherits from its org, which only the org changes.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -107582,7 +108138,7 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateRepoApprovalRuleWithResponse Change an approval rule
 	//
-	// Approvals already given count again under the rule as it is now; none is dismissed.
+	// Approvals already given count again under the rule as it is now; none is dismissed. 409 inherited_rule for a rule the repository inherits from its org, which only the org changes.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -124681,6 +125237,302 @@ func (r ClearAgentWagTaintResponse) ContentType() string {
 	return ""
 }
 
+type ListOrgApprovalRulesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ApprovalRuleList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgApprovalRulesResponse) GetJSON200() *ApprovalRuleList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgApprovalRulesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgApprovalRulesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgApprovalRulesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgApprovalRulesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgApprovalRulesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgApprovalRulesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateOrgApprovalRuleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *ApprovalRule
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateOrgApprovalRuleResponse) GetJSON201() *ApprovalRule {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateOrgApprovalRuleResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateOrgApprovalRuleResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateOrgApprovalRuleResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateOrgApprovalRuleResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateOrgApprovalRuleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateOrgApprovalRuleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateOrgApprovalRuleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateOrgApprovalRuleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteOrgApprovalRuleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteOrgApprovalRuleResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteOrgApprovalRuleResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteOrgApprovalRuleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteOrgApprovalRuleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteOrgApprovalRuleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteOrgApprovalRuleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOrgApprovalRuleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ApprovalRule
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrgApprovalRuleResponse) GetJSON200() *ApprovalRule {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOrgApprovalRuleResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrgApprovalRuleResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrgApprovalRuleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrgApprovalRuleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrgApprovalRuleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrgApprovalRuleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateOrgApprovalRuleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ApprovalRule
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateOrgApprovalRuleResponse) GetJSON200() *ApprovalRule {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateOrgApprovalRuleResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateOrgApprovalRuleResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdateOrgApprovalRuleResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateOrgApprovalRuleResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateOrgApprovalRuleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateOrgApprovalRuleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateOrgApprovalRuleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateOrgApprovalRuleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListOrgAuditLogResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -138451,6 +139303,8 @@ type DeleteRepoApprovalRuleResponse struct {
 	HTTPResponse *http.Response
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *ErrorResponse
 }
@@ -138458,6 +139312,11 @@ type DeleteRepoApprovalRuleResponse struct {
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r DeleteRepoApprovalRuleResponse) GetApplicationproblemJSON404() *NotFoundResponse {
 	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeleteRepoApprovalRuleResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
@@ -167202,6 +168061,109 @@ func (c *ClientWithResponses) ClearAgentWagTaintWithResponse(ctx context.Context
 	return ParseClearAgentWagTaintResponse(rsp)
 }
 
+// ListOrgApprovalRulesWithResponse List the org's approval rules
+//
+// By name. Each applies to the org's repositories it targets, which inherit it and can't change it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/approval-rules (the `ListOrgApprovalRules` operationId).
+func (c *ClientWithResponses) ListOrgApprovalRulesWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListOrgApprovalRulesResponse, error) {
+	rsp, err := c.ListOrgApprovalRules(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgApprovalRulesResponse(rsp)
+}
+
+// CreateOrgApprovalRuleWithBodyWithResponse Make an approval rule for the org's repositories
+//
+// As a repository's rule, for every repository of the org that repository_name and repository_property select (every one when neither is given). users must be members of the org, and teams be its teams. A repository inherits the rule: it shows in the repository's list, and only the org can change it. At most 50 rules; 409 for a name the org has.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/approval-rules (the `CreateOrgApprovalRule` operationId).
+func (c *ClientWithResponses) CreateOrgApprovalRuleWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgApprovalRuleResponse, error) {
+	rsp, err := c.CreateOrgApprovalRuleWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgApprovalRuleResponse(rsp)
+}
+
+// CreateOrgApprovalRuleWithResponse Make an approval rule for the org's repositories
+//
+// As a repository's rule, for every repository of the org that repository_name and repository_property select (every one when neither is given). users must be members of the org, and teams be its teams. A repository inherits the rule: it shows in the repository's list, and only the org can change it. At most 50 rules; 409 for a name the org has.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/approval-rules (the `CreateOrgApprovalRule` operationId).
+func (c *ClientWithResponses) CreateOrgApprovalRuleWithResponse(ctx context.Context, org OrgParam, body CreateOrgApprovalRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgApprovalRuleResponse, error) {
+	rsp, err := c.CreateOrgApprovalRule(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgApprovalRuleResponse(rsp)
+}
+
+// DeleteOrgApprovalRuleWithResponse Delete one of the org's approval rules
+//
+// Its repositories stop inheriting it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/approval-rules/{rule_id} (the `DeleteOrgApprovalRule` operationId).
+func (c *ClientWithResponses) DeleteOrgApprovalRuleWithResponse(ctx context.Context, org OrgParam, ruleId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteOrgApprovalRuleResponse, error) {
+	rsp, err := c.DeleteOrgApprovalRule(ctx, org, ruleId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteOrgApprovalRuleResponse(rsp)
+}
+
+// GetOrgApprovalRuleWithResponse Read one of the org's approval rules
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/approval-rules/{rule_id} (the `GetOrgApprovalRule` operationId).
+func (c *ClientWithResponses) GetOrgApprovalRuleWithResponse(ctx context.Context, org OrgParam, ruleId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetOrgApprovalRuleResponse, error) {
+	rsp, err := c.GetOrgApprovalRule(ctx, org, ruleId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrgApprovalRuleResponse(rsp)
+}
+
+// UpdateOrgApprovalRuleWithBodyWithResponse Change one of the org's approval rules
+//
+// Approvals already given count again under the rule as it is now, in every repository it applies to; none is dismissed.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /orgs/{org}/approval-rules/{rule_id} (the `UpdateOrgApprovalRule` operationId).
+func (c *ClientWithResponses) UpdateOrgApprovalRuleWithBodyWithResponse(ctx context.Context, org OrgParam, ruleId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrgApprovalRuleResponse, error) {
+	rsp, err := c.UpdateOrgApprovalRuleWithBody(ctx, org, ruleId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateOrgApprovalRuleResponse(rsp)
+}
+
+// UpdateOrgApprovalRuleWithResponse Change one of the org's approval rules
+//
+// Approvals already given count again under the rule as it is now, in every repository it applies to; none is dismissed.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /orgs/{org}/approval-rules/{rule_id} (the `UpdateOrgApprovalRule` operationId).
+func (c *ClientWithResponses) UpdateOrgApprovalRuleWithResponse(ctx context.Context, org OrgParam, ruleId openapi_types.UUID, body UpdateOrgApprovalRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrgApprovalRuleResponse, error) {
+	rsp, err := c.UpdateOrgApprovalRule(ctx, org, ruleId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateOrgApprovalRuleResponse(rsp)
+}
+
 // ListOrgAuditLogWithResponse Read an org's audit log
 //
 // The records about the org: its members, teams, rulesets and transfers,
@@ -172016,7 +172978,7 @@ func (c *ClientWithResponses) ReportRepoAgentTaskUsageWithResponse(ctx context.C
 
 // ListRepoApprovalRulesWithResponse List a repository's approval rules
 //
-// By name. Each is checked on its own when a pull request merges, on top of the base's rulesets.
+// Its own by name, then those it inherits from its org (level org) by name. Each is checked on its own when a pull request merges, on top of the base's rulesets.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -172031,7 +172993,7 @@ func (c *ClientWithResponses) ListRepoApprovalRulesWithResponse(ctx context.Cont
 
 // CreateRepoApprovalRuleWithBodyWithResponse Make an approval rule
 //
-// A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org. At most 50 rules; 409 for a name the repository has.
+// A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org; repository_name and repository_property are for an org's rules. At most 50 rules; 409 for a name the repository has.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -172046,7 +173008,7 @@ func (c *ClientWithResponses) CreateRepoApprovalRuleWithBodyWithResponse(ctx con
 
 // CreateRepoApprovalRuleWithResponse Make an approval rule
 //
-// A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org. At most 50 rules; 409 for a name the repository has.
+// A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org; repository_name and repository_property are for an org's rules. At most 50 rules; 409 for a name the repository has.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -172061,6 +173023,8 @@ func (c *ClientWithResponses) CreateRepoApprovalRuleWithResponse(ctx context.Con
 
 // DeleteRepoApprovalRuleWithResponse Delete an approval rule
 //
+// 409 inherited_rule for a rule the repository inherits from its org.
+//
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with DELETE /repos/{owner}/{repo}/approval-rules/{rule_id} (the `DeleteRepoApprovalRule` operationId).
@@ -172073,6 +173037,8 @@ func (c *ClientWithResponses) DeleteRepoApprovalRuleWithResponse(ctx context.Con
 }
 
 // GetRepoApprovalRuleWithResponse Read an approval rule
+//
+// The repository's own, or one it inherits from its org.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -172087,7 +173053,7 @@ func (c *ClientWithResponses) GetRepoApprovalRuleWithResponse(ctx context.Contex
 
 // UpdateRepoApprovalRuleWithBodyWithResponse Change an approval rule
 //
-// Approvals already given count again under the rule as it is now; none is dismissed.
+// Approvals already given count again under the rule as it is now; none is dismissed. 409 inherited_rule for a rule the repository inherits from its org, which only the org changes.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -172102,7 +173068,7 @@ func (c *ClientWithResponses) UpdateRepoApprovalRuleWithBodyWithResponse(ctx con
 
 // UpdateRepoApprovalRuleWithResponse Change an approval rule
 //
-// Approvals already given count again under the rule as it is now; none is dismissed.
+// Approvals already given count again under the rule as it is now; none is dismissed. 409 inherited_rule for a rule the repository inherits from its org, which only the org changes.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -189398,6 +190364,230 @@ func ParseClearAgentWagTaintResponse(rsp *http.Response) (*ClearAgentWagTaintRes
 	return response, nil
 }
 
+// ParseListOrgApprovalRulesResponse parses an HTTP response from a ListOrgApprovalRulesWithResponse call
+func ParseListOrgApprovalRulesResponse(rsp *http.Response) (*ListOrgApprovalRulesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgApprovalRulesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ApprovalRuleList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateOrgApprovalRuleResponse parses an HTTP response from a CreateOrgApprovalRuleWithResponse call
+func ParseCreateOrgApprovalRuleResponse(rsp *http.Response) (*CreateOrgApprovalRuleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateOrgApprovalRuleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest ApprovalRule
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteOrgApprovalRuleResponse parses an HTTP response from a DeleteOrgApprovalRuleWithResponse call
+func ParseDeleteOrgApprovalRuleResponse(rsp *http.Response) (*DeleteOrgApprovalRuleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteOrgApprovalRuleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrgApprovalRuleResponse parses an HTTP response from a GetOrgApprovalRuleWithResponse call
+func ParseGetOrgApprovalRuleResponse(rsp *http.Response) (*GetOrgApprovalRuleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrgApprovalRuleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ApprovalRule
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateOrgApprovalRuleResponse parses an HTTP response from a UpdateOrgApprovalRuleWithResponse call
+func ParseUpdateOrgApprovalRuleResponse(rsp *http.Response) (*UpdateOrgApprovalRuleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateOrgApprovalRuleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ApprovalRule
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListOrgAuditLogResponse parses an HTTP response from a ListOrgAuditLogWithResponse call
 func ParseListOrgAuditLogResponse(rsp *http.Response) (*ListOrgAuditLogResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -199973,6 +201163,13 @@ func ParseDeleteRepoApprovalRuleResponse(rsp *http.Response) (*DeleteRepoApprova
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

@@ -10212,6 +10212,50 @@
     }
   },
   {
+    "name": "get_org_approval_rule",
+    "title": "Read one of the org's approval rules",
+    "description": "Read one of the org's approval rules.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "rule_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org",
+        "rule_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        },
+        "rule_id": {
+          "in": "path",
+          "name": "rule_id"
+        }
+      },
+      "id": "getOrgApprovalRule",
+      "method": "GET",
+      "path": "/orgs/{org}/approval-rules/{rule_id}"
+    }
+  },
+  {
     "name": "get_org_cadence",
     "title": "Read a cadence and its iterations",
     "description": "Read a cadence and its iterations. Its iterations, with the estimates and time spent summed over the issues you can read that have each, in any project that follows it.",
@@ -11790,7 +11834,7 @@
   {
     "name": "get_repo_approval_rule",
     "title": "Read an approval rule",
-    "description": "Read an approval rule.",
+    "description": "Read an approval rule. The repository's own, or one it inherits from its org.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -17105,6 +17149,41 @@
     }
   },
   {
+    "name": "list_org_approval_rules",
+    "title": "List the org's approval rules",
+    "description": "List the org's approval rules. By name. Each applies to the org's repositories it targets, which inherit it and can't change it.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "listOrgApprovalRules",
+      "method": "GET",
+      "path": "/orgs/{org}/approval-rules"
+    }
+  },
+  {
     "name": "list_org_autolinks",
     "title": "List the org's autolinks",
     "description": "List the org's autolinks. By prefix. They apply in every repository of the org, after the repository's own of the same prefix.",
@@ -19314,7 +19393,7 @@
   {
     "name": "list_repo_approval_rules",
     "title": "List a repository's approval rules",
-    "description": "List a repository's approval rules. By name. Each is checked on its own when a pull request merges, on top of the base's rulesets.",
+    "description": "List a repository's approval rules. Its own by name, then those it inherits from its org (level org) by name. Each is checked on its own when a pull request merges, on top of the base's rulesets.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

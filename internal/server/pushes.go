@@ -23,6 +23,9 @@ import (
 //     entry, pull.synchronize, and a fork's head mirrored into the base.
 //     Hagane's own writes (updating a branch, applying suggestions) record
 //     this in their request; the stream then finds nothing to do;
+//   - records who pushed: each branch's last pusher, and each pull request
+//     head's (00372), and asks for the reviews of the approval rules a new
+//     head brings in (approval_rule_requests.go);
 //   - for a pull request whose base it is, records the new base, and if the
 //     head is now in the base (pushed there outside Hagane), notes the pull
 //     request merged, by the pusher. Hagane's own merges are skipped.
@@ -164,6 +167,13 @@ func (s *Server) handlePush(ctx context.Context, ev RefEvent) error {
 				return err
 			}
 		}
+		// Who last pushed the branch, for a pull request it opens (00372).
+		if isBranch {
+			if err := qs.BranchPushed(ctx, db.BranchPushedParams{RepoID: repo.ID, Ref: branch, After: u.New, Actor: actor,
+				Via: pushVia(ev.Via), At: at}); err != nil {
+				return err
+			}
+		}
 		if !isBranch || u.New == "" {
 			continue
 		}
@@ -205,9 +215,35 @@ func (s *Server) handlePush(ctx context.Context, ev RefEvent) error {
 				}
 				pull["head"] = map[string]any{"ref": pr.HeadRef, "sha": u.New, "cross_repo": pr.CrossRepo}
 				b, _ := json.Marshal(map[string]any{"pull": pull, "after": u.New, "pusher": pusher})
-				if _, err := qs.PullSynchronize(ctx, db.PullSynchronizeParams{IssueID: pr.IssueID, After: u.New, Actor: actor,
-					Payload: b, At: at}); err != nil {
+				moved, err := qs.PullSynchronize(ctx, db.PullSynchronizeParams{IssueID: pr.IssueID, After: u.New, Actor: actor,
+					Payload: b, At: at})
+				if err != nil {
 					return err
+				}
+				// Who pushed the head (00372), and the approval rules it
+				// brings in asking for their reviews.
+				if err := qs.PullPushed(ctx, db.PullPushedParams{IssueID: pr.IssueID, Before: pr.HeadSha, After: u.New, Actor: actor,
+					Via: pushVia(ev.Via), At: at}); err != nil {
+					return err
+				}
+				if moved {
+					asked, err := s.workerRuleRequests(ctx, qs, baseKey, pr.IssueID, pr.BaseRef, pr.BaseSha, u.New, actor)
+					if err != nil {
+						return err
+					}
+					for _, r := range asked {
+						p := map[string]any{"pull": pull, "approval_rule": r.RuleName, "pusher": pusher}
+						if r.Login != "" {
+							p["reviewer"] = r.Login
+						} else {
+							p["team"] = r.Team
+						}
+						b, _ := json.Marshal(p)
+						if err := qs.PushEvent(ctx, db.PushEventParams{RepoID: pr.BaseRepo, Type: "pull.review_requested", Perm: "repo.pulls.read",
+							Actor: actor, Payload: b, At: at}); err != nil {
+							return err
+						}
+					}
 				}
 			case "base":
 				if err := qs.PullBaseMoved(ctx, db.PullBaseMovedParams{IssueID: pr.IssueID, After: u.New}); err != nil {
@@ -242,6 +278,14 @@ func (s *Server) handlePush(ctx context.Context, ev RefEvent) error {
 		f()
 	}
 	return nil
+}
+
+// pushVia is how a push came, as pull_pushes has it.
+func pushVia(via string) string {
+	if via == "api" {
+		return "api"
+	}
+	return "git"
 }
 
 // pushMaxCommits is how many of a push's commits its payload lists, as

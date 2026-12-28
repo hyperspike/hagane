@@ -64,6 +64,32 @@ func (q *Queries) ApprovalRuleApprovers(ctx context.Context, ids []uuid.UUID) ([
 	return items, nil
 }
 
+const branchPushed = `-- name: BranchPushed :exec
+SELECT hagane_branch_pushed($1::uuid, $2::text, $3::text, $4::uuid,
+  $5::text, $6::timestamptz)
+`
+
+type BranchPushedParams struct {
+	RepoID uuid.UUID
+	Ref    string
+	After  string
+	Actor  *uuid.UUID
+	Via    string
+	At     time.Time
+}
+
+func (q *Queries) BranchPushed(ctx context.Context, arg BranchPushedParams) error {
+	_, err := q.db.Exec(ctx, branchPushed,
+		arg.RepoID,
+		arg.Ref,
+		arg.After,
+		arg.Actor,
+		arg.Via,
+		arg.At,
+	)
+	return err
+}
+
 const clearApprovalRuleApprovers = `-- name: ClearApprovalRuleApprovers :exec
 DELETE FROM approval_rule_approvers WHERE rule_id = $1
 `
@@ -74,19 +100,20 @@ func (q *Queries) ClearApprovalRuleApprovers(ctx context.Context, ruleID uuid.UU
 }
 
 const createApprovalRule = `-- name: CreateApprovalRule :one
-INSERT INTO approval_rules (repo_id, name, required, branches, paths, created_by, created_at, updated_at)
-VALUES ($1, $2, $3, $4::text[], $5::text[],
-  hagane_current_principal(), $6, $6)
-RETURNING id, repo_id, name, required, branches, paths, created_by, created_at, updated_at
+INSERT INTO approval_rules (repo_id, name, required, branches, paths, pusher_approvals, created_by, created_at, updated_at)
+VALUES ($1::uuid, $2, $3, $4::text[], $5::text[],
+  $6, hagane_current_principal(), $7, $7)
+RETURNING id, repo_id, name, required, branches, paths, created_by, created_at, updated_at, org_id, repo_include, repo_exclude, prop_include, prop_exclude, pusher_approvals
 `
 
 type CreateApprovalRuleParams struct {
-	RepoID   uuid.UUID
-	Name     string
-	Required int32
-	Branches []string
-	Paths    []string
-	At       time.Time
+	RepoID          uuid.UUID
+	Name            string
+	Required        int32
+	Branches        []string
+	Paths           []string
+	PusherApprovals string
+	At              time.Time
 }
 
 func (q *Queries) CreateApprovalRule(ctx context.Context, arg CreateApprovalRuleParams) (ApprovalRule, error) {
@@ -96,6 +123,7 @@ func (q *Queries) CreateApprovalRule(ctx context.Context, arg CreateApprovalRule
 		arg.Required,
 		arg.Branches,
 		arg.Paths,
+		arg.PusherApprovals,
 		arg.At,
 	)
 	var i ApprovalRule
@@ -109,12 +137,76 @@ func (q *Queries) CreateApprovalRule(ctx context.Context, arg CreateApprovalRule
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OrgID,
+		&i.RepoInclude,
+		&i.RepoExclude,
+		&i.PropInclude,
+		&i.PropExclude,
+		&i.PusherApprovals,
+	)
+	return i, err
+}
+
+const createOrgApprovalRule = `-- name: CreateOrgApprovalRule :one
+INSERT INTO approval_rules (org_id, name, required, branches, paths, repo_include, repo_exclude, prop_include, prop_exclude,
+  pusher_approvals, created_by, created_at, updated_at)
+VALUES ($1::uuid, $2, $3, $4::text[], $5::text[],
+  $6::text[], $7::text[], $8::jsonb, $9::jsonb,
+  $10, hagane_current_principal(), $11, $11)
+RETURNING id, repo_id, name, required, branches, paths, created_by, created_at, updated_at, org_id, repo_include, repo_exclude, prop_include, prop_exclude, pusher_approvals
+`
+
+type CreateOrgApprovalRuleParams struct {
+	OrgID           uuid.UUID
+	Name            string
+	Required        int32
+	Branches        []string
+	Paths           []string
+	RepoInclude     []string
+	RepoExclude     []string
+	PropInclude     []byte
+	PropExclude     []byte
+	PusherApprovals string
+	At              time.Time
+}
+
+func (q *Queries) CreateOrgApprovalRule(ctx context.Context, arg CreateOrgApprovalRuleParams) (ApprovalRule, error) {
+	row := q.db.QueryRow(ctx, createOrgApprovalRule,
+		arg.OrgID,
+		arg.Name,
+		arg.Required,
+		arg.Branches,
+		arg.Paths,
+		arg.RepoInclude,
+		arg.RepoExclude,
+		arg.PropInclude,
+		arg.PropExclude,
+		arg.PusherApprovals,
+		arg.At,
+	)
+	var i ApprovalRule
+	err := row.Scan(
+		&i.ID,
+		&i.RepoID,
+		&i.Name,
+		&i.Required,
+		&i.Branches,
+		&i.Paths,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.OrgID,
+		&i.RepoInclude,
+		&i.RepoExclude,
+		&i.PropInclude,
+		&i.PropExclude,
+		&i.PusherApprovals,
 	)
 	return i, err
 }
 
 const deleteApprovalRule = `-- name: DeleteApprovalRule :execrows
-DELETE FROM approval_rules WHERE id = $1 AND repo_id = $2
+DELETE FROM approval_rules WHERE id = $1 AND repo_id = $2::uuid
 `
 
 type DeleteApprovalRuleParams struct {
@@ -130,8 +222,25 @@ func (q *Queries) DeleteApprovalRule(ctx context.Context, arg DeleteApprovalRule
 	return result.RowsAffected(), nil
 }
 
+const deleteOrgApprovalRule = `-- name: DeleteOrgApprovalRule :execrows
+DELETE FROM approval_rules WHERE id = $1 AND org_id = $2::uuid
+`
+
+type DeleteOrgApprovalRuleParams struct {
+	ID    uuid.UUID
+	OrgID uuid.UUID
+}
+
+func (q *Queries) DeleteOrgApprovalRule(ctx context.Context, arg DeleteOrgApprovalRuleParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOrgApprovalRule, arg.ID, arg.OrgID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getApprovalRule = `-- name: GetApprovalRule :one
-SELECT id, repo_id, name, required, branches, paths, created_by, created_at, updated_at FROM approval_rules WHERE id = $1 AND repo_id = $2
+SELECT id, repo_id, name, required, branches, paths, created_by, created_at, updated_at, org_id, repo_include, repo_exclude, prop_include, prop_exclude, pusher_approvals FROM approval_rules WHERE id = $1 AND repo_id = $2::uuid
 `
 
 type GetApprovalRuleParams struct {
@@ -152,12 +261,277 @@ func (q *Queries) GetApprovalRule(ctx context.Context, arg GetApprovalRuleParams
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OrgID,
+		&i.RepoInclude,
+		&i.RepoExclude,
+		&i.PropInclude,
+		&i.PropExclude,
+		&i.PusherApprovals,
 	)
 	return i, err
 }
 
+const getOrgApprovalRule = `-- name: GetOrgApprovalRule :one
+SELECT id, repo_id, name, required, branches, paths, created_by, created_at, updated_at, org_id, repo_include, repo_exclude, prop_include, prop_exclude, pusher_approvals FROM approval_rules WHERE id = $1 AND org_id = $2::uuid
+`
+
+type GetOrgApprovalRuleParams struct {
+	ID    uuid.UUID
+	OrgID uuid.UUID
+}
+
+func (q *Queries) GetOrgApprovalRule(ctx context.Context, arg GetOrgApprovalRuleParams) (ApprovalRule, error) {
+	row := q.db.QueryRow(ctx, getOrgApprovalRule, arg.ID, arg.OrgID)
+	var i ApprovalRule
+	err := row.Scan(
+		&i.ID,
+		&i.RepoID,
+		&i.Name,
+		&i.Required,
+		&i.Branches,
+		&i.Paths,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.OrgID,
+		&i.RepoInclude,
+		&i.RepoExclude,
+		&i.PropInclude,
+		&i.PropExclude,
+		&i.PusherApprovals,
+	)
+	return i, err
+}
+
+const orgApprovalRules = `-- name: OrgApprovalRules :many
+SELECT id, repo_id, name, required, branches, paths, created_by, created_at, updated_at, org_id, repo_include, repo_exclude, prop_include, prop_exclude, pusher_approvals FROM approval_rules WHERE org_id = $1::uuid ORDER BY lower(name)
+`
+
+func (q *Queries) OrgApprovalRules(ctx context.Context, orgID uuid.UUID) ([]ApprovalRule, error) {
+	rows, err := q.db.Query(ctx, orgApprovalRules, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ApprovalRule{}
+	for rows.Next() {
+		var i ApprovalRule
+		if err := rows.Scan(
+			&i.ID,
+			&i.RepoID,
+			&i.Name,
+			&i.Required,
+			&i.Branches,
+			&i.Paths,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.OrgID,
+			&i.RepoInclude,
+			&i.RepoExclude,
+			&i.PropInclude,
+			&i.PropExclude,
+			&i.PusherApprovals,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const orgApprover = `-- name: OrgApprover :one
+SELECT coalesce((SELECT p.id::text FROM org_members m JOIN principals p ON p.id = m.principal_id
+  WHERE m.org_id = $1::uuid AND lower(p.login) = lower($2) AND p.kind = 'user' AND p.deleted_at IS NULL), '')::text AS id
+`
+
+type OrgApproverParams struct {
+	OrgID uuid.UUID
+	Login string
+}
+
+// A member of the org, by login; ” when there is none.
+func (q *Queries) OrgApprover(ctx context.Context, arg OrgApproverParams) (string, error) {
+	row := q.db.QueryRow(ctx, orgApprover, arg.OrgID, arg.Login)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const orgTeamID = `-- name: OrgTeamID :one
+SELECT coalesce((SELECT t.id::text FROM teams t WHERE t.org_id = $1::uuid AND t.slug = lower($2) AND t.deleted_at IS NULL), '')::text AS id
+`
+
+type OrgTeamIDParams struct {
+	OrgID uuid.UUID
+	Slug  string
+}
+
+// A team of the org, by slug; ” when there is none.
+func (q *Queries) OrgTeamID(ctx context.Context, arg OrgTeamIDParams) (string, error) {
+	row := q.db.QueryRow(ctx, orgTeamID, arg.OrgID, arg.Slug)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const orgTeamRefs = `-- name: OrgTeamRefs :many
+SELECT t.id, t.slug, t.name FROM teams t WHERE t.org_id = $1::uuid AND t.id = ANY($2::uuid[]) AND t.deleted_at IS NULL
+`
+
+type OrgTeamRefsParams struct {
+	OrgID uuid.UUID
+	Ids   []uuid.UUID
+}
+
+type OrgTeamRefsRow struct {
+	ID   uuid.UUID
+	Slug string
+	Name string
+}
+
+func (q *Queries) OrgTeamRefs(ctx context.Context, arg OrgTeamRefsParams) ([]OrgTeamRefsRow, error) {
+	rows, err := q.db.Query(ctx, orgTeamRefs, arg.OrgID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OrgTeamRefsRow{}
+	for rows.Next() {
+		var i OrgTeamRefsRow
+		if err := rows.Scan(&i.ID, &i.Slug, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pullOpenedPush = `-- name: PullOpenedPush :exec
+SELECT hagane_pull_opened_push($1::uuid)
+`
+
+func (q *Queries) PullOpenedPush(ctx context.Context, issueID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, pullOpenedPush, issueID)
+	return err
+}
+
+const pullPushed = `-- name: PullPushed :exec
+SELECT hagane_pull_pushed($1::uuid, $2::text, $3::text, $4::uuid,
+  $5::text, $6::timestamptz)
+`
+
+type PullPushedParams struct {
+	IssueID uuid.UUID
+	Before  string
+	After   string
+	Actor   *uuid.UUID
+	Via     string
+	At      time.Time
+}
+
+func (q *Queries) PullPushed(ctx context.Context, arg PullPushedParams) error {
+	_, err := q.db.Exec(ctx, pullPushed,
+		arg.IssueID,
+		arg.Before,
+		arg.After,
+		arg.Actor,
+		arg.Via,
+		arg.At,
+	)
+	return err
+}
+
+const pullPushes = `-- name: PullPushes :many
+
+SELECT issue_id, after_sha, before_sha, pusher_id, on_behalf_of, via, at FROM pull_pushes WHERE issue_id = $1 ORDER BY at, after_sha
+`
+
+// Pushes and review requests (00372).
+func (q *Queries) PullPushes(ctx context.Context, issueID uuid.UUID) ([]PullPush, error) {
+	rows, err := q.db.Query(ctx, pullPushes, issueID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PullPush{}
+	for rows.Next() {
+		var i PullPush
+		if err := rows.Scan(
+			&i.IssueID,
+			&i.AfterSha,
+			&i.BeforeSha,
+			&i.PusherID,
+			&i.OnBehalfOf,
+			&i.Via,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pullRuleRequests = `-- name: PullRuleRequests :many
+SELECT rule_id FROM pull_rule_requests WHERE issue_id = $1
+`
+
+func (q *Queries) PullRuleRequests(ctx context.Context, issueID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, pullRuleRequests, issueID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var rule_id uuid.UUID
+		if err := rows.Scan(&rule_id); err != nil {
+			return nil, err
+		}
+		items = append(items, rule_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recordPullPush = `-- name: RecordPullPush :exec
+SELECT hagane_record_pull_push($1::uuid, $2::text, $3::text, $4::text,
+  $5::timestamptz)
+`
+
+type RecordPullPushParams struct {
+	IssueID uuid.UUID
+	Before  string
+	After   string
+	Via     string
+	At      time.Time
+}
+
+func (q *Queries) RecordPullPush(ctx context.Context, arg RecordPullPushParams) error {
+	_, err := q.db.Exec(ctx, recordPullPush,
+		arg.IssueID,
+		arg.Before,
+		arg.After,
+		arg.Via,
+		arg.At,
+	)
+	return err
+}
+
 const repoApprovalRules = `-- name: RepoApprovalRules :many
-SELECT id, repo_id, name, required, branches, paths, created_by, created_at, updated_at FROM approval_rules WHERE repo_id = $1 ORDER BY lower(name)
+SELECT id, repo_id, name, required, branches, paths, created_by, created_at, updated_at, org_id, repo_include, repo_exclude, prop_include, prop_exclude, pusher_approvals FROM approval_rules WHERE repo_id = $1::uuid ORDER BY lower(name)
 `
 
 func (q *Queries) RepoApprovalRules(ctx context.Context, repoID uuid.UUID) ([]ApprovalRule, error) {
@@ -179,7 +553,103 @@ func (q *Queries) RepoApprovalRules(ctx context.Context, repoID uuid.UUID) ([]Ap
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.OrgID,
+			&i.RepoInclude,
+			&i.RepoExclude,
+			&i.PropInclude,
+			&i.PropExclude,
+			&i.PusherApprovals,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const repoOrgApprovalRules = `-- name: RepoOrgApprovalRules :many
+
+SELECT a.id, a.repo_id, a.name, a.required, a.branches, a.paths, a.created_by, a.created_at, a.updated_at, a.org_id, a.repo_include, a.repo_exclude, a.prop_include, a.prop_exclude, a.pusher_approvals FROM approval_rules a JOIN repos r ON r.org_id = a.org_id
+WHERE r.id = $1::uuid AND hagane_props_match(a.prop_include, a.prop_exclude, hagane_repo_property_values(r.id))
+ORDER BY lower(a.name)
+`
+
+// Org rules (00372).
+// The repo's org's rules whose property condition the repo meets; the
+// server matches their name patterns.
+func (q *Queries) RepoOrgApprovalRules(ctx context.Context, repoID uuid.UUID) ([]ApprovalRule, error) {
+	rows, err := q.db.Query(ctx, repoOrgApprovalRules, repoID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ApprovalRule{}
+	for rows.Next() {
+		var i ApprovalRule
+		if err := rows.Scan(
+			&i.ID,
+			&i.RepoID,
+			&i.Name,
+			&i.Required,
+			&i.Branches,
+			&i.Paths,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.OrgID,
+			&i.RepoInclude,
+			&i.RepoExclude,
+			&i.PropInclude,
+			&i.PropExclude,
+			&i.PusherApprovals,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const requestRuleReviews = `-- name: RequestRuleReviews :many
+SELECT x.rule_name::text AS rule_name, coalesce(x.login, '')::text AS login, coalesce(x.team, '')::text AS team
+FROM hagane_request_rule_reviews($1::uuid, $2::uuid[], $3::uuid,
+  $4::timestamptz) AS x
+`
+
+type RequestRuleReviewsParams struct {
+	IssueID uuid.UUID
+	RuleIds []uuid.UUID
+	Actor   *uuid.UUID
+	At      time.Time
+}
+
+type RequestRuleReviewsRow struct {
+	RuleName string
+	Login    string
+	Team     string
+}
+
+func (q *Queries) RequestRuleReviews(ctx context.Context, arg RequestRuleReviewsParams) ([]RequestRuleReviewsRow, error) {
+	rows, err := q.db.Query(ctx, requestRuleReviews,
+		arg.IssueID,
+		arg.RuleIds,
+		arg.Actor,
+		arg.At,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RequestRuleReviewsRow{}
+	for rows.Next() {
+		var i RequestRuleReviewsRow
+		if err := rows.Scan(&i.RuleName, &i.Login, &i.Team); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -192,19 +662,20 @@ func (q *Queries) RepoApprovalRules(ctx context.Context, repoID uuid.UUID) ([]Ap
 
 const updateApprovalRule = `-- name: UpdateApprovalRule :one
 UPDATE approval_rules SET name = $1, required = $2, branches = $3::text[],
-  paths = $4::text[], updated_at = $5
-WHERE id = $6 AND repo_id = $7
-RETURNING id, repo_id, name, required, branches, paths, created_by, created_at, updated_at
+  paths = $4::text[], pusher_approvals = $5, updated_at = $6
+WHERE id = $7 AND repo_id = $8::uuid
+RETURNING id, repo_id, name, required, branches, paths, created_by, created_at, updated_at, org_id, repo_include, repo_exclude, prop_include, prop_exclude, pusher_approvals
 `
 
 type UpdateApprovalRuleParams struct {
-	Name     string
-	Required int32
-	Branches []string
-	Paths    []string
-	At       time.Time
-	ID       uuid.UUID
-	RepoID   uuid.UUID
+	Name            string
+	Required        int32
+	Branches        []string
+	Paths           []string
+	PusherApprovals string
+	At              time.Time
+	ID              uuid.UUID
+	RepoID          uuid.UUID
 }
 
 func (q *Queries) UpdateApprovalRule(ctx context.Context, arg UpdateApprovalRuleParams) (ApprovalRule, error) {
@@ -213,6 +684,7 @@ func (q *Queries) UpdateApprovalRule(ctx context.Context, arg UpdateApprovalRule
 		arg.Required,
 		arg.Branches,
 		arg.Paths,
+		arg.PusherApprovals,
 		arg.At,
 		arg.ID,
 		arg.RepoID,
@@ -228,6 +700,119 @@ func (q *Queries) UpdateApprovalRule(ctx context.Context, arg UpdateApprovalRule
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OrgID,
+		&i.RepoInclude,
+		&i.RepoExclude,
+		&i.PropInclude,
+		&i.PropExclude,
+		&i.PusherApprovals,
 	)
 	return i, err
+}
+
+const updateOrgApprovalRule = `-- name: UpdateOrgApprovalRule :one
+UPDATE approval_rules SET name = $1, required = $2, branches = $3::text[],
+  paths = $4::text[], repo_include = $5::text[], repo_exclude = $6::text[],
+  prop_include = $7::jsonb, prop_exclude = $8::jsonb,
+  pusher_approvals = $9, updated_at = $10
+WHERE id = $11 AND org_id = $12::uuid
+RETURNING id, repo_id, name, required, branches, paths, created_by, created_at, updated_at, org_id, repo_include, repo_exclude, prop_include, prop_exclude, pusher_approvals
+`
+
+type UpdateOrgApprovalRuleParams struct {
+	Name            string
+	Required        int32
+	Branches        []string
+	Paths           []string
+	RepoInclude     []string
+	RepoExclude     []string
+	PropInclude     []byte
+	PropExclude     []byte
+	PusherApprovals string
+	At              time.Time
+	ID              uuid.UUID
+	OrgID           uuid.UUID
+}
+
+func (q *Queries) UpdateOrgApprovalRule(ctx context.Context, arg UpdateOrgApprovalRuleParams) (ApprovalRule, error) {
+	row := q.db.QueryRow(ctx, updateOrgApprovalRule,
+		arg.Name,
+		arg.Required,
+		arg.Branches,
+		arg.Paths,
+		arg.RepoInclude,
+		arg.RepoExclude,
+		arg.PropInclude,
+		arg.PropExclude,
+		arg.PusherApprovals,
+		arg.At,
+		arg.ID,
+		arg.OrgID,
+	)
+	var i ApprovalRule
+	err := row.Scan(
+		&i.ID,
+		&i.RepoID,
+		&i.Name,
+		&i.Required,
+		&i.Branches,
+		&i.Paths,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.OrgID,
+		&i.RepoInclude,
+		&i.RepoExclude,
+		&i.PropInclude,
+		&i.PropExclude,
+		&i.PusherApprovals,
+	)
+	return i, err
+}
+
+const workerPullRules = `-- name: WorkerPullRules :many
+SELECT x.id::uuid AS id, x.org_level::boolean AS org_level, x.branches::text[] AS branches, x.paths::text[] AS paths,
+  x.repo_include::text[] AS repo_include, x.repo_exclude::text[] AS repo_exclude, x.repo_name::text AS repo_name,
+  x.default_branch::text AS default_branch
+FROM hagane_worker_pull_rules($1::uuid) AS x
+`
+
+type WorkerPullRulesRow struct {
+	ID            uuid.UUID
+	OrgLevel      bool
+	Branches      []string
+	Paths         []string
+	RepoInclude   []string
+	RepoExclude   []string
+	RepoName      string
+	DefaultBranch string
+}
+
+func (q *Queries) WorkerPullRules(ctx context.Context, issueID uuid.UUID) ([]WorkerPullRulesRow, error) {
+	rows, err := q.db.Query(ctx, workerPullRules, issueID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WorkerPullRulesRow{}
+	for rows.Next() {
+		var i WorkerPullRulesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgLevel,
+			&i.Branches,
+			&i.Paths,
+			&i.RepoInclude,
+			&i.RepoExclude,
+			&i.RepoName,
+			&i.DefaultBranch,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

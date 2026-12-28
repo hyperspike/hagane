@@ -158,6 +158,10 @@ func (s *Server) ResolvePullConflicts(ctx context.Context, req api.ResolvePullCo
 	if err := s.timeline(ctx, sc, i.ID, "head_updated", map[string]any{"method": "resolve_conflicts", "from": head, "to": sha}); err != nil {
 		return nil, internalError(err)
 	}
+	asked, err := s.ownHeadWrite(ctx, sc, i, p, head, sha, "resolve_conflicts")
+	if err != nil {
+		return nil, err
+	}
 	out, err := s.reread(ctx, sc, req.Number)
 	if err != nil {
 		return nil, err
@@ -168,6 +172,7 @@ func (s *Server) ResolvePullConflicts(ctx context.Context, req api.ResolvePullCo
 	}
 	pullAudited(ctx, i, map[string]any{"from": head, "to": sha, "paths": paths})
 	pullEvent(ctx, "pull.synchronize", out, map[string]any{"before": head, "after": sha})
+	ruleRequestEvents(ctx, out, asked)
 	return api.ResolvePullConflicts200JSONResponse(out), nil
 }
 

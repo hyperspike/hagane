@@ -234,6 +234,10 @@ func (s *Server) ApplyPullSuggestions(ctx context.Context, req api.ApplyPullSugg
 	if err := s.timeline(ctx, sc, i.ID, "head_updated", map[string]any{"method": "suggestions", "from": head, "to": sha}); err != nil {
 		return nil, internalError(err)
 	}
+	asked, err := s.ownHeadWrite(ctx, sc, i, p, head, sha, "suggestions")
+	if err != nil {
+		return nil, err
+	}
 	out := api.AppliedSuggestions{CommitSha: sha}
 	for _, c := range applied {
 		c, err := s.reviewComment(ctx, sc, i, c.ID)
@@ -256,5 +260,6 @@ func (s *Server) ApplyPullSuggestions(ctx context.Context, req api.ApplyPullSugg
 	}
 	pullAudited(ctx, i, map[string]any{"comments": ids, "from": head, "to": sha})
 	pullEvent(ctx, "pull.synchronize", pull, map[string]any{"before": head, "after": sha})
+	ruleRequestEvents(ctx, pull, asked)
 	return api.ApplyPullSuggestions201JSONResponse(out), nil
 }

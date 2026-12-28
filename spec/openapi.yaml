@@ -532,6 +532,10 @@ paths:
     $ref: paths/org-rulesets.yaml
   /orgs/{org}/rulesets/{ruleset_id}:
     $ref: paths/org-ruleset.yaml
+  /orgs/{org}/approval-rules:
+    $ref: paths/org-approval-rules.yaml
+  /orgs/{org}/approval-rules/{rule_id}:
+    $ref: paths/org-approval-rule.yaml
   /repos/{owner}/{repo}/rulesets:
     $ref: paths/repo-rulesets.yaml
   /repos/{owner}/{repo}/rulesets/{ruleset_id}:
@@ -2225,6 +2229,10 @@ components:
       $ref: components/pulls.yaml#/ApprovalRule
     ApprovalRuleList:
       $ref: components/pulls.yaml#/ApprovalRuleList
+    ApprovalRuleLevel:
+      $ref: components/pulls.yaml#/ApprovalRuleLevel
+    PusherApprovals:
+      $ref: components/pulls.yaml#/PusherApprovals
     CreateApprovalRule:
       $ref: components/pulls.yaml#/CreateApprovalRule
     UpdateApprovalRule:

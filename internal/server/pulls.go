@@ -491,6 +491,14 @@ func (s *Server) CreatePull(ctx context.Context, req api.CreatePullRequestObject
 	if err := s.requestOwners(ctx, sc, i, base, files); err != nil {
 		return nil, err
 	}
+	// Who pushed the head it opens with, and its approval rules' approvers
+	// asked for their reviews (00372).
+	if err := q(ctx).PullOpenedPush(ctx, i.ID); err != nil {
+		return nil, internalError(err)
+	}
+	if _, err := s.requestRuleReviews(ctx, sc, i, b.Base, base, head, view.Files); err != nil {
+		return nil, err
+	}
 	out, err := s.pullAPI(ctx, sc, i, p)
 	if err != nil {
 		return nil, err
@@ -625,6 +633,15 @@ func (s *Server) UpdatePull(ctx context.Context, req api.UpdatePullRequestObject
 			}
 		}
 	}
+	// A new base can bring approval rules in (00372).
+	var asked []db.RequestRuleReviewsRow
+	if pu.BaseRef != nil && i.State == "open" {
+		head, err := s.headTip(ctx, sc, i.Number, p)
+		if err != nil {
+			return nil, err
+		}
+		asked = s.ruleRequestsLater(ctx, sc, i, *pu.BaseRef, head)
+	}
 	out, err := s.reread(ctx, sc, req.Number)
 	if err != nil {
 		return nil, err
@@ -637,6 +654,7 @@ func (s *Server) UpdatePull(ctx context.Context, req api.UpdatePullRequestObject
 		}
 		pullEvent(ctx, t, out, extra)
 	}
+	ruleRequestEvents(ctx, out, asked)
 	return api.UpdatePull200JSONResponse(out), nil
 }
 
@@ -923,12 +941,17 @@ func (s *Server) UpdatePullBranch(ctx context.Context, req api.UpdatePullBranchR
 	if err := s.timeline(ctx, sc, i.ID, "head_updated", map[string]any{"method": m.Method, "from": head, "to": sha}); err != nil {
 		return nil, internalError(err)
 	}
+	asked, err := s.ownHeadWrite(ctx, sc, i, p, head, sha, "update_branch")
+	if err != nil {
+		return nil, err
+	}
 	out, err := s.reread(ctx, sc, req.Number)
 	if err != nil {
 		return nil, err
 	}
 	pullAudited(ctx, i, map[string]any{"method": m.Method, "from": head, "to": sha})
 	pullEvent(ctx, "pull.synchronize", out, map[string]any{"before": head, "after": sha})
+	ruleRequestEvents(ctx, out, asked)
 	return api.UpdatePullBranch200JSONResponse(out), nil
 }
 

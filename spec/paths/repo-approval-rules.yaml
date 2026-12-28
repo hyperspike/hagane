@@ -4,7 +4,7 @@ parameters:
 get:
   operationId: listRepoApprovalRules
   summary: List a repository's approval rules
-  description: By name. Each is checked on its own when a pull request merges, on top of the base's rulesets.
+  description: Its own by name, then those it inherits from its org (level org) by name. Each is checked on its own when a pull request merges, on top of the base's rulesets.
   tags: [pulls]
   x-permission: repo.pulls.read
   x-surface: both
@@ -24,7 +24,7 @@ post:
   description: >-
     A pull request into one of branches (every branch when none is given) that changes a path one of paths matches
     (any change when none is given) merges only once required_approvals of the rule's users and teams' members have
-    approved it. users must be able to review the repository's pull requests, and teams be of its org. At most 50 rules;
+    approved it. users must be able to review the repository's pull requests, and teams be of its org; repository_name and repository_property are for an org's rules. At most 50 rules;
     409 for a name the repository has.
   tags: [pulls]
   x-permission: repo.rulesets.write

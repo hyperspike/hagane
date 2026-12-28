@@ -257,15 +257,21 @@ type Approval struct {
 }
 
 type ApprovalRule struct {
-	ID        uuid.UUID
-	RepoID    uuid.UUID
-	Name      string
-	Required  int32
-	Branches  []string
-	Paths     []string
-	CreatedBy *uuid.UUID
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID              uuid.UUID
+	RepoID          *uuid.UUID
+	Name            string
+	Required        int32
+	Branches        []string
+	Paths           []string
+	CreatedBy       *uuid.UUID
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	OrgID           *uuid.UUID
+	RepoInclude     []string
+	RepoExclude     []string
+	PropInclude     []byte
+	PropExclude     []byte
+	PusherApprovals string
 }
 
 type ApprovalRuleApprover struct {
@@ -446,6 +452,16 @@ type BackupRestore struct {
 type BlobGarbage struct {
 	Key string
 	At  time.Time
+}
+
+type BranchLastPush struct {
+	RepoID     uuid.UUID
+	Ref        string
+	AfterSha   string
+	PusherID   *uuid.UUID
+	OnBehalfOf *uuid.UUID
+	Via        string
+	At         time.Time
 }
 
 type CacheChunk struct {
@@ -2274,6 +2290,16 @@ type PullAutoMerge struct {
 	LastError      string
 }
 
+type PullPush struct {
+	IssueID    uuid.UUID
+	AfterSha   string
+	BeforeSha  string
+	PusherID   *uuid.UUID
+	OnBehalfOf *uuid.UUID
+	Via        string
+	At         time.Time
+}
+
 type PullRestack struct {
 	IssueID       uuid.UUID
 	RepoID        uuid.UUID
@@ -2343,6 +2369,12 @@ type PullReviewTeamRequest struct {
 	TeamID      uuid.UUID
 	RequestedBy *uuid.UUID
 	At          time.Time
+}
+
+type PullRuleRequest struct {
+	IssueID uuid.UUID
+	RuleID  uuid.UUID
+	At      time.Time
 }
 
 type RateLimitExemption struct {

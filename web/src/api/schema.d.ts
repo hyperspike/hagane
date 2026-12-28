@@ -4683,6 +4683,60 @@ export interface paths {
         patch: operations["updateOrgRuleset"];
         trace?: never;
     };
+    "/orgs/{org}/approval-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the org's approval rules
+         * @description By name. Each applies to the org's repositories it targets, which inherit it and can't change it.
+         */
+        get: operations["listOrgApprovalRules"];
+        put?: never;
+        /**
+         * Make an approval rule for the org's repositories
+         * @description As a repository's rule, for every repository of the org that repository_name and repository_property select (every one when neither is given). users must be members of the org, and teams be its teams. A repository inherits the rule: it shows in the repository's list, and only the org can change it. At most 50 rules; 409 for a name the org has.
+         */
+        post: operations["createOrgApprovalRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/approval-rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        /** Read one of the org's approval rules */
+        get: operations["getOrgApprovalRule"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete one of the org's approval rules
+         * @description Its repositories stop inheriting it.
+         */
+        delete: operations["deleteOrgApprovalRule"];
+        options?: never;
+        head?: never;
+        /**
+         * Change one of the org's approval rules
+         * @description Approvals already given count again under the rule as it is now, in every repository it applies to; none is dismissed.
+         */
+        patch: operations["updateOrgApprovalRule"];
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/rulesets": {
         parameters: {
             query?: never;
@@ -14841,13 +14895,13 @@ export interface paths {
         };
         /**
          * List a repository's approval rules
-         * @description By name. Each is checked on its own when a pull request merges, on top of the base's rulesets.
+         * @description Its own by name, then those it inherits from its org (level org) by name. Each is checked on its own when a pull request merges, on top of the base's rulesets.
          */
         get: operations["listRepoApprovalRules"];
         put?: never;
         /**
          * Make an approval rule
-         * @description A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org. At most 50 rules; 409 for a name the repository has.
+         * @description A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org; repository_name and repository_property are for an org's rules. At most 50 rules; 409 for a name the repository has.
          */
         post: operations["createRepoApprovalRule"];
         delete?: never;
@@ -14868,17 +14922,23 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Read an approval rule */
+        /**
+         * Read an approval rule
+         * @description The repository's own, or one it inherits from its org.
+         */
         get: operations["getRepoApprovalRule"];
         put?: never;
         post?: never;
-        /** Delete an approval rule */
+        /**
+         * Delete an approval rule
+         * @description 409 inherited_rule for a rule the repository inherits from its org.
+         */
         delete: operations["deleteRepoApprovalRule"];
         options?: never;
         head?: never;
         /**
          * Change an approval rule
-         * @description Approvals already given count again under the rule as it is now; none is dismissed.
+         * @description Approvals already given count again under the rule as it is now; none is dismissed. 409 inherited_rule for a rule the repository inherits from its org, which only the org changes.
          */
         patch: operations["updateRepoApprovalRule"];
         trace?: never;
@@ -15519,7 +15579,7 @@ export interface components {
         };
         MergeBlocker: {
             /**
-             * @description New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier); approval_rule: one of the repository's approval rules needs more approvals (getPullApprovalRules), and then ruleset and ruleset_id are the approval rule's name and id; licences: a licence_compliance rule refuses a licence the pull request brings in, or waits for the head's code graph (getPullLicences).
+             * @description New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier); approval_rule: one of the repository's approval rules, or its org's, needs more approvals (getPullApprovalRules), and then ruleset and ruleset_id are the approval rule's name and id; licences: a licence_compliance rule refuses a licence the pull request brings in, or waits for the head's code graph (getPullLicences).
              * @enum {string}
              */
             kind: "approvals" | "changes_requested" | "code_owners" | "threads" | "status_checks" | "behind" | "review_tier" | "approval_rule" | "licences";
@@ -15761,21 +15821,29 @@ export interface components {
             slug: string;
             name: string;
         };
-        /** @description A named approval rule of a repository's: a pull request it applies to merges only once it has required_approvals approvals from its users and the members of its teams (docs/design/approval-rules.md). */
+        /** @description A named approval rule, of a repository's or of its org's (level): a pull request it applies to merges only once it has required_approvals approvals from its users and the members of its teams (docs/design/approval-rules.md). A repository inherits the rules of its org that target it, which only the org changes. */
         ApprovalRule: {
             /** Format: uuid */
             id: string;
             /** @example Security */
             name: string;
+            level: components["schemas"]["ApprovalRuleLevel"];
+            /** @description For an org's rule: the org's login. */
+            source?: string;
             /** @description 0: an optional rule, shown on the pull request and never blocking. */
             required_approvals: number;
             /** @description The base branches it applies to, as rulesets' patterns (~DEFAULT_BRANCH, ~ALL, globs). Empty: every branch. */
             branches: string[];
             /** @description It applies to a pull request that changes a path one of these globs matches (* within a directory, ** across them). Empty: every pull request. */
             paths: string[];
+            /** @description An org's rule: the repositories it applies to by name, as an org ruleset's. Absent: every repository of the org (that repository_property selects). */
+            repository_name?: components["schemas"]["PatternCondition"];
+            /** @description An org's rule: the repositories it applies to by custom property, as an org ruleset's. */
+            repository_property?: components["schemas"]["PropertyCondition"];
+            pusher_approvals: components["schemas"]["PusherApprovals"];
             /** @description People whose approval counts. */
             users: components["schemas"]["PrincipalRef"][];
-            /** @description Teams of the repository's org whose members' approval counts, and that of the members of the teams below them. */
+            /** @description Teams of the org whose members' approval counts, and that of the members of the teams below them. */
             teams: components["schemas"]["PullTeamRef"][];
             /** Format: date-time */
             created_at: string;
@@ -15783,18 +15851,32 @@ export interface components {
             updated_at: string;
         };
         ApprovalRuleList: {
+            /** @description A repository's: its own, then those it inherits from its org, each by name. */
             items: components["schemas"]["ApprovalRule"][];
         };
+        /** @enum {string} */
+        ApprovalRuleLevel: "repo" | "org";
+        /**
+         * @description Whose approval counts among those who pushed to the pull request's head. count: everyone's. except_last_pusher: not that of whoever pushed the head as it is, as GitHub's "require approval of the most recent reviewable push". except_pushers: nobody's who pushed to it while it was open, or pushed the head it opened with. Pushes are recorded as they happen, not read from commit authors.
+         * @enum {string}
+         */
+        PusherApprovals: "count" | "except_last_pusher" | "except_pushers";
         CreateApprovalRule: {
             name: string;
             /** @default 1 */
             required_approvals: number;
             branches?: string[];
             paths?: string[];
-            /** @description Logins of people who may review the repository's pull requests. */
+            /** @description Logins: for a repository's rule, people who may review its pull requests; for an org's, members of the org. */
             users?: string[];
-            /** @description Slugs of teams of the repository's org. */
+            /** @description Slugs of teams of the org. */
             teams?: string[];
+            /** @default count */
+            pusher_approvals: components["schemas"]["PusherApprovals"];
+            /** @description An org's rule only: the repositories it applies to by name. Absent: every repository. */
+            repository_name?: components["schemas"]["PatternCondition"];
+            /** @description An org's rule only, as an org ruleset's. */
+            repository_property?: components["schemas"]["PropertyCondition"];
         };
         /** @description A partial update; a list given replaces the list. */
         UpdateApprovalRule: {
@@ -15804,14 +15886,20 @@ export interface components {
             paths?: string[];
             users?: string[];
             teams?: string[];
+            pusher_approvals?: components["schemas"]["PusherApprovals"];
+            /** @description An org's rule only. ~ALL: every repository. */
+            repository_name?: components["schemas"]["PatternCondition"];
+            /** @description An org's rule only; empty lists select by name alone. */
+            repository_property?: components["schemas"]["PropertyCondition"];
         };
         /** @description An approval rule that applies to a pull request, and where it stands. */
         PullApprovalRule: {
             /** Format: uuid */
             id: string;
             name: string;
+            level: components["schemas"]["ApprovalRuleLevel"];
             required_approvals: number;
-            /** @description Approvals that count for it: the latest review of each of its approvers who may review, not the author, of the head itself when the base's pull_request rules dismiss stale reviews. */
+            /** @description Approvals that count for it: the latest review of each of its approvers who may review, not the author, not a pusher pusher_approvals bars, of the head itself when the base's pull_request rules dismiss stale reviews. */
             approvals: number;
             approved_by: components["schemas"]["PrincipalRef"][];
             /** @description approvals is at least required_approvals. */
@@ -15822,6 +15910,9 @@ export interface components {
             teams: components["schemas"]["PullTeamRef"][];
             /** @description For a rule with paths: the changed paths that brought it in, up to 20. */
             matched_paths: string[];
+            pusher_approvals: components["schemas"]["PusherApprovals"];
+            /** @description Those whose approval, given or not, doesn't count for it because they pushed to the pull request (pusher_approvals). */
+            pushers_excluded: components["schemas"]["PrincipalRef"][];
         };
         PullApprovalRuleList: {
             /** @description The rules that apply, by name: those of other branches, and those whose paths it doesn't change, are left out. */
@@ -33427,6 +33518,139 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    listOrgApprovalRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The approval rules. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRuleList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createOrgApprovalRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateApprovalRule"];
+            };
+        };
+        responses: {
+            /** @description The approval rule. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRule"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOrgApprovalRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The approval rule. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRule"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteOrgApprovalRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateOrgApprovalRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateApprovalRule"];
+            };
+        };
+        responses: {
+            /** @description The approval rule, as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRule"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     listRepoRulesets: {
         parameters: {
             query?: {
@@ -49557,6 +49781,7 @@ export interface operations {
                 content?: never;
             };
             404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

@@ -5,6 +5,7 @@ parameters:
 get:
   operationId: getRepoApprovalRule
   summary: Read an approval rule
+  description: The repository's own, or one it inherits from its org.
   tags: [pulls]
   x-permission: repo.pulls.read
   x-surface: both
@@ -21,7 +22,7 @@ get:
 patch:
   operationId: updateRepoApprovalRule
   summary: Change an approval rule
-  description: Approvals already given count again under the rule as it is now; none is dismissed.
+  description: Approvals already given count again under the rule as it is now; none is dismissed. 409 inherited_rule for a rule the repository inherits from its org, which only the org changes.
   tags: [pulls]
   x-permission: repo.rulesets.write
   x-surface: both
@@ -45,6 +46,7 @@ patch:
 delete:
   operationId: deleteRepoApprovalRule
   summary: Delete an approval rule
+  description: 409 inherited_rule for a rule the repository inherits from its org.
   tags: [pulls]
   x-permission: repo.rulesets.write
   x-surface: both
@@ -53,4 +55,5 @@ delete:
   responses:
     '204': {description: Deleted.}
     '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
     default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

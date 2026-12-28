@@ -156,10 +156,14 @@ function merge() {
         <li v-for="r in approvalRules.data.items" :key="r.id" class="row">
           <Icon :name="r.satisfied ? 'check' : r.bypassed ? 'alert' : 'x'" :class="r.satisfied ? 'text-success' : r.bypassed ? 'muted' : 'text-danger'" />
           <p>
-            <strong>{{ r.name }}</strong>:
+            <strong>{{ r.name }}</strong><span v-if="r.level === 'org'" class="secondary small"> (the org's)</span>:
             <template v-if="r.required_approvals">{{ r.approvals }} of {{ r.required_approvals }} approvals</template><template v-else>optional, {{ plural(r.approvals, "approval") }}</template>
             <template v-if="r.approved_by.length"> ({{ r.approved_by.map((a) => a.login).join(", ") }})</template>.
-            <span class="secondary small">From {{ ruleWho(r) || "nobody" }}<template v-if="r.bypassed && !r.satisfied">; you may bypass it</template>.</span>
+            <span class="secondary small"
+              >From {{ ruleWho(r) || "nobody" }}<template v-if="r.pushers_excluded.length"
+                >, not {{ r.pushers_excluded.map((a) => a.login).join(", ") }}, who pushed {{ r.pusher_approvals === "except_last_pusher" ? "the head" : "to it" }}</template
+              ><template v-if="r.bypassed && !r.satisfied">; you may bypass it</template>.</span
+            >
           </p>
         </li>
       </ul>

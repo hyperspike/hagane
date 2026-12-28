@@ -1,0 +1,47 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+get:
+  operationId: listOrgApprovalRules
+  summary: List the org's approval rules
+  description: By name. Each applies to the org's repositories it targets, which inherit it and can't change it.
+  tags: [pulls]
+  x-permission: org.rulesets.read
+  x-surface: both
+  x-agent: allow
+  x-agent-taint: none
+  responses:
+    '200':
+      description: The approval rules.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ApprovalRuleList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createOrgApprovalRule
+  summary: Make an approval rule for the org's repositories
+  description: >-
+    As a repository's rule, for every repository of the org that repository_name and repository_property select (every
+    one when neither is given). users must be members of the org, and teams be its teams. A repository inherits the
+    rule: it shows in the repository's list, and only the org can change it. At most 50 rules; 409 for a name the
+    org has.
+  tags: [pulls]
+  x-permission: org.rulesets.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.approvalrule.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateApprovalRule'}
+  responses:
+    '201':
+      description: The approval rule.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ApprovalRule'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
