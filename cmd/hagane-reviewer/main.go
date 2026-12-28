@@ -11,6 +11,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"flag"
 	"fmt"
 	"io"
@@ -29,7 +30,15 @@ const usage = `usage: hagane-reviewer <command> [flags]
   setup      make the reviewer agent and name it repos' review agent:
              -url URL -org ORG -repo REPO[,REPO...] [-agent reviewer] [-commit]
              with an org owner's token in HAGANE_TOKEN
-  workflow   print the workflow to commit [-agent reviewer]`
+  workflow   print the workflow to commit [-agent reviewer]
+  notices    print the licences and notices of the third-party software
+             it is built with`
+
+// notices are the third-party licences and notices, from make notices
+// (docs/licences-reviewer.csv records the same list).
+//
+//go:embed THIRD_PARTY_NOTICES.txt
+var notices string
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
@@ -86,6 +95,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprintln(stderr, "hagane-reviewer setup:", err)
 			return 1
 		}
+		return 0
+	case "notices":
+		_, _ = fmt.Fprint(stdout, notices)
 		return 0
 	case "workflow":
 		fs := flag.NewFlagSet("workflow", flag.ContinueOnError)

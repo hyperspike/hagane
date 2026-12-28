@@ -301,6 +301,35 @@ func (q *Queries) AgentTaskNoWorkflow(ctx context.Context, arg AgentTaskNoWorkfl
 	return failed, err
 }
 
+const agentTaskRereview = `-- name: AgentTaskRereview :one
+SELECT hagane_agent_task_rereview($1::uuid, $2::bigint, $3::uuid, $4::uuid,
+  $5::bigint, $6::timestamptz)::int AS made
+`
+
+type AgentTaskRereviewParams struct {
+	Enterprise uuid.UUID
+	Seq        int64
+	Repo       uuid.UUID
+	Actor      uuid.UUID
+	Pull       int64
+	At         time.Time
+}
+
+// The same for a pull request's new commits, where the repo asks (00490).
+func (q *Queries) AgentTaskRereview(ctx context.Context, arg AgentTaskRereviewParams) (int32, error) {
+	row := q.db.QueryRow(ctx, agentTaskRereview,
+		arg.Enterprise,
+		arg.Seq,
+		arg.Repo,
+		arg.Actor,
+		arg.Pull,
+		arg.At,
+	)
+	var made int32
+	err := row.Scan(&made)
+	return made, err
+}
+
 const agentTaskReview = `-- name: AgentTaskReview :one
 SELECT hagane_agent_task_review($1::uuid, $2::bigint, $3::uuid, $4::uuid,
   $5::bigint, $6::timestamptz)::int AS made
@@ -349,7 +378,7 @@ func (q *Queries) AgentTaskRunStarted(ctx context.Context, arg AgentTaskRunStart
 
 const agentTaskSettings = `-- name: AgentTaskSettings :many
 SELECT label::text AS label, default_agent::text AS default_agent, require_actions::boolean AS require_actions,
-  review_agent::text AS review_agent
+  review_agent::text AS review_agent, review_on_push::boolean AS review_on_push
 FROM hagane_agent_task_settings($1::uuid)
 `
 
@@ -358,6 +387,7 @@ type AgentTaskSettingsRow struct {
 	DefaultAgent   string
 	RequireActions bool
 	ReviewAgent    string
+	ReviewOnPush   bool
 }
 
 func (q *Queries) AgentTaskSettings(ctx context.Context, repo uuid.UUID) ([]AgentTaskSettingsRow, error) {
@@ -374,6 +404,7 @@ func (q *Queries) AgentTaskSettings(ctx context.Context, repo uuid.UUID) ([]Agen
 			&i.DefaultAgent,
 			&i.RequireActions,
 			&i.ReviewAgent,
+			&i.ReviewOnPush,
 		); err != nil {
 			return nil, err
 		}
@@ -896,7 +927,7 @@ func (q *Queries) SetAgentTaskLimits(ctx context.Context, arg SetAgentTaskLimits
 
 const setAgentTaskSettings = `-- name: SetAgentTaskSettings :one
 SELECT hagane_set_agent_task_settings($1::uuid, $2::text, $3::text,
-  $4::boolean, $5::text)::text AS problem
+  $4::boolean, $5::text, $6::boolean)::text AS problem
 `
 
 type SetAgentTaskSettingsParams struct {
@@ -905,6 +936,7 @@ type SetAgentTaskSettingsParams struct {
 	Agent          string
 	RequireActions *bool
 	ReviewAgent    *string
+	ReviewOnPush   *bool
 }
 
 func (q *Queries) SetAgentTaskSettings(ctx context.Context, arg SetAgentTaskSettingsParams) (string, error) {
@@ -914,6 +946,7 @@ func (q *Queries) SetAgentTaskSettings(ctx context.Context, arg SetAgentTaskSett
 		arg.Agent,
 		arg.RequireActions,
 		arg.ReviewAgent,
+		arg.ReviewOnPush,
 	)
 	var problem string
 	err := row.Scan(&problem)

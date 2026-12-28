@@ -22,6 +22,7 @@ Roadmap #16: what Hagane needs before it can be shipped to anyone at all. Dan de
   - Each dependency is recorded with its licence in `docs/licences.csv`, as gitdb's audit does. A new dependency, or a changed licence, fails `make check-notices` (and CI) until someone reviews it and runs `UPDATE=1 make notices`.
   - **Refused outright:** GPL, LGPL, AGPL, SSPL, BUSL and any licence the classifier doesn't know, unless an allow-list row says why.
   - The notices are embedded in the binary. `hagane notices` prints them, `/licences.txt` serves them, and the image carries them in `/usr/share/doc/hagane/`.
+  - The reviewer agent's binary, which ships in its own image, has its own: `docs/licences-reviewer.csv` and `cmd/hagane-reviewer/THIRD_PARTY_NOTICES.txt` (`hagane-reviewer notices`, `/usr/share/doc/hagane-reviewer/`), from the same `make notices` and `check-notices`.
 
 ## 2. Trademark
 

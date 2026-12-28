@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Settings › Agent tasks: the label that starts a task, and the agent it
 // starts; whether tasks must run on Actions (require_actions); and the review
-// agent, which reviews each pull request when it's ready (00470). Adding the
+// agent, which reviews each pull request when it's ready (00470), and after
+// new commits if asked (review_on_push, 00490). Adding the
 // label to an issue asks the agent to work on it; taking it off cancels the
 // task. For the repo's maintainers.
 import { computed, reactive, ref, watch } from "vue";
@@ -18,19 +19,28 @@ const settings = useLoad(
   () => `${path.value.owner}/${path.value.repo}#agent-task-settings`,
   () => call(api.GET("/repos/{owner}/{repo}/agent-task-settings", { params: { path: path.value } })),
 );
-const form = reactive({ label: "", agent: "", requireActions: false, reviewAgent: "" });
+const form = reactive({ label: "", agent: "", requireActions: false, reviewAgent: "", reviewOnPush: false });
 watch(
   () => settings.data,
-  (s) => s && Object.assign(form, { label: s.label, agent: s.agent, requireActions: !!s.require_actions, reviewAgent: s.review_agent ?? "" }),
+  (s) =>
+    s &&
+    Object.assign(form, {
+      label: s.label,
+      agent: s.agent,
+      requireActions: !!s.require_actions,
+      reviewAgent: s.review_agent ?? "",
+      reviewOnPush: !!s.review_on_push,
+    }),
   { immediate: true },
 );
 const busy = ref(false);
 const error = ref("");
 const saved = ref(false);
 async function save(off = false) {
+  const review = { review_agent: form.reviewAgent.trim(), review_on_push: !!form.reviewAgent.trim() && form.reviewOnPush };
   const body = off
-    ? { label: "", agent: "", require_actions: form.requireActions, review_agent: form.reviewAgent.trim() }
-    : { label: form.label.trim(), agent: form.agent.trim(), require_actions: form.requireActions, review_agent: form.reviewAgent.trim() };
+    ? { label: "", agent: "", require_actions: form.requireActions, ...review }
+    : { label: form.label.trim(), agent: form.agent.trim(), require_actions: form.requireActions, ...review };
   if (body.label && !body.agent) return void (error.value = "Name the agent the label starts.");
   busy.value = true;
   error.value = "";
@@ -78,6 +88,16 @@ async function save(off = false) {
           Reviews each pull request when it's opened ready for review or marked ready, with comments; it never approves. You become the one who asks for those
           reviews. Empty for none. The repo needs the reviewer's workflow (<span class="mono">hagane-reviewer workflow</span>) on its default branch.
         </p>
+        <label class="check">
+          <input v-model="form.reviewOnPush" type="checkbox" :disabled="!form.reviewAgent.trim()" />
+          <span>
+            <strong>Review again after new commits</strong>
+            <span class="small secondary block">
+              Each push to a pull request that's ready for review starts another review, unless one is still waiting or running: that one reads the newest
+              commits when it starts. Each review costs a model call.
+            </span>
+          </span>
+        </label>
         <label class="check">
           <input v-model="form.requireActions" type="checkbox" />
           <span>

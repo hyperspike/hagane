@@ -126,10 +126,10 @@ airgap-bundle: ## Save the images, OSV's advisories and the notices an air-gappe
 	scripts/airgap-bundle.sh
 
 .PHONY: notices check-notices
-notices: ## Regenerate docs/licences.csv and the third-party notices the binary embeds (after reviewing a licence change).
+notices: ## Regenerate docs/licences.csv, docs/licences-reviewer.csv and the third-party notices the binaries embed (after reviewing a licence change).
 	UPDATE=1 scripts/notices.sh
 
-check-notices: ## Fail if what ships has a licence not allowed, or one not recorded in docs/licences.csv (needs npm ci).
+check-notices: ## Fail if what ships (hagane, hagane-reviewer) has a licence not allowed, or one not recorded in docs/licences*.csv (needs npm ci).
 	scripts/notices.sh
 
 .PHONY: test-graph
