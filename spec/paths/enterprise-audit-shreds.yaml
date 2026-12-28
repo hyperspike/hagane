@@ -30,6 +30,8 @@ post:
   x-permission: enterprise.audit.shred
   x-surface: both
   x-agent: deny
+  x-passkey: two-person
+  x-step-up: true
   x-audit: {event: audit.subject.shredded}
   requestBody:
     required: true

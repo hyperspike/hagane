@@ -41,6 +41,8 @@ post:
   x-permission: enterprise.impersonation.write
   x-surface: ui
   x-agent: deny
+  x-passkey: required
+  x-step-up: true
   x-audit: {event: impersonation.started}
   requestBody:
     required: true

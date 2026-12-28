@@ -288,6 +288,14 @@ func (s *Server) decideAbuseReport(ctx context.Context, id uuid.UUID, admin bool
 		action = string(api.ActionNone)
 	}
 	note := strings.TrimSpace(b.Note)
+	// Suspending freezes an account and blocking shuts a person out of an
+	// org: each needs a passkey check, by admins and maintainers alike
+	// (impersonation-and-abuse.md, the passkey gate).
+	if action == string(api.ActionSuspend) || action == string(api.ActionBlock) {
+		if err := s.requirePasskey(ctx, "required"); err != nil {
+			return api.AbuseReport{}, err
+		}
+	}
 	d, err := q(ctx).DecideAbuseReport(ctx, db.DecideAbuseReportParams{ID: id, AsAdmin: admin, State: string(b.State), Action: action,
 		Note: note, At: s.now()})
 	switch {

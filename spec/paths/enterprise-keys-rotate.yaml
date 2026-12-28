@@ -13,6 +13,7 @@ post:
   x-permission: enterprise.keys.write
   x-surface: both
   x-agent: deny
+  x-passkey: required
   x-audit: {event: tenantkey.rotated}
   requestBody:
     content:

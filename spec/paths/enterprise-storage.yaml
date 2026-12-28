@@ -32,6 +32,7 @@ put:
   x-permission: enterprise.storage.write
   x-surface: both
   x-agent: deny
+  x-passkey: required
   x-audit: {event: enterprise.storage.updated}
   requestBody:
     required: true

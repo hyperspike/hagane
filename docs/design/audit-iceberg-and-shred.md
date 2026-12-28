@@ -97,9 +97,9 @@ Legal hold beats crypto-shred ([enterprise.md](../research/enterprise.md) #7). O
 
 New records about the person after the shred get a new key. The person may still be active.
 
-**Sensitive operations for ent-passkeys' confirmation gate:**
-- `shredAuditSubject` (this shred);
-- `updateAuditLake` and `deleteAuditLake` (where the audit log goes, and with which credentials);
+**Sensitive operations for ent-passkeys' confirmation gate** (marked on `ent-all`):
+- `shredAuditSubject` (this shred): `x-passkey: two-person` and `x-step-up`;
+- `updateAuditLake` and `deleteAuditLake` (where the audit log goes, and with which credentials): `x-passkey: required` and `x-step-up`;
 - the existing `createAuditStream`, `updateAuditStream`, `deleteAuditStream` and `updateAuditSettings` (retention);
 - `hagane audit shred` is the operator's, on the host, and is outside the gate.
 

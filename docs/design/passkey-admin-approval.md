@@ -110,7 +110,12 @@ Turning the policy off, shortening the grace or turning off the two-person rule 
 
 `or-step-up`: `deleteUserPasskey`.
 
-To come from other branches when they land: ent-admin's impersonation start, ent-audit's crypto-shred and Iceberg configuration, ent-kms's key-encryption-key changes, ent-quotas' changes; each marks its own (§2).
+From the other ent branches, combined on `ent-all`, as each design lists them:
+- `two-person`: `shredAuditSubject` (ent-audit), `deleteTenantKey` (ent-kms).
+- `required`: `startImpersonation`, `blockOrgPerson` (ent-admin); `updateAuditLake`, `deleteAuditLake` (ent-audit); `setTenantKey`, `rotateTenantKey` (ent-kms); `setEnterpriseStorage`, `setOrgStorageQuota`, `deleteOrgStorageQuota` (ent-quotas); and, as a handler check, `decideEnterpriseAbuseReport` and `decideRepoAbuseReport` when the action is `suspend` or `block` (ent-admin).
+- ent-audit's `createAuditStream`, `updateAuditStream`, `deleteAuditStream` and `updateAuditSettings` were already gated above.
+
+Of those, `startImpersonation`, `shredAuditSubject`, `updateAuditLake`, `deleteAuditLake`, `setTenantKey` and `deleteTenantKey` are `x-step-up: true` as well, by sec-stepup's measure (new credentials, losing things, the record); `rotateTenantKey`, the storage limits and the moderation operations aren't.
 
 ## 7. Composing with step-up at the IdP (sec-stepup)
 

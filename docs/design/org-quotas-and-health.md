@@ -130,7 +130,7 @@ The workers' numbers and the errors are the answering process's own; the page sa
 
 ## Operations for the passkey gate
 
-The `ent-passkeys` branch adds a passkey confirmation for sensitive admin operations. These should use it:
+The `ent-passkeys` branch adds a passkey confirmation for sensitive admin operations. On `ent-all` these use it (`x-passkey: required`; not step-up, which sec-stepup keeps for security settings):
 - `setEnterpriseStorage`, `setOrgStorageQuota` and `deleteOrgStorageQuota`: lowering a limit can stop an org's pushes at once.
 
 `getEnterpriseHealth` shows the cell's internals (database size, errors) but changes nothing; it shouldn't need a passkey.

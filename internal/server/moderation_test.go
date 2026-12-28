@@ -215,3 +215,37 @@ func TestAbuseReports(t *testing.T) {
 	report(dave, client.CreateAbuseReport{Target: client.AbuseTarget{Kind: client.AbuseTargetIssue, Repo: ptr("acme/site"), Number: &nine},
 		Category: client.AbuseSpam}, 201)
 }
+
+// TestAbuseDecisionPasskey: suspending or blocking by deciding a report
+// needs the decider's passkey (impersonation-and-abuse.md, the passkey
+// gate); hiding a comment doesn't.
+func TestAbuseDecisionPasskey(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	ev := withEve(t, h)
+	alice, dave := h.as(fixture.TokenAlice), h.as(fixture.TokenDave)
+	iss, err := alice.CreateIssueWithResponse(ctx, "acme", "site", client.CreateIssue{Title: "Roadmap"})
+	want(t, "issue", iss, err, 201)
+	cm, err := ev.CreateIssueCommentWithResponse(ctx, "acme", "site", 1, client.CreateIssueCommentJSONRequestBody{Body: "buy now"})
+	want(t, "eve comments", cm, err, 201)
+	r, err := dave.CreateAbuseReportWithResponse(ctx, client.CreateAbuseReport{Target: commentTarget("acme/site", 1, cm.JSON201.Id),
+		Category: client.AbuseAbuse, Details: ptr("Rude")})
+	want(t, "abuse", r, err, 201)
+	abuse := r.JSON201.Id
+	r, err = h.as(fixture.TokenBob).CreateAbuseReportWithResponse(ctx, client.CreateAbuseReport{Target: commentTarget("acme/site", 1, cm.JSON201.Id),
+		Category: client.AbuseSpam})
+	want(t, "spam", r, err, 201)
+	spam := r.JSON201.Id
+
+	h.session(fixture.Alice, "s-alice", time.Hour)
+	key := newSoftKey(t)
+	p := h.pk("s-alice")
+	p.register(key, "key", nil)
+	p.must("hide, no check", 200, "POST", "/repos/acme/site/abuse-reports/"+abuse.String()+"/decision",
+		map[string]any{"state": "resolved", "action": "hide"})
+	p.passkeyed("block", 200, key, "POST", "/enterprises/acme/abuse-reports/"+spam.String()+"/decision",
+		map[string]any{"state": "resolved", "action": "block"})
+	if a := h.srv.Last(t); a.Event != "abuse.report.decided" || a.Detail["passkey"] == nil {
+		t.Fatalf("audit %+v", a)
+	}
+}

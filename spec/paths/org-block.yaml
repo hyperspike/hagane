@@ -13,6 +13,7 @@ put:
   x-permission: org.members.write
   x-surface: both
   x-agent: deny
+  x-passkey: required
   x-audit: {event: org.block.added}
   requestBody:
     content:

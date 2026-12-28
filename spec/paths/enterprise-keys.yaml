@@ -43,6 +43,8 @@ put:
   x-permission: enterprise.keys.write
   x-surface: both
   x-agent: deny
+  x-passkey: required
+  x-step-up: true
   x-audit: {event: tenantkey.set}
   requestBody:
     required: true
@@ -72,6 +74,8 @@ delete:
   x-permission: enterprise.keys.write
   x-surface: both
   x-agent: deny
+  x-passkey: two-person
+  x-step-up: true
   x-audit: {event: tenantkey.removed}
   responses:
     '200':

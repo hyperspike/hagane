@@ -750,6 +750,12 @@ func TestPasskeyGatedOperations(t *testing.T) {
 		"createUserPasskey":      "required", "approvePasskeyApproval": "required", "resetMemberPasskeys": "required",
 
 		"deleteUserPasskey": "or-step-up",
+
+		// The other ent branches' (each design's passkey section).
+		"startImpersonation": "required", "blockOrgPerson": "required",
+		"shredAuditSubject": "two-person", "updateAuditLake": "required", "deleteAuditLake": "required",
+		"setTenantKey": "required", "rotateTenantKey": "required", "deleteTenantKey": "two-person",
+		"setEnterpriseStorage": "required", "setOrgStorageQuota": "required", "deleteOrgStorageQuota": "required",
 	}
 	got := map[string]string{}
 	for id, op := range specmeta.Operations {

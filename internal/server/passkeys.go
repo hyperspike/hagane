@@ -31,9 +31,9 @@ import (
 // operation's answered check waits for a second admin's approval.
 
 const (
-	passkeyChallengeTTL = 5 * time.Minute  // to answer a check, or finish a registration
-	passkeyAnsweredTTL  = 5 * time.Minute  // to use an answered check
-	passkeyPendingTTL   = time.Hour        // for a second admin to decide
+	passkeyChallengeTTL = 5 * time.Minute // to answer a check, or finish a registration
+	passkeyAnsweredTTL  = 5 * time.Minute // to use an answered check
+	passkeyPendingTTL   = time.Hour       // for a second admin to decide
 	maxPasskeys         = 10
 	passkeyEnrolPath    = "/settings/passkeys"
 )
@@ -59,9 +59,9 @@ type passkeyRequest struct {
 }
 
 type passkeyUsed struct {
-	check, passkey     uuid.UUID
-	twoPerson          bool
-	approvedBy, byID   string
+	check, passkey   uuid.UUID
+	twoPerson        bool
+	approvedBy, byID string
 }
 
 type passkeyReqKey struct{}

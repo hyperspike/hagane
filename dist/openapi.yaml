@@ -3269,6 +3269,8 @@ paths:
       x-permission: enterprise.audit.shred
       x-surface: both
       x-agent: deny
+      x-passkey: two-person
+      x-step-up: true
       x-audit:
         event: audit.subject.shredded
       requestBody:
@@ -3330,6 +3332,8 @@ paths:
       x-permission: enterprise.audit.write
       x-surface: both
       x-agent: deny
+      x-passkey: required
+      x-step-up: true
       x-audit:
         event: audit.lake.updated
       requestBody:
@@ -3362,6 +3366,8 @@ paths:
       x-permission: enterprise.audit.write
       x-surface: both
       x-agent: deny
+      x-passkey: required
+      x-step-up: true
       x-audit:
         event: audit.lake.deleted
       responses:
@@ -6264,6 +6270,8 @@ paths:
       x-permission: enterprise.impersonation.write
       x-surface: ui
       x-agent: deny
+      x-passkey: required
+      x-step-up: true
       x-audit:
         event: impersonation.started
       requestBody:
@@ -6659,6 +6667,7 @@ paths:
       x-permission: org.members.write
       x-surface: both
       x-agent: deny
+      x-passkey: required
       x-audit:
         event: org.block.added
       requestBody:
@@ -6872,6 +6881,7 @@ paths:
       x-permission: enterprise.storage.write
       x-surface: both
       x-agent: deny
+      x-passkey: required
       x-audit:
         event: enterprise.storage.updated
       requestBody:
@@ -6942,6 +6952,7 @@ paths:
       x-permission: enterprise.storage.write
       x-surface: both
       x-agent: deny
+      x-passkey: required
       x-audit:
         event: org.storage.quota.updated
       requestBody:
@@ -6972,6 +6983,7 @@ paths:
       x-permission: enterprise.storage.write
       x-surface: both
       x-agent: deny
+      x-passkey: required
       x-audit:
         event: org.storage.quota.removed
       responses:
@@ -8604,6 +8616,8 @@ paths:
       x-permission: enterprise.keys.write
       x-surface: both
       x-agent: deny
+      x-passkey: required
+      x-step-up: true
       x-audit:
         event: tenantkey.set
       requestBody:
@@ -8642,6 +8656,8 @@ paths:
       x-permission: enterprise.keys.write
       x-surface: both
       x-agent: deny
+      x-passkey: two-person
+      x-step-up: true
       x-audit:
         event: tenantkey.removed
       responses:
@@ -8676,6 +8692,7 @@ paths:
       x-permission: enterprise.keys.write
       x-surface: both
       x-agent: deny
+      x-passkey: required
       x-audit:
         event: tenantkey.rotated
       requestBody:

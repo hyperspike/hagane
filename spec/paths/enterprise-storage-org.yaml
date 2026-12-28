@@ -12,6 +12,7 @@ put:
   x-permission: enterprise.storage.write
   x-surface: both
   x-agent: deny
+  x-passkey: required
   x-audit: {event: org.storage.quota.updated}
   requestBody:
     required: true
@@ -35,6 +36,7 @@ delete:
   x-permission: enterprise.storage.write
   x-surface: both
   x-agent: deny
+  x-passkey: required
   x-audit: {event: org.storage.quota.removed}
   responses:
     '200':

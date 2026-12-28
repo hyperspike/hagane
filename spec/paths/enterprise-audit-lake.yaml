@@ -30,6 +30,8 @@ put:
   x-permission: enterprise.audit.write
   x-surface: both
   x-agent: deny
+  x-passkey: required
+  x-step-up: true
   x-audit: {event: audit.lake.updated}
   requestBody:
     required: true
@@ -54,6 +56,8 @@ delete:
   x-permission: enterprise.audit.write
   x-surface: both
   x-agent: deny
+  x-passkey: required
+  x-step-up: true
   x-audit: {event: audit.lake.deleted}
   responses:
     '204': {description: Stopped.}

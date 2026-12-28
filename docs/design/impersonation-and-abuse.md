@@ -228,7 +228,10 @@ the admin ends it or signs out, or when another admin ends it.
 ## The passkey gate
 
 The branch `ent-passkeys` adds a passkey confirmation for sensitive admin
-operations. These should require it:
+operations. On `ent-all` these require it (`x-passkey: required` on
+`startImpersonation`, which is `x-step-up` too, and `blockOrgPerson`; a
+handler check, `s.requirePasskey`, for a decision that suspends or
+blocks):
 
 | Operation | Why |
 |---|---|
