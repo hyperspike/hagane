@@ -156,6 +156,14 @@ var workerGate atomic.Pointer[func(name string) bool]
 // refuses: the maintenance mode pauses workers so (maintenance.WorkerMay).
 func SetWorkerGate(gate func(name string) bool) { workerGate.Store(&gate) }
 
+// WorkerMay says whether the gate lets worker name run now: true with no
+// gate. A pass asks it of a part of its work the mode pauses apart from
+// the rest, as housekeeping does of deployment_rule_timeouts.
+func WorkerMay(name string) bool {
+	g := workerGate.Load()
+	return g == nil || (*g)(name)
+}
+
 // Run runs one pass of the background worker name: timed, counted by
 // outcome, and traced when workers are (tracing.Worker). It returns f's
 // error. A pass cut short by ctx ending counts for nothing.

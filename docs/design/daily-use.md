@@ -1,4 +1,4 @@
-# Reusable workflows, web editing and releases
+# Reusable workflows, web editing, releases and authoring workflows
 
 *Design, 2026-12-23. The three gaps left in [daily use](../research/forge-gaps.md) once collaboration was built, each with its pages. They land in this order: D1 reusable workflows and step summaries, D2 web editing, D3 releases.*
 
@@ -132,3 +132,63 @@ archive as it's sent, so Hagane stores nothing. Whoever reads the code
 - Submodules' files aren't in it, and a file kept in Git LFS is its pointer.
 - The code page and each published release link to both formats, and release
   webhooks have them as `tarball_url` and `zipball_url`.
+
+## 5. Authoring workflows: the pipeline graph and linting
+
+*2026-12-27. The roadmap's "pipeline graph; linting a workflow before the push".*
+
+### 5.1 The pipeline graph
+
+The run page draws the run's jobs by their `needs` above the job list,
+once the run has more than one job key. It's built from `listRunJobs`
+alone, so it needs nothing new on the server and moves as the page reads
+the run again (every 4 s until it finishes).
+
+- **One node per job key.** A matrix's jobs share their key (what `needs`
+  names), so they're one node, listing each job by its matrix values. A
+  job that calls a workflow is one node listing the jobs it called, at any
+  depth; the called jobs' own `needs` aren't drawn.
+- **A node's status** is its jobs': running while any is; else, while any
+  hasn't finished, the earliest state one is in (awaiting approval,
+  queued, waiting); else failure, cancelled, success, then skipped.
+- **Columns** are the longest way back through `needs`, and a node sits
+  near the mean of the rows of what it needs. A line is solid once the job
+  it leaves has finished, dashed before.
+- Every job links to its log, as the list does. A line that skips a column
+  passes behind the node in between.
+
+### 5.2 Linting a workflow before the push
+
+`actions.Lint` reads a workflow as the trigger worker does: the same YAML
+library, the same tables of events, filters and permissions, the same
+`ParseUses`, `checkEnvironment` and `ParseWorkflowCallSpec`, and finally
+the planner itself (`jobsOf`, as a trusted push would plan it), whose
+error is the one a run would fail with. Its own checks walk the YAML
+nodes, so each problem has a line and column; expressions are parsed by
+the same actionlint parser the evaluator uses, and positioned within
+their scalar (exactly for plain and quoted ones, by the source's
+indentation for block scalars). [The guide](../guides/actions-lint.md)
+lists the rules.
+
+- **`lintWorkflow`** (`POST /repos/{owner}/{repo}/actions/lint`,
+  `repo.contents.read`, audited as `workflow.linted`) runs it for a repo:
+  calls are read as a run at `ref` would read them (`readCalled`, shared
+  with the trigger worker, so another repo's workflow must be as visible),
+  and the workflow directory `ref` has is compared with the file's. With
+  `workflows`, a checkout's other files, `./` calls read those instead and
+  they decide the directory. A POST because the file can be 256 KiB; it's
+  audited because specgen makes every POST so, though nothing changes.
+  At most 20 calls are followed per check.
+- **The web editor** checks a file in a workflow directory 600 ms after
+  each change, against the branch head the edit started from, and lists
+  the problems under the text; a click moves the cursor. It never blocks
+  the commit.
+- **`hags workflow lint`** checks a checkout's workflow files, sending each
+  with the others, and exits 1 on an error (a `pre-push` hook can run it).
+
+**Not built:** a warning on `git push` itself. A push goes to gitdb, whose
+policy hook can only reject (`Verdict.rejections`); a `remote:` notice
+would need a non-blocking message in gitdb's hook protocol. A workflow
+that doesn't parse already makes a failed run with the error. Nor are a
+job's runner labels checked against the runners there are, nor an
+action's inputs.

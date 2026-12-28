@@ -16,6 +16,10 @@ import (
 // row names any more. Servers take turns: a round another is having is
 // skipped.
 
+// DeploymentRuleTimeouts names, to the maintenance mode's gate, the part
+// of a round that times out deployments' protection rules.
+const DeploymentRuleTimeouts = "deployment_rule_timeouts"
+
 // HousekeepLimit is the most of each kind one round handles.
 const HousekeepLimit = 500
 
@@ -56,7 +60,16 @@ func (s *Service) Housekeep(ctx context.Context) (Housekept, error) {
 		by[h.Reason] = h.N
 	}
 	metrics.AgentTasksHeld(by)
-	// Deployments rejected since (or waiting 30 days) fail their jobs.
+	// Protection rules that didn't answer in time reject their deployments,
+	// but not while the maintenance mode refuses the rules' answers
+	// (deployment_rule_timeouts isn't a draining worker).
+	if metrics.WorkerMay(DeploymentRuleTimeouts) {
+		if _, err := s.q().DeploymentRulesExpire(ctx, s.now()); err != nil {
+			return out, err
+		}
+	}
+	// Deployments rejected since (or waiting 30 days) fail their jobs, and
+	// those whose wait timers have run go ahead.
 	if _, err := s.q().DeploymentsSettle(ctx, db.DeploymentsSettleParams{Now: s.now()}); err != nil {
 		return out, err
 	}

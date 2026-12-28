@@ -24,7 +24,7 @@ import (
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
-// Package registries' shared core (00310, docs/design/packages.md §1): what
+// Package registries' shared core (00334, docs/design/packages.md §1): what
 // npm's door (npm.go) uses, and PyPI's and Maven's will. A package belongs
 // to a repo, whose permissions, visibility and quota are its; clients find
 // it at its org's address for its format, PackagesPrefix + {org}/{format}/.

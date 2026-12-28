@@ -547,7 +547,7 @@ func (s *Server) MergePullStack(ctx context.Context, req api.MergePullStackReque
 		if bs := blocking(bl); len(bs) > 0 {
 			msgs := make([]string, len(bs))
 			for n, x := range bs {
-				msgs[n] = x.Message + " (ruleset " + x.Ruleset + ")"
+				msgs[n] = x.Message + " (" + blockerSource(x) + ")"
 			}
 			return nil, problem(http.StatusConflict, "merge_blocked", pfx+strings.Join(msgs, " "))
 		}

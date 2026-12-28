@@ -32,6 +32,14 @@ func TestTrust(t *testing.T) {
 		{"an agent's comment", "issue_comment", false, agent, Decision{"agent", "agent", FromDefault, false}},
 		{"after an agent's run", "workflow_run", false, agent, Decision{"agent", "agent", FromDefault, false}},
 		{"a bot's push", "push", false, bot, Decision{"agent", "agent", FromDefault, false}},
+		{"a writer's new branch", "create", false, writer, Decision{"trusted", "standard", FromHead, false}},
+		{"an agent's new branch", "create", false, agent, Decision{"agent", "agent", FromDefault, false}},
+		{"a deleted branch", "delete", false, writer, Decision{"default", "standard", FromDefault, false}},
+		{"a label", "label", false, person, Decision{"default", "standard", FromDefault, false}},
+		{"a fork", "fork", false, person, Decision{"default", "standard", FromDefault, false}},
+		{"a check run", "check_run", false, writer, Decision{"default", "standard", FromDefault, false}},
+		{"a bot's check run", "check_run", false, bot, Decision{"agent", "agent", FromDefault, false}},
+		{"a check suite", "check_suite", false, writer, Decision{"default", "standard", FromDefault, false}},
 	} {
 		if got := Trust(c.event, c.fork, c.who); got != c.want {
 			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)

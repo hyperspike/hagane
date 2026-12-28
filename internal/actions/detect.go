@@ -1,6 +1,7 @@
 package actions
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"path"
@@ -34,17 +35,25 @@ type Workflow struct {
 	// Required is a ruleset's required workflow (Path is its key): it
 	// runs for every push and pull request it's required for, whatever its
 	// on: says.
-	Required bool
+	Required bool `json:",omitempty"`
+	// Lock is the workflow directory's lockfile at the commit, when it
+	// has one (lockfile.go).
+	Lock *Lockfile `json:",omitempty"`
+	// LockKey is the workflow's path in Lock's repo, when that isn't
+	// Path: a required workflow's.
+	LockKey string `json:",omitempty"`
 }
 
 // Event is what happened, for matching workflows' on: against.
 type Event struct {
 	// Name is the GitHub event: push, pull_request, pull_request_target,
-	// merge_group, release, issues, issue_comment, workflow_run or
-	// repository_dispatch.
+	// merge_group, release, issues, issue_comment, workflow_run,
+	// repository_dispatch, create, delete, label, fork, check_run or
+	// check_suite.
 	Name string
 	// Action is a pull_request's (opened, synchronize, reopened) or a
-	// merge_group's (checks_requested), or a release's (published).
+	// merge_group's (checks_requested), or a release's (published), or
+	// what the types: of the others match.
 	Action string
 	// Types are the other types: names the event answers to: a release
 	// published is GitHub's created and released, or prereleased, too.
@@ -63,6 +72,8 @@ type Event struct {
 	Git *model.GithubContext
 	// Agent is an agent_task's agent, by login, for agents: filters.
 	Agent string
+	// LockRules are the workflow_lockfile rules for its runs.
+	LockRules []LockRule
 }
 
 // Planned is a workflow that matched an event: its jobs, or why it can't
@@ -74,6 +85,9 @@ type Planned struct {
 	Concurrency Concurrency
 	Jobs        []Job
 	Err         error
+	// LockEvaluated are what evaluate-mode workflow_lockfile rules would
+	// have stopped it for.
+	LockEvaluated []LockProblem
 }
 
 // Plan matches each workflow against ev, and splits each that matches into
@@ -90,14 +104,14 @@ func PlanGranted(wfs []Workflow, ev Event, class, trust string, g Grants) ([]Pla
 	for _, wf := range wfs {
 		w, err := jobparser.ReadWorkflow(wf.Content)
 		if err != nil {
-			if !OnDefault(ev.Name) {
+			if !quiet(ev.Name) {
 				out = append(out, Planned{Workflow: wf.Path, Name: wf.Path, Err: err})
 			}
 			continue
 		}
 		events, err := jobparser.ParseRawOn(&w.RawOn)
 		if err != nil {
-			if !OnDefault(ev.Name) {
+			if !quiet(ev.Name) {
 				out = append(out, Planned{Workflow: wf.Path, Name: workflowName(w.Name, wf.Path), Err: err})
 			}
 			continue
@@ -130,10 +144,24 @@ func PlanGranted(wfs []Workflow, ev Event, class, trust string, g Grants) ([]Pla
 		if p.Concurrency, p.Err = concurrencyOf(w.RawConcurrency, "", nil, git); p.Err == nil {
 			p.Jobs, p.Err = jobsOf(wf.Content, git, class, trust, g, nil)
 		}
+		if p.Err == nil {
+			var lp *lockPlan
+			if lp, p.LockEvaluated, p.Err = openLock(wf.Lock, cmp.Or(wf.LockKey, wf.Path), ev.LockRules); lp != nil {
+				p.Err = lp.pinJobs(p.Jobs)
+			}
+			if p.Err != nil {
+				p.Jobs = nil
+			}
+		}
 		out = append(out, p)
 	}
 	return out, nil
 }
+
+// quiet says a workflow that doesn't parse makes no failed run for event:
+// the push that broke it made one already. A branch or tag's create comes
+// with its push.
+func quiet(event string) bool { return OnDefault(event) || event == "create" }
 
 func workflowName(name, file string) string {
 	if name != "" {
@@ -303,6 +331,10 @@ func matches(e *jobparser.Event, ev Event) (bool, error) {
 		// No filters: the schedule's or the dispatch's workflow is the one
 		// asked for.
 		return true, nil
+	case "create", "delete", "fork":
+		// No filters, as on GitHub: a workflow sees the ref in
+		// github.event.ref and ref_type, and decides with if:.
+		return true, nil
 	case "push":
 		switch {
 		case isBranch && (hasT || hasTI) && !(hasB || hasBI):
@@ -344,7 +376,7 @@ func matches(e *jobparser.Event, ev Event) (bool, error) {
 		// every agent's.
 		agents := acts["agents"]
 		return len(agents) == 0 || slices.ContainsFunc(agents, func(a string) bool { return strings.EqualFold(a, ev.Agent) }), nil
-	case "issues", "issue_comment", "repository_dispatch":
+	case "issues", "issue_comment", "repository_dispatch", "label", "check_run", "check_suite":
 		types := acts["types"]
 		return len(types) == 0 || slices.Contains(types, ev.Action), nil
 	case "workflow_run":
@@ -372,7 +404,7 @@ func OnDefault(event string) bool {
 		return true
 	}
 	switch event {
-	case "issues", "issue_comment", "workflow_run", "repository_dispatch":
+	case "issues", "issue_comment", "workflow_run", "repository_dispatch", "delete", "label", "fork", "check_run", "check_suite":
 		return true
 	}
 	return false

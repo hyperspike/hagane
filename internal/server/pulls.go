@@ -707,7 +707,7 @@ func (s *Server) MergePull(ctx context.Context, req api.MergePullRequestObject) 
 	if bl := blocking(cur.MergeBlockers); len(bl) > 0 {
 		msgs := make([]string, len(bl))
 		for n, x := range bl {
-			msgs[n] = x.Message + " (ruleset " + x.Ruleset + ")"
+			msgs[n] = x.Message + " (" + blockerSource(x) + ")"
 		}
 		return nil, problem(http.StatusConflict, "merge_blocked", strings.Join(msgs, " "))
 	}

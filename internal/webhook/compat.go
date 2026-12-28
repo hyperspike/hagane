@@ -65,6 +65,7 @@ var translated = map[string]bool{
 	"project.created": false, "project.edited": false, "project.closed": false, "project.reopened": false, "project.deleted": false,
 	"project_item.created": false, "project_item.edited": false, "project_item.archived": false, "project_item.restored": false,
 	"project_item.deleted": false, "project_item.converted": false, "project_item.reordered": false,
+	"deployment.created": false, "deployment_status.created": false, "deployment_protection_rule.requested": false,
 }
 
 // Translates says whether format has an equivalent of event type typ.
@@ -182,6 +183,8 @@ func translate(format, base string, d db.WebhookDueRow, context []byte) ([]messa
 		return t.mergeGroup()
 	case "release":
 		return t.release(action)
+	case "deployment", "deployment_status", "deployment_protection_rule":
+		return t.deploymentEvent(family)
 	default:
 		return t.workflow(family)
 	}
@@ -1134,5 +1137,83 @@ func (t *translation) workflow(family string) ([]message, error) {
 	o["repository"] = t.repo(t.ctx.Repo)
 	o["head_repository"] = o["repository"]
 	b["workflow"] = obj{"id": id, "name": name, "path": path, "state": "active", "html_url": t.web("/actions"), "url": t.web("/actions")}
+	return []message{t.event(family, "", b)}, nil
+}
+
+// --- deployments (00284) ---
+
+// hagDeployment is a deployment as hagane_deployment_json has it.
+type hagDeployment struct {
+	ID                    int64          `json:"id"`
+	Environment           string         `json:"environment"`
+	Task                  string         `json:"task"`
+	Ref                   string         `json:"ref"`
+	Sha                   string         `json:"sha"`
+	Description           string         `json:"description"`
+	Payload               map[string]any `json:"payload"`
+	TransientEnvironment  bool           `json:"transient_environment"`
+	ProductionEnvironment bool           `json:"production_environment"`
+	Creator               string         `json:"creator"`
+	RunNumber             int64          `json:"run_number"`
+	CreatedAt             time.Time      `json:"created_at"`
+	UpdatedAt             time.Time      `json:"updated_at"`
+}
+
+// deploymentObj is GitHub's deployment. Its ref is a branch's or tag's
+// name, as tools gave it to GitHub.
+func (t *translation) deploymentObj(d hagDeployment) obj {
+	ref := strings.TrimPrefix(strings.TrimPrefix(d.Ref, "refs/heads/"), "refs/tags/")
+	url := t.api(fmt.Sprintf("/deployments/%d", d.ID))
+	o := obj{"url": url, "id": d.ID, "node_id": "", "sha": d.Sha, "ref": ref, "task": d.Task, "payload": d.Payload,
+		"original_environment": d.Environment, "environment": d.Environment, "description": nilIfEmpty(d.Description),
+		"creator": t.owner(d.Creator, "", ""), "created_at": optTime(d.CreatedAt), "updated_at": optTime(d.UpdatedAt),
+		"statuses_url": url + "/statuses", "repository_url": t.api(""),
+		"transient_environment": d.TransientEnvironment, "production_environment": d.ProductionEnvironment}
+	if d.Payload == nil {
+		o["payload"] = obj{}
+	}
+	return o
+}
+
+func nilIfEmpty(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+func (t *translation) deploymentEvent(family string) ([]message, error) {
+	var d hagDeployment
+	if err := t.field("deployment", &d); err != nil {
+		return nil, err
+	}
+	b := obj{"action": t.str("action"), "deployment": t.deploymentObj(d)}
+	switch family {
+	case "deployment_status":
+		var s struct {
+			ID             int64     `json:"id"`
+			State          string    `json:"state"`
+			Description    string    `json:"description"`
+			LogURL         string    `json:"log_url"`
+			EnvironmentURL string    `json:"environment_url"`
+			Creator        string    `json:"creator"`
+			CreatedAt      time.Time `json:"created_at"`
+		}
+		if err := t.field("deployment_status", &s); err != nil {
+			return nil, err
+		}
+		if s.LogURL == "" && d.RunNumber != 0 {
+			s.LogURL = t.web(fmt.Sprintf("/actions/runs/%d", d.RunNumber))
+		}
+		dep := t.api(fmt.Sprintf("/deployments/%d", d.ID))
+		b["deployment_status"] = obj{"url": fmt.Sprintf("%s/statuses/%d", dep, s.ID), "id": s.ID, "node_id": "", "state": s.State,
+			"description": s.Description, "environment": d.Environment, "target_url": s.LogURL, "log_url": s.LogURL,
+			"environment_url": s.EnvironmentURL, "creator": t.owner(s.Creator, "", ""), "created_at": optTime(s.CreatedAt),
+			"updated_at": optTime(s.CreatedAt), "deployment_url": dep, "repository_url": t.api("")}
+	case "deployment_protection_rule":
+		b["environment"], b["event"] = t.str("environment"), t.str("event")
+		b["deployment_callback_url"] = t.base + t.str("deployment_callback_path")
+		b["pull_requests"] = []obj{}
+	}
 	return []message{t.event(family, "", b)}, nil
 }

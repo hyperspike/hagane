@@ -45,6 +45,11 @@ export const RULES: { type: RuleType; label: string; help: string }[] = [
   { type: "commit_message_pattern", label: "Commit message pattern", help: "Every commit's message must pass the pattern." },
   { type: "commit_author_email_pattern", label: "Author email pattern", help: "Every commit's author email must pass the pattern." },
   { type: "committer_email_pattern", label: "Committer email pattern", help: "Every commit's committer email must pass the pattern." },
+  {
+    type: "workflow_lockfile",
+    label: "Require workflow lockfile",
+    help: "GitHub's Require lockfile: a workflow runs only if .github/workflows/actions.lock, which gh actions-lock writes, has it. It blocks no push.",
+  },
   { type: "workflow_policy", label: "Actions policy", help: "Which agents' runs wait for approval. It blocks no push, and only tightens: what agents' runs may do is set in the org's Actions policy." },
 ];
 /** The push rules that read a commit's metadata: each has a pattern. */
@@ -84,6 +89,8 @@ export interface RulesetForm {
   queueTimeout: number;
   agentApproval: "never" | "paths" | "tier" | "always";
   agentPaths: string;
+  /** workflow_lockfile: globs, one a line, of the workflows it requires the lockfile for; empty is every workflow. */
+  lockfileWorkflows: string;
   /** review_tier: globs, one a line, that make a pull request at least medium or high. */
   tierMedium: string;
   tierHigh: string;
@@ -131,6 +138,7 @@ export function blankForm(org: boolean): RulesetForm {
     queueTimeout: 60,
     agentApproval: "never",
     agentPaths: "",
+    lockfileWorkflows: "",
     tierMedium: "",
     tierHigh: "",
     tierApprovalsMedium: 1,
@@ -173,6 +181,7 @@ export function toForm(r: Ruleset): RulesetForm {
     queueTimeout: mq.check_response_timeout_minutes ?? 60,
     agentApproval: wp.agent_approval ?? "never",
     agentPaths: join(wp.agent_approval_paths),
+    lockfileWorkflows: join(param("workflow_lockfile").lockfile_workflows),
     tierMedium: tierPaths("medium"),
     tierHigh: tierPaths("high"),
     tierApprovalsMedium: rt.tier_approvals?.medium ?? (r.rules.some((x) => x.type === "review_tier") ? 0 : f.tierApprovalsMedium),
@@ -218,6 +227,10 @@ export function fromForm(f: RulesetForm, org: boolean): CreateRuleset {
         type: r.type,
         parameters: { workflows: f.required.filter((w) => w.repository.trim()).map((w) => ({ repository: w.repository.trim(), path: w.path.trim(), ref: refOf(w.ref) })) },
       };
+    if (r.type === "workflow_lockfile") {
+      const ws = lines(f.lockfileWorkflows);
+      return ws.length ? { type: r.type, parameters: { lockfile_workflows: ws } } : { type: r.type };
+    }
     if (r.type === "workflow_policy")
       return {
         type: r.type,

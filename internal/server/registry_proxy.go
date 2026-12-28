@@ -26,7 +26,7 @@ import (
 	pullthrough "github.com/hyperspike/hagane/internal/upstream"
 )
 
-// The dependency proxy (00305, docs/design/dependency-proxy.md): an org's
+// The dependency proxy (00332, docs/design/dependency-proxy.md): an org's
 // pull-through cache of other registries' images, at
 // {org}/proxy/{alias}/{image} on the door. Manifests and tags are kept in
 // Postgres, blobs in Storage under p/{upstream id}; everything is keyed by

@@ -195,6 +195,7 @@ export const router = createRouter({
             { path: "rules", name: "settings-rules", component: () => import("@/pages/RulesPage.vue") },
             { path: "rules/new", name: "settings-rule-new", component: () => import("@/pages/RulePage.vue") },
             { path: "rules/:id", name: "settings-rule", component: () => import("@/pages/RulePage.vue") },
+            { path: "approval-rules", name: "settings-approval-rules", component: () => import("@/pages/ApprovalRulesPage.vue") },
             { path: "runners", name: "settings-runners", component: () => import("@/pages/RunnersPage.vue") },
             { path: "secrets", name: "settings-secrets", component: () => import("@/pages/ActionsValuesPage.vue") },
             { path: "environments", name: "settings-environments", component: () => import("@/pages/EnvironmentsPage.vue") },

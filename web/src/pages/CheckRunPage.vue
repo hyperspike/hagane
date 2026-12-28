@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // One check run: how it went, its output (rendered on the server), and its
 // annotations by file, each a link to its lines at the commit checked.
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { useRoute } from "vue-router";
 import { api } from "@/api/client";
 import type { CheckAnnotation } from "@/api/types";
@@ -14,10 +14,11 @@ import { levelClass, levelIcon, levelWords, percent, reportFormat, runState, run
 import { shortSha } from "@/lib/format";
 import { blobLink, commitLink, param, runLink } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
+import { done, failure } from "@/lib/mutate";
 import { useRepo } from "@/lib/repo";
 
 const route = useRoute();
-const { ref: repoRef } = useRepo();
+const { ref: repoRef, repo } = useRepo();
 const id = computed(() => param(route.params.id));
 const path = computed(() => ({ ...repoRef.value, check_run_id: id.value }));
 const run = useLoad(
@@ -46,6 +47,24 @@ const reports = useLoad(
   () => [repoRef.value, id.value],
   () => call(api.GET("/repos/{owner}/{repo}/check-runs/{check_run_id}/reports", { params: { path: path.value } })),
 );
+// Asking its creator to run it again: an event its webhooks and on:
+// check_run workflows get. An Actions job's is rerun from its run's page.
+const canAsk = computed(() => !!repo.data?.viewer_permissions?.includes("repo.statuses.write") && !run.data?.workflow_job);
+const asking = ref(false);
+const asked = ref("");
+const askError = ref("");
+async function rerequest() {
+  asking.value = true;
+  asked.value = askError.value = "";
+  try {
+    await done(api.POST("/repos/{owner}/{repo}/check-runs/{check_run_id}/rerequest", { params: { path: path.value } }));
+    asked.value = run.data?.creator ? `Asked ${run.data.creator.login} to run it again.` : "Asked for it again.";
+  } catch (e) {
+    askError.value = failure(e);
+  } finally {
+    asking.value = false;
+  }
+}
 /** The annotations by file, the run's own (no file) first. */
 const byFile = computed(() => {
   const m = new Map<string, CheckAnnotation[]>();
@@ -72,6 +91,7 @@ const counts = computed(() => {
             {{ run.data.name }}
           </h1>
           <span class="tag tag-outline">{{ runWords(run.data) }}</span>
+          <button v-if="canAsk" type="button" class="btn btn-small" :disabled="asking" @click="rerequest">Run again</button>
         </div>
         <div class="box-body meta stack-xs">
           <p v-if="run.data.title" class="strong">{{ run.data.title }}</p>
@@ -82,6 +102,8 @@ const counts = computed(() => {
             <template v-if="run.data.completed_at"> · finished <RelTime :at="run.data.completed_at" /></template>
             <template v-if="counts"> · {{ counts }}</template>
           </p>
+          <p v-if="askError" class="text-danger" role="alert">{{ askError }}</p>
+          <p v-if="asked" class="small" role="status"><Icon name="check" class="text-success" /> {{ asked }}</p>
           <p class="links">
             <RouterLink v-if="run.data.workflow_job" :to="runLink(repoRef, run.data.workflow_job.run_number, run.data.workflow_job.job_id)">
               The job's log

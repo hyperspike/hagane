@@ -9,7 +9,8 @@ post:
     conclusion once completed, an output (a title, a Markdown summary and
     text) and annotations on lines of files. It is also a commit status of
     its name, so required status checks, the merge queue and auto-merge
-    read it. Writes `status.created` to the outbox. 404 for a commit the
+    read it. Writes `status.created` and `check_run.created` to the outbox
+    (and `check_run.completed` for one created completed). 404 for a commit the
     repo doesn't have; 409 past 1000 statuses or annotations.
   tags: [code]
   x-permission: repo.statuses.write

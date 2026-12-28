@@ -39,3 +39,32 @@ func TestPolicy(t *testing.T) {
 		t.Fatal("a branch policy applied to a tag")
 	}
 }
+
+func TestLockfileRule(t *testing.T) {
+	t.Parallel()
+	release := LockfileParams{Workflows: []string{".github/workflows/release*.yml"}}
+	deploy := LockfileParams{Workflows: []string{"**/deploy.yml"}}
+	if m := release.Merge(deploy); !slices.Equal(m.Workflows, []string{".github/workflows/release*.yml", "**/deploy.yml"}) {
+		t.Errorf("merged %v", m.Workflows)
+	}
+	if m := release.Merge(LockfileParams{}); len(m.Workflows) != 0 || !m.Targets(".github/workflows/ci.yml") {
+		t.Errorf("merged with every workflow: %v", m.Workflows)
+	}
+	if !deploy.Targets(".gitea/workflows/deploy.yml") || deploy.Targets(".github/workflows/ci.yml") {
+		t.Error("targets")
+	}
+	types, ps := ParseRules(EncodeRules([]string{WorkflowLockfile, Deletion}, Params{Lockfile: &deploy}))
+	if !slices.Equal(types, []string{WorkflowLockfile, Deletion}) || ps.Lockfile == nil || !slices.Equal(ps.Lockfile.Workflows, deploy.Workflows) {
+		t.Fatalf("round trip: %v %+v", types, ps.Lockfile)
+	}
+	rs := Ruleset{ID: "1", Name: "locked", Level: "repo", Target: "branch", Enforcement: "evaluate", RefInclude: []string{"~DEFAULT_BRANCH"},
+		Rules: types}
+	rs.SetParams(ps)
+	got := Lockfiles([]Ruleset{rs}, Repo{Name: "w", DefaultBranch: "main"}, "refs/heads/main")
+	if len(got) != 1 || !got[0].Evaluate || got[0].Ruleset != "locked" || got[0].Rule != WorkflowLockfile {
+		t.Errorf("lockfiles %+v", got)
+	}
+	if got := Lockfiles([]Ruleset{rs}, Repo{Name: "w", DefaultBranch: "main"}, "refs/heads/dev"); len(got) != 0 {
+		t.Errorf("another branch: %+v", got)
+	}
+}

@@ -1,0 +1,33 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+post:
+  operationId: lintWorkflow
+  summary: Check a workflow before it's pushed
+  description: |
+    Reads a workflow file as a run would be planned from it, with the same
+    parser, and says what's wrong, by line and column: YAML syntax, keys
+    no workflow has, events Hagane never fires and filters they don't
+    take, needs on jobs that aren't there, expressions that don't parse
+    or name no context, calls whose inputs or secrets don't match the
+    workflow called (read at ref), and what a run's trust wouldn't give
+    it. Nothing is stored or run; only the check is audited.
+  tags: [actions]
+  x-permission: repo.contents.read
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: workflow.linted}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/LintWorkflow'}
+  responses:
+    '200':
+      description: The problems, none when it's fine.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/WorkflowLint'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

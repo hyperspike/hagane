@@ -5,6 +5,7 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { api } from "@/api/client";
+import WorkflowCheck from "@/components/actions/WorkflowCheck.vue";
 import CommitForm from "@/components/CommitForm.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import Loading from "@/components/Loading.vue";
@@ -14,6 +15,7 @@ import { guardLeaving } from "@/lib/leave";
 import { blobLink, param, treeLink } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
 import { useRepo } from "@/lib/repo";
+import { isWorkflowPath, offsetOf } from "@/lib/workflowLint";
 
 const route = useRoute();
 const { ref: repoRef } = useRepo();
@@ -96,6 +98,19 @@ watch(
   (ok) => ok && void nextTick(() => pathInput.value?.focus()),
   { immediate: true },
 );
+// A workflow is checked as it's typed, against the branch's own calls.
+const workflow = computed(() => !whyNot.value && isWorkflowPath(cleanPath.value));
+const textArea = ref<HTMLTextAreaElement>();
+function jump(line: number, column: number) {
+  const el = textArea.value;
+  if (!el) return;
+  const at = offsetOf(text.value, line, column);
+  el.focus();
+  el.setSelectionRange(at, at);
+  // Bring the line into view: the textarea scrolls, not the page.
+  const lh = parseFloat(getComputedStyle(el).lineHeight) || 20;
+  el.scrollTop = Math.max(0, (line - 3) * lh);
+}
 const back = computed(() => (making.value ? treeLink(repoRef.value, gitRef.value, was.value) : blobLink(repoRef.value, gitRef.value, was.value)));
 </script>
 
@@ -115,6 +130,7 @@ const back = computed(() => (making.value ? treeLink(repoRef.value, gitRef.value
           <label for="edit-text" class="sr-only">Contents</label>
           <textarea
             id="edit-text"
+            ref="textArea"
             v-model="text"
             class="input mono text"
             :rows="rows"
@@ -129,6 +145,7 @@ const back = computed(() => (making.value ? treeLink(repoRef.value, gitRef.value
           <p id="edit-tab" class="pad small secondary">Tab indents. Press Escape, then Tab, to move on.</p>
         </template>
       </section>
+      <WorkflowCheck v-if="workflow" :repo="repoRef" :git-ref="data.data.head" :path="cleanPath" :text="text" @jump="jump" />
       <CommitForm
         :key="`${gitRef}:${was}`"
         :branch="gitRef"

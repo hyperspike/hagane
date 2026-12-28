@@ -98,6 +98,7 @@ func onlyParams(p api.PullRequestRuleParameters, rule string) error {
 		rules.WorkflowPolicy:           p.AgentApproval != nil || len(p.AgentApprovalPaths) > 0,
 		rules.RequiredWorkflows:        len(p.Workflows) > 0,
 		rules.ReviewTier:               len(p.TierPaths) > 0 || p.TierApprovals != nil || p.TierThresholds != nil,
+		rules.WorkflowLockfile:         len(p.LockfileWorkflows) > 0,
 		rules.MaxFileSize:              p.MaxFileSize != 0,
 		rules.FilePathRestriction:      len(p.RestrictedFilePaths) > 0,
 		rules.FileExtensionRestriction: len(p.RestrictedFileExtensions) > 0,
@@ -111,7 +112,7 @@ func onlyParams(p api.PullRequestRuleParameters, rule string) error {
 		if on && r != rule {
 			return invalid("rules", "a pull_request rule takes the review parameters, required_status_checks the check ones, "+
 				"merge_queue the queue ones, workflow_policy the agent_approval ones, required_workflows workflows, review_tier "+
-				"tier_paths, tier_approvals and tier_thresholds, each file rule its own field (max_file_size, restricted_file_paths, "+
+				"tier_paths, tier_approvals and tier_thresholds, workflow_lockfile lockfile_workflows, each file rule its own field (max_file_size, restricted_file_paths, "+
 				"restricted_file_extensions, max_file_path_length) and the commit pattern rules operator, pattern, negate and name")
 		}
 	}
@@ -257,6 +258,8 @@ func rulesetAPI(l layer, r db.Ruleset) api.Ruleset {
 			rule.Parameters = policyParamsAPI(*ps.Policy)
 		case t == rules.ReviewTier && ps.Tiers != nil:
 			rule.Parameters = tierParamsAPI(*ps.Tiers)
+		case t == rules.WorkflowLockfile && ps.Lockfile != nil && len(ps.Lockfile.Workflows) > 0:
+			rule.Parameters = &api.PullRequestRuleParameters{LockfileWorkflows: ps.Lockfile.Workflows}
 		case slices.Contains(rules.FileRules, t) && ps.Files != nil:
 			f := ps.Files.Only(t)
 			rule.Parameters = &api.PullRequestRuleParameters{MaxFileSize: f.MaxFileSize, RestrictedFilePaths: f.Paths,
@@ -473,6 +476,18 @@ func (f *rulesetFields) set(ctx context.Context, l layer, cond *api.RulesetCondi
 					p.Thresholds = p.Thresholds.Merge(ps.Tiers.Thresholds)
 				}
 				ps.Tiers = &p
+			case rules.WorkflowLockfile:
+				p := rules.LockfileParams{}
+				if r.Parameters != nil {
+					if err := onlyParams(*r.Parameters, rules.WorkflowLockfile); err != nil {
+						return err
+					}
+					p.Workflows = r.Parameters.LockfileWorkflows
+				}
+				if ps.Lockfile != nil {
+					p = ps.Lockfile.Merge(p)
+				}
+				ps.Lockfile = &p
 			case rules.MaxFileSize, rules.FilePathRestriction, rules.FileExtensionRestriction, rules.MaxFilePathLength,
 				rules.CommitMessagePattern, rules.CommitAuthorEmailPattern, rules.CommitterEmailPattern:
 				if err := pushParams(string(r.Type), r.Parameters, types, &ps); err != nil {
@@ -481,7 +496,7 @@ func (f *rulesetFields) set(ctx context.Context, l layer, cond *api.RulesetCondi
 			default:
 				if r.Parameters != nil {
 					return invalid("rules", "only pull_request, required_status_checks, merge_queue, workflow_policy, required_workflows, "+
-						"review_tier and the push rules have parameters")
+						"review_tier, workflow_lockfile and the push rules have parameters")
 				}
 			}
 			if !slices.Contains(types, string(r.Type)) {

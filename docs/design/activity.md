@@ -64,7 +64,7 @@ The UI groups consecutive items, for example five pushes to one branch in an hou
   - comment edits and deletes;
   - review comments, review threads and review requests;
   - `pull.edited`, `.synchronize`, `.converted_to_draft`, `.enqueued` and `.dequeued`;
-  - label and milestone events, `status.created`, `merge_group.*`, `workflow_*` and `workflow.dispatched`.
+  - label and milestone events, `status.created`, `check_run.*`, `check_suite.*`, `merge_group.*`, `workflow_*` and `workflow.dispatched`.
 
 A failed workflow run on the default branch is the strongest case for another type. It is left out for now, because the repo's Actions page shows it.
 

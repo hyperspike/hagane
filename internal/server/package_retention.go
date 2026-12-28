@@ -42,7 +42,7 @@ func (s *Server) RetainPackages(ctx context.Context) (int64, error) {
 }
 
 // ExpireProxy deletes what nobody has pulled through the dependency proxy
-// for its upstream's cache_days (00305). Its bytes are then the
+// for its upstream's cache_days (00332). Its bytes are then the
 // collector's. It's a cache, so it isn't audited: a log line says what
 // went.
 func (s *Server) ExpireProxy(ctx context.Context) error {

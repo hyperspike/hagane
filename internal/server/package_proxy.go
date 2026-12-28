@@ -22,7 +22,7 @@ import (
 	pullthrough "github.com/hyperspike/hagane/internal/upstream"
 )
 
-// The dependency proxy's package upstreams (00325,
+// The dependency proxy's package upstreams (00336,
 // docs/design/dependency-proxy.md §11): npm, PyPI and Maven. A read that
 // the org's own registry of a format can't answer falls through to one of
 // the org's upstreams of the format, which serves the name's document

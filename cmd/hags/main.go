@@ -33,6 +33,8 @@ const usage = `usage: hags <command> [flags]
   issue list|view|create|close|reopen|comment
   pr list|view|create|merge|checkout
   run list|view
+  workflow lint [FILE]...
+             check workflows before pushing them, with Hagane's parser
   release list|view|create
   repo view
   api [-X METHOD] PATH [-f key=value]... [--input FILE]

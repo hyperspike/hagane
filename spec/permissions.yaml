@@ -156,6 +156,9 @@ permissions:
   repo.agenttasks.write:
     resource: repo
     description: Ask the org's agents to do things in the repo, and cancel the tasks one asked for.
+  repo.deployments.write:
+    resource: repo
+    description: Make deployments, as an outside tool (Argo CD, Flux, a script) does, and post their statuses. They still go through their environments' protection.
   repo.environments.write:
     resource: repo
     description: Make, change and remove the repo's environments, and say who approves their deployments and from which refs.
@@ -507,7 +510,8 @@ scopes:
     permissions: [repo.metadata.read, repo.contents.read, repo.properties.read, org.read, org.repos.list, user.git.token]
   repo:write:
     extends: repo:read
-    permissions: [repo.branches.write, repo.branches.delete, repo.fork, repo.collaborators.read, repo.rulesets.read, repo.statuses.write, repo.releases.write]
+    permissions: [repo.branches.write, repo.branches.delete, repo.fork, repo.collaborators.read, repo.rulesets.read, repo.statuses.write, repo.releases.write,
+                  repo.deployments.write]
   packages:read:
     permissions: [repo.packages.read, repo.metadata.read]
   packages:write:
@@ -564,6 +568,8 @@ scopes:
   actions:write:
     extends: actions:read
     permissions: [repo.actions.write, repo.actions.approve]
+  repo:deployments:
+    permissions: [repo.deployments.write, repo.actions.read, repo.contents.read, repo.metadata.read]
   repo:secrets:
     permissions: [repo.secrets.write]
   tasks:read:
@@ -673,7 +679,8 @@ roles:
       extends: read
       permissions: [repo.branches.write, repo.branches.delete, repo.collaborators.read,
                     repo.issues.confidential.read, repo.issues.triage, repo.labels.write, repo.pulls.merge, repo.statuses.write, repo.releases.write, repo.actions.write,
-                    repo.actions.approve, repo.findings.read, repo.findings.write, repo.packages.write, repo.agenttasks.write]
+                    repo.actions.approve, repo.findings.read, repo.findings.write, repo.packages.write, repo.agenttasks.write,
+                    repo.deployments.write]
     maintain:
       extends: write
       permissions: [repo.settings.write, repo.rulesets.read]

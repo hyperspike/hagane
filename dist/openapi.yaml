@@ -12206,6 +12206,73 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/runners/demand:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: getRepoRunnerDemand
+      summary: How much work is waiting for the repo's runners, for a scaler
+      description: |
+        As `getOrgRunnerDemand`, for the repo's jobs and its own runners.
+      tags:
+        - actions
+      x-permission: repo.runners.write
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - $ref: '#/components/parameters/RunnerClassParam'
+        - $ref: '#/components/parameters/RunnerLabelParam'
+      responses:
+        '200':
+          description: The demand, as of now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunnerDemand'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/runners/generate-jitconfig:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    post:
+      operationId: createRepoJitRunner
+      summary: Make a one-job runner for the repo, just in time
+      description: |
+        As `createOrgJitRunner`, for a runner of the repo's own.
+      tags:
+        - actions
+      x-permission: repo.runners.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: runner.jit.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateJitRunner'
+      responses:
+        '201':
+          description: The runner, and its credential this once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JitRunner'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/actions/runners/{runner_id}:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -12214,7 +12281,10 @@ paths:
     delete:
       operationId: deleteRepoRunner
       summary: Remove an Actions runner
-      description: Its running tasks are cancelled, and it can't fetch any more.
+      description: |
+        Its running tasks are cancelled, and it can't fetch any more. With
+        `if_idle`, it's removed only if it isn't running a task (409 if it is),
+        as a scaler removes a runner it no longer needs.
       tags:
         - actions
       x-permission: repo.runners.write
@@ -12222,11 +12292,15 @@ paths:
       x-agent: deny
       x-audit:
         event: runner.deleted
+      parameters:
+        - $ref: '#/components/parameters/IfIdleParam'
       responses:
         '204':
           description: Removed.
         '404':
           $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/actions/runners:
@@ -12275,6 +12349,47 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/WorkflowPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/actions/lint:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    post:
+      operationId: lintWorkflow
+      summary: Check a workflow before it's pushed
+      description: |
+        Reads a workflow file as a run would be planned from it, with the same
+        parser, and says what's wrong, by line and column: YAML syntax, keys
+        no workflow has, events Hagane never fires and filters they don't
+        take, needs on jobs that aren't there, expressions that don't parse
+        or name no context, calls whose inputs or secrets don't match the
+        workflow called (read at ref), and what a run's trust wouldn't give
+        it. Nothing is stored or run; only the check is audited.
+      tags:
+        - actions
+      x-permission: repo.contents.read
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: workflow.linted
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LintWorkflow'
+      responses:
+        '200':
+          description: The problems, none when it's fine.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowLint'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
         default:
@@ -13199,7 +13314,7 @@ paths:
     put:
       operationId: putRepoEnvironment
       summary: Make or change an environment
-      description: 'Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent''s run acts for) may approve it, and the refs it may be deployed from (none: any). Reviewers must be able to read the repo; teams are the repo''s org''s.'
+      description: 'Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent''s run acts for) may approve it, the refs it may be deployed from (none: any), a wait timer, and protection rules: bots asked to approve or reject each deployment. Reviewers and bots must be able to read the repo; teams are the repo''s org''s, bots the org''s or the enterprise''s.'
       tags:
         - actions
       x-permission: repo.environments.write
@@ -13752,6 +13867,40 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createRepoDeployment
+      summary: Make a deployment, for an outside tool
+      description: 'GitHub''s shape, for Argo CD, Flux, Spinnaker and scripts: a deployment of ref (a branch, a tag or a commit id) to environment, made unprotected if the repo has none by that name. It goes through the environment''s protection as a job''s does: refused (422) from a ref the environment doesn''t take; waiting for its reviewers, wait timer and protection rules, if it has any, and taking no statuses until it''s approved. auto_merge and required_contexts are accepted and ignored.'
+      tags:
+        - actions
+      x-permission: repo.deployments.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: deployment.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDeployment'
+      responses:
+        '201':
+          description: Made; waiting or approved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deployment'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/deployments/{deployment_id}:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -13802,6 +13951,108 @@ paths:
       responses:
         '200':
           description: Reviewed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deployment'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/deployments/{deployment_id}/statuses:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/DeploymentIDParam'
+    get:
+      operationId: listRepoDeploymentStatuses
+      summary: List a deployment's statuses
+      description: Newest first. A job's are written as it moves; an outside deployment's are its tool's.
+      tags:
+        - actions
+      x-permission: repo.actions.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: untrusted
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: The statuses.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeploymentStatusPage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createRepoDeploymentStatus
+      summary: Report on an outside deployment
+      description: 'GitHub''s shape. The deployment takes the status''s state (queued and pending: approved; in_progress: running). A success makes the environment''s earlier successful deployments inactive, unless auto_inactive is false or the deployment is transient. 409 while the deployment waits for its protection or was rejected, and for a job''s deployment, whose statuses are the job''s.'
+      tags:
+        - actions
+      x-permission: repo.deployments.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: deployment.status.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDeploymentStatus'
+      responses:
+        '201':
+          description: Posted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeploymentStatus'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/deployments/{deployment_id}/protection-rule:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/DeploymentIDParam'
+    post:
+      operationId: answerDeploymentProtectionRule
+      summary: Answer for a protection rule
+      description: 'For the bot a protection rule of the deployment''s environment names, with its own token: approve or reject the waiting deployment, once. This is the deployment_protection_rule event''s callback. A rejection rejects the deployment, and fails its job. 403 for anyone the deployment didn''t ask; 409 when it, or the rule''s check, no longer waits.'
+      tags:
+        - actions
+      x-permission: repo.actions.read
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: deployment.rule.answered
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnswerProtectionRule'
+      responses:
+        '200':
+          description: Answered.
           content:
             application/json:
               schema:
@@ -13994,6 +14245,83 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/actions/runners/demand:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: getOrgRunnerDemand
+      summary: How much work is waiting for the org's runners, for a scaler
+      description: |
+        The org's repos' jobs that are queued or running, by their `runs-on`
+        label set, and the org's own runners by state. With `label`, only the
+        jobs a runner carrying those labels could take, and the runners that
+        carry them. A queued job is `held` while its concurrency group or its
+        deployment's approval keeps it from any runner. Poll it, or follow the
+        `workflow_job` webhook events, to scale one-job runners
+        (`createOrgJitRunner`).
+      tags:
+        - actions
+      x-permission: org.runners.write
+      x-surface: both
+      x-agent: deny
+      parameters:
+        - $ref: '#/components/parameters/RunnerClassParam'
+        - $ref: '#/components/parameters/RunnerLabelParam'
+      responses:
+        '200':
+          description: The demand, as of now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunnerDemand'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/actions/runners/generate-jitconfig:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    post:
+      operationId: createOrgJitRunner
+      summary: Make a one-job runner for the org, just in time
+      description: |
+        The runner itself, not a registration token: ephemeral (it takes one
+        job), its labels pinned to these whatever it declares, and refused
+        unless it first connects before `start_within` seconds pass. Its
+        credential is shown this once, as the flags of `forgejo-runner one-job`
+        and as a `.runner` file for gitea-runner (`encoded_jit_config`). Remove
+        it with `deleteOrgRunner` and `if_idle` when it isn't needed. A scope has
+        at most 1000 that haven't started.
+      tags:
+        - actions
+      x-permission: org.runners.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: runner.jit.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateJitRunner'
+      responses:
+        '201':
+          description: The runner, and its credential this once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JitRunner'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/actions/runners/{runner_id}:
     parameters:
       - $ref: '#/components/parameters/OrgParam'
@@ -14001,7 +14329,10 @@ paths:
     delete:
       operationId: deleteOrgRunner
       summary: Remove an Actions runner
-      description: Its running tasks are cancelled, and it can't fetch any more.
+      description: |
+        Its running tasks are cancelled, and it can't fetch any more. With
+        `if_idle`, it's removed only if it isn't running a task (409 if it is),
+        as a scaler removes a runner it no longer needs.
       tags:
         - actions
       x-permission: org.runners.write
@@ -14009,11 +14340,15 @@ paths:
       x-agent: deny
       x-audit:
         event: runner.deleted
+      parameters:
+        - $ref: '#/components/parameters/IfIdleParam'
       responses:
         '204':
           description: Removed.
         '404':
           $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/hooks:
@@ -22102,7 +22437,8 @@ paths:
         conclusion once completed, an output (a title, a Markdown summary and
         text) and annotations on lines of files. It is also a commit status of
         its name, so required status checks, the merge queue and auto-merge
-        read it. Writes `status.created` to the outbox. 404 for a commit the
+        read it. Writes `status.created` and `check_run.created` to the outbox
+        (and `check_run.completed` for one created completed). 404 for a commit the
         repo doesn't have; 409 past 1000 statuses or annotations.
       tags:
         - code
@@ -22166,8 +22502,11 @@ paths:
       description: |
         Moves a check run on: its status, conclusion, output and links, and
         more annotations. Only its creator may; an Actions job's follows its
-        job. Each update writes its commit status again. 403 for another's;
-        409 past 1000 annotations, or for one completed that would go back.
+        job. Each update writes its commit status again, and the one that
+        completes it `check_run.completed` (and `check_suite.completed` when
+        it was the last of its creator's on the commit still going) to the
+        outbox. 403 for another's; 409 past 1000 annotations, or for one
+        completed that would go back.
       tags:
         - code
       x-permission: repo.statuses.write
@@ -22223,6 +22562,36 @@ paths:
                 $ref: '#/components/schemas/CheckAnnotationPage'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/check-runs/{check_run_id}/rerequest:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/CheckRunIDParam'
+    post:
+      operationId: rerequestCheckRun
+      summary: Ask for a check run again
+      description: |
+        Asks whoever made a check run to run it again, as GitHub's re-run
+        button does: writes `check_run.rerequested` to the outbox, which
+        webhooks deliver and `on: check_run` workflows with that type run for.
+        The run itself doesn't change; its creator posts a new one. An Actions
+        job's run is 409 `actions_job`: rerun the job.
+      tags:
+        - code
+      x-permission: repo.statuses.write
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: check.rerequested
+      responses:
+        '204':
+          description: Asked.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/merge-queue:
@@ -24757,6 +25126,173 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/pulls/{number}/approval-rules:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    get:
+      operationId: getPullApprovalRules
+      summary: Get where a pull request stands with the approval rules
+      description: |
+        Each of the repository's approval rules that applies to the pull
+        request (its base branch is one of the rule's, and it changes a path
+        the rule's paths match), with the approvals that count for it. One
+        that isn't satisfied is a merge blocker of kind approval_rule. A
+        closed or merged pull request has none.
+      tags:
+        - pulls
+      x-permission: repo.pulls.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: none
+      responses:
+        '200':
+          description: The rules that apply.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PullApprovalRuleList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/approval-rules:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+    get:
+      operationId: listRepoApprovalRules
+      summary: List a repository's approval rules
+      description: By name. Each is checked on its own when a pull request merges, on top of the base's rulesets.
+      tags:
+        - pulls
+      x-permission: repo.pulls.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: none
+      responses:
+        '200':
+          description: The approval rules.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalRuleList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createRepoApprovalRule
+      summary: Make an approval rule
+      description: A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org. At most 50 rules; 409 for a name the repository has.
+      tags:
+        - pulls
+      x-permission: repo.rulesets.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: repo.approvalrule.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateApprovalRule'
+      responses:
+        '201':
+          description: The approval rule.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalRule'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/approval-rules/{rule_id}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - name: rule_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getRepoApprovalRule
+      summary: Read an approval rule
+      tags:
+        - pulls
+      x-permission: repo.pulls.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: none
+      responses:
+        '200':
+          description: The approval rule.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalRule'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateRepoApprovalRule
+      summary: Change an approval rule
+      description: Approvals already given count again under the rule as it is now; none is dismissed.
+      tags:
+        - pulls
+      x-permission: repo.rulesets.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: repo.approvalrule.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateApprovalRule'
+      responses:
+        '200':
+          description: The approval rule, as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalRule'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteRepoApprovalRule
+      summary: Delete an approval rule
+      tags:
+        - pulls
+      x-permission: repo.rulesets.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: repo.approvalrule.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /user/approvals:
     get:
       operationId: listMyApprovals
@@ -25130,6 +25666,7 @@ components:
             projects:admin: Also change projects' settings, workflows and roles, and delete them.
             actions:read: See repositories' workflow runs, jobs and logs.
             actions:write: Also cancel workflow runs and run them again.
+            repo:deployments: Make deployments and post their statuses, as an outside deploy tool.
             repo:secrets: Set and remove repositories' Actions secrets and variables.
             tasks:read: See repositories' agent tasks; agents claim, report on and end their own.
             tasks:write: Ask agents to do things in repositories, and cancel those tasks.
@@ -25950,6 +26487,31 @@ components:
       schema:
         type: integer
         format: int64
+    RunnerClassParam:
+      name: class
+      in: query
+      description: The runners' class; standard by default.
+      schema:
+        $ref: '#/components/schemas/RunnerClass'
+    RunnerLabelParam:
+      name: label
+      in: query
+      style: form
+      explode: true
+      description: A label a runner carries (its name, before any colon). Repeat it for several.
+      schema:
+        type: array
+        maxItems: 64
+        items:
+          type: string
+          minLength: 1
+          maxLength: 255
+    IfIdleParam:
+      name: if_idle
+      in: query
+      description: Only if it isn't running a task.
+      schema:
+        type: boolean
     RunNumberParam:
       name: run_number
       in: path
@@ -26218,6 +26780,14 @@ components:
             - $ref: '#/components/schemas/TierThresholds'
           x-go-type-skip-optional-pointer: false
           description: 'review_tier''s: the code graph''s figures at which a pull request is at least medium or high. What''s unset is the default''s: medium at 1 dependent, 1 dependent file or 2 communities; high at 25 dependents, 10 dependent files or 4 communities. When several rules apply, the lowest of each wins, a rule''s unset ones counting as the default''s.'
+        lockfile_workflows:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 255
+          description: 'workflow_lockfile''s: globs (* within a segment, ** across) of the workflow paths it requires the lockfile for, such as .github/workflows/release.yml; none is every workflow.'
         max_file_size:
           type: integer
           minimum: 1
@@ -27021,6 +27591,7 @@ components:
             - status_checks
             - behind
             - review_tier
+            - approval_rule
           x-enum-varnames:
             - BlockerApprovals
             - BlockerChangesRequested
@@ -27029,7 +27600,8 @@ components:
             - BlockerStatusChecks
             - BlockerBehind
             - BlockerReviewTier
-          description: 'New kinds may be added: show an unknown one by its message. status_checks: a required status hasn''t succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request''s tier (getPullReviewTier).'
+            - BlockerApprovalRule
+          description: 'New kinds may be added: show an unknown one by its message. status_checks: a required status hasn''t succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request''s tier (getPullReviewTier); approval_rule: one of the repository''s approval rules needs more approvals (getPullApprovalRules), and then ruleset and ruleset_id are the approval rule''s name and id.'
         message:
           type: string
         ruleset:
@@ -27229,6 +27801,220 @@ components:
           type: string
         name:
           type: string
+    ApprovalRule:
+      type: object
+      description: 'A named approval rule of a repository''s: a pull request it applies to merges only once it has required_approvals approvals from its users and the members of its teams (docs/design/approval-rules.md).'
+      required:
+        - id
+        - name
+        - required_approvals
+        - branches
+        - paths
+        - users
+        - teams
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Security
+        required_approvals:
+          type: integer
+          minimum: 0
+          maximum: 20
+          description: '0: an optional rule, shown on the pull request and never blocking.'
+        branches:
+          type: array
+          items:
+            type: string
+          description: 'The base branches it applies to, as rulesets'' patterns (~DEFAULT_BRANCH, ~ALL, globs). Empty: every branch.'
+        paths:
+          type: array
+          items:
+            type: string
+          description: 'It applies to a pull request that changes a path one of these globs matches (* within a directory, ** across them). Empty: every pull request.'
+        users:
+          type: array
+          items:
+            $ref: '#/components/schemas/PrincipalRef'
+          description: People whose approval counts.
+        teams:
+          type: array
+          items:
+            $ref: '#/components/schemas/PullTeamRef'
+          description: Teams of the repository's org whose members' approval counts, and that of the members of the teams below them.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ApprovalRuleList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApprovalRule'
+    CreateApprovalRule:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: ^\S(.*\S)?$
+        required_approvals:
+          type: integer
+          minimum: 0
+          maximum: 20
+          default: 1
+          x-go-type-skip-optional-pointer: false
+        branches:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 255
+        paths:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 255
+        users:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 39
+          description: Logins of people who may review the repository's pull requests.
+        teams:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 63
+          description: Slugs of teams of the repository's org.
+    UpdateApprovalRule:
+      type: object
+      description: A partial update; a list given replaces the list.
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: ^\S(.*\S)?$
+          x-go-type-skip-optional-pointer: false
+        required_approvals:
+          type: integer
+          minimum: 0
+          maximum: 20
+          x-go-type-skip-optional-pointer: false
+        branches:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 255
+          x-go-type-skip-optional-pointer: false
+        paths:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 255
+          x-go-type-skip-optional-pointer: false
+        users:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 39
+          x-go-type-skip-optional-pointer: false
+        teams:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 63
+          x-go-type-skip-optional-pointer: false
+    PullApprovalRule:
+      type: object
+      description: An approval rule that applies to a pull request, and where it stands.
+      required:
+        - id
+        - name
+        - required_approvals
+        - approvals
+        - approved_by
+        - satisfied
+        - bypassed
+        - users
+        - teams
+        - matched_paths
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        required_approvals:
+          type: integer
+          minimum: 0
+        approvals:
+          type: integer
+          minimum: 0
+          description: 'Approvals that count for it: the latest review of each of its approvers who may review, not the author, of the head itself when the base''s pull_request rules dismiss stale reviews.'
+        approved_by:
+          type: array
+          items:
+            $ref: '#/components/schemas/PrincipalRef'
+        satisfied:
+          type: boolean
+          description: approvals is at least required_approvals.
+        bypassed:
+          type: boolean
+          description: 'You hold an emergency override on the repository: it doesn''t block you.'
+        users:
+          type: array
+          items:
+            $ref: '#/components/schemas/PrincipalRef'
+        teams:
+          type: array
+          items:
+            $ref: '#/components/schemas/PullTeamRef'
+        matched_paths:
+          type: array
+          items:
+            type: string
+          description: 'For a rule with paths: the changed paths that brought it in, up to 20.'
+    PullApprovalRuleList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PullApprovalRule'
+          description: 'The rules that apply, by name: those of other branches, and those whose paths it doesn''t change, are left out.'
     SubmitPullReview:
       type: object
       required:
@@ -28270,6 +29056,9 @@ components:
         ephemeral:
           type: boolean
           description: It takes one task, then goes.
+        jit:
+          type: boolean
+          description: Made just in time by a scaler (createOrgJitRunner), its labels pinned.
         status:
           type: string
           description: active while it runs a task, idle when seen in the last minute, else offline.
@@ -28331,6 +29120,154 @@ components:
         expires_at:
           type: string
           format: date-time
+    RunnerDemand:
+      type: object
+      required:
+        - class
+        - labels
+        - queued
+        - held
+        - running
+        - runners
+        - sets
+      properties:
+        class:
+          $ref: '#/components/schemas/RunnerClass'
+        labels:
+          type: array
+          items:
+            type: string
+          description: The labels asked about; empty for every job.
+        queued:
+          type: integer
+          format: int64
+          description: Jobs queued that a runner could take now.
+        held:
+          type: integer
+          format: int64
+          description: Jobs queued but held by their concurrency group or deployment approval.
+        running:
+          type: integer
+          format: int64
+        oldest_queued_at:
+          type: string
+          format: date-time
+          description: When the longest-waiting takeable job was queued; absent when none is.
+        runners:
+          $ref: '#/components/schemas/RunnerSupply'
+        sets:
+          type: array
+          description: By runs-on label set, the most queued first; at most 100.
+          items:
+            $ref: '#/components/schemas/RunnerDemandSet'
+    RunnerDemandSet:
+      type: object
+      required:
+        - runs_on
+        - queued
+        - held
+        - running
+      properties:
+        runs_on:
+          type: array
+          items:
+            type: string
+        queued:
+          type: integer
+          format: int64
+        held:
+          type: integer
+          format: int64
+        running:
+          type: integer
+          format: int64
+        oldest_queued_at:
+          type: string
+          format: date-time
+    RunnerSupply:
+      type: object
+      description: The scope's own runners of the class that carry the labels.
+      required:
+        - active
+        - idle
+        - offline
+        - unstarted
+      properties:
+        active:
+          type: integer
+          format: int64
+          description: Running a task.
+        idle:
+          type: integer
+          format: int64
+          description: Seen in the last minute and not running a task.
+        offline:
+          type: integer
+          format: int64
+        unstarted:
+          type: integer
+          format: int64
+          description: Just-in-time runners that have never connected (counted in offline too).
+    CreateJitRunner:
+      type: object
+      required:
+        - name
+        - labels
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        labels:
+          type: array
+          minItems: 1
+          maxItems: 64
+          description: 'As a runner declares them: a name, or name:scheme://image (forgejo-runner''s ubuntu-latest:docker://node:24).'
+          items:
+            type: string
+            minLength: 1
+            maxLength: 1024
+        class:
+          $ref: '#/components/schemas/RunnerClass'
+        start_within:
+          type: integer
+          description: Seconds it has to first connect; ten minutes by default, a day at most.
+          minimum: 60
+          maximum: 86400
+    JitRunner:
+      type: object
+      required:
+        - runner
+        - uuid
+        - token
+        - url
+        - labels
+        - start_by
+        - encoded_jit_config
+      properties:
+        runner:
+          $ref: '#/components/schemas/Runner'
+        uuid:
+          type: string
+          format: uuid
+          description: forgejo-runner one-job --uuid
+        token:
+          type: string
+          description: The runner's own credential (one-job --token-url file://...).
+        url:
+          type: string
+          description: Hagane's URL for runners (one-job --url).
+        labels:
+          type: array
+          items:
+            type: string
+          description: The labels as given, for one-job --label.
+        start_by:
+          type: string
+          format: date-time
+        encoded_jit_config:
+          type: string
+          description: Base64 of a gitea-runner .runner file for it, ephemeral.
     WorkflowRun:
       type: object
       required:
@@ -28901,6 +29838,82 @@ components:
         complete:
           type: boolean
           description: 'The runner sent the last line: there will be no more.'
+    LintWorkflow:
+      type: object
+      required:
+        - path
+        - content
+      properties:
+        path:
+          type: string
+          minLength: 1
+          maxLength: 4096
+          description: Where the file is or will be, such as .github/workflows/ci.yml; a file outside the workflow directories is warned of.
+        content:
+          type: string
+          maxLength: 262144
+          description: The workflow's YAML.
+        ref:
+          type: string
+          maxLength: 255
+          description: The branch, tag or commit the file is for, where its ./ calls are read from and its workflow directory is compared; the default branch by default.
+        workflows:
+          type: array
+          maxItems: 100
+          description: All the other workflow files as they will be pushed, such as a checkout's. When given, ./ calls are read from these rather than at ref, and the workflow directory Hagane will read is the first that they or path are in.
+          items:
+            $ref: '#/components/schemas/LintWorkflowFile'
+    LintWorkflowFile:
+      type: object
+      required:
+        - path
+        - content
+      properties:
+        path:
+          type: string
+          minLength: 1
+          maxLength: 4096
+        content:
+          type: string
+          maxLength: 262144
+    WorkflowProblem:
+      type: object
+      required:
+        - line
+        - column
+        - severity
+        - rule
+        - message
+      properties:
+        line:
+          type: integer
+          minimum: 0
+          description: From 1; 0 for the whole file.
+        column:
+          type: integer
+          minimum: 0
+          description: From 1; 0 for the whole file.
+        severity:
+          type: string
+          enum:
+            - error
+            - warning
+          description: An error fails the run, or the workflow never runs; a warning is what probably isn't meant.
+        rule:
+          type: string
+          description: The kind of check, such as syntax, key, on, needs, expression, call, trust or plan (docs/guides/actions-lint.md).
+        message:
+          type: string
+    WorkflowLint:
+      type: object
+      required:
+        - problems
+      properties:
+        problems:
+          type: array
+          description: By line, then column.
+          items:
+            $ref: '#/components/schemas/WorkflowProblem'
     JobLogLine:
       type: object
       required:
@@ -28973,6 +29986,8 @@ components:
         - prevent_self_review
         - ref_patterns
         - reviewers
+        - wait_timer
+        - protection_rules
         - protected
         - created_at
         - updated_at
@@ -28981,7 +29996,15 @@ components:
           type: string
         protected:
           type: boolean
-          description: 'Whether a deployment to it waits for a review: it has reviewers.'
+          description: 'Whether a deployment to it waits: it has reviewers, a wait timer or protection rules.'
+        wait_timer:
+          type: integer
+          description: Minutes a deployment waits from when it's made before it may go ahead; 0, none.
+        protection_rules:
+          type: array
+          description: Bots, each asked to approve or reject every deployment by its timeout; one that rejects or doesn't answer rejects the deployment.
+          items:
+            $ref: '#/components/schemas/EnvironmentProtectionRule'
         reviewers:
           type: array
           description: People and teams, one of whom approves each deployment; none, and deployments go ahead.
@@ -29035,6 +30058,16 @@ components:
           maxItems: 20
           items:
             $ref: '#/components/schemas/EnvironmentReviewer'
+        wait_timer:
+          type: integer
+          minimum: 0
+          maximum: 43200
+          description: Minutes; 0 or none, no timer.
+        protection_rules:
+          type: array
+          maxItems: 6
+          items:
+            $ref: '#/components/schemas/EnvironmentProtectionRule'
         prevent_self_review:
           type: boolean
         ref_patterns:
@@ -30282,14 +31315,17 @@ components:
       required:
         - id
         - environment
-        - run_number
-        - job_id
-        - job_name
+        - task
+        - description
+        - payload
+        - transient_environment
+        - production_environment
         - ref
         - sha
         - creator
         - state
         - reviews
+        - checks
         - created_at
         - updated_at
       properties:
@@ -30301,21 +31337,45 @@ components:
         run_number:
           type: integer
           format: int64
+          description: A job's deployment's run; none for an outside tool's.
         job_id:
           type: integer
           format: int64
         job_name:
           type: string
+        task:
+          type: string
+          description: 'What it does: deploy, unless its tool said otherwise.'
+        description:
+          type: string
+        payload:
+          type: object
+          additionalProperties: true
+          description: Its tool's own, kept as given.
+        transient_environment:
+          type: boolean
+        production_environment:
+          type: boolean
         ref:
           type: string
+          description: A full ref, or a commit id an outside tool deployed.
         sha:
           type: string
         url:
           type: string
-          description: The job's environment url:, as its workflow gives it.
+          description: 'Where it is: the job''s environment url:, or its latest status''s environment_url.'
         creator:
           type: string
-          description: Who started the run; "" when no one did, or they're gone.
+          description: Who started the run, or made it through the API; "" when no one did, or they're gone.
+        wait_until:
+          type: string
+          format: date-time
+          description: 'Its environment''s wait timer: it waits until then.'
+        checks:
+          type: array
+          description: Its environment's protection rules' answers.
+          items:
+            $ref: '#/components/schemas/DeploymentCheck'
         state:
           $ref: '#/components/schemas/DeploymentState'
         reason:
@@ -30324,11 +31384,13 @@ components:
             - reviewer
             - ref
             - timeout
+            - rule
           x-enum-varnames:
             - DeploymentRejectedByReviewer
             - DeploymentRejectedForRef
             - DeploymentRejectedForTimeout
-          description: 'Why it was rejected: by a reviewer (or its environment going), its ref, or 30 days waiting.'
+            - DeploymentRejectedByRule
+          description: 'Why it was rejected: by a reviewer (or its environment going), its ref, 30 days waiting, or a protection rule (rejecting, or not answering in time).'
         reviews:
           type: array
           items:
@@ -30349,6 +31411,8 @@ components:
         - success
         - failure
         - cancelled
+        - error
+        - inactive
       x-enum-varnames:
         - DeploymentWaiting
         - DeploymentApproved
@@ -30357,7 +31421,9 @@ components:
         - DeploymentSuccess
         - DeploymentFailure
         - DeploymentCancelled
-      description: waiting for a review; approved (its job may run); rejected; then its job's running and outcome.
+        - DeploymentError
+        - DeploymentInactive
+      description: 'waiting for its environment''s protection; approved (its job may run, its tool may go ahead); rejected; then running and its outcome: success, failure, cancelled (a job''s), error (an outside tool''s); inactive once a later one succeeded.'
     DeploymentReview:
       type: object
       required:
@@ -30408,6 +31474,219 @@ components:
         comment:
           type: string
           maxLength: 2000
+    CreateDeployment:
+      type: object
+      required:
+        - ref
+      properties:
+        ref:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: A branch or tag, by name or in full, or a commit id.
+        environment:
+          type: string
+          minLength: 1
+          maxLength: 255
+          default: production
+        task:
+          type: string
+          minLength: 1
+          maxLength: 255
+          default: deploy
+        description:
+          type: string
+          maxLength: 2000
+        payload:
+          description: 'Anything its tool wants kept: an object, or a string holding one in JSON (GitHub takes either). At most 64 KiB.'
+        transient_environment:
+          type: boolean
+          default: false
+        production_environment:
+          type: boolean
+          description: By default, whether the environment is called production.
+          x-go-type-skip-optional-pointer: false
+        auto_merge:
+          type: boolean
+          description: 'GitHub''s; ignored: Hagane never merges into the ref.'
+        required_contexts:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+          description: 'GitHub''s; ignored: required checks are rulesets''.'
+    DeploymentStatus:
+      type: object
+      required:
+        - id
+        - state
+        - description
+        - log_url
+        - environment_url
+        - creator
+        - created_at
+      properties:
+        id:
+          type: integer
+          format: int64
+        state:
+          $ref: '#/components/schemas/DeploymentStatusState'
+        description:
+          type: string
+        log_url:
+          type: string
+        environment_url:
+          type: string
+        creator:
+          type: string
+          description: Who posted it; "" for Hagane's own, as a job moves.
+        created_at:
+          type: string
+          format: date-time
+    DeploymentStatusState:
+      type: string
+      enum:
+        - waiting
+        - queued
+        - pending
+        - in_progress
+        - success
+        - failure
+        - error
+        - inactive
+      x-enum-varnames:
+        - DeploymentStatusWaiting
+        - DeploymentStatusQueued
+        - DeploymentStatusPending
+        - DeploymentStatusInProgress
+        - DeploymentStatusSuccess
+        - DeploymentStatusFailure
+        - DeploymentStatusError
+        - DeploymentStatusInactive
+    DeploymentStatusPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeploymentStatus'
+        next_cursor:
+          type: string
+    CreateDeploymentStatus:
+      type: object
+      required:
+        - state
+      properties:
+        state:
+          type: string
+          enum:
+            - queued
+            - pending
+            - in_progress
+            - success
+            - failure
+            - error
+            - inactive
+          x-enum-varnames:
+            - PostDeploymentQueued
+            - PostDeploymentPending
+            - PostDeploymentInProgress
+            - PostDeploymentSuccess
+            - PostDeploymentFailure
+            - PostDeploymentError
+            - PostDeploymentInactive
+        description:
+          type: string
+          maxLength: 2000
+        log_url:
+          type: string
+          maxLength: 2000
+          pattern: ^(https?://.*)?$
+        target_url:
+          type: string
+          maxLength: 2000
+          pattern: ^(https?://.*)?$
+          description: GitHub's old name for log_url.
+        environment_url:
+          type: string
+          maxLength: 2000
+          pattern: ^(https?://.*)?$
+        environment:
+          type: string
+          maxLength: 255
+          description: GitHub's; accepted, and must be the deployment's if given.
+        auto_inactive:
+          type: boolean
+          default: true
+          x-go-type-skip-optional-pointer: false
+    DeploymentCheck:
+      type: object
+      required:
+        - bot
+        - state
+        - comment
+        - deadline
+      properties:
+        bot:
+          type: string
+        state:
+          type: string
+          enum:
+            - pending
+            - approved
+            - rejected
+            - timed_out
+          x-enum-varnames:
+            - DeploymentCheckPending
+            - DeploymentCheckApproved
+            - DeploymentCheckRejected
+            - DeploymentCheckTimedOut
+        comment:
+          type: string
+        deadline:
+          type: string
+          format: date-time
+        answered_at:
+          type: string
+          format: date-time
+    AnswerProtectionRule:
+      type: object
+      required:
+        - state
+      properties:
+        state:
+          type: string
+          enum:
+            - approved
+            - rejected
+          x-enum-varnames:
+            - ProtectionRuleApprove
+            - ProtectionRuleReject
+        comment:
+          type: string
+          maxLength: 2000
+        environment_name:
+          type: string
+          maxLength: 255
+          description: GitHub's; accepted, and must be the deployment's if given.
+    EnvironmentProtectionRule:
+      type: object
+      required:
+        - bot
+      properties:
+        bot:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: A bot of the repo's org (or its enterprise's) that can read the repo.
+        timeout_minutes:
+          type: integer
+          minimum: 1
+          maximum: 43200
+          default: 30
+          description: How long it has to answer.
     PutActionsSecret:
       type: object
       required:
@@ -41279,6 +42558,7 @@ components:
             - workflow_policy
             - required_workflows
             - review_tier
+            - workflow_lockfile
             - max_file_size
             - file_path_restriction
             - file_extension_restriction
@@ -41300,6 +42580,7 @@ components:
             - RuleWorkflowPolicy
             - RuleRequiredWorkflows
             - RuleReviewTier
+            - RuleWorkflowLockfile
             - RuleMaxFileSize
             - RuleFilePathRestriction
             - RuleFileExtensionRestriction
@@ -41335,6 +42616,17 @@ components:
             (getPullReviewTier), whose floor its tier_paths set and which the
             code graph raises at its tier_thresholds, and needs
             tier_approvals' approvals at that tier to merge; it refuses no push.
+            workflow_lockfile: GitHub's Require lockfile policy. A run on a
+            matching ref of a workflow it targets (lockfile_workflows; every
+            workflow when it names none) fails, with no jobs, unless the
+            workflow lockfile in the workflow's directory
+            (.github/workflows/actions.lock, which gh actions-lock writes) has
+            the workflow, as one with no uses: needs too; so does a call of a
+            reusable workflow whose own repo's lockfile hasn't it. In evaluate
+            mode such a run runs, and is recorded (ruleset.evaluated). Bypass
+            actors don't exempt runs, and it refuses no push. A workflow the
+            lockfile has runs each action at the commit the lockfile records,
+            whether or not a rule applies.
 
             The push rules read every commit that reaches a matching ref, as
             required_signatures does: pushed, already in the repo, or written by
@@ -41355,7 +42647,7 @@ components:
         parameters:
           allOf:
             - $ref: '#/components/schemas/PullRequestRuleParameters'
-          description: The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows) or the review_tier rule's (tier_paths, tier_approvals, tier_thresholds), or a push rule's (its own field, or a pattern rule's operator, pattern, negate and name); no other rule has any.
+          description: The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows) or the review_tier rule's (tier_paths, tier_approvals, tier_thresholds), or the workflow_lockfile rule's (lockfile_workflows), or a push rule's (its own field, or a pattern rule's operator, pattern, negate and name); no other rule has any.
           x-go-type-skip-optional-pointer: false
     BypassActor:
       type: object

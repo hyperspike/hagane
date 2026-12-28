@@ -19,7 +19,7 @@ What Hagane still lacks, and a proposed order for building it. It draws on three
 | **Now** | | | | |
 | 1 | Try what only tests have covered ([below](#built-but-not-tried-for-real)) | Faults here would hit the first users, and it's cheap | S | Not started |
 | 2 | Importers M5: GitLab | The second source, agreed 2026-12-23. Internal notes need confidential comments (P3) | M | Done (00131, 00194): token connections, plan, fetch with merge request heads, issues, merge requests, internal notes as confidential comments, LFS, and the SPA. OAuth applications (00202) and a group's epics in a chosen repo (00203). Tested only against a fake GitLab. Left: epics' comments, `&N` references |
-| 3 | forge-operator driver for Hagane | Until it exists, runners, the cache's settings and agents' sandboxes are set up by hand, and runners don't scale | M | Not found in forge-operator |
+| 3 | forge-operator driver for Hagane | Until it exists, runners, the cache's settings and agents' sandboxes are set up by hand, and runners don't scale | M | Runners started: Hagane's side of autoscaling built (00292, [design](design/runner-autoscaling.md)), and forge-operator's `HaganeRunnerScaleSet` on its branch `feat/hagane-runner-autoscaling`, unmerged: one-job runner pods made just in time, with the cache pointed at Hagane. Left: deploying Hagane itself, agents' sandboxes, SPIFFE in place of the bot token's Secret, and the upgrade check (U3) |
 | 4 | First-hour gaps: repo templates, stars, Mermaid, maths and CSV, language stats, live logs | Every other forge has each of these, and each is small. Templates are half built: the API takes `template` and ignores it | M in all, S each | Done |
 | **Next** | | | | |
 | 5 | Token policy per org, and rate limits per principal | Listed for v1. Agents make both matter sooner | M | Done: rate limits (00137), token policy (00145) and token approvals (00146); and notifying a token's owner of a decision in their inbox (00246) ([design](design/token-policy.md)) |
@@ -78,13 +78,13 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Gap | Size | When |
 |---|---|---|
 | Check runs with annotations, test and coverage reports | M | Done (#8: 00150, 00166) |
-| Named approval rules, each with its own approvers | M | Later; counts, CODEOWNERS and review tiers cover most of it |
-| Pipeline graph; linting a workflow before the push | S each | Later |
-| A deployments API for outside tools | S | Later; deployments are read-only, and only jobs make them |
-| More triggers: create, delete, label, fork, checks | S | Later |
-| Workflow lockfiles | M | To decide; GitHub made them GA on 2026-10-28 |
-| Environments: wait timers, custom protection rules | S | Later (00125 has the rest) |
-| Runner autoscaling | M | With the forge-operator driver (#3) |
+| Named approval rules, each with its own approvers | M | Done (00280): a repo's rules, with people and teams, counts, branches and paths, on top of the rulesets; org-level rules wait for someone to ask ([design](design/approval-rules.md), [guide](guides/approval-rules.md)) |
+| Pipeline graph; linting a workflow before the push | S each | Done: the run page draws jobs by `needs`; `lintWorkflow`, the web editor and `hags workflow lint` check a workflow with the runs' own parser; no warning on `git push` itself ([daily use §5](design/daily-use.md), [guide](guides/actions-lint.md)) |
+| A deployments API for outside tools | S | Built (DP1, 00284): GitHub's deployments and statuses, protected as jobs' are; deleting one, and `/compat/github`, aren't ([deployments](design/deployments.md), [guide](guides/deployments.md)) |
+| More triggers: create, delete, label, fork, checks | S | Done (00288): `create`, `delete`, `label`, `fork`, `check_run` and `check_suite`, with rerequesting a check run |
+| Workflow lockfiles | M | Built (00330): GitHub's `actions.lock`, read with GitHub's parser; onboarded workflows run their actions at the locked commits; `workflow_lockfile` is Require lockfile, as a ruleset rule ([design](design/workflow-lockfiles.md)). Left: composite actions' own actions, run-time reachability and id checks, whether Renovate updates the file |
+| Environments: wait timers, custom protection rules | S | Built (DP1, 00284): timers up to 30 days; rules are the org's bots, asked by webhook, with timeouts; admins can't bypass them yet ([deployments](design/deployments.md)) |
+| Runner autoscaling | M | Built (00292, [design](design/runner-autoscaling.md), [guide](guides/runner-autoscaling.md)): demand by label set (API and metrics), just-in-time one-job runners, removal only if idle; forge-operator's scale set is on its branch (#3). Tried only with both stock runners in tests, not on a cluster |
 | Review apps, feature flags | M | When a customer asks |
 
 ### Moving to Hagane
@@ -101,9 +101,9 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Gap | Size | When |
 |---|---|---|
 | Registry R3 and R4: retention, collecting while running | M | Done (00228, 00229): retention off until set, org defaults, the collection window, and Hagane deleting unnamed blobs under leases; S3 unchecked |
-| Signed attestations | M | Built (00300, [attestations](design/attestations.md)): SLSA provenance Hagane signs with its own key for jobs' and agents' pushes, a job's attest API, published keys; `cosign verify-attestation --key` tried |
-| A dependency proxy | M | Built ([dependency proxy](design/dependency-proxy.md)): images from Docker Hub or any OCI registry (00305–00306), then npm, PyPI and Maven upstreams behind the org's registries, local names never served from upstream (00325) |
-| npm, PyPI, Maven and the rest | L | npm, PyPI and Maven built on one core (00310, 00320, [packages](design/packages.md)); Dan asked 2026-12-27. Tried with real npm and pip; Maven and Gradle not yet. Others (NuGet, Cargo, RubyGems) when asked |
+| Signed attestations | M | Built (00331, [attestations](design/attestations.md)): SLSA provenance Hagane signs with its own key for jobs' and agents' pushes, a job's attest API, published keys; `cosign verify-attestation --key` tried |
+| A dependency proxy | M | Built ([dependency proxy](design/dependency-proxy.md)): images from Docker Hub or any OCI registry (00332–00333), then npm, PyPI and Maven upstreams behind the org's registries, local names never served from upstream (00336) |
+| npm, PyPI, Maven and the rest | L | npm, PyPI and Maven built on one core (00334, 00335, [packages](design/packages.md)); Dan asked 2026-12-27. Tried with real npm and pip; Maven and Gradle not yet. Others (NuGet, Cargo, RubyGems) when asked |
 
 ### Security
 
@@ -216,13 +216,16 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Outside agents by workload authorization grant: trusted issuers, agents and bots bound to them, 15-minute `wag` tokens, OAuth metadata; `auth.grant` signals and four grant rules; workspace bindings with owners' approval; the SPA. Tried only against a fake issuer, never Managed Agents | 00187, 00188, 00191, 00192 |
 | Credentials and repo metadata kept in each process for up to 30 seconds, dropped by `NOTIFY hagane_auth` on any change (cache C8) | 00190 |
 | Chat attachments in channels and direct conversations: their own quotas, kept by holds | 00201 |
+| Deployments from outside tools, with statuses, GitHub's shape; environments' wait timers and protection rules (bots, by webhook) | 00284 |
+| Workflows on `create`, `delete`, `label`, `fork`, `check_run` and `check_suite`; rerequesting a check run; `check_run.*` and `check_suite.completed` events | 00288 |
 
 Earlier closures are in the git history of this file.
 
 ## To decide
 
 1. **The first customer:** a prospect who needs a registry or a particular import source changes this order.
-2. **Workflow lockfiles:** GitHub's format, or pinning through the trusted-workflow policy?
+
+Decided 2026-12-27: workflow lockfiles are GitHub's format (`.github/workflows/actions.lock`, as `gh actions-lock` writes it), not pinning through the trusted-workflow policy, so repos from GitHub and the tools that write GitHub's lockfiles work here too.
 
 Decided 2026-12-24: planning comes before agent tasks; the API stays REST and MCP, with no GraphQL; dependency updates are Renovate's job, through `/compat/gitea`.
 

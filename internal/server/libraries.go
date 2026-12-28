@@ -15,7 +15,7 @@ import (
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
-// The packages of the registries' core (00310, docs/design/packages.md
+// The packages of the registries' core (00334, docs/design/packages.md
 // §1), as the API has them: npm's now, PyPI's and Maven's later. "Library"
 // keeps them apart from images, which the API calls packages. The
 // protocols themselves are the formats' (npm.go).

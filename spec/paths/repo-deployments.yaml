@@ -26,3 +26,32 @@ get:
     '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
     '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
     default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createRepoDeployment
+  summary: Make a deployment, for an outside tool
+  description: >-
+    GitHub's shape, for Argo CD, Flux, Spinnaker and scripts: a deployment of ref (a branch, a tag or a commit id) to environment,
+    made unprotected if the repo has none by that name. It goes through the environment's protection as a job's does: refused
+    (422) from a ref the environment doesn't take; waiting for its reviewers, wait timer and protection rules, if it has any, and
+    taking no statuses until it's approved. auto_merge and required_contexts are accepted and ignored.
+  tags: [actions]
+  x-permission: repo.deployments.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: deployment.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateDeployment'}
+  responses:
+    '201':
+      description: Made; waiting or approved.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Deployment'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '422': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

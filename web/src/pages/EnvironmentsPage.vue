@@ -40,9 +40,11 @@ async function add() {
     busy.value = false;
   }
 }
-const rules = (e: { reviewers: unknown[]; ref_patterns: string[]; prevent_self_review: boolean }) =>
+const rules = (e: { reviewers: unknown[]; ref_patterns: string[]; prevent_self_review: boolean; wait_timer: number; protection_rules: unknown[] }) =>
   [
     e.reviewers.length ? `${e.reviewers.length} reviewer${e.reviewers.length === 1 ? "" : "s"}` : "",
+    e.wait_timer ? `waits ${e.wait_timer} min` : "",
+    e.protection_rules.length ? `${e.protection_rules.length} protection rule${e.protection_rules.length === 1 ? "" : "s"}` : "",
     e.ref_patterns.length ? `from ${e.ref_patterns.join(", ")}` : "",
     e.prevent_self_review ? "no self-review" : "",
   ].filter(Boolean).join(" · ") || "Unprotected: deployments go ahead";
@@ -54,8 +56,9 @@ const rules = (e: { reviewers: unknown[]; ref_patterns: string[]; prevent_self_r
       <div>
         <h2 class="h">Environments</h2>
         <p class="secondary small intro">
-          A job with <span class="mono">environment: NAME</span> deploys there. With reviewers, it waits until one approves it; it gets the environment's secrets and
-          variables, and its OIDC tokens name the environment, only once approved.
+          A job with <span class="mono">environment: NAME</span> deploys there, and outside tools record their deployments through the API. With reviewers, a wait timer
+          or protection rules, a deployment waits until they all pass; a job gets the environment's secrets and variables, and its OIDC tokens name the environment, only
+          once approved.
         </p>
       </div>
       <button v-if="canWrite && !adding" type="button" class="btn btn-small" @click="adding = true"><Icon name="plus" />New environment</button>

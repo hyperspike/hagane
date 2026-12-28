@@ -63,7 +63,7 @@ CREATE TABLE proxy_pkg_files (
 ALTER TABLE proxy_pkg_files ENABLE ROW LEVEL SECURITY;
 CREATE INDEX proxy_pkg_files_pulled ON proxy_pkg_files (pulled_at);
 -- A file that goes takes its bytes with it, once the backup window has
--- passed (00310's).
+-- passed (00334's).
 CREATE TRIGGER proxy_pkg_files_gone AFTER DELETE ON proxy_pkg_files FOR EACH ROW EXECUTE FUNCTION hagane_pkg_file_gone();
 
 -- +goose StatementBegin
@@ -244,7 +244,7 @@ BEGIN
   SELECT count(*) INTO files FROM d;
 END $$;
 
--- 00305's, with the package formats' documents and files counted.
+-- 00332's, with the package formats' documents and files counted.
 CREATE OR REPLACE FUNCTION hagane_proxy_used(oid uuid) RETURNS bigint
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   SELECT (SELECT coalesce(sum(b.size), 0) FROM proxy_blobs b JOIN package_upstreams u ON u.id = b.upstream_id WHERE u.org_id = oid)::bigint
@@ -253,7 +253,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
        + (SELECT coalesce(sum(f.size), 0) FROM proxy_pkg_files f JOIN package_upstreams u ON u.id = f.upstream_id WHERE u.org_id = oid)::bigint
 $$;
 
--- 00305's, but only an OCI upstream makes {org}/proxy/ the proxy's.
+-- 00332's, but only an OCI upstream makes {org}/proxy/ the proxy's.
 CREATE OR REPLACE FUNCTION hagane_proxy_upstream(org_login text, alias_ text)
 RETURNS TABLE (route text, id uuid, url text, username text, password text, images text[], tag_ttl int)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -279,7 +279,7 @@ BEGIN
   RETURN NEXT;
 END $$;
 
--- 00305's, likewise: only an OCI upstream reserves the name proxy.
+-- 00332's, likewise: only an OCI upstream reserves the name proxy.
 CREATE OR REPLACE FUNCTION hagane_repos_proxy_name() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN

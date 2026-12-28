@@ -1,6 +1,6 @@
 # Signed attestations for the registry
 
-*Design, 2026-12-27. The "Later" row of [the registry](registry.md) §10. Dan's decision of 2026-12-27: Hagane signs with **a key of its own**, not keyless; running our own Fulcio and Rekor was rejected. A1–A3 (§11) are built (00300); §12 says what was checked and how.*
+*Design, 2026-12-27. The "Later" row of [the registry](registry.md) §10. Dan's decision of 2026-12-27: Hagane signs with **a key of its own**, not keyless; running our own Fulcio and Rekor was rejected. A1–A3 (§11) are built (00331); §12 says what was checked and how.*
 
 [Provenance](registry.md#7-what-hagane-adds) already records which run pushed each image, but only Hagane's pages can show it. An attestation is the same fact, **signed**, so that anyone can check it away from Hagane: `cosign`, a Kubernetes admission controller, a buyer's scanner.
 

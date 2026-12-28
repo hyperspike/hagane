@@ -47,6 +47,46 @@ func (q *Queries) MetricsBacklog(ctx context.Context, at time.Time) ([]MetricsBa
 	return items, nil
 }
 
+const metricsRunnerDemand = `-- name: MetricsRunnerDemand :many
+SELECT class::text AS class, runs_on::text AS runs_on, queued::bigint AS queued, running::bigint AS running,
+  oldest_seconds::float8 AS oldest_seconds
+FROM hagane_metrics_runner_demand($1::timestamptz)
+`
+
+type MetricsRunnerDemandRow struct {
+	Class         string
+	RunsOn        string
+	Queued        int64
+	Running       int64
+	OldestSeconds float64
+}
+
+func (q *Queries) MetricsRunnerDemand(ctx context.Context, at time.Time) ([]MetricsRunnerDemandRow, error) {
+	rows, err := q.db.Query(ctx, metricsRunnerDemand, at)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MetricsRunnerDemandRow{}
+	for rows.Next() {
+		var i MetricsRunnerDemandRow
+		if err := rows.Scan(
+			&i.Class,
+			&i.RunsOn,
+			&i.Queued,
+			&i.Running,
+			&i.OldestSeconds,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const metricsRunners = `-- name: MetricsRunners :many
 SELECT class::text AS class, online::bigint AS online, registered::bigint AS registered
 FROM hagane_metrics_runners($1::timestamptz)
@@ -68,6 +108,35 @@ func (q *Queries) MetricsRunners(ctx context.Context, at time.Time) ([]MetricsRu
 	for rows.Next() {
 		var i MetricsRunnersRow
 		if err := rows.Scan(&i.Class, &i.Online, &i.Registered); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const metricsRunnersBusy = `-- name: MetricsRunnersBusy :many
+SELECT class::text AS class, busy::bigint AS busy FROM hagane_metrics_runners_busy()
+`
+
+type MetricsRunnersBusyRow struct {
+	Class string
+	Busy  int64
+}
+
+func (q *Queries) MetricsRunnersBusy(ctx context.Context) ([]MetricsRunnersBusyRow, error) {
+	rows, err := q.db.Query(ctx, metricsRunnersBusy)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MetricsRunnersBusyRow{}
+	for rows.Next() {
+		var i MetricsRunnersBusyRow
+		if err := rows.Scan(&i.Class, &i.Busy); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

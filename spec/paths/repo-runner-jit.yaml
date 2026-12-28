@@ -1,0 +1,28 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+post:
+  operationId: createRepoJitRunner
+  summary: Make a one-job runner for the repo, just in time
+  description: |
+    As `createOrgJitRunner`, for a runner of the repo's own.
+  tags: [actions]
+  x-permission: repo.runners.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: runner.jit.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateJitRunner'}
+  responses:
+    '201':
+      description: The runner, and its credential this once.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/JitRunner'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

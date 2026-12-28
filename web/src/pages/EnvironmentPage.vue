@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // Settings › Environments › one: who approves its deployments and from
-// which refs, its secrets and variables, and its recent deployments.
+// which refs, its wait timer and protection rules (bots asked to approve
+// each deployment), its secrets and variables, and its recent deployments,
+// jobs' and outside tools' alike.
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { api } from "@/api/client";
@@ -16,6 +18,8 @@ import { done, failure } from "@/lib/mutate";
 import { useRepo } from "@/lib/repo";
 
 type Reviewer = components["schemas"]["EnvironmentReviewer"];
+type Rule = components["schemas"]["EnvironmentProtectionRule"];
+type Deployment = components["schemas"]["Deployment"];
 const route = useRoute();
 const router = useRouter();
 const { ref: repoRef, repo } = useRepo();
@@ -37,6 +41,8 @@ const scope = computed(() => environmentValues(path.value.owner, path.value.repo
 const reviewers = ref<Reviewer[]>([]);
 const patterns = ref("");
 const preventSelf = ref(false);
+const waitTimer = ref(0);
+const protectionRules = ref<Rule[]>([]);
 watch(
   () => e.data,
   (d) => {
@@ -44,6 +50,8 @@ watch(
     reviewers.value = d.reviewers.map((r) => ({ ...r }));
     patterns.value = d.ref_patterns.join("\n");
     preventSelf.value = d.prevent_self_review;
+    waitTimer.value = d.wait_timer;
+    protectionRules.value = d.protection_rules.map((r) => ({ ...r }));
   },
   { immediate: true },
 );
@@ -55,6 +63,14 @@ function addReviewer() {
   reviewers.value.push({ kind: newKind.value, name: n });
   newName.value = "";
 }
+const newBot = ref("");
+const newTimeout = ref(30);
+function addRule() {
+  const n = newBot.value.trim();
+  if (!n || protectionRules.value.some((r) => r.bot.toLowerCase() === n.toLowerCase())) return;
+  protectionRules.value.push({ bot: n, timeout_minutes: newTimeout.value || 30 });
+  newBot.value = "";
+}
 const busy = ref(false);
 const error = ref("");
 const saved = ref(false);
@@ -64,7 +80,7 @@ async function save() {
   saved.value = false;
   try {
     const ref_patterns = patterns.value.split("\n").map((p) => p.trim()).filter(Boolean);
-    await call(api.PUT("/repos/{owner}/{repo}/environments/{environment}", { params: { path: path.value }, body: { reviewers: reviewers.value, ref_patterns, prevent_self_review: preventSelf.value } }));
+    await call(api.PUT("/repos/{owner}/{repo}/environments/{environment}", { params: { path: path.value }, body: { reviewers: reviewers.value, ref_patterns, prevent_self_review: preventSelf.value, wait_timer: Number(waitTimer.value) || 0, protection_rules: protectionRules.value } }));
     saved.value = true;
     round.value++;
   } catch (err) {
@@ -86,7 +102,14 @@ async function remove() {
     busy.value = false;
   }
 }
-const stateIcon = (s: string) => (s === "success" ? "check-circle-fill" : s === "failure" || s === "rejected" ? "x-circle-fill" : s === "waiting" ? "clock" : s === "cancelled" ? "circle-slash" : "dot-fill");
+const stateIcon = (s: string) =>
+  s === "success" ? "check-circle-fill" : s === "failure" || s === "rejected" || s === "error" ? "x-circle-fill" : s === "waiting" ? "clock" : s === "cancelled" || s === "inactive" ? "circle-slash" : "dot-fill";
+// Who decided: the last reviewer, or the protection rules that answered.
+function decidedBy(d: Deployment) {
+  const who = [...d.reviews.map((r) => r.reviewer), ...d.checks.filter((c) => c.state !== "pending").map((c) => c.bot)];
+  return who.length ? ` by ${who.join(", ")}` : "";
+}
+const pending = (d: Deployment) => d.checks.filter((c) => c.state === "pending").map((c) => c.bot);
 </script>
 
 <template>
@@ -123,9 +146,35 @@ const stateIcon = (s: string) => (s === "success" ? "check-circle-fill" : s === 
             Prevent self-review: whoever started a run (or the person an agent's run acts for) can't approve its deployments
           </label>
           <div class="field">
+            <label for="env-wait">Wait timer</label>
+            <div class="field-row">
+              <input id="env-wait" v-model.number="waitTimer" class="input narrow" type="number" min="0" max="43200" step="1" />
+              <span class="small secondary">minutes</span>
+            </div>
+            <p class="help small secondary">A deployment waits this long from when it's made, alongside its reviewers and rules, before it goes ahead. 0: none; at most 30 days.</p>
+          </div>
+          <div class="field">
+            <span class="label">Protection rules</span>
+            <p class="help small secondary">
+              Each is a bot of the organization, asked through a <span class="mono">deployment_protection_rule</span> webhook to approve or reject every deployment, which
+              it answers with its own token. One that rejects, or doesn't answer by its timeout, rejects the deployment. At most six.
+            </p>
+            <ul v-if="protectionRules.length" class="list chips">
+              <li v-for="(r, i) in protectionRules" :key="r.bot" class="chip">
+                <Icon name="hubot" />{{ r.bot }} <span class="small secondary">{{ r.timeout_minutes ?? 30 }} min</span>
+                <button type="button" class="btn btn-small" :aria-label="`Remove ${r.bot}`" @click="protectionRules.splice(i, 1)"><Icon name="x" /></button>
+              </li>
+            </ul>
+            <div class="field-row">
+              <input v-model="newBot" class="input" placeholder="bot login" aria-label="Bot" autocomplete="off" spellcheck="false" @keydown.enter.prevent="addRule" />
+              <input v-model.number="newTimeout" class="input narrow" type="number" min="1" max="43200" aria-label="Timeout in minutes" />
+              <button type="button" class="btn" :disabled="protectionRules.length >= 6" @click="addRule"><Icon name="plus" />Add</button>
+            </div>
+          </div>
+          <div class="field">
             <label for="env-refs">Deployment refs</label>
             <textarea id="env-refs" v-model="patterns" class="input mono" rows="3" spellcheck="false" placeholder="main&#10;release/*&#10;refs/tags/v*" />
-            <p class="help small secondary">One pattern a line: a branch name or a full ref, with * and **; <span class="mono">~DEFAULT_BRANCH</span> is the default branch. A job from any other ref fails. None: any ref.</p>
+            <p class="help small secondary">One pattern a line: a branch name or a full ref, with * and **; <span class="mono">~DEFAULT_BRANCH</span> is the default branch. A job from any other ref fails, and an outside tool's deployment of one is refused. None: any ref.</p>
           </div>
           <div v-if="can('repo.environments.write')" class="field-row">
             <button type="submit" class="btn btn-primary">Save protection</button>
@@ -147,9 +196,15 @@ const stateIcon = (s: string) => (s === "success" ? "check-circle-fill" : s === 
         <ul v-else class="list">
           <li v-for="d in deployments.data.items" :key="d.id" class="row">
             <Icon :name="stateIcon(d.state)" :label="d.state" />
-            <RouterLink :to="{ name: 'run', params: { owner: path.owner, repo: path.repo, number: d.run_number } }">#{{ d.run_number }} {{ d.job_name }}</RouterLink>
-            <span class="mono small secondary grow ellipsis">{{ d.ref.replace(/^refs\/heads\//, "") }} · {{ d.sha.slice(0, 10) }}</span>
-            <span class="small secondary">{{ d.state }}<template v-if="d.reviews.length"> by {{ d.reviews.at(-1)?.reviewer }}</template></span>
+            <RouterLink v-if="d.run_number" :to="{ name: 'run', params: { owner: path.owner, repo: path.repo, number: d.run_number } }">#{{ d.run_number }} {{ d.job_name }}</RouterLink>
+            <span v-else :title="d.description || undefined">{{ d.task }} by {{ d.creator || "someone gone" }}</span>
+            <span class="mono small secondary grow ellipsis">{{ d.ref.replace(/^refs\/(heads|tags)\//, "") }} · {{ d.sha.slice(0, 10) }}</span>
+            <a v-if="d.url && !d.run_number" class="small" :href="d.url" rel="noopener noreferrer" target="_blank">{{ d.url.replace(/^https?:\/\//, "") }}</a>
+            <span class="small secondary">
+              {{ d.state }}{{ decidedBy(d) }}
+              <template v-if="d.state === 'waiting' && d.wait_until"> · until <RelTime :at="d.wait_until" /></template>
+              <template v-if="d.state === 'waiting' && pending(d).length"> · asking {{ pending(d).join(", ") }}</template>
+            </span>
             <span class="small secondary"><RelTime :at="d.updated_at" /></span>
           </li>
         </ul>

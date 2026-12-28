@@ -18,7 +18,7 @@ import (
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
-// The dependency proxy's upstreams, for an org's owners (00305,
+// The dependency proxy's upstreams, for an org's owners (00332,
 // docs/design/dependency-proxy.md §3): listPackageUpstreams,
 // setPackageUpstream, deletePackageUpstream. A password is sealed bound to
 // its row and never shown; changing the host forgets it.

@@ -1950,7 +1950,7 @@
   {
     "name": "create_check_run",
     "title": "Create a check run",
-    "description": "Create a check run. What a check says of a commit, as GitHub's check runs do: a status, a\nconclusion once completed, an output (a title, a Markdown summary and\ntext) and annotations on lines of files. It is also a commit status of\nits name, so required status checks, the merge queue and auto-merge\nread it. Writes `status.created` to the outbox. 404 for a commit the\nrepo doesn't have; 409 past 1000 statuses or annotations.",
+    "description": "Create a check run. What a check says of a commit, as GitHub's check runs do: a status, a\nconclusion once completed, an output (a title, a Markdown summary and\ntext) and annotations on lines of files. It is also a commit status of\nits name, so required status checks, the merge queue and auto-merge\nread it. Writes `status.created` and `check_run.created` to the outbox\n(and `check_run.completed` for one created completed). 404 for a commit the\nrepo doesn't have; 409 past 1000 statuses or annotations.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -10810,6 +10810,61 @@
     }
   },
   {
+    "name": "get_pull_approval_rules",
+    "title": "Get where a pull request stands with the approval rules",
+    "description": "Get where a pull request stands with the approval rules. Each of the repository's approval rules that applies to the pull\nrequest (its base branch is one of the rule's, and it changes a path\nthe rule's paths match), with the approvals that count for it. One\nthat isn't satisfied is a merge blocker of kind approval_rule. A\nclosed or merged pull request has none.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getPullApprovalRules",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/approval-rules"
+    }
+  },
+  {
     "name": "get_pull_coverage",
     "title": "Get a pull request's coverage",
     "description": "Get a pull request's coverage. The coverage at its head, from the latest check run of each name with\ncoverage there (a line is covered if any covered it), and that of the\nlines it adds or changes: what the reports say of those, file by file,\nwith the ones that didn't run. Report paths are matched to the repo's\nby suffix, as they are often absolute or Go import paths.",
@@ -11392,6 +11447,60 @@
       "id": "getRepoAgentTask",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/agent-tasks/{task_number}"
+    }
+  },
+  {
+    "name": "get_repo_approval_rule",
+    "title": "Read an approval rule",
+    "description": "Read an approval rule.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "rule_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo",
+        "rule_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "rule_id": {
+          "in": "path",
+          "name": "rule_id"
+        }
+      },
+      "id": "getRepoApprovalRule",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/approval-rules/{rule_id}"
     }
   },
   {
@@ -12633,6 +12742,100 @@
       "id": "importOrgSecurityRuleSigma",
       "method": "POST",
       "path": "/orgs/{org}/security/rules/sigma"
+    }
+  },
+  {
+    "name": "lint_workflow",
+    "title": "Check a workflow before it's pushed",
+    "description": "Check a workflow before it's pushed. Reads a workflow file as a run would be planned from it, with the same\nparser, and says what's wrong, by line and column: YAML syntax, keys\nno workflow has, events Hagane never fires and filters they don't\ntake, needs on jobs that aren't there, expressions that don't parse\nor name no context, calls whose inputs or secrets don't match the\nworkflow called (read at ref), and what a run's trust wouldn't give\nit. Nothing is stored or run; only the check is audited.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "content": {
+              "description": "The workflow's YAML.",
+              "maxLength": 262144,
+              "type": "string"
+            },
+            "path": {
+              "description": "Where the file is or will be, such as .github/workflows/ci.yml; a file outside the workflow directories is warned of.",
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "ref": {
+              "description": "The branch, tag or commit the file is for, where its ./ calls are read from and its workflow directory is compared; the default branch by default.",
+              "maxLength": 255,
+              "type": "string"
+            },
+            "workflows": {
+              "description": "All the other workflow files as they will be pushed, such as a checkout's. When given, ./ calls are read from these rather than at ref, and the workflow directory Hagane will read is the first that they or path are in.",
+              "items": {
+                "properties": {
+                  "content": {
+                    "maxLength": 262144,
+                    "type": "string"
+                  },
+                  "path": {
+                    "maxLength": 4096,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path",
+                  "content"
+                ],
+                "type": "object"
+              },
+              "maxItems": 100,
+              "type": "array"
+            }
+          },
+          "required": [
+            "path",
+            "content"
+          ],
+          "type": "object"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "lintWorkflow",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/actions/lint"
     }
   },
   {
@@ -18650,6 +18853,51 @@
     }
   },
   {
+    "name": "list_repo_approval_rules",
+    "title": "List a repository's approval rules",
+    "description": "List a repository's approval rules. By name. Each is checked on its own when a pull request merges, on top of the base's rulesets.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listRepoApprovalRules",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/approval-rules"
+    }
+  },
+  {
     "name": "list_repo_autolinks",
     "title": "List a repository's autolinks",
     "description": "List a repository's autolinks. Its own, by prefix. Its org's (listOrgAutolinks) apply too.",
@@ -18692,6 +18940,80 @@
       "id": "listRepoAutolinks",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/autolinks"
+    }
+  },
+  {
+    "name": "list_repo_deployment_statuses",
+    "title": "List a deployment's statuses",
+    "description": "List a deployment's statuses. Newest first. A job's are written as it moves; an outside deployment's are its tool's.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "deployment_id": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "deployment_id",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "deployment_id": {
+          "in": "path",
+          "name": "deployment_id"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "listRepoDeploymentStatuses",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/deployments/{deployment_id}/statuses"
     }
   },
   {
@@ -22746,6 +23068,60 @@
     }
   },
   {
+    "name": "rerequest_check_run",
+    "title": "Ask for a check run again",
+    "description": "Ask for a check run again. Asks whoever made a check run to run it again, as GitHub's re-run\nbutton does: writes `check_run.rerequested` to the outbox, which\nwebhooks deliver and `on: check_run` workflows with that type run for.\nThe run itself doesn't change; its creator posts a new one. An Actions\njob's run is 409 `actions_job`: rerun the job.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "check_run_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "check_run_id",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "check_run_id": {
+          "in": "path",
+          "name": "check_run_id"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "rerequestCheckRun",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/check-runs/{check_run_id}/rerequest"
+    }
+  },
+  {
     "name": "rerun_failed_jobs",
     "title": "Run a workflow run's failed jobs again",
     "description": "Run a workflow run's failed jobs again. Its failed and cancelled jobs, and the jobs that need them, as a new attempt. 409 while it still runs, or when none failed.",
@@ -24882,7 +25258,7 @@
   {
     "name": "update_check_run",
     "title": "Update a check run",
-    "description": "Update a check run. Moves a check run on: its status, conclusion, output and links, and\nmore annotations. Only its creator may; an Actions job's follows its\njob. Each update writes its commit status again. 403 for another's;\n409 past 1000 annotations, or for one completed that would go back.",
+    "description": "Update a check run. Moves a check run on: its status, conclusion, output and links, and\nmore annotations. Only its creator may; an Actions job's follows its\njob. Each update writes its commit status again, and the one that\ncompletes it `check_run.completed` (and `check_suite.completed` when\nit was the last of its creator's on the commit still going) to the\noutbox. 403 for another's; 409 past 1000 annotations, or for one\ncompleted that would go back.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

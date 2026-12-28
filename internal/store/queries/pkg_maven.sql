@@ -1,4 +1,4 @@
--- Maven on the packages' core (00320, docs/design/packages.md §4).
+-- Maven on the packages' core (00335, docs/design/packages.md §4).
 
 -- name: PkgPend :one
 SELECT hagane_pkg_pend(sqlc.arg(org)::uuid, sqlc.narg(repo)::uuid, sqlc.arg(format)::text, sqlc.arg(name)::text, sqlc.arg(version)::text,

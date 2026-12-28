@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -147,6 +149,9 @@ func (s *Server) CreateCheckRun(ctx context.Context, req api.CreateCheckRunReque
 	if err != nil {
 		return nil, err
 	}
+	if err := s.checkEvents(ctx, sc.rid, nil, row, out); err != nil {
+		return nil, err
+	}
 	st := stateFrom(ctx)
 	st.resource, st.detail = "commit:"+row.HeadSha, map[string]any{"check_run": row.ID, "name": row.Name, "status": row.Status,
 		"conclusion": row.Conclusion}
@@ -224,6 +229,9 @@ func (s *Server) UpdateCheckRun(ctx context.Context, req api.UpdateCheckRunReque
 	if err != nil {
 		return nil, err
 	}
+	if err := s.checkEvents(ctx, sc.rid, &old, row, out); err != nil {
+		return nil, err
+	}
 	st := stateFrom(ctx)
 	st.resource, st.detail = "commit:"+row.HeadSha, map[string]any{"check_run": row.ID, "name": row.Name, "status": row.Status,
 		"conclusion": row.Conclusion, "annotations": len(f.annotations)}
@@ -285,6 +293,125 @@ func (s *Server) runWritten(ctx context.Context, rid uuid.UUID, row db.CheckRun,
 	}
 	emit(ctx, "status.created", "repo.contents.read", map[string]any{"status": statusAPI(cs, by), "sha": row.HeadSha})
 	return nil
+}
+
+// maxCheckEventText is how much of a run's summary and of its text its
+// events carry, as a release's carry of its notes.
+const maxCheckEventText = 10000
+
+// cutText is the first n bytes of t, whole characters only.
+func cutText(t string, n int) string {
+	if len(t) <= n {
+		return t
+	}
+	for t = t[:n]; !utf8.ValidString(t); t = t[:len(t)-1] {
+	}
+	return t
+}
+
+func stamp(t *time.Time) string {
+	if t == nil {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339)
+}
+
+// checkRunEventOf is row as its events carry it.
+func checkRunEventOf(row db.CheckRun, out api.CheckRun) checkRunEvent {
+	e := checkRunEvent{ID: row.ID.String(), Name: row.Name, HeadSha: row.HeadSha, Status: row.Status, Conclusion: row.Conclusion,
+		Title: row.Title, Summary: cutText(row.Summary, maxCheckEventText), Text: cutText(row.Text, maxCheckEventText),
+		DetailsURL: row.DetailsUrl, ExternalID: row.ExternalID, StartedAt: stamp(row.StartedAt), CompletedAt: stamp(row.CompletedAt)}
+	e.Annotations.Notice, e.Annotations.Warning, e.Annotations.Failure = out.Annotations.Notice, out.Annotations.Warning, out.Annotations.Failure
+	return e
+}
+
+// asMap is v's JSON as an event's payload.
+func asMap(v any) map[string]any {
+	b, _ := json.Marshal(v)
+	var m map[string]any
+	_ = json.Unmarshal(b, &m)
+	return m
+}
+
+// checkEvents queues a write's check_run.* events: created for a new run,
+// completed for one that this write completed, and check_suite.completed
+// when that was the last of its creator's runs on the commit (the latest
+// of each name) still going. old is the run before an update. Actions'
+// jobs' runs have none: workflow_job.* says what they do.
+func (s *Server) checkEvents(ctx context.Context, rid uuid.UUID, old *db.CheckRun, row db.CheckRun, out api.CheckRun) error {
+	if row.JobID != nil {
+		return nil
+	}
+	suite := checkSuiteEvent{ID: checkSuiteID(rid, row.HeadSha, row.CreatorID).String(), HeadSha: row.HeadSha}
+	suite.Creator.Login = out.Creator.Login
+	run := checkRunEventOf(row, out)
+	payload := func() map[string]any {
+		return map[string]any{"check_run": asMap(run), "check_suite": asMap(suite), "sha": row.HeadSha}
+	}
+	if old == nil {
+		emit(ctx, "check_run.created", "repo.contents.read", payload())
+	}
+	if row.Status != "completed" || old != nil && old.Status == "completed" {
+		return nil
+	}
+	emit(ctx, "check_run.completed", "repo.contents.read", payload())
+	rows, err := q(ctx).LatestCheckRuns(ctx, db.LatestCheckRunsParams{RepoID: rid, HeadSha: row.HeadSha})
+	if err != nil {
+		return internalError(err)
+	}
+	var conclusions []string
+	first, last := row.CreatedAt, row.UpdatedAt
+	for _, r := range rows {
+		if r.JobID != nil || (r.CreatorID == nil) != (row.CreatorID == nil) || r.CreatorID != nil && *r.CreatorID != *row.CreatorID {
+			continue
+		}
+		if r.Status != "completed" {
+			return nil // still going
+		}
+		conclusions = append(conclusions, r.Conclusion)
+		if r.CreatedAt.Before(first) {
+			first = r.CreatedAt
+		}
+		if r.UpdatedAt.After(last) {
+			last = r.UpdatedAt
+		}
+	}
+	if len(conclusions) == 0 {
+		return nil // a newer run of its name is someone else's
+	}
+	suite.Status, suite.Conclusion, suite.CheckRuns = "completed", suiteConclusion(conclusions), len(conclusions)
+	suite.CreatedAt, suite.UpdatedAt = stamp(&first), stamp(&last)
+	emit(ctx, "check_suite.completed", "repo.contents.read", map[string]any{"check_suite": asMap(suite), "sha": row.HeadSha})
+	return nil
+}
+
+// RerequestCheckRun asks a run's creator to run it again: an event, and
+// on: check_run's rerequested.
+func (s *Server) RerequestCheckRun(ctx context.Context, req api.RerequestCheckRunRequestObject) (api.RerequestCheckRunResponseObject, error) {
+	sc := s.issueScope(ctx)
+	if err := sc.writable(); err != nil {
+		return nil, err
+	}
+	row, err := q(ctx).GetCheckRun(ctx, db.GetCheckRunParams{ID: req.CheckRunId, RepoID: sc.rid})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, notFound()
+	} else if err != nil {
+		return nil, internalError(err)
+	}
+	if row.JobID != nil {
+		return nil, problem(http.StatusConflict, "actions_job", "It's an Actions job's check run: rerun the job.")
+	}
+	out, err := s.checkRunAPI(ctx, row)
+	if err != nil {
+		return nil, err
+	}
+	suite := checkSuiteEvent{ID: checkSuiteID(sc.rid, row.HeadSha, row.CreatorID).String(), HeadSha: row.HeadSha}
+	suite.Creator.Login = out.Creator.Login
+	emit(ctx, "check_run.rerequested", "repo.contents.read", map[string]any{"check_run": asMap(checkRunEventOf(row, out)),
+		"check_suite": asMap(suite), "sha": row.HeadSha})
+	st := stateFrom(ctx)
+	st.resource, st.detail = "commit:"+row.HeadSha, map[string]any{"check_run": row.ID, "name": row.Name}
+	return api.RerequestCheckRun204Response{}, nil
 }
 
 func (s *Server) GetCheckRun(ctx context.Context, req api.GetCheckRunRequestObject) (api.GetCheckRunResponseObject, error) {

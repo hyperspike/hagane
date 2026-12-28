@@ -232,3 +232,42 @@ func TestThroughDaemon(t *testing.T) {
 		t.Fatalf("after logout %+v", cfg)
 	}
 }
+
+// TestWorkflowLint: 'hags workflow lint' checks a checkout's workflows
+// with the server's parser, its ./ calls read from the checkout.
+func TestWorkflowLint(t *testing.T) {
+	t.Parallel()
+	s := servertest.New(t)
+	ts := httptest.NewServer(server.New(s.Server))
+	t.Cleanup(ts.Close)
+	dir := t.TempDir()
+	r := &runner{t: t, dir: dir, set: map[string]string{},
+		env: map[string]string{"HAGANE_URL": ts.URL, "HAGANE_TOKEN": fixture.TokenBob, "HAGANE_REPO": "acme/widgets"}}
+	wf := filepath.Join(dir, ".github", "workflows")
+	if err := os.MkdirAll(wf, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(wf, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("reuse.yml", "on:\n  workflow_call:\n    inputs:\n      target: {type: string, required: true}\njobs:\n  b: {runs-on: x, steps: [{run: make}]}\n")
+	write("ci.yml", "on: push\njobs:\n  a:\n    uses: ./.github/workflows/reuse.yml\n    with: {target: all}\n")
+	if _, errs, code := r.run("", "workflow", "lint"); code != 0 || !strings.Contains(errs, "No problems in 2 files.") {
+		t.Fatalf("a good checkout: exit %d, %s", code, errs)
+	}
+	write("ci.yml", "on: pusj\njobs:\n  a:\n    uses: ./.github/workflows/reuse.yml\n")
+	out, errs, code := r.run("", "workflow", "lint", ".github/workflows/ci.yml")
+	if code != 1 || !strings.Contains(out, ".github/workflows/ci.yml:1:5: error: pusj isn't an event; did you mean push? (on)") ||
+		!strings.Contains(out, ".github/workflows/ci.yml:4:11: error: ./.github/workflows/reuse.yml needs input target (call)") ||
+		!strings.Contains(errs, "2 errors and 0 warnings in 1 file.") {
+		t.Errorf("a bad workflow: exit %d\n%s%s", code, out, errs)
+	}
+	out = r.ok("", "workflow", "lint", "--json", filepath.Join(wf, "reuse.yml"))
+	var got map[string][]json.RawMessage
+	if err := json.Unmarshal([]byte(out), &got); err != nil || len(got[".github/workflows/reuse.yml"]) != 0 {
+		t.Errorf("--json: %v %s", err, out)
+	}
+}

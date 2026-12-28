@@ -305,6 +305,16 @@ const bypassHelp = { user: "A user or bot, by login", team: "A team of the repos
                   <p class="help small secondary">What a refused push is told, instead of the pattern.</p>
                 </div>
               </div>
+              <div v-if="r.type === 'workflow_lockfile' && form.rules.workflow_lockfile" class="params stack-sm">
+                <div class="field">
+                  <label for="re-lw">Workflows <span class="secondary">(optional)</span></label>
+                  <textarea id="re-lw" v-model="form.lockfileWorkflows" class="input mono" rows="3" spellcheck="false" placeholder=".github/workflows/release.yml" />
+                  <p class="help small secondary">
+                    Globs of workflow paths, one a line: * within a directory, ** across. Empty is every workflow. A workflow the lockfile doesn't have fails
+                    before any job starts, one with no actions too; in evaluate mode it runs, and the audit log says it would have failed.
+                  </p>
+                </div>
+              </div>
               <div v-if="r.type === 'workflow_policy' && form.rules.workflow_policy" class="params stack-sm">
                 <fieldset class="plain stack-xs">
                   <legend class="label">Agents' runs wait for approval</legend>

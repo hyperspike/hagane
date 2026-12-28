@@ -141,6 +141,22 @@ func (q *Queries) ActionsBotGitdb(ctx context.Context, arg ActionsBotGitdbParams
 	return err
 }
 
+const actionsByJob = `-- name: ActionsByJob :one
+SELECT coalesce(hagane_actions_by_job($1::uuid, $2::uuid), false)::boolean AS by_job
+`
+
+type ActionsByJobParams struct {
+	Enterprise uuid.UUID
+	Actor      uuid.UUID
+}
+
+func (q *Queries) ActionsByJob(ctx context.Context, arg ActionsByJobParams) (bool, error) {
+	row := q.db.QueryRow(ctx, actionsByJob, arg.Enterprise, arg.Actor)
+	var by_job bool
+	err := row.Scan(&by_job)
+	return by_job, err
+}
+
 const actionsCacheChunk = `-- name: ActionsCacheChunk :one
 SELECT hagane_actions_cache_chunk($1::bigint, $2::bigint, $3::bigint, $4::bigint,
   $5::text, $6::bigint)::text AS problem
@@ -835,6 +851,42 @@ func (q *Queries) ActionsEvents(ctx context.Context, lim int32) ([]ActionsEvents
 	return items, nil
 }
 
+const actionsForkSource = `-- name: ActionsForkSource :many
+SELECT repo_id::uuid AS repo_id, gitdb_id::bigint AS gitdb_id, default_branch::text AS default_branch
+FROM hagane_actions_fork_source($1::uuid, $2::uuid)
+`
+
+type ActionsForkSourceParams struct {
+	Enterprise uuid.UUID
+	Fork       uuid.UUID
+}
+
+type ActionsForkSourceRow struct {
+	RepoID        uuid.UUID
+	GitdbID       int64
+	DefaultBranch string
+}
+
+func (q *Queries) ActionsForkSource(ctx context.Context, arg ActionsForkSourceParams) ([]ActionsForkSourceRow, error) {
+	rows, err := q.db.Query(ctx, actionsForkSource, arg.Enterprise, arg.Fork)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActionsForkSourceRow{}
+	for rows.Next() {
+		var i ActionsForkSourceRow
+		if err := rows.Scan(&i.RepoID, &i.GitdbID, &i.DefaultBranch); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const actionsGit = `-- name: ActionsGit :one
 SELECT bot::uuid AS bot, bot_login::text AS bot_login, bot_gitdb::bigint AS bot_gitdb, bot_issuer::text AS bot_issuer,
   repo_id::uuid AS repo_id, repo_gitdb::bigint AS repo_gitdb, repo_path::text AS repo_path, perms::text[] AS perms
@@ -1006,6 +1058,30 @@ func (q *Queries) ActionsJobToken(ctx context.Context, arg ActionsJobTokenParams
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const actionsLockfileEvaluated = `-- name: ActionsLockfileEvaluated :exec
+SELECT hagane_actions_lockfile_evaluated($1::bigint, $2::uuid, $3::text, $4::text,
+  $5::timestamptz)
+`
+
+type ActionsLockfileEvaluatedParams struct {
+	Run      int64
+	Ruleset  uuid.UUID
+	Workflow string
+	Why      string
+	Now      time.Time
+}
+
+func (q *Queries) ActionsLockfileEvaluated(ctx context.Context, arg ActionsLockfileEvaluatedParams) error {
+	_, err := q.db.Exec(ctx, actionsLockfileEvaluated,
+		arg.Run,
+		arg.Ruleset,
+		arg.Workflow,
+		arg.Why,
+		arg.Now,
+	)
+	return err
 }
 
 const actionsMergeGroup = `-- name: ActionsMergeGroup :many
@@ -1221,6 +1297,17 @@ func (q *Queries) ActionsPut(ctx context.Context, arg ActionsPutParams) (string,
 	var made string
 	err := row.Scan(&made)
 	return made, err
+}
+
+const actionsRepoJSON = `-- name: ActionsRepoJSON :one
+SELECT coalesce(hagane_actions_repo_json($1::uuid), 'null')::jsonb AS repo
+`
+
+func (q *Queries) ActionsRepoJSON(ctx context.Context, repo uuid.UUID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, actionsRepoJSON, repo)
+	var repo_2 []byte
+	err := row.Scan(&repo_2)
+	return repo_2, err
 }
 
 const actionsRepoName = `-- name: ActionsRepoName :one
@@ -1671,6 +1758,48 @@ func (q *Queries) ActionsSetDisabled(ctx context.Context, arg ActionsSetDisabled
 	return changed, err
 }
 
+const actionsShaPulls = `-- name: ActionsShaPulls :many
+SELECT number::bigint AS number, head_ref::text AS head_ref, base_ref::text AS base_ref, base_sha::text AS base_sha
+FROM hagane_actions_sha_pulls($1::uuid, $2::text)
+`
+
+type ActionsShaPullsParams struct {
+	Repo uuid.UUID
+	Sha  string
+}
+
+type ActionsShaPullsRow struct {
+	Number  int64
+	HeadRef string
+	BaseRef string
+	BaseSha string
+}
+
+func (q *Queries) ActionsShaPulls(ctx context.Context, arg ActionsShaPullsParams) ([]ActionsShaPullsRow, error) {
+	rows, err := q.db.Query(ctx, actionsShaPulls, arg.Repo, arg.Sha)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActionsShaPullsRow{}
+	for rows.Next() {
+		var i ActionsShaPullsRow
+		if err := rows.Scan(
+			&i.Number,
+			&i.HeadRef,
+			&i.BaseRef,
+			&i.BaseSha,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const actionsUntrust = `-- name: ActionsUntrust :one
 SELECT coalesce(hagane_actions_untrust($1::uuid, $2::text)::text, '')::text AS result
 `
@@ -1978,6 +2107,44 @@ func (q *Queries) BlobGarbageDone(ctx context.Context, keys []string) error {
 	return err
 }
 
+const createJitRunner = `-- name: CreateJitRunner :one
+SELECT id::bigint AS id, uuid::uuid AS uuid FROM hagane_create_jit_runner($1::uuid, $2::uuid,
+  $3::text, $4::text, $5::text[], $6::bytea, $7::timestamptz,
+  $8::timestamptz)
+`
+
+type CreateJitRunnerParams struct {
+	Org       *uuid.UUID
+	Repo      *uuid.UUID
+	Class     string
+	Name      string
+	Labels    []string
+	TokenHash []byte
+	Now       time.Time
+	StartBy   time.Time
+}
+
+type CreateJitRunnerRow struct {
+	ID   int64
+	Uuid uuid.UUID
+}
+
+func (q *Queries) CreateJitRunner(ctx context.Context, arg CreateJitRunnerParams) (CreateJitRunnerRow, error) {
+	row := q.db.QueryRow(ctx, createJitRunner,
+		arg.Org,
+		arg.Repo,
+		arg.Class,
+		arg.Name,
+		arg.Labels,
+		arg.TokenHash,
+		arg.Now,
+		arg.StartBy,
+	)
+	var i CreateJitRunnerRow
+	err := row.Scan(&i.ID, &i.Uuid)
+	return i, err
+}
+
 const createRunnerToken = `-- name: CreateRunnerToken :one
 SELECT hagane_create_runner_token($1::uuid, $2::uuid, $3::text, $4::bytea,
   $5::timestamptz, $6::timestamptz)::uuid AS id
@@ -2004,6 +2171,30 @@ func (q *Queries) CreateRunnerToken(ctx context.Context, arg CreateRunnerTokenPa
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const deleteIdleRunner = `-- name: DeleteIdleRunner :one
+SELECT hagane_delete_idle_runner($1::uuid, $2::uuid, $3::bigint,
+  $4::timestamptz)::text AS result
+`
+
+type DeleteIdleRunnerParams struct {
+	Org    *uuid.UUID
+	Repo   *uuid.UUID
+	Runner int64
+	Now    time.Time
+}
+
+func (q *Queries) DeleteIdleRunner(ctx context.Context, arg DeleteIdleRunnerParams) (string, error) {
+	row := q.db.QueryRow(ctx, deleteIdleRunner,
+		arg.Org,
+		arg.Repo,
+		arg.Runner,
+		arg.Now,
+	)
+	var result string
+	err := row.Scan(&result)
+	return result, err
 }
 
 const deleteRunner = `-- name: DeleteRunner :one
@@ -2339,7 +2530,7 @@ func (q *Queries) ListActionsVariables(ctx context.Context, arg ListActionsVaria
 }
 
 const listOrgRunners = `-- name: ListOrgRunners :many
-SELECT r.id, r.org_id, r.repo_id, r.class, r.name, r.labels, r.version, r.ephemeral, r.created_at, r.last_seen_at,
+SELECT r.id, r.org_id, r.repo_id, r.class, r.name, r.labels, r.version, r.ephemeral, r.created_at, r.last_seen_at, r.jit,
   hagane_runner_busy(r.id)::boolean AS busy
 FROM runners r WHERE r.org_id = $1::uuid AND r.id > $2::bigint
 ORDER BY r.id LIMIT $3
@@ -2362,6 +2553,7 @@ type ListOrgRunnersRow struct {
 	Ephemeral  bool
 	CreatedAt  time.Time
 	LastSeenAt *time.Time
+	Jit        bool
 	Busy       bool
 }
 
@@ -2385,6 +2577,7 @@ func (q *Queries) ListOrgRunners(ctx context.Context, arg ListOrgRunnersParams) 
 			&i.Ephemeral,
 			&i.CreatedAt,
 			&i.LastSeenAt,
+			&i.Jit,
 			&i.Busy,
 		); err != nil {
 			return nil, err
@@ -2398,7 +2591,7 @@ func (q *Queries) ListOrgRunners(ctx context.Context, arg ListOrgRunnersParams) 
 }
 
 const listRepoRunners = `-- name: ListRepoRunners :many
-SELECT r.id, r.org_id, r.repo_id, r.class, r.name, r.labels, r.version, r.ephemeral, r.created_at, r.last_seen_at,
+SELECT r.id, r.org_id, r.repo_id, r.class, r.name, r.labels, r.version, r.ephemeral, r.created_at, r.last_seen_at, r.jit,
   hagane_runner_busy(r.id)::boolean AS busy
 FROM runners r WHERE r.repo_id = $1::uuid AND r.id > $2::bigint
 ORDER BY r.id LIMIT $3
@@ -2421,6 +2614,7 @@ type ListRepoRunnersRow struct {
 	Ephemeral  bool
 	CreatedAt  time.Time
 	LastSeenAt *time.Time
+	Jit        bool
 	Busy       bool
 }
 
@@ -2445,6 +2639,7 @@ func (q *Queries) ListRepoRunners(ctx context.Context, arg ListRepoRunnersParams
 			&i.Ephemeral,
 			&i.CreatedAt,
 			&i.LastSeenAt,
+			&i.Jit,
 			&i.Busy,
 		); err != nil {
 			return nil, err
@@ -2945,9 +3140,16 @@ func (q *Queries) RunArtifacts(ctx context.Context, arg RunArtifactsParams) ([]R
 const runnerByUUID = `-- name: RunnerByUUID :one
 SELECT id::bigint AS id, enterprise_id::uuid AS enterprise_id, org_id::uuid AS org_id, repo_id::uuid AS repo_id,
   class::text AS class, name::text AS name, labels::text[] AS labels, version::text AS version, ephemeral::boolean AS ephemeral,
-  token_hash::bytea AS token_hash
-FROM hagane_runner_by_uuid($1::uuid)
+  token_hash::bytea AS token_hash,
+  -- A just-in-time runner that didn't start in time.
+  (start_by IS NOT NULL AND last_seen_at IS NULL AND start_by < $1::timestamptz)::boolean AS late
+FROM hagane_runner_by_uuid($2::uuid)
 `
+
+type RunnerByUUIDParams struct {
+	Now  time.Time
+	Uuid uuid.UUID
+}
 
 type RunnerByUUIDRow struct {
 	ID           int64
@@ -2960,10 +3162,11 @@ type RunnerByUUIDRow struct {
 	Version      string
 	Ephemeral    bool
 	TokenHash    []byte
+	Late         bool
 }
 
-func (q *Queries) RunnerByUUID(ctx context.Context, argUuid uuid.UUID) (RunnerByUUIDRow, error) {
-	row := q.db.QueryRow(ctx, runnerByUUID, argUuid)
+func (q *Queries) RunnerByUUID(ctx context.Context, arg RunnerByUUIDParams) (RunnerByUUIDRow, error) {
+	row := q.db.QueryRow(ctx, runnerByUUID, arg.Now, arg.Uuid)
 	var i RunnerByUUIDRow
 	err := row.Scan(
 		&i.ID,
@@ -2976,6 +3179,7 @@ func (q *Queries) RunnerByUUID(ctx context.Context, argUuid uuid.UUID) (RunnerBy
 		&i.Version,
 		&i.Ephemeral,
 		&i.TokenHash,
+		&i.Late,
 	)
 	return i, err
 }
@@ -2999,6 +3203,58 @@ func (q *Queries) RunnerDeclare(ctx context.Context, arg RunnerDeclareParams) er
 		arg.Capabilities,
 	)
 	return err
+}
+
+const runnerDemand = `-- name: RunnerDemand :many
+SELECT runs_on::text[] AS runs_on, queued::bigint AS queued, held::bigint AS held, running::bigint AS running,
+  coalesce(oldest_queued_at, 'epoch')::timestamptz AS oldest_queued_at -- epoch when none is queued
+FROM hagane_runner_demand($1::uuid, $2::uuid, $3::text, $4::text[])
+`
+
+type RunnerDemandParams struct {
+	Org    *uuid.UUID
+	Repo   *uuid.UUID
+	Class  string
+	Labels []string
+}
+
+type RunnerDemandRow struct {
+	RunsOn         []string
+	Queued         int64
+	Held           int64
+	Running        int64
+	OldestQueuedAt time.Time
+}
+
+func (q *Queries) RunnerDemand(ctx context.Context, arg RunnerDemandParams) ([]RunnerDemandRow, error) {
+	rows, err := q.db.Query(ctx, runnerDemand,
+		arg.Org,
+		arg.Repo,
+		arg.Class,
+		arg.Labels,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RunnerDemandRow{}
+	for rows.Next() {
+		var i RunnerDemandRow
+		if err := rows.Scan(
+			&i.RunsOn,
+			&i.Queued,
+			&i.Held,
+			&i.Running,
+			&i.OldestQueuedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const runnerLog = `-- name: RunnerLog :one
@@ -3100,6 +3356,45 @@ func (q *Queries) RunnerSummary(ctx context.Context, arg RunnerSummaryParams) er
 		arg.Content,
 	)
 	return err
+}
+
+const runnerSupply = `-- name: RunnerSupply :one
+SELECT busy::bigint AS busy, idle::bigint AS idle, offline::bigint AS offline, unstarted::bigint AS unstarted
+FROM hagane_runner_supply($1::uuid, $2::uuid, $3::text, $4::text[],
+  $5::timestamptz)
+`
+
+type RunnerSupplyParams struct {
+	Org         *uuid.UUID
+	Repo        *uuid.UUID
+	Class       string
+	Labels      []string
+	OnlineSince time.Time
+}
+
+type RunnerSupplyRow struct {
+	Busy      int64
+	Idle      int64
+	Offline   int64
+	Unstarted int64
+}
+
+func (q *Queries) RunnerSupply(ctx context.Context, arg RunnerSupplyParams) (RunnerSupplyRow, error) {
+	row := q.db.QueryRow(ctx, runnerSupply,
+		arg.Org,
+		arg.Repo,
+		arg.Class,
+		arg.Labels,
+		arg.OnlineSince,
+	)
+	var i RunnerSupplyRow
+	err := row.Scan(
+		&i.Busy,
+		&i.Idle,
+		&i.Offline,
+		&i.Unstarted,
+	)
+	return i, err
 }
 
 const runnerTake = `-- name: RunnerTake :many

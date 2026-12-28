@@ -1,0 +1,48 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+get:
+  operationId: listRepoApprovalRules
+  summary: List a repository's approval rules
+  description: By name. Each is checked on its own when a pull request merges, on top of the base's rulesets.
+  tags: [pulls]
+  x-permission: repo.pulls.read
+  x-surface: both
+  x-agent: allow
+  x-agent-taint: none
+  responses:
+    '200':
+      description: The approval rules.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ApprovalRuleList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createRepoApprovalRule
+  summary: Make an approval rule
+  description: >-
+    A pull request into one of branches (every branch when none is given) that changes a path one of paths matches
+    (any change when none is given) merges only once required_approvals of the rule's users and teams' members have
+    approved it. users must be able to review the repository's pull requests, and teams be of its org. At most 50 rules;
+    409 for a name the repository has.
+  tags: [pulls]
+  x-permission: repo.rulesets.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: repo.approvalrule.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateApprovalRule'}
+  responses:
+    '201':
+      description: The approval rule.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ApprovalRule'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

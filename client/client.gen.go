@@ -222,6 +222,24 @@ func (e AnnotationLevel) Valid() bool {
 	}
 }
 
+// Defines values for AnswerProtectionRuleState.
+const (
+	ProtectionRuleApprove AnswerProtectionRuleState = "approved"
+	ProtectionRuleReject  AnswerProtectionRuleState = "rejected"
+)
+
+// Valid indicates whether the value is a known member of the AnswerProtectionRuleState enum.
+func (e AnswerProtectionRuleState) Valid() bool {
+	switch e {
+	case ProtectionRuleApprove:
+		return true
+	case ProtectionRuleReject:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AppliedRuleEnforcement.
 const (
 	AppliedRuleEnforcementActive   AppliedRuleEnforcement = "active"
@@ -909,6 +927,39 @@ func (e CreateChatInvitationRole) Valid() bool {
 	}
 }
 
+// Defines values for CreateDeploymentStatusState.
+const (
+	PostDeploymentError      CreateDeploymentStatusState = "error"
+	PostDeploymentFailure    CreateDeploymentStatusState = "failure"
+	PostDeploymentInProgress CreateDeploymentStatusState = "in_progress"
+	PostDeploymentInactive   CreateDeploymentStatusState = "inactive"
+	PostDeploymentPending    CreateDeploymentStatusState = "pending"
+	PostDeploymentQueued     CreateDeploymentStatusState = "queued"
+	PostDeploymentSuccess    CreateDeploymentStatusState = "success"
+)
+
+// Valid indicates whether the value is a known member of the CreateDeploymentStatusState enum.
+func (e CreateDeploymentStatusState) Valid() bool {
+	switch e {
+	case PostDeploymentError:
+		return true
+	case PostDeploymentFailure:
+		return true
+	case PostDeploymentInProgress:
+		return true
+	case PostDeploymentInactive:
+		return true
+	case PostDeploymentPending:
+		return true
+	case PostDeploymentQueued:
+		return true
+	case PostDeploymentSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateGitTokenAccess.
 const (
 	Read  CreateGitTokenAccess = "read"
@@ -1026,6 +1077,7 @@ func (e CreateRoleLevel) Valid() bool {
 // Defines values for DeploymentReason.
 const (
 	DeploymentRejectedByReviewer DeploymentReason = "reviewer"
+	DeploymentRejectedByRule     DeploymentReason = "rule"
 	DeploymentRejectedForRef     DeploymentReason = "ref"
 	DeploymentRejectedForTimeout DeploymentReason = "timeout"
 )
@@ -1035,9 +1087,35 @@ func (e DeploymentReason) Valid() bool {
 	switch e {
 	case DeploymentRejectedByReviewer:
 		return true
+	case DeploymentRejectedByRule:
+		return true
 	case DeploymentRejectedForRef:
 		return true
 	case DeploymentRejectedForTimeout:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeploymentCheckState.
+const (
+	DeploymentCheckApproved DeploymentCheckState = "approved"
+	DeploymentCheckPending  DeploymentCheckState = "pending"
+	DeploymentCheckRejected DeploymentCheckState = "rejected"
+	DeploymentCheckTimedOut DeploymentCheckState = "timed_out"
+)
+
+// Valid indicates whether the value is a known member of the DeploymentCheckState enum.
+func (e DeploymentCheckState) Valid() bool {
+	switch e {
+	case DeploymentCheckApproved:
+		return true
+	case DeploymentCheckPending:
+		return true
+	case DeploymentCheckRejected:
+		return true
+	case DeploymentCheckTimedOut:
 		return true
 	default:
 		return false
@@ -1066,7 +1144,9 @@ func (e DeploymentReviewState) Valid() bool {
 const (
 	DeploymentApproved  DeploymentState = "approved"
 	DeploymentCancelled DeploymentState = "cancelled"
+	DeploymentError     DeploymentState = "error"
 	DeploymentFailure   DeploymentState = "failure"
+	DeploymentInactive  DeploymentState = "inactive"
 	DeploymentRejected  DeploymentState = "rejected"
 	DeploymentRunning   DeploymentState = "running"
 	DeploymentSuccess   DeploymentState = "success"
@@ -1080,7 +1160,11 @@ func (e DeploymentState) Valid() bool {
 		return true
 	case DeploymentCancelled:
 		return true
+	case DeploymentError:
+		return true
 	case DeploymentFailure:
+		return true
+	case DeploymentInactive:
 		return true
 	case DeploymentRejected:
 		return true
@@ -1089,6 +1173,42 @@ func (e DeploymentState) Valid() bool {
 	case DeploymentSuccess:
 		return true
 	case DeploymentWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeploymentStatusState.
+const (
+	DeploymentStatusError      DeploymentStatusState = "error"
+	DeploymentStatusFailure    DeploymentStatusState = "failure"
+	DeploymentStatusInProgress DeploymentStatusState = "in_progress"
+	DeploymentStatusInactive   DeploymentStatusState = "inactive"
+	DeploymentStatusPending    DeploymentStatusState = "pending"
+	DeploymentStatusQueued     DeploymentStatusState = "queued"
+	DeploymentStatusSuccess    DeploymentStatusState = "success"
+	DeploymentStatusWaiting    DeploymentStatusState = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the DeploymentStatusState enum.
+func (e DeploymentStatusState) Valid() bool {
+	switch e {
+	case DeploymentStatusError:
+		return true
+	case DeploymentStatusFailure:
+		return true
+	case DeploymentStatusInProgress:
+		return true
+	case DeploymentStatusInactive:
+		return true
+	case DeploymentStatusPending:
+		return true
+	case DeploymentStatusQueued:
+		return true
+	case DeploymentStatusSuccess:
+		return true
+	case DeploymentStatusWaiting:
 		return true
 	default:
 		return false
@@ -2141,6 +2261,7 @@ func (e MentionableKind) Valid() bool {
 
 // Defines values for MergeBlockerKind.
 const (
+	BlockerApprovalRule     MergeBlockerKind = "approval_rule"
 	BlockerApprovals        MergeBlockerKind = "approvals"
 	BlockerBehind           MergeBlockerKind = "behind"
 	BlockerChangesRequested MergeBlockerKind = "changes_requested"
@@ -2153,6 +2274,8 @@ const (
 // Valid indicates whether the value is a known member of the MergeBlockerKind enum.
 func (e MergeBlockerKind) Valid() bool {
 	switch e {
+	case BlockerApprovalRule:
+		return true
 	case BlockerApprovals:
 		return true
 	case BlockerBehind:
@@ -3302,6 +3425,7 @@ const (
 	RuleMergeQueue               RulesetRuleType = "merge_queue"
 	RuleRequiredWorkflows        RulesetRuleType = "required_workflows"
 	RuleReviewTier               RulesetRuleType = "review_tier"
+	RuleWorkflowLockfile         RulesetRuleType = "workflow_lockfile"
 	RuleWorkflowPolicy           RulesetRuleType = "workflow_policy"
 	Update                       RulesetRuleType = "update"
 )
@@ -3344,6 +3468,8 @@ func (e RulesetRuleType) Valid() bool {
 	case RuleRequiredWorkflows:
 		return true
 	case RuleReviewTier:
+		return true
+	case RuleWorkflowLockfile:
 		return true
 	case RuleWorkflowPolicy:
 		return true
@@ -4878,6 +5004,24 @@ func (e WorkflowJobStatus) Valid() bool {
 	case JobSuccess:
 		return true
 	case JobWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkflowProblemSeverity.
+const (
+	WorkflowProblemSeverityError   WorkflowProblemSeverity = "error"
+	WorkflowProblemSeverityWarning WorkflowProblemSeverity = "warning"
+)
+
+// Valid indicates whether the value is a known member of the WorkflowProblemSeverity enum.
+func (e WorkflowProblemSeverity) Valid() bool {
+	switch e {
+	case WorkflowProblemSeverityError:
+		return true
+	case WorkflowProblemSeverityWarning:
 		return true
 	default:
 		return false
@@ -6823,6 +6967,18 @@ type AnswerDirectInvitation struct {
 	Accept bool `json:"accept"`
 }
 
+// AnswerProtectionRule defines model for AnswerProtectionRule.
+type AnswerProtectionRule struct {
+	Comment *string `json:"comment,omitempty"`
+
+	// EnvironmentName GitHub's; accepted, and must be the deployment's if given.
+	EnvironmentName *string                   `json:"environment_name,omitempty"`
+	State           AnswerProtectionRuleState `json:"state"`
+}
+
+// AnswerProtectionRuleState defines model for AnswerProtectionRule.State.
+type AnswerProtectionRuleState string
+
 // AppliedRule defines model for AppliedRule.
 type AppliedRule struct {
 	// Bypassed You are one of its bypass actors.
@@ -6897,6 +7053,35 @@ type ApprovalDecision struct {
 type ApprovalPage struct {
 	Items      []Approval `json:"items"`
 	NextCursor *string    `json:"next_cursor"`
+}
+
+// ApprovalRule A named approval rule of a repository's: a pull request it applies to merges only once it has required_approvals approvals from its users and the members of its teams (docs/design/approval-rules.md).
+type ApprovalRule struct {
+	// Branches The base branches it applies to, as rulesets' patterns (~DEFAULT_BRANCH, ~ALL, globs). Empty: every branch.
+	Branches  []string           `json:"branches"`
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// Name Example: Security
+	Name string `json:"name"`
+
+	// Paths It applies to a pull request that changes a path one of these globs matches (* within a directory, ** across them). Empty: every pull request.
+	Paths []string `json:"paths"`
+
+	// RequiredApprovals 0: an optional rule, shown on the pull request and never blocking.
+	RequiredApprovals int `json:"required_approvals"`
+
+	// Teams Teams of the repository's org whose members' approval counts, and that of the members of the teams below them.
+	Teams     []PullTeamRef `json:"teams"`
+	UpdatedAt time.Time     `json:"updated_at"`
+
+	// Users People whose approval counts.
+	Users []PrincipalRef `json:"users"`
+}
+
+// ApprovalRuleList defines model for ApprovalRuleList.
+type ApprovalRuleList struct {
+	Items []ApprovalRule `json:"items"`
 }
 
 // ApproveWagRequest defines model for ApproveWagRequest.
@@ -8313,6 +8498,20 @@ type CreateAgentTask struct {
 	Prompt *string `json:"prompt,omitempty"`
 }
 
+// CreateApprovalRule defines model for CreateApprovalRule.
+type CreateApprovalRule struct {
+	Branches          *[]string `json:"branches,omitempty"`
+	Name              string    `json:"name"`
+	Paths             *[]string `json:"paths,omitempty"`
+	RequiredApprovals *int      `json:"required_approvals,omitempty"`
+
+	// Teams Slugs of teams of the repository's org.
+	Teams *[]string `json:"teams,omitempty"`
+
+	// Users Logins of people who may review the repository's pull requests.
+	Users *[]string `json:"users,omitempty"`
+}
+
 // CreateAttestation defines model for CreateAttestation.
 type CreateAttestation struct {
 	// Image The package, with push_to_registry; empty for the repo's own.
@@ -8481,6 +8680,46 @@ type CreateCommitStatus struct {
 	TargetUrl *string `json:"target_url,omitempty"`
 }
 
+// CreateDeployment defines model for CreateDeployment.
+type CreateDeployment struct {
+	// AutoMerge GitHub's; ignored: Hagane never merges into the ref.
+	AutoMerge   *bool   `json:"auto_merge,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Environment *string `json:"environment,omitempty"`
+
+	// Payload Anything its tool wants kept: an object, or a string holding one in JSON (GitHub takes either). At most 64 KiB.
+	Payload any `json:"payload,omitempty"`
+
+	// ProductionEnvironment By default, whether the environment is called production.
+	ProductionEnvironment *bool `json:"production_environment,omitempty"`
+
+	// Ref A branch or tag, by name or in full, or a commit id.
+	Ref string `json:"ref"`
+
+	// RequiredContexts GitHub's; ignored: required checks are rulesets'.
+	RequiredContexts     *[]string `json:"required_contexts,omitempty"`
+	Task                 *string   `json:"task,omitempty"`
+	TransientEnvironment *bool     `json:"transient_environment,omitempty"`
+}
+
+// CreateDeploymentStatus defines model for CreateDeploymentStatus.
+type CreateDeploymentStatus struct {
+	AutoInactive *bool   `json:"auto_inactive,omitempty"`
+	Description  *string `json:"description,omitempty"`
+
+	// Environment GitHub's; accepted, and must be the deployment's if given.
+	Environment    *string                     `json:"environment,omitempty"`
+	EnvironmentUrl *string                     `json:"environment_url,omitempty"`
+	LogUrl         *string                     `json:"log_url,omitempty"`
+	State          CreateDeploymentStatusState `json:"state"`
+
+	// TargetUrl GitHub's old name for log_url.
+	TargetUrl *string `json:"target_url,omitempty"`
+}
+
+// CreateDeploymentStatusState defines model for CreateDeploymentStatus.State.
+type CreateDeploymentStatusState string
+
 // CreateEnterpriseIdentityProvider defines model for CreateEnterpriseIdentityProvider.
 type CreateEnterpriseIdentityProvider struct {
 	AutoProvision *bool `json:"auto_provision,omitempty"`
@@ -8645,6 +8884,19 @@ type CreateIssueType struct {
 	IsEnabled   *bool           `json:"is_enabled,omitempty"`
 	Name        string          `json:"name"`
 	Position    *int            `json:"position,omitempty"`
+}
+
+// CreateJitRunner defines model for CreateJitRunner.
+type CreateJitRunner struct {
+	// Class standard runners take people's runs; agent runners take only bots' and agents' (the trusted-workflow policy).
+	Class *RunnerClass `json:"class,omitempty"`
+
+	// Labels As a runner declares them: a name, or name:scheme://image (forgejo-runner's ubuntu-latest:docker://node:24).
+	Labels []string `json:"labels"`
+	Name   string   `json:"name"`
+
+	// StartWithin Seconds it has to first connect; ten minutes by default, a day at most.
+	StartWithin *int `json:"start_within,omitempty"`
 }
 
 // CreateLabel defines model for CreateLabel.
@@ -9072,32 +9324,62 @@ type DeployKeyList struct {
 
 // Deployment defines model for Deployment.
 type Deployment struct {
-	CreatedAt time.Time `json:"created_at"`
+	// Checks Its environment's protection rules' answers.
+	Checks    []DeploymentCheck `json:"checks"`
+	CreatedAt time.Time         `json:"created_at"`
 
-	// Creator Who started the run; "" when no one did, or they're gone.
-	Creator     string `json:"creator"`
-	Environment string `json:"environment"`
-	Id          int64  `json:"id"`
-	JobId       int64  `json:"job_id"`
-	JobName     string `json:"job_name"`
+	// Creator Who started the run, or made it through the API; "" when no one did, or they're gone.
+	Creator     string  `json:"creator"`
+	Description string  `json:"description"`
+	Environment string  `json:"environment"`
+	Id          int64   `json:"id"`
+	JobId       *int64  `json:"job_id,omitempty"`
+	JobName     *string `json:"job_name,omitempty"`
 
-	// Reason Why it was rejected: by a reviewer (or its environment going), its ref, or 30 days waiting.
-	Reason    *DeploymentReason  `json:"reason,omitempty"`
-	Ref       string             `json:"ref"`
-	Reviews   []DeploymentReview `json:"reviews"`
-	RunNumber int64              `json:"run_number"`
-	Sha       string             `json:"sha"`
+	// Payload Its tool's own, kept as given.
+	Payload               map[string]any `json:"payload"`
+	ProductionEnvironment bool           `json:"production_environment"`
 
-	// State waiting for a review; approved (its job may run); rejected; then its job's running and outcome.
-	State     DeploymentState `json:"state"`
-	UpdatedAt time.Time       `json:"updated_at"`
+	// Reason Why it was rejected: by a reviewer (or its environment going), its ref, 30 days waiting, or a protection rule (rejecting, or not answering in time).
+	Reason *DeploymentReason `json:"reason,omitempty"`
 
-	// Url The job's environment url:, as its workflow gives it.
+	// Ref A full ref, or a commit id an outside tool deployed.
+	Ref     string             `json:"ref"`
+	Reviews []DeploymentReview `json:"reviews"`
+
+	// RunNumber A job's deployment's run; none for an outside tool's.
+	RunNumber *int64 `json:"run_number,omitempty"`
+	Sha       string `json:"sha"`
+
+	// State waiting for its environment's protection; approved (its job may run, its tool may go ahead); rejected; then running and its outcome: success, failure, cancelled (a job's), error (an outside tool's); inactive once a later one succeeded.
+	State DeploymentState `json:"state"`
+
+	// Task What it does: deploy, unless its tool said otherwise.
+	Task                 string    `json:"task"`
+	TransientEnvironment bool      `json:"transient_environment"`
+	UpdatedAt            time.Time `json:"updated_at"`
+
+	// Url Where it is: the job's environment url:, or its latest status's environment_url.
 	Url *string `json:"url,omitempty"`
+
+	// WaitUntil Its environment's wait timer: it waits until then.
+	WaitUntil *time.Time `json:"wait_until,omitempty"`
 }
 
-// DeploymentReason Why it was rejected: by a reviewer (or its environment going), its ref, or 30 days waiting.
+// DeploymentReason Why it was rejected: by a reviewer (or its environment going), its ref, 30 days waiting, or a protection rule (rejecting, or not answering in time).
 type DeploymentReason string
+
+// DeploymentCheck defines model for DeploymentCheck.
+type DeploymentCheck struct {
+	AnsweredAt *time.Time           `json:"answered_at,omitempty"`
+	Bot        string               `json:"bot"`
+	Comment    string               `json:"comment"`
+	Deadline   time.Time            `json:"deadline"`
+	State      DeploymentCheckState `json:"state"`
+}
+
+// DeploymentCheckState defines model for DeploymentCheck.State.
+type DeploymentCheckState string
 
 // DeploymentPage defines model for DeploymentPage.
 type DeploymentPage struct {
@@ -9116,8 +9398,30 @@ type DeploymentReview struct {
 // DeploymentReviewState defines model for DeploymentReview.State.
 type DeploymentReviewState string
 
-// DeploymentState waiting for a review; approved (its job may run); rejected; then its job's running and outcome.
+// DeploymentState waiting for its environment's protection; approved (its job may run, its tool may go ahead); rejected; then running and its outcome: success, failure, cancelled (a job's), error (an outside tool's); inactive once a later one succeeded.
 type DeploymentState string
+
+// DeploymentStatus defines model for DeploymentStatus.
+type DeploymentStatus struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// Creator Who posted it; "" for Hagane's own, as a job moves.
+	Creator        string                `json:"creator"`
+	Description    string                `json:"description"`
+	EnvironmentUrl string                `json:"environment_url"`
+	Id             int64                 `json:"id"`
+	LogUrl         string                `json:"log_url"`
+	State          DeploymentStatusState `json:"state"`
+}
+
+// DeploymentStatusPage defines model for DeploymentStatusPage.
+type DeploymentStatusPage struct {
+	Items      []DeploymentStatus `json:"items"`
+	NextCursor *string            `json:"next_cursor,omitempty"`
+}
+
+// DeploymentStatusState defines model for DeploymentStatusState.
+type DeploymentStatusState string
 
 // DeprecateLibraryVersion defines model for DeprecateLibraryVersion.
 type DeprecateLibraryVersion struct {
@@ -9300,8 +9604,11 @@ type Environment struct {
 	// PreventSelfReview Whoever started a run (or the person an agent's run acts for) can't approve its deployments.
 	PreventSelfReview bool `json:"prevent_self_review"`
 
-	// Protected Whether a deployment to it waits for a review: it has reviewers.
+	// Protected Whether a deployment to it waits: it has reviewers, a wait timer or protection rules.
 	Protected bool `json:"protected"`
+
+	// ProtectionRules Bots, each asked to approve or reject every deployment by its timeout; one that rejects or doesn't answer rejects the deployment.
+	ProtectionRules []EnvironmentProtectionRule `json:"protection_rules"`
 
 	// RefPatterns The refs it may be deployed from, as globs over the whole ref (* any run but /, ** any run, ? one character but /); a pattern not starting refs/ is a branch's name, and ~DEFAULT_BRANCH the default branch. None: any ref.
 	RefPatterns []string `json:"ref_patterns"`
@@ -9309,11 +9616,23 @@ type Environment struct {
 	// Reviewers People and teams, one of whom approves each deployment; none, and deployments go ahead.
 	Reviewers []EnvironmentReviewer `json:"reviewers"`
 	UpdatedAt time.Time             `json:"updated_at"`
+
+	// WaitTimer Minutes a deployment waits from when it's made before it may go ahead; 0, none.
+	WaitTimer int `json:"wait_timer"`
 }
 
 // EnvironmentPage defines model for EnvironmentPage.
 type EnvironmentPage struct {
 	Items []Environment `json:"items"`
+}
+
+// EnvironmentProtectionRule defines model for EnvironmentProtectionRule.
+type EnvironmentProtectionRule struct {
+	// Bot A bot of the repo's org (or its enterprise's) that can read the repo.
+	Bot string `json:"bot"`
+
+	// TimeoutMinutes How long it has to answer.
+	TimeoutMinutes *int `json:"timeout_minutes,omitempty"`
 }
 
 // EnvironmentReviewer defines model for EnvironmentReviewer.
@@ -12014,6 +12333,26 @@ type JWKS struct {
 	AdditionalProperties map[string]any   `json:"-"`
 }
 
+// JitRunner defines model for JitRunner.
+type JitRunner struct {
+	// EncodedJitConfig Base64 of a gitea-runner .runner file for it, ephemeral.
+	EncodedJitConfig string `json:"encoded_jit_config"`
+
+	// Labels The labels as given, for one-job --label.
+	Labels  []string  `json:"labels"`
+	Runner  Runner    `json:"runner"`
+	StartBy time.Time `json:"start_by"`
+
+	// Token The runner's own credential (one-job --token-url file://...).
+	Token string `json:"token"`
+
+	// Url Hagane's URL for runners (one-job --url).
+	Url string `json:"url"`
+
+	// Uuid forgejo-runner one-job --uuid
+	Uuid openapi_types.UUID `json:"uuid"`
+}
+
 // JobLog defines model for JobLog.
 type JobLog struct {
 	// Complete The runner sent the last line: there will be no more.
@@ -12322,6 +12661,27 @@ type LinkIssue struct {
 	Repository *string `json:"repository,omitempty"`
 }
 
+// LintWorkflow defines model for LintWorkflow.
+type LintWorkflow struct {
+	// Content The workflow's YAML.
+	Content string `json:"content"`
+
+	// Path Where the file is or will be, such as .github/workflows/ci.yml; a file outside the workflow directories is warned of.
+	Path string `json:"path"`
+
+	// Ref The branch, tag or commit the file is for, where its ./ calls are read from and its workflow directory is compared; the default branch by default.
+	Ref *string `json:"ref,omitempty"`
+
+	// Workflows All the other workflow files as they will be pushed, such as a checkout's. When given, ./ calls are read from these rather than at ref, and the workflow directory Hagane will read is the first that they or path are in.
+	Workflows *[]LintWorkflowFile `json:"workflows,omitempty"`
+}
+
+// LintWorkflowFile defines model for LintWorkflowFile.
+type LintWorkflowFile struct {
+	Content string `json:"content"`
+	Path    string `json:"path"`
+}
+
 // LockIssue defines model for LockIssue.
 type LockIssue struct {
 	Reason *LockReason `json:"reason,omitempty"`
@@ -12442,14 +12802,14 @@ type MergeBlocker struct {
 	// Evaluate The ruleset is in evaluate mode; this only reports.
 	Evaluate bool `json:"evaluate"`
 
-	// Kind New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier).
+	// Kind New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier); approval_rule: one of the repository's approval rules needs more approvals (getPullApprovalRules), and then ruleset and ruleset_id are the approval rule's name and id.
 	Kind      MergeBlockerKind   `json:"kind"`
 	Message   string             `json:"message"`
 	Ruleset   string             `json:"ruleset"`
 	RulesetId openapi_types.UUID `json:"ruleset_id"`
 }
 
-// MergeBlockerKind New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier).
+// MergeBlockerKind New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier); approval_rule: one of the repository's approval rules needs more approvals (getPullApprovalRules), and then ruleset and ruleset_id are the approval rule's name and id.
 type MergeBlockerKind string
 
 // MergeMethod merge: a merge commit. squash: one commit of the change. rebase: the
@@ -13828,6 +14188,33 @@ type Pull struct {
 	} `json:"viewer_can"`
 }
 
+// PullApprovalRule An approval rule that applies to a pull request, and where it stands.
+type PullApprovalRule struct {
+	// Approvals Approvals that count for it: the latest review of each of its approvers who may review, not the author, of the head itself when the base's pull_request rules dismiss stale reviews.
+	Approvals  int            `json:"approvals"`
+	ApprovedBy []PrincipalRef `json:"approved_by"`
+
+	// Bypassed You hold an emergency override on the repository: it doesn't block you.
+	Bypassed bool               `json:"bypassed"`
+	Id       openapi_types.UUID `json:"id"`
+
+	// MatchedPaths For a rule with paths: the changed paths that brought it in, up to 20.
+	MatchedPaths      []string `json:"matched_paths"`
+	Name              string   `json:"name"`
+	RequiredApprovals int      `json:"required_approvals"`
+
+	// Satisfied approvals is at least required_approvals.
+	Satisfied bool           `json:"satisfied"`
+	Teams     []PullTeamRef  `json:"teams"`
+	Users     []PrincipalRef `json:"users"`
+}
+
+// PullApprovalRuleList defines model for PullApprovalRuleList.
+type PullApprovalRuleList struct {
+	// Items The rules that apply, by name: those of other branches, and those whose paths it doesn't change, are left out.
+	Items []PullApprovalRule `json:"items"`
+}
+
 // PullBranch defines model for PullBranch.
 type PullBranch struct {
 	// CrossRepo The head is in another repo of the base's fork network.
@@ -13917,6 +14304,9 @@ type PullRequestRuleParameters struct {
 
 	// DismissStaleReviewsOnPush Count only approvals of the head as it is now.
 	DismissStaleReviewsOnPush *bool `json:"dismiss_stale_reviews_on_push,omitempty"`
+
+	// LockfileWorkflows workflow_lockfile's: globs (* within a segment, ** across) of the workflow paths it requires the lockfile for, such as .github/workflows/release.yml; none is every workflow.
+	LockfileWorkflows *[]string `json:"lockfile_workflows,omitempty"`
 
 	// MaxEntriesToBuild merge_queue's: how many entries a batch builds and tests at once; default 5.
 	MaxEntriesToBuild *int `json:"max_entries_to_build,omitempty"`
@@ -14207,9 +14597,13 @@ type PutActionsVariable struct {
 
 // PutEnvironment defines model for PutEnvironment.
 type PutEnvironment struct {
-	PreventSelfReview *bool                  `json:"prevent_self_review,omitempty"`
-	RefPatterns       *[]string              `json:"ref_patterns,omitempty"`
-	Reviewers         *[]EnvironmentReviewer `json:"reviewers,omitempty"`
+	PreventSelfReview *bool                        `json:"prevent_self_review,omitempty"`
+	ProtectionRules   *[]EnvironmentProtectionRule `json:"protection_rules,omitempty"`
+	RefPatterns       *[]string                    `json:"ref_patterns,omitempty"`
+	Reviewers         *[]EnvironmentReviewer       `json:"reviewers,omitempty"`
+
+	// WaitTimer Minutes; 0 or none, no timer.
+	WaitTimer *int `json:"wait_timer,omitempty"`
 }
 
 // RateBudget A token bucket that holds `burst` requests and refills at `per_hour`.
@@ -14824,7 +15218,7 @@ type RulesetPage struct {
 
 // RulesetRule defines model for RulesetRule.
 type RulesetRule struct {
-	// Parameters The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows) or the review_tier rule's (tier_paths, tier_approvals, tier_thresholds), or a push rule's (its own field, or a pattern rule's operator, pattern, negate and name); no other rule has any.
+	// Parameters The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows) or the review_tier rule's (tier_paths, tier_approvals, tier_thresholds), or the workflow_lockfile rule's (lockfile_workflows), or a push rule's (its own field, or a pattern rule's operator, pattern, negate and name); no other rule has any.
 	Parameters *PullRequestRuleParameters `json:"parameters,omitempty"`
 
 	// Type creation: nobody may create a matching ref. update: nobody may move
@@ -14854,6 +15248,17 @@ type RulesetRule struct {
 	// (getPullReviewTier), whose floor its tier_paths set and which the
 	// code graph raises at its tier_thresholds, and needs
 	// tier_approvals' approvals at that tier to merge; it refuses no push.
+	// workflow_lockfile: GitHub's Require lockfile policy. A run on a
+	// matching ref of a workflow it targets (lockfile_workflows; every
+	// workflow when it names none) fails, with no jobs, unless the
+	// workflow lockfile in the workflow's directory
+	// (.github/workflows/actions.lock, which gh actions-lock writes) has
+	// the workflow, as one with no uses: needs too; so does a call of a
+	// reusable workflow whose own repo's lockfile hasn't it. In evaluate
+	// mode such a run runs, and is recorded (ruleset.evaluated). Bypass
+	// actors don't exempt runs, and it refuses no push. A workflow the
+	// lockfile has runs each action at the commit the lockfile records,
+	// whether or not a rule applies.
 	//
 	// The push rules read every commit that reaches a matching ref, as
 	// required_signatures does: pushed, already in the repo, or written by
@@ -14901,6 +15306,17 @@ type RulesetRule struct {
 // (getPullReviewTier), whose floor its tier_paths set and which the
 // code graph raises at its tier_thresholds, and needs
 // tier_approvals' approvals at that tier to merge; it refuses no push.
+// workflow_lockfile: GitHub's Require lockfile policy. A run on a
+// matching ref of a workflow it targets (lockfile_workflows; every
+// workflow when it names none) fails, with no jobs, unless the
+// workflow lockfile in the workflow's directory
+// (.github/workflows/actions.lock, which gh actions-lock writes) has
+// the workflow, as one with no uses: needs too; so does a call of a
+// reusable workflow whose own repo's lockfile hasn't it. In evaluate
+// mode such a run runs, and is recorded (ruleset.evaluated). Bypass
+// actors don't exempt runs, and it refuses no push. A workflow the
+// lockfile has runs each action at the commit the lockfile records,
+// whether or not a rule applies.
 //
 // The push rules read every commit that reaches a matching ref, as
 // required_signatures does: pushed, already in the repo, or written by
@@ -14930,8 +15346,11 @@ type Runner struct {
 	CreatedAt time.Time   `json:"created_at"`
 
 	// Ephemeral It takes one task, then goes.
-	Ephemeral  bool        `json:"ephemeral"`
-	Id         int64       `json:"id"`
+	Ephemeral bool  `json:"ephemeral"`
+	Id        int64 `json:"id"`
+
+	// Jit Made just in time by a scaler (createOrgJitRunner), its labels pinned.
+	Jit        *bool       `json:"jit,omitempty"`
 	Labels     []string    `json:"labels"`
 	LastSeenAt *time.Time  `json:"last_seen_at,omitempty"`
 	Name       string      `json:"name"`
@@ -14951,10 +15370,57 @@ type RunnerStatus string
 // RunnerClass standard runners take people's runs; agent runners take only bots' and agents' (the trusted-workflow policy).
 type RunnerClass string
 
+// RunnerDemand defines model for RunnerDemand.
+type RunnerDemand struct {
+	// Class standard runners take people's runs; agent runners take only bots' and agents' (the trusted-workflow policy).
+	Class RunnerClass `json:"class"`
+
+	// Held Jobs queued but held by their concurrency group or deployment approval.
+	Held int64 `json:"held"`
+
+	// Labels The labels asked about; empty for every job.
+	Labels []string `json:"labels"`
+
+	// OldestQueuedAt When the longest-waiting takeable job was queued; absent when none is.
+	OldestQueuedAt *time.Time `json:"oldest_queued_at,omitempty"`
+
+	// Queued Jobs queued that a runner could take now.
+	Queued int64 `json:"queued"`
+
+	// Runners The scope's own runners of the class that carry the labels.
+	Runners RunnerSupply `json:"runners"`
+	Running int64        `json:"running"`
+
+	// Sets By runs-on label set, the most queued first; at most 100.
+	Sets []RunnerDemandSet `json:"sets"`
+}
+
+// RunnerDemandSet defines model for RunnerDemandSet.
+type RunnerDemandSet struct {
+	Held           int64      `json:"held"`
+	OldestQueuedAt *time.Time `json:"oldest_queued_at,omitempty"`
+	Queued         int64      `json:"queued"`
+	Running        int64      `json:"running"`
+	RunsOn         []string   `json:"runs_on"`
+}
+
 // RunnerPage defines model for RunnerPage.
 type RunnerPage struct {
 	Items      []Runner `json:"items"`
 	NextCursor *string  `json:"next_cursor,omitempty"`
+}
+
+// RunnerSupply The scope's own runners of the class that carry the labels.
+type RunnerSupply struct {
+	// Active Running a task.
+	Active int64 `json:"active"`
+
+	// Idle Seen in the last minute and not running a task.
+	Idle    int64 `json:"idle"`
+	Offline int64 `json:"offline"`
+
+	// Unstarted Just-in-time runners that have never connected (counted in offline too).
+	Unstarted int64 `json:"unstarted"`
 }
 
 // RunnerToken defines model for RunnerToken.
@@ -16511,6 +16977,16 @@ type UpdateAgent struct {
 	TaskBudget  *SetAgentTaskBudget `json:"task_budget,omitempty"`
 }
 
+// UpdateApprovalRule A partial update; a list given replaces the list.
+type UpdateApprovalRule struct {
+	Branches          *[]string `json:"branches,omitempty"`
+	Name              *string   `json:"name,omitempty"`
+	Paths             *[]string `json:"paths,omitempty"`
+	RequiredApprovals *int      `json:"required_approvals,omitempty"`
+	Teams             *[]string `json:"teams,omitempty"`
+	Users             *[]string `json:"users,omitempty"`
+}
+
 // UpdateAuditSettings defines model for UpdateAuditSettings.
 type UpdateAuditSettings struct {
 	RetentionDays *int `json:"retention_days"`
@@ -17263,7 +17739,7 @@ type WorkflowJob struct {
 	// DeploymentId Its current deployment, when it deploys.
 	DeploymentId *int64 `json:"deployment_id,omitempty"`
 
-	// DeploymentState waiting for a review; approved (its job may run); rejected; then its job's running and outcome.
+	// DeploymentState waiting for its environment's protection; approved (its job may run, its tool may go ahead); rejected; then running and its outcome: success, failure, cancelled (a job's), error (an outside tool's); inactive once a later one succeeded.
 	DeploymentState *DeploymentState `json:"deployment_state,omitempty"`
 
 	// Environment The environment it deploys to, when it does.
@@ -17301,10 +17777,35 @@ type WorkflowJobPage struct {
 	Items []WorkflowJob `json:"items"`
 }
 
+// WorkflowLint defines model for WorkflowLint.
+type WorkflowLint struct {
+	// Problems By line, then column.
+	Problems []WorkflowProblem `json:"problems"`
+}
+
 // WorkflowPage defines model for WorkflowPage.
 type WorkflowPage struct {
 	Items []Workflow `json:"items"`
 }
+
+// WorkflowProblem defines model for WorkflowProblem.
+type WorkflowProblem struct {
+	// Column From 1; 0 for the whole file.
+	Column int `json:"column"`
+
+	// Line From 1; 0 for the whole file.
+	Line    int    `json:"line"`
+	Message string `json:"message"`
+
+	// Rule The kind of check, such as syntax, key, on, needs, expression, call, trust or plan (docs/guides/actions-lint.md).
+	Rule string `json:"rule"`
+
+	// Severity An error fails the run, or the workflow never runs; a warning is what probably isn't meant.
+	Severity WorkflowProblemSeverity `json:"severity"`
+}
+
+// WorkflowProblemSeverity An error fails the run, or the workflow never runs; a warning is what probably isn't meant.
+type WorkflowProblemSeverity string
 
 // WorkflowRun defines model for WorkflowRun.
 type WorkflowRun struct {
@@ -17517,6 +18018,9 @@ type IdempotencyKeyParam = string
 // IdpParam defines model for IdpParam.
 type IdpParam = string
 
+// IfIdleParam defines model for IfIdleParam.
+type IfIdleParam = bool
+
 // IfMatchParam defines model for IfMatchParam.
 type IfMatchParam = string
 
@@ -17696,8 +18200,14 @@ type RulesetIDParam = openapi_types.UUID
 // RunNumberParam defines model for RunNumberParam.
 type RunNumberParam = int64
 
+// RunnerClassParam standard runners take people's runs; agent runners take only bots' and agents' (the trusted-workflow policy).
+type RunnerClassParam = RunnerClass
+
 // RunnerIDParam defines model for RunnerIDParam.
 type RunnerIDParam = int64
+
+// RunnerLabelParam defines model for RunnerLabelParam.
+type RunnerLabelParam = []string
 
 // SearchQueryParam defines model for SearchQueryParam.
 type SearchQueryParam = string
@@ -18039,6 +18549,21 @@ type ListOrgRunnersParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetOrgRunnerDemandParams defines parameters for GetOrgRunnerDemand.
+type GetOrgRunnerDemandParams struct {
+	// Class The runners' class; standard by default.
+	Class *RunnerClassParam `form:"class,omitempty" json:"class,omitempty"`
+
+	// Label A label a runner carries (its name, before any colon). Repeat it for several.
+	Label *RunnerLabelParam `form:"label,omitempty" json:"label,omitempty"`
+}
+
+// DeleteOrgRunnerParams defines parameters for DeleteOrgRunner.
+type DeleteOrgRunnerParams struct {
+	// IfIdle Only if it isn't running a task.
+	IfIdle *IfIdleParam `form:"if_idle,omitempty" json:"if_idle,omitempty"`
 }
 
 // ListOrgActivityParams defines parameters for ListOrgActivity.
@@ -18454,6 +18979,21 @@ type ListRepoRunnersParams struct {
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// GetRepoRunnerDemandParams defines parameters for GetRepoRunnerDemand.
+type GetRepoRunnerDemandParams struct {
+	// Class The runners' class; standard by default.
+	Class *RunnerClassParam `form:"class,omitempty" json:"class,omitempty"`
+
+	// Label A label a runner carries (its name, before any colon). Repeat it for several.
+	Label *RunnerLabelParam `form:"label,omitempty" json:"label,omitempty"`
+}
+
+// DeleteRepoRunnerParams defines parameters for DeleteRepoRunner.
+type DeleteRepoRunnerParams struct {
+	// IfIdle Only if it isn't running a task.
+	IfIdle *IfIdleParam `form:"if_idle,omitempty" json:"if_idle,omitempty"`
+}
+
 // ListWorkflowRunsParams defines parameters for ListWorkflowRuns.
 type ListWorkflowRunsParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
@@ -18702,6 +19242,13 @@ type ListRepoDeploymentsParams struct {
 
 	// Environment One environment's.
 	Environment *string `form:"environment,omitempty" json:"environment,omitempty"`
+}
+
+// ListRepoDeploymentStatusesParams defines parameters for ListRepoDeploymentStatuses.
+type ListRepoDeploymentStatusesParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // ListRepoEventsParams defines parameters for ListRepoEvents.
@@ -20435,6 +20982,9 @@ type UpdateOrganizationJSONRequestBody = UpdateOrganization
 // SetOrgActionsPolicyJSONRequestBody defines body for SetOrgActionsPolicy for application/json ContentType.
 type SetOrgActionsPolicyJSONRequestBody = SetActionsPolicy
 
+// CreateOrgJitRunnerJSONRequestBody defines body for CreateOrgJitRunner for application/json ContentType.
+type CreateOrgJitRunnerJSONRequestBody = CreateJitRunner
+
 // CreateOrgRunnerTokenJSONRequestBody defines body for CreateOrgRunnerToken for application/json ContentType.
 type CreateOrgRunnerTokenJSONRequestBody = CreateRunnerToken
 
@@ -20672,6 +21222,12 @@ type UpdateProjectWorkflowJSONRequestBody = UpdateProjectWorkflow
 // UpdateRepositoryJSONRequestBody defines body for UpdateRepository for application/json ContentType.
 type UpdateRepositoryJSONRequestBody = UpdateRepository
 
+// LintWorkflowJSONRequestBody defines body for LintWorkflow for application/json ContentType.
+type LintWorkflowJSONRequestBody = LintWorkflow
+
+// CreateRepoJitRunnerJSONRequestBody defines body for CreateRepoJitRunner for application/json ContentType.
+type CreateRepoJitRunnerJSONRequestBody = CreateJitRunner
+
 // CreateRepoRunnerTokenJSONRequestBody defines body for CreateRepoRunnerToken for application/json ContentType.
 type CreateRepoRunnerTokenJSONRequestBody = CreateRunnerToken
 
@@ -20702,6 +21258,12 @@ type CompleteRepoAgentTaskJSONRequestBody = CompleteAgentTask
 // ReportRepoAgentTaskUsageJSONRequestBody defines body for ReportRepoAgentTaskUsage for application/json ContentType.
 type ReportRepoAgentTaskUsageJSONRequestBody = AgentTaskUsageReport
 
+// CreateRepoApprovalRuleJSONRequestBody defines body for CreateRepoApprovalRule for application/json ContentType.
+type CreateRepoApprovalRuleJSONRequestBody = CreateApprovalRule
+
+// UpdateRepoApprovalRuleJSONRequestBody defines body for UpdateRepoApprovalRule for application/json ContentType.
+type UpdateRepoApprovalRuleJSONRequestBody = UpdateApprovalRule
+
 // CreateAttestationJSONRequestBody defines body for CreateAttestation for application/json ContentType.
 type CreateAttestationJSONRequestBody = CreateAttestation
 
@@ -20729,8 +21291,17 @@ type CommitFilesJSONRequestBody = CreateCommit
 // AddDeployKeyJSONRequestBody defines body for AddDeployKey for application/json ContentType.
 type AddDeployKeyJSONRequestBody = AddDeployKey
 
+// CreateRepoDeploymentJSONRequestBody defines body for CreateRepoDeployment for application/json ContentType.
+type CreateRepoDeploymentJSONRequestBody = CreateDeployment
+
+// AnswerDeploymentProtectionRuleJSONRequestBody defines body for AnswerDeploymentProtectionRule for application/json ContentType.
+type AnswerDeploymentProtectionRuleJSONRequestBody = AnswerProtectionRule
+
 // ReviewRepoDeploymentJSONRequestBody defines body for ReviewRepoDeployment for application/json ContentType.
 type ReviewRepoDeploymentJSONRequestBody = ReviewDeployment
+
+// CreateRepoDeploymentStatusJSONRequestBody defines body for CreateRepoDeploymentStatus for application/json ContentType.
+type CreateRepoDeploymentStatusJSONRequestBody = CreateDeploymentStatus
 
 // DispatchRepositoryJSONRequestBody defines body for DispatchRepository for application/json ContentType.
 type DispatchRepositoryJSONRequestBody = DispatchRepository
@@ -23171,6 +23742,49 @@ type ClientInterface interface {
 	// Corresponds with GET /orgs/{org}/actions/runners (the `ListOrgRunners` operationId).
 	ListOrgRunners(ctx context.Context, org OrgParam, params *ListOrgRunnersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetOrgRunnerDemand How much work is waiting for the org's runners, for a scaler
+	//
+	// The org's repos' jobs that are queued or running, by their `runs-on`
+	// label set, and the org's own runners by state. With `label`, only the
+	// jobs a runner carrying those labels could take, and the runners that
+	// carry them. A queued job is `held` while its concurrency group or its
+	// deployment's approval keeps it from any runner. Poll it, or follow the
+	// `workflow_job` webhook events, to scale one-job runners
+	// (`createOrgJitRunner`).
+	//
+	// Corresponds with GET /orgs/{org}/actions/runners/demand (the `GetOrgRunnerDemand` operationId).
+	GetOrgRunnerDemand(ctx context.Context, org OrgParam, params *GetOrgRunnerDemandParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgJitRunnerWithBody Make a one-job runner for the org, just in time
+	//
+	// The runner itself, not a registration token: ephemeral (it takes one
+	// job), its labels pinned to these whatever it declares, and refused
+	// unless it first connects before `start_within` seconds pass. Its
+	// credential is shown this once, as the flags of `forgejo-runner one-job`
+	// and as a `.runner` file for gitea-runner (`encoded_jit_config`). Remove
+	// it with `deleteOrgRunner` and `if_idle` when it isn't needed. A scope has
+	// at most 1000 that haven't started.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/actions/runners/generate-jitconfig (the `CreateOrgJitRunner` operationId).
+	CreateOrgJitRunnerWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgJitRunner Make a one-job runner for the org, just in time
+	//
+	// The runner itself, not a registration token: ephemeral (it takes one
+	// job), its labels pinned to these whatever it declares, and refused
+	// unless it first connects before `start_within` seconds pass. Its
+	// credential is shown this once, as the flags of `forgejo-runner one-job`
+	// and as a `.runner` file for gitea-runner (`encoded_jit_config`). Remove
+	// it with `deleteOrgRunner` and `if_idle` when it isn't needed. A scope has
+	// at most 1000 that haven't started.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/actions/runners/generate-jitconfig (the `CreateOrgJitRunner` operationId).
+	CreateOrgJitRunner(ctx context.Context, org OrgParam, body CreateOrgJitRunnerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CreateOrgRunnerTokenWithBody Make a token that registers Actions runners for the org (for every repo in it)
 	//
 	// forgejo-runner and gitea-runner register with it (`register --token`),
@@ -23195,10 +23809,12 @@ type ClientInterface interface {
 
 	// DeleteOrgRunner Remove an Actions runner
 	//
-	// Its running tasks are cancelled, and it can't fetch any more.
+	// Its running tasks are cancelled, and it can't fetch any more. With
+	// `if_idle`, it's removed only if it isn't running a task (409 if it is),
+	// as a scaler removes a runner it no longer needs.
 	//
 	// Corresponds with DELETE /orgs/{org}/actions/runners/{runner_id} (the `DeleteOrgRunner` operationId).
-	DeleteOrgRunner(ctx context.Context, org OrgParam, runnerId RunnerIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+	DeleteOrgRunner(ctx context.Context, org OrgParam, runnerId RunnerIDParam, params *DeleteOrgRunnerParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListOrgSecrets List the org's (every repo's) Actions secrets
 	//
@@ -25699,10 +26315,65 @@ type ClientInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs/stream (the `StreamJobLogs` operationId).
 	StreamJobLogs(ctx context.Context, owner OwnerParam, repo RepoParam, jobId JobIDParam, params *StreamJobLogsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// LintWorkflowWithBody Check a workflow before it's pushed
+	//
+	// Reads a workflow file as a run would be planned from it, with the same
+	// parser, and says what's wrong, by line and column: YAML syntax, keys
+	// no workflow has, events Hagane never fires and filters they don't
+	// take, needs on jobs that aren't there, expressions that don't parse
+	// or name no context, calls whose inputs or secrets don't match the
+	// workflow called (read at ref), and what a run's trust wouldn't give
+	// it. Nothing is stored or run; only the check is audited.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/lint (the `LintWorkflow` operationId).
+	LintWorkflowWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// LintWorkflow Check a workflow before it's pushed
+	//
+	// Reads a workflow file as a run would be planned from it, with the same
+	// parser, and says what's wrong, by line and column: YAML syntax, keys
+	// no workflow has, events Hagane never fires and filters they don't
+	// take, needs on jobs that aren't there, expressions that don't parse
+	// or name no context, calls whose inputs or secrets don't match the
+	// workflow called (read at ref), and what a run's trust wouldn't give
+	// it. Nothing is stored or run; only the check is audited.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/lint (the `LintWorkflow` operationId).
+	LintWorkflow(ctx context.Context, owner OwnerParam, repo RepoParam, body LintWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListRepoRunners List the repo's Actions runners
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/actions/runners (the `ListRepoRunners` operationId).
 	ListRepoRunners(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoRunnersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetRepoRunnerDemand How much work is waiting for the repo's runners, for a scaler
+	//
+	// As `getOrgRunnerDemand`, for the repo's jobs and its own runners.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/runners/demand (the `GetRepoRunnerDemand` operationId).
+	GetRepoRunnerDemand(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetRepoRunnerDemandParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateRepoJitRunnerWithBody Make a one-job runner for the repo, just in time
+	//
+	// As `createOrgJitRunner`, for a runner of the repo's own.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runners/generate-jitconfig (the `CreateRepoJitRunner` operationId).
+	CreateRepoJitRunnerWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateRepoJitRunner Make a one-job runner for the repo, just in time
+	//
+	// As `createOrgJitRunner`, for a runner of the repo's own.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runners/generate-jitconfig (the `CreateRepoJitRunner` operationId).
+	CreateRepoJitRunner(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoJitRunnerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateRepoRunnerTokenWithBody Make a token that registers Actions runners for the repo
 	//
@@ -25728,10 +26399,12 @@ type ClientInterface interface {
 
 	// DeleteRepoRunner Remove an Actions runner
 	//
-	// Its running tasks are cancelled, and it can't fetch any more.
+	// Its running tasks are cancelled, and it can't fetch any more. With
+	// `if_idle`, it's removed only if it isn't running a task (409 if it is),
+	// as a scaler removes a runner it no longer needs.
 	//
 	// Corresponds with DELETE /repos/{owner}/{repo}/actions/runners/{runner_id} (the `DeleteRepoRunner` operationId).
-	DeleteRepoRunner(ctx context.Context, owner OwnerParam, repo RepoParam, runnerId RunnerIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+	DeleteRepoRunner(ctx context.Context, owner OwnerParam, repo RepoParam, runnerId RunnerIDParam, params *DeleteRepoRunnerParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListWorkflowRuns List the repo's workflow runs
 	//
@@ -26061,6 +26734,59 @@ type ClientInterface interface {
 	// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/usage (the `ReportRepoAgentTaskUsage` operationId).
 	ReportRepoAgentTaskUsage(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, body ReportRepoAgentTaskUsageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListRepoApprovalRules List a repository's approval rules
+	//
+	// By name. Each is checked on its own when a pull request merges, on top of the base's rulesets.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/approval-rules (the `ListRepoApprovalRules` operationId).
+	ListRepoApprovalRules(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateRepoApprovalRuleWithBody Make an approval rule
+	//
+	// A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org. At most 50 rules; 409 for a name the repository has.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/approval-rules (the `CreateRepoApprovalRule` operationId).
+	CreateRepoApprovalRuleWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateRepoApprovalRule Make an approval rule
+	//
+	// A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org. At most 50 rules; 409 for a name the repository has.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/approval-rules (the `CreateRepoApprovalRule` operationId).
+	CreateRepoApprovalRule(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoApprovalRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteRepoApprovalRule Delete an approval rule
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/approval-rules/{rule_id} (the `DeleteRepoApprovalRule` operationId).
+	DeleteRepoApprovalRule(ctx context.Context, owner OwnerParam, repo RepoParam, ruleId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetRepoApprovalRule Read an approval rule
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/approval-rules/{rule_id} (the `GetRepoApprovalRule` operationId).
+	GetRepoApprovalRule(ctx context.Context, owner OwnerParam, repo RepoParam, ruleId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateRepoApprovalRuleWithBody Change an approval rule
+	//
+	// Approvals already given count again under the rule as it is now; none is dismissed.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/approval-rules/{rule_id} (the `UpdateRepoApprovalRule` operationId).
+	UpdateRepoApprovalRuleWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, ruleId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateRepoApprovalRule Change an approval rule
+	//
+	// Approvals already given count again under the rule as it is now; none is dismissed.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/approval-rules/{rule_id} (the `UpdateRepoApprovalRule` operationId).
+	UpdateRepoApprovalRule(ctx context.Context, owner OwnerParam, repo RepoParam, ruleId openapi_types.UUID, body UpdateRepoApprovalRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetArchive Download the source at a ref
 	//
 	// The files of a branch, tag or commit as a tar.gz or zip archive, made
@@ -26247,7 +26973,8 @@ type ClientInterface interface {
 	// conclusion once completed, an output (a title, a Markdown summary and
 	// text) and annotations on lines of files. It is also a commit status of
 	// its name, so required status checks, the merge queue and auto-merge
-	// read it. Writes `status.created` to the outbox. 404 for a commit the
+	// read it. Writes `status.created` and `check_run.created` to the outbox
+	// (and `check_run.completed` for one created completed). 404 for a commit the
 	// repo doesn't have; 409 past 1000 statuses or annotations.
 	//
 	// Takes any type of body and a specified content type.
@@ -26261,7 +26988,8 @@ type ClientInterface interface {
 	// conclusion once completed, an output (a title, a Markdown summary and
 	// text) and annotations on lines of files. It is also a commit status of
 	// its name, so required status checks, the merge queue and auto-merge
-	// read it. Writes `status.created` to the outbox. 404 for a commit the
+	// read it. Writes `status.created` and `check_run.created` to the outbox
+	// (and `check_run.completed` for one created completed). 404 for a commit the
 	// repo doesn't have; 409 past 1000 statuses or annotations.
 	//
 	// Takes a body of the `application/json` content type.
@@ -26280,8 +27008,11 @@ type ClientInterface interface {
 	//
 	// Moves a check run on: its status, conclusion, output and links, and
 	// more annotations. Only its creator may; an Actions job's follows its
-	// job. Each update writes its commit status again. 403 for another's;
-	// 409 past 1000 annotations, or for one completed that would go back.
+	// job. Each update writes its commit status again, and the one that
+	// completes it `check_run.completed` (and `check_suite.completed` when
+	// it was the last of its creator's on the commit still going) to the
+	// outbox. 403 for another's; 409 past 1000 annotations, or for one
+	// completed that would go back.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -26292,8 +27023,11 @@ type ClientInterface interface {
 	//
 	// Moves a check run on: its status, conclusion, output and links, and
 	// more annotations. Only its creator may; an Actions job's follows its
-	// job. Each update writes its commit status again. 403 for another's;
-	// 409 past 1000 annotations, or for one completed that would go back.
+	// job. Each update writes its commit status again, and the one that
+	// completes it `check_run.completed` (and `check_suite.completed` when
+	// it was the last of its creator's on the commit still going) to the
+	// outbox. 403 for another's; 409 past 1000 annotations, or for one
+	// completed that would go back.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -26328,6 +27062,17 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/check-runs/{check_run_id}/reports (the `UploadCheckRunReport` operationId).
 	UploadCheckRunReportWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, params *UploadCheckRunReportParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RerequestCheckRun Ask for a check run again
+	//
+	// Asks whoever made a check run to run it again, as GitHub's re-run
+	// button does: writes `check_run.rerequested` to the outbox, which
+	// webhooks deliver and `on: check_run` workflows with that type run for.
+	// The run itself doesn't change; its creator posts a new one. An Actions
+	// job's run is 409 `actions_job`: rerun the job.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/check-runs/{check_run_id}/rerequest (the `RerequestCheckRun` operationId).
+	RerequestCheckRun(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListCollaborators List a repository's collaborators
 	//
@@ -26499,10 +27244,46 @@ type ClientInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/deployments (the `ListRepoDeployments` operationId).
 	ListRepoDeployments(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoDeploymentsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// CreateRepoDeploymentWithBody Make a deployment, for an outside tool
+	//
+	// GitHub's shape, for Argo CD, Flux, Spinnaker and scripts: a deployment of ref (a branch, a tag or a commit id) to environment, made unprotected if the repo has none by that name. It goes through the environment's protection as a job's does: refused (422) from a ref the environment doesn't take; waiting for its reviewers, wait timer and protection rules, if it has any, and taking no statuses until it's approved. auto_merge and required_contexts are accepted and ignored.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/deployments (the `CreateRepoDeployment` operationId).
+	CreateRepoDeploymentWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateRepoDeployment Make a deployment, for an outside tool
+	//
+	// GitHub's shape, for Argo CD, Flux, Spinnaker and scripts: a deployment of ref (a branch, a tag or a commit id) to environment, made unprotected if the repo has none by that name. It goes through the environment's protection as a job's does: refused (422) from a ref the environment doesn't take; waiting for its reviewers, wait timer and protection rules, if it has any, and taking no statuses until it's approved. auto_merge and required_contexts are accepted and ignored.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/deployments (the `CreateRepoDeployment` operationId).
+	CreateRepoDeployment(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoDeploymentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetRepoDeployment Get a deployment
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/deployments/{deployment_id} (the `GetRepoDeployment` operationId).
 	GetRepoDeployment(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AnswerDeploymentProtectionRuleWithBody Answer for a protection rule
+	//
+	// For the bot a protection rule of the deployment's environment names, with its own token: approve or reject the waiting deployment, once. This is the deployment_protection_rule event's callback. A rejection rejects the deployment, and fails its job. 403 for anyone the deployment didn't ask; 409 when it, or the rule's check, no longer waits.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/deployments/{deployment_id}/protection-rule (the `AnswerDeploymentProtectionRule` operationId).
+	AnswerDeploymentProtectionRuleWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AnswerDeploymentProtectionRule Answer for a protection rule
+	//
+	// For the bot a protection rule of the deployment's environment names, with its own token: approve or reject the waiting deployment, once. This is the deployment_protection_rule event's callback. A rejection rejects the deployment, and fails its job. 403 for anyone the deployment didn't ask; 409 when it, or the rule's check, no longer waits.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/deployments/{deployment_id}/protection-rule (the `AnswerDeploymentProtectionRule` operationId).
+	AnswerDeploymentProtectionRule(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, body AnswerDeploymentProtectionRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ReviewRepoDeploymentWithBody Approve or reject a waiting deployment
 	//
@@ -26521,6 +27302,31 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/deployments/{deployment_id}/review (the `ReviewRepoDeployment` operationId).
 	ReviewRepoDeployment(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, body ReviewRepoDeploymentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRepoDeploymentStatuses List a deployment's statuses
+	//
+	// Newest first. A job's are written as it moves; an outside deployment's are its tool's.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/deployments/{deployment_id}/statuses (the `ListRepoDeploymentStatuses` operationId).
+	ListRepoDeploymentStatuses(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, params *ListRepoDeploymentStatusesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateRepoDeploymentStatusWithBody Report on an outside deployment
+	//
+	// GitHub's shape. The deployment takes the status's state (queued and pending: approved; in_progress: running). A success makes the environment's earlier successful deployments inactive, unless auto_inactive is false or the deployment is transient. 409 while the deployment waits for its protection or was rejected, and for a job's deployment, whose statuses are the job's.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/deployments/{deployment_id}/statuses (the `CreateRepoDeploymentStatus` operationId).
+	CreateRepoDeploymentStatusWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateRepoDeploymentStatus Report on an outside deployment
+	//
+	// GitHub's shape. The deployment takes the status's state (queued and pending: approved; in_progress: running). A success makes the environment's earlier successful deployments inactive, unless auto_inactive is false or the deployment is transient. 409 while the deployment waits for its protection or was rejected, and for a job's deployment, whose statuses are the job's.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/deployments/{deployment_id}/statuses (the `CreateRepoDeploymentStatus` operationId).
+	CreateRepoDeploymentStatus(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, body CreateRepoDeploymentStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DispatchRepositoryWithBody Run the workflows for an outside event
 	//
@@ -26571,7 +27377,7 @@ type ClientInterface interface {
 
 	// PutRepoEnvironmentWithBody Make or change an environment
 	//
-	// Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, and the refs it may be deployed from (none: any). Reviewers must be able to read the repo; teams are the repo's org's.
+	// Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, the refs it may be deployed from (none: any), a wait timer, and protection rules: bots asked to approve or reject each deployment. Reviewers and bots must be able to read the repo; teams are the repo's org's, bots the org's or the enterprise's.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -26580,7 +27386,7 @@ type ClientInterface interface {
 
 	// PutRepoEnvironment Make or change an environment
 	//
-	// Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, and the refs it may be deployed from (none: any). Reviewers must be able to read the repo; teams are the repo's org's.
+	// Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, the refs it may be deployed from (none: any), a wait timer, and protection rules: bots asked to approve or reject each deployment. Reviewers and bots must be able to read the repo; teams are the repo's org's, bots the org's or the enterprise's.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -28487,6 +29293,17 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number} (the `UpdatePull` operationId).
 	UpdatePull(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body UpdatePullJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPullApprovalRules Get where a pull request stands with the approval rules
+	//
+	// Each of the repository's approval rules that applies to the pull
+	// request (its base branch is one of the rule's, and it changes a path
+	// the rule's paths match), with the approvals that count for it. One
+	// that isn't satisfied is a merge blocker of kind approval_rule. A
+	// closed or merged pull request has none.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/approval-rules (the `GetPullApprovalRules` operationId).
+	GetPullApprovalRules(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DisablePullAutoMerge Stop a pull request's auto-merge
 	//
@@ -34439,6 +35256,79 @@ func (c *Client) ListOrgRunners(ctx context.Context, org OrgParam, params *ListO
 	return c.Client.Do(req)
 }
 
+// GetOrgRunnerDemand How much work is waiting for the org's runners, for a scaler
+//
+// The org's repos' jobs that are queued or running, by their `runs-on`
+// label set, and the org's own runners by state. With `label`, only the
+// jobs a runner carrying those labels could take, and the runners that
+// carry them. A queued job is `held` while its concurrency group or its
+// deployment's approval keeps it from any runner. Poll it, or follow the
+// `workflow_job` webhook events, to scale one-job runners
+// (`createOrgJitRunner`).
+//
+// Corresponds with GET /orgs/{org}/actions/runners/demand (the `GetOrgRunnerDemand` operationId).
+func (c *Client) GetOrgRunnerDemand(ctx context.Context, org OrgParam, params *GetOrgRunnerDemandParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrgRunnerDemandRequest(c.Server, org, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgJitRunnerWithBody Make a one-job runner for the org, just in time
+//
+// The runner itself, not a registration token: ephemeral (it takes one
+// job), its labels pinned to these whatever it declares, and refused
+// unless it first connects before `start_within` seconds pass. Its
+// credential is shown this once, as the flags of `forgejo-runner one-job`
+// and as a `.runner` file for gitea-runner (`encoded_jit_config`). Remove
+// it with `deleteOrgRunner` and `if_idle` when it isn't needed. A scope has
+// at most 1000 that haven't started.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/actions/runners/generate-jitconfig (the `CreateOrgJitRunner` operationId).
+func (c *Client) CreateOrgJitRunnerWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgJitRunnerRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgJitRunner Make a one-job runner for the org, just in time
+//
+// The runner itself, not a registration token: ephemeral (it takes one
+// job), its labels pinned to these whatever it declares, and refused
+// unless it first connects before `start_within` seconds pass. Its
+// credential is shown this once, as the flags of `forgejo-runner one-job`
+// and as a `.runner` file for gitea-runner (`encoded_jit_config`). Remove
+// it with `deleteOrgRunner` and `if_idle` when it isn't needed. A scope has
+// at most 1000 that haven't started.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/actions/runners/generate-jitconfig (the `CreateOrgJitRunner` operationId).
+func (c *Client) CreateOrgJitRunner(ctx context.Context, org OrgParam, body CreateOrgJitRunnerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgJitRunnerRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // CreateOrgRunnerTokenWithBody Make a token that registers Actions runners for the org (for every repo in it)
 //
 // forgejo-runner and gitea-runner register with it (`register --token`),
@@ -34483,11 +35373,13 @@ func (c *Client) CreateOrgRunnerToken(ctx context.Context, org OrgParam, body Cr
 
 // DeleteOrgRunner Remove an Actions runner
 //
-// Its running tasks are cancelled, and it can't fetch any more.
+// Its running tasks are cancelled, and it can't fetch any more. With
+// `if_idle`, it's removed only if it isn't running a task (409 if it is),
+// as a scaler removes a runner it no longer needs.
 //
 // Corresponds with DELETE /orgs/{org}/actions/runners/{runner_id} (the `DeleteOrgRunner` operationId).
-func (c *Client) DeleteOrgRunner(ctx context.Context, org OrgParam, runnerId RunnerIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewDeleteOrgRunnerRequest(c.Server, org, runnerId)
+func (c *Client) DeleteOrgRunner(ctx context.Context, org OrgParam, runnerId RunnerIDParam, params *DeleteOrgRunnerParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOrgRunnerRequest(c.Server, org, runnerId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -39897,11 +40789,116 @@ func (c *Client) StreamJobLogs(ctx context.Context, owner OwnerParam, repo RepoP
 	return c.Client.Do(req)
 }
 
+// LintWorkflowWithBody Check a workflow before it's pushed
+//
+// Reads a workflow file as a run would be planned from it, with the same
+// parser, and says what's wrong, by line and column: YAML syntax, keys
+// no workflow has, events Hagane never fires and filters they don't
+// take, needs on jobs that aren't there, expressions that don't parse
+// or name no context, calls whose inputs or secrets don't match the
+// workflow called (read at ref), and what a run's trust wouldn't give
+// it. Nothing is stored or run; only the check is audited.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/lint (the `LintWorkflow` operationId).
+func (c *Client) LintWorkflowWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLintWorkflowRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// LintWorkflow Check a workflow before it's pushed
+//
+// Reads a workflow file as a run would be planned from it, with the same
+// parser, and says what's wrong, by line and column: YAML syntax, keys
+// no workflow has, events Hagane never fires and filters they don't
+// take, needs on jobs that aren't there, expressions that don't parse
+// or name no context, calls whose inputs or secrets don't match the
+// workflow called (read at ref), and what a run's trust wouldn't give
+// it. Nothing is stored or run; only the check is audited.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/lint (the `LintWorkflow` operationId).
+func (c *Client) LintWorkflow(ctx context.Context, owner OwnerParam, repo RepoParam, body LintWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLintWorkflowRequest(c.Server, owner, repo, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListRepoRunners List the repo's Actions runners
 //
 // Corresponds with GET /repos/{owner}/{repo}/actions/runners (the `ListRepoRunners` operationId).
 func (c *Client) ListRepoRunners(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoRunnersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListRepoRunnersRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetRepoRunnerDemand How much work is waiting for the repo's runners, for a scaler
+//
+// As `getOrgRunnerDemand`, for the repo's jobs and its own runners.
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/runners/demand (the `GetRepoRunnerDemand` operationId).
+func (c *Client) GetRepoRunnerDemand(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetRepoRunnerDemandParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRepoRunnerDemandRequest(c.Server, owner, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateRepoJitRunnerWithBody Make a one-job runner for the repo, just in time
+//
+// As `createOrgJitRunner`, for a runner of the repo's own.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runners/generate-jitconfig (the `CreateRepoJitRunner` operationId).
+func (c *Client) CreateRepoJitRunnerWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateRepoJitRunnerRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateRepoJitRunner Make a one-job runner for the repo, just in time
+//
+// As `createOrgJitRunner`, for a runner of the repo's own.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runners/generate-jitconfig (the `CreateRepoJitRunner` operationId).
+func (c *Client) CreateRepoJitRunner(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoJitRunnerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateRepoJitRunnerRequest(c.Server, owner, repo, body)
 	if err != nil {
 		return nil, err
 	}
@@ -39956,11 +40953,13 @@ func (c *Client) CreateRepoRunnerToken(ctx context.Context, owner OwnerParam, re
 
 // DeleteRepoRunner Remove an Actions runner
 //
-// Its running tasks are cancelled, and it can't fetch any more.
+// Its running tasks are cancelled, and it can't fetch any more. With
+// `if_idle`, it's removed only if it isn't running a task (409 if it is),
+// as a scaler removes a runner it no longer needs.
 //
 // Corresponds with DELETE /repos/{owner}/{repo}/actions/runners/{runner_id} (the `DeleteRepoRunner` operationId).
-func (c *Client) DeleteRepoRunner(ctx context.Context, owner OwnerParam, repo RepoParam, runnerId RunnerIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewDeleteRepoRunnerRequest(c.Server, owner, repo, runnerId)
+func (c *Client) DeleteRepoRunner(ctx context.Context, owner OwnerParam, repo RepoParam, runnerId RunnerIDParam, params *DeleteRepoRunnerParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteRepoRunnerRequest(c.Server, owner, repo, runnerId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -40709,6 +41708,129 @@ func (c *Client) ReportRepoAgentTaskUsage(ctx context.Context, owner OwnerParam,
 	return c.Client.Do(req)
 }
 
+// ListRepoApprovalRules List a repository's approval rules
+//
+// By name. Each is checked on its own when a pull request merges, on top of the base's rulesets.
+//
+// Corresponds with GET /repos/{owner}/{repo}/approval-rules (the `ListRepoApprovalRules` operationId).
+func (c *Client) ListRepoApprovalRules(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRepoApprovalRulesRequest(c.Server, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateRepoApprovalRuleWithBody Make an approval rule
+//
+// A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org. At most 50 rules; 409 for a name the repository has.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/approval-rules (the `CreateRepoApprovalRule` operationId).
+func (c *Client) CreateRepoApprovalRuleWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateRepoApprovalRuleRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateRepoApprovalRule Make an approval rule
+//
+// A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org. At most 50 rules; 409 for a name the repository has.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/approval-rules (the `CreateRepoApprovalRule` operationId).
+func (c *Client) CreateRepoApprovalRule(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoApprovalRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateRepoApprovalRuleRequest(c.Server, owner, repo, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteRepoApprovalRule Delete an approval rule
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/approval-rules/{rule_id} (the `DeleteRepoApprovalRule` operationId).
+func (c *Client) DeleteRepoApprovalRule(ctx context.Context, owner OwnerParam, repo RepoParam, ruleId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteRepoApprovalRuleRequest(c.Server, owner, repo, ruleId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetRepoApprovalRule Read an approval rule
+//
+// Corresponds with GET /repos/{owner}/{repo}/approval-rules/{rule_id} (the `GetRepoApprovalRule` operationId).
+func (c *Client) GetRepoApprovalRule(ctx context.Context, owner OwnerParam, repo RepoParam, ruleId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRepoApprovalRuleRequest(c.Server, owner, repo, ruleId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateRepoApprovalRuleWithBody Change an approval rule
+//
+// Approvals already given count again under the rule as it is now; none is dismissed.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/approval-rules/{rule_id} (the `UpdateRepoApprovalRule` operationId).
+func (c *Client) UpdateRepoApprovalRuleWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, ruleId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateRepoApprovalRuleRequestWithBody(c.Server, owner, repo, ruleId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateRepoApprovalRule Change an approval rule
+//
+// Approvals already given count again under the rule as it is now; none is dismissed.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/approval-rules/{rule_id} (the `UpdateRepoApprovalRule` operationId).
+func (c *Client) UpdateRepoApprovalRule(ctx context.Context, owner OwnerParam, repo RepoParam, ruleId openapi_types.UUID, body UpdateRepoApprovalRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateRepoApprovalRuleRequest(c.Server, owner, repo, ruleId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetArchive Download the source at a ref
 //
 // The files of a branch, tag or commit as a tar.gz or zip archive, made
@@ -41125,7 +42247,8 @@ func (c *Client) SyncForkBranch(ctx context.Context, owner OwnerParam, repo Repo
 // conclusion once completed, an output (a title, a Markdown summary and
 // text) and annotations on lines of files. It is also a commit status of
 // its name, so required status checks, the merge queue and auto-merge
-// read it. Writes `status.created` to the outbox. 404 for a commit the
+// read it. Writes `status.created` and `check_run.created` to the outbox
+// (and `check_run.completed` for one created completed). 404 for a commit the
 // repo doesn't have; 409 past 1000 statuses or annotations.
 //
 // Takes any type of body and a specified content type.
@@ -41149,7 +42272,8 @@ func (c *Client) CreateCheckRunWithBody(ctx context.Context, owner OwnerParam, r
 // conclusion once completed, an output (a title, a Markdown summary and
 // text) and annotations on lines of files. It is also a commit status of
 // its name, so required status checks, the merge queue and auto-merge
-// read it. Writes `status.created` to the outbox. 404 for a commit the
+// read it. Writes `status.created` and `check_run.created` to the outbox
+// (and `check_run.completed` for one created completed). 404 for a commit the
 // repo doesn't have; 409 past 1000 statuses or annotations.
 //
 // Takes a body of the `application/json` content type.
@@ -41188,8 +42312,11 @@ func (c *Client) GetCheckRun(ctx context.Context, owner OwnerParam, repo RepoPar
 //
 // Moves a check run on: its status, conclusion, output and links, and
 // more annotations. Only its creator may; an Actions job's follows its
-// job. Each update writes its commit status again. 403 for another's;
-// 409 past 1000 annotations, or for one completed that would go back.
+// job. Each update writes its commit status again, and the one that
+// completes it `check_run.completed` (and `check_suite.completed` when
+// it was the last of its creator's on the commit still going) to the
+// outbox. 403 for another's; 409 past 1000 annotations, or for one
+// completed that would go back.
 //
 // Takes any type of body and a specified content type.
 //
@@ -41210,8 +42337,11 @@ func (c *Client) UpdateCheckRunWithBody(ctx context.Context, owner OwnerParam, r
 //
 // Moves a check run on: its status, conclusion, output and links, and
 // more annotations. Only its creator may; an Actions job's follows its
-// job. Each update writes its commit status again. 403 for another's;
-// 409 past 1000 annotations, or for one completed that would go back.
+// job. Each update writes its commit status again, and the one that
+// completes it `check_run.completed` (and `check_suite.completed` when
+// it was the last of its creator's on the commit still going) to the
+// outbox. 403 for another's; 409 past 1000 annotations, or for one
+// completed that would go back.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -41277,6 +42407,27 @@ func (c *Client) ListCheckRunReports(ctx context.Context, owner OwnerParam, repo
 // Corresponds with POST /repos/{owner}/{repo}/check-runs/{check_run_id}/reports (the `UploadCheckRunReport` operationId).
 func (c *Client) UploadCheckRunReportWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, params *UploadCheckRunReportParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUploadCheckRunReportRequestWithBody(c.Server, owner, repo, checkRunId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RerequestCheckRun Ask for a check run again
+//
+// Asks whoever made a check run to run it again, as GitHub's re-run
+// button does: writes `check_run.rerequested` to the outbox, which
+// webhooks deliver and `on: check_run` workflows with that type run for.
+// The run itself doesn't change; its creator posts a new one. An Actions
+// job's run is 409 `actions_job`: rerun the job.
+//
+// Corresponds with POST /repos/{owner}/{repo}/check-runs/{check_run_id}/rerequest (the `RerequestCheckRun` operationId).
+func (c *Client) RerequestCheckRun(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRerequestCheckRunRequest(c.Server, owner, repo, checkRunId)
 	if err != nil {
 		return nil, err
 	}
@@ -41637,11 +42788,87 @@ func (c *Client) ListRepoDeployments(ctx context.Context, owner OwnerParam, repo
 	return c.Client.Do(req)
 }
 
+// CreateRepoDeploymentWithBody Make a deployment, for an outside tool
+//
+// GitHub's shape, for Argo CD, Flux, Spinnaker and scripts: a deployment of ref (a branch, a tag or a commit id) to environment, made unprotected if the repo has none by that name. It goes through the environment's protection as a job's does: refused (422) from a ref the environment doesn't take; waiting for its reviewers, wait timer and protection rules, if it has any, and taking no statuses until it's approved. auto_merge and required_contexts are accepted and ignored.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/deployments (the `CreateRepoDeployment` operationId).
+func (c *Client) CreateRepoDeploymentWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateRepoDeploymentRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateRepoDeployment Make a deployment, for an outside tool
+//
+// GitHub's shape, for Argo CD, Flux, Spinnaker and scripts: a deployment of ref (a branch, a tag or a commit id) to environment, made unprotected if the repo has none by that name. It goes through the environment's protection as a job's does: refused (422) from a ref the environment doesn't take; waiting for its reviewers, wait timer and protection rules, if it has any, and taking no statuses until it's approved. auto_merge and required_contexts are accepted and ignored.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/deployments (the `CreateRepoDeployment` operationId).
+func (c *Client) CreateRepoDeployment(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoDeploymentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateRepoDeploymentRequest(c.Server, owner, repo, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetRepoDeployment Get a deployment
 //
 // Corresponds with GET /repos/{owner}/{repo}/deployments/{deployment_id} (the `GetRepoDeployment` operationId).
 func (c *Client) GetRepoDeployment(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetRepoDeploymentRequest(c.Server, owner, repo, deploymentId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AnswerDeploymentProtectionRuleWithBody Answer for a protection rule
+//
+// For the bot a protection rule of the deployment's environment names, with its own token: approve or reject the waiting deployment, once. This is the deployment_protection_rule event's callback. A rejection rejects the deployment, and fails its job. 403 for anyone the deployment didn't ask; 409 when it, or the rule's check, no longer waits.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/deployments/{deployment_id}/protection-rule (the `AnswerDeploymentProtectionRule` operationId).
+func (c *Client) AnswerDeploymentProtectionRuleWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAnswerDeploymentProtectionRuleRequestWithBody(c.Server, owner, repo, deploymentId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AnswerDeploymentProtectionRule Answer for a protection rule
+//
+// For the bot a protection rule of the deployment's environment names, with its own token: approve or reject the waiting deployment, once. This is the deployment_protection_rule event's callback. A rejection rejects the deployment, and fails its job. 403 for anyone the deployment didn't ask; 409 when it, or the rule's check, no longer waits.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/deployments/{deployment_id}/protection-rule (the `AnswerDeploymentProtectionRule` operationId).
+func (c *Client) AnswerDeploymentProtectionRule(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, body AnswerDeploymentProtectionRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAnswerDeploymentProtectionRuleRequest(c.Server, owner, repo, deploymentId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -41680,6 +42907,61 @@ func (c *Client) ReviewRepoDeploymentWithBody(ctx context.Context, owner OwnerPa
 // Corresponds with POST /repos/{owner}/{repo}/deployments/{deployment_id}/review (the `ReviewRepoDeployment` operationId).
 func (c *Client) ReviewRepoDeployment(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, body ReviewRepoDeploymentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewReviewRepoDeploymentRequest(c.Server, owner, repo, deploymentId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRepoDeploymentStatuses List a deployment's statuses
+//
+// Newest first. A job's are written as it moves; an outside deployment's are its tool's.
+//
+// Corresponds with GET /repos/{owner}/{repo}/deployments/{deployment_id}/statuses (the `ListRepoDeploymentStatuses` operationId).
+func (c *Client) ListRepoDeploymentStatuses(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, params *ListRepoDeploymentStatusesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRepoDeploymentStatusesRequest(c.Server, owner, repo, deploymentId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateRepoDeploymentStatusWithBody Report on an outside deployment
+//
+// GitHub's shape. The deployment takes the status's state (queued and pending: approved; in_progress: running). A success makes the environment's earlier successful deployments inactive, unless auto_inactive is false or the deployment is transient. 409 while the deployment waits for its protection or was rejected, and for a job's deployment, whose statuses are the job's.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/deployments/{deployment_id}/statuses (the `CreateRepoDeploymentStatus` operationId).
+func (c *Client) CreateRepoDeploymentStatusWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateRepoDeploymentStatusRequestWithBody(c.Server, owner, repo, deploymentId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateRepoDeploymentStatus Report on an outside deployment
+//
+// GitHub's shape. The deployment takes the status's state (queued and pending: approved; in_progress: running). A success makes the environment's earlier successful deployments inactive, unless auto_inactive is false or the deployment is transient. 409 while the deployment waits for its protection or was rejected, and for a job's deployment, whose statuses are the job's.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/deployments/{deployment_id}/statuses (the `CreateRepoDeploymentStatus` operationId).
+func (c *Client) CreateRepoDeploymentStatus(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, body CreateRepoDeploymentStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateRepoDeploymentStatusRequest(c.Server, owner, repo, deploymentId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -41789,7 +43071,7 @@ func (c *Client) GetRepoEnvironment(ctx context.Context, owner OwnerParam, repo 
 
 // PutRepoEnvironmentWithBody Make or change an environment
 //
-// Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, and the refs it may be deployed from (none: any). Reviewers must be able to read the repo; teams are the repo's org's.
+// Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, the refs it may be deployed from (none: any), a wait timer, and protection rules: bots asked to approve or reject each deployment. Reviewers and bots must be able to read the repo; teams are the repo's org's, bots the org's or the enterprise's.
 //
 // Takes any type of body and a specified content type.
 //
@@ -41808,7 +43090,7 @@ func (c *Client) PutRepoEnvironmentWithBody(ctx context.Context, owner OwnerPara
 
 // PutRepoEnvironment Make or change an environment
 //
-// Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, and the refs it may be deployed from (none: any). Reviewers must be able to read the repo; teams are the repo's org's.
+// Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, the refs it may be deployed from (none: any), a wait timer, and protection rules: bots asked to approve or reject each deployment. Reviewers and bots must be able to read the repo; teams are the repo's org's, bots the org's or the enterprise's.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -45766,6 +47048,27 @@ func (c *Client) UpdatePullWithBody(ctx context.Context, owner OwnerParam, repo 
 // Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number} (the `UpdatePull` operationId).
 func (c *Client) UpdatePull(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body UpdatePullJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdatePullRequest(c.Server, owner, repo, number, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPullApprovalRules Get where a pull request stands with the approval rules
+//
+// Each of the repository's approval rules that applies to the pull
+// request (its base branch is one of the rule's, and it changes a path
+// the rule's paths match), with the approvals that count for it. One
+// that isn't satisfied is a merge blocker of kind approval_rule. A
+// closed or merged pull request has none.
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/approval-rules (the `GetPullApprovalRules` operationId).
+func (c *Client) GetPullApprovalRules(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPullApprovalRulesRequest(c.Server, owner, repo, number)
 	if err != nil {
 		return nil, err
 	}
@@ -57348,6 +58651,126 @@ func NewListOrgRunnersRequest(server string, org OrgParam, params *ListOrgRunner
 	return req, nil
 }
 
+// NewGetOrgRunnerDemandRequest constructs an http.Request for the GetOrgRunnerDemand method
+func NewGetOrgRunnerDemandRequest(server string, org OrgParam, params *GetOrgRunnerDemandParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/actions/runners/demand"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Class != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "class", *params.Class, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Label != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "label", *params.Label, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateOrgJitRunnerRequest calls the generic CreateOrgJitRunner builder with application/json body
+func NewCreateOrgJitRunnerRequest(server string, org OrgParam, body CreateOrgJitRunnerJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateOrgJitRunnerRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewCreateOrgJitRunnerRequestWithBody constructs an http.Request for the CreateOrgJitRunner method, with any body, and a specified content type
+func NewCreateOrgJitRunnerRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/actions/runners/generate-jitconfig"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewCreateOrgRunnerTokenRequest calls the generic CreateOrgRunnerToken builder with application/json body
 func NewCreateOrgRunnerTokenRequest(server string, org OrgParam, body CreateOrgRunnerTokenJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -57396,7 +58819,7 @@ func NewCreateOrgRunnerTokenRequestWithBody(server string, org OrgParam, content
 }
 
 // NewDeleteOrgRunnerRequest constructs an http.Request for the DeleteOrgRunner method
-func NewDeleteOrgRunnerRequest(server string, org OrgParam, runnerId RunnerIDParam) (*http.Request, error) {
+func NewDeleteOrgRunnerRequest(server string, org OrgParam, runnerId RunnerIDParam, params *DeleteOrgRunnerParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -57426,6 +58849,33 @@ func NewDeleteOrgRunnerRequest(server string, org OrgParam, runnerId RunnerIDPar
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.IfIdle != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "if_idle", *params.IfIdle, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
@@ -68746,6 +70196,60 @@ func NewStreamJobLogsRequest(server string, owner OwnerParam, repo RepoParam, jo
 	return req, nil
 }
 
+// NewLintWorkflowRequest calls the generic LintWorkflow builder with application/json body
+func NewLintWorkflowRequest(server string, owner OwnerParam, repo RepoParam, body LintWorkflowJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewLintWorkflowRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewLintWorkflowRequestWithBody constructs an http.Request for the LintWorkflow method, with any body, and a specified content type
+func NewLintWorkflowRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/lint"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListRepoRunnersRequest constructs an http.Request for the ListRepoRunners method
 func NewListRepoRunnersRequest(server string, owner OwnerParam, repo RepoParam, params *ListRepoRunnersParams) (*http.Request, error) {
 	var err error
@@ -68826,6 +70330,140 @@ func NewListRepoRunnersRequest(server string, owner OwnerParam, repo RepoParam, 
 	return req, nil
 }
 
+// NewGetRepoRunnerDemandRequest constructs an http.Request for the GetRepoRunnerDemand method
+func NewGetRepoRunnerDemandRequest(server string, owner OwnerParam, repo RepoParam, params *GetRepoRunnerDemandParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/runners/demand"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Class != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "class", *params.Class, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Label != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "label", *params.Label, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateRepoJitRunnerRequest calls the generic CreateRepoJitRunner builder with application/json body
+func NewCreateRepoJitRunnerRequest(server string, owner OwnerParam, repo RepoParam, body CreateRepoJitRunnerJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateRepoJitRunnerRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewCreateRepoJitRunnerRequestWithBody constructs an http.Request for the CreateRepoJitRunner method, with any body, and a specified content type
+func NewCreateRepoJitRunnerRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/runners/generate-jitconfig"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewCreateRepoRunnerTokenRequest calls the generic CreateRepoRunnerToken builder with application/json body
 func NewCreateRepoRunnerTokenRequest(server string, owner OwnerParam, repo RepoParam, body CreateRepoRunnerTokenJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -68881,7 +70519,7 @@ func NewCreateRepoRunnerTokenRequestWithBody(server string, owner OwnerParam, re
 }
 
 // NewDeleteRepoRunnerRequest constructs an http.Request for the DeleteRepoRunner method
-func NewDeleteRepoRunnerRequest(server string, owner OwnerParam, repo RepoParam, runnerId RunnerIDParam) (*http.Request, error) {
+func NewDeleteRepoRunnerRequest(server string, owner OwnerParam, repo RepoParam, runnerId RunnerIDParam, params *DeleteRepoRunnerParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -68918,6 +70556,33 @@ func NewDeleteRepoRunnerRequest(server string, owner OwnerParam, repo RepoParam,
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.IfIdle != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "if_idle", *params.IfIdle, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
@@ -70754,6 +72419,258 @@ func NewReportRepoAgentTaskUsageRequestWithBody(server string, owner OwnerParam,
 	return req, nil
 }
 
+// NewListRepoApprovalRulesRequest constructs an http.Request for the ListRepoApprovalRules method
+func NewListRepoApprovalRulesRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/approval-rules"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateRepoApprovalRuleRequest calls the generic CreateRepoApprovalRule builder with application/json body
+func NewCreateRepoApprovalRuleRequest(server string, owner OwnerParam, repo RepoParam, body CreateRepoApprovalRuleJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateRepoApprovalRuleRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewCreateRepoApprovalRuleRequestWithBody constructs an http.Request for the CreateRepoApprovalRule method, with any body, and a specified content type
+func NewCreateRepoApprovalRuleRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/approval-rules"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteRepoApprovalRuleRequest constructs an http.Request for the DeleteRepoApprovalRule method
+func NewDeleteRepoApprovalRuleRequest(server string, owner OwnerParam, repo RepoParam, ruleId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "rule_id", ruleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/approval-rules/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetRepoApprovalRuleRequest constructs an http.Request for the GetRepoApprovalRule method
+func NewGetRepoApprovalRuleRequest(server string, owner OwnerParam, repo RepoParam, ruleId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "rule_id", ruleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/approval-rules/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateRepoApprovalRuleRequest calls the generic UpdateRepoApprovalRule builder with application/json body
+func NewUpdateRepoApprovalRuleRequest(server string, owner OwnerParam, repo RepoParam, ruleId openapi_types.UUID, body UpdateRepoApprovalRuleJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateRepoApprovalRuleRequestWithBody(server, owner, repo, ruleId, "application/json", bodyReader)
+}
+
+// NewUpdateRepoApprovalRuleRequestWithBody constructs an http.Request for the UpdateRepoApprovalRule method, with any body, and a specified content type
+func NewUpdateRepoApprovalRuleRequestWithBody(server string, owner OwnerParam, repo RepoParam, ruleId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "rule_id", ruleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/approval-rules/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetArchiveRequest constructs an http.Request for the GetArchive method
 func NewGetArchiveRequest(server string, owner OwnerParam, repo RepoParam, params *GetArchiveParams) (*http.Request, error) {
 	var err error
@@ -72425,6 +74342,54 @@ func NewUploadCheckRunReportRequestWithBody(server string, owner OwnerParam, rep
 	return req, nil
 }
 
+// NewRerequestCheckRunRequest constructs an http.Request for the RerequestCheckRun method
+func NewRerequestCheckRunRequest(server string, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "check_run_id", checkRunId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/check-runs/" + pathParam2 + "/rerequest"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListCollaboratorsRequest constructs an http.Request for the ListCollaborators method
 func NewListCollaboratorsRequest(server string, owner OwnerParam, repo RepoParam, params *ListCollaboratorsParams) (*http.Request, error) {
 	var err error
@@ -73490,6 +75455,60 @@ func NewListRepoDeploymentsRequest(server string, owner OwnerParam, repo RepoPar
 	return req, nil
 }
 
+// NewCreateRepoDeploymentRequest calls the generic CreateRepoDeployment builder with application/json body
+func NewCreateRepoDeploymentRequest(server string, owner OwnerParam, repo RepoParam, body CreateRepoDeploymentJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateRepoDeploymentRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewCreateRepoDeploymentRequestWithBody constructs an http.Request for the CreateRepoDeployment method, with any body, and a specified content type
+func NewCreateRepoDeploymentRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/deployments"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetRepoDeploymentRequest constructs an http.Request for the GetRepoDeployment method
 func NewGetRepoDeploymentRequest(server string, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam) (*http.Request, error) {
 	var err error
@@ -73538,6 +75557,67 @@ func NewGetRepoDeploymentRequest(server string, owner OwnerParam, repo RepoParam
 	return req, nil
 }
 
+// NewAnswerDeploymentProtectionRuleRequest calls the generic AnswerDeploymentProtectionRule builder with application/json body
+func NewAnswerDeploymentProtectionRuleRequest(server string, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, body AnswerDeploymentProtectionRuleJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAnswerDeploymentProtectionRuleRequestWithBody(server, owner, repo, deploymentId, "application/json", bodyReader)
+}
+
+// NewAnswerDeploymentProtectionRuleRequestWithBody constructs an http.Request for the AnswerDeploymentProtectionRule method, with any body, and a specified content type
+func NewAnswerDeploymentProtectionRuleRequestWithBody(server string, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "deployment_id", deploymentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/deployments/" + pathParam2 + "/protection-rule"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewReviewRepoDeploymentRequest calls the generic ReviewRepoDeployment builder with application/json body
 func NewReviewRepoDeploymentRequest(server string, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, body ReviewRepoDeploymentJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -73580,6 +75660,154 @@ func NewReviewRepoDeploymentRequestWithBody(server string, owner OwnerParam, rep
 	}
 
 	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/deployments/" + pathParam2 + "/review"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListRepoDeploymentStatusesRequest constructs an http.Request for the ListRepoDeploymentStatuses method
+func NewListRepoDeploymentStatusesRequest(server string, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, params *ListRepoDeploymentStatusesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "deployment_id", deploymentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/deployments/" + pathParam2 + "/statuses"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateRepoDeploymentStatusRequest calls the generic CreateRepoDeploymentStatus builder with application/json body
+func NewCreateRepoDeploymentStatusRequest(server string, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, body CreateRepoDeploymentStatusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateRepoDeploymentStatusRequestWithBody(server, owner, repo, deploymentId, "application/json", bodyReader)
+}
+
+// NewCreateRepoDeploymentStatusRequestWithBody constructs an http.Request for the CreateRepoDeploymentStatus method, with any body, and a specified content type
+func NewCreateRepoDeploymentStatusRequestWithBody(server string, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "deployment_id", deploymentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/deployments/" + pathParam2 + "/statuses"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -85906,6 +88134,54 @@ func NewUpdatePullRequestWithBody(server string, owner OwnerParam, repo RepoPara
 	return req, nil
 }
 
+// NewGetPullApprovalRulesRequest constructs an http.Request for the GetPullApprovalRules method
+func NewGetPullApprovalRulesRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/approval-rules"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewDisablePullAutoMergeRequest constructs an http.Request for the DisablePullAutoMerge method
 func NewDisablePullAutoMergeRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam) (*http.Request, error) {
 	var err error
@@ -96574,6 +98850,51 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /orgs/{org}/actions/runners (the `ListOrgRunners` operationId).
 	ListOrgRunnersWithResponse(ctx context.Context, org OrgParam, params *ListOrgRunnersParams, reqEditors ...RequestEditorFn) (*ListOrgRunnersResponse, error)
 
+	// GetOrgRunnerDemandWithResponse How much work is waiting for the org's runners, for a scaler
+	//
+	// The org's repos' jobs that are queued or running, by their `runs-on`
+	// label set, and the org's own runners by state. With `label`, only the
+	// jobs a runner carrying those labels could take, and the runners that
+	// carry them. A queued job is `held` while its concurrency group or its
+	// deployment's approval keeps it from any runner. Poll it, or follow the
+	// `workflow_job` webhook events, to scale one-job runners
+	// (`createOrgJitRunner`).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/actions/runners/demand (the `GetOrgRunnerDemand` operationId).
+	GetOrgRunnerDemandWithResponse(ctx context.Context, org OrgParam, params *GetOrgRunnerDemandParams, reqEditors ...RequestEditorFn) (*GetOrgRunnerDemandResponse, error)
+
+	// CreateOrgJitRunnerWithBodyWithResponse Make a one-job runner for the org, just in time
+	//
+	// The runner itself, not a registration token: ephemeral (it takes one
+	// job), its labels pinned to these whatever it declares, and refused
+	// unless it first connects before `start_within` seconds pass. Its
+	// credential is shown this once, as the flags of `forgejo-runner one-job`
+	// and as a `.runner` file for gitea-runner (`encoded_jit_config`). Remove
+	// it with `deleteOrgRunner` and `if_idle` when it isn't needed. A scope has
+	// at most 1000 that haven't started.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/actions/runners/generate-jitconfig (the `CreateOrgJitRunner` operationId).
+	CreateOrgJitRunnerWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgJitRunnerResponse, error)
+
+	// CreateOrgJitRunnerWithResponse Make a one-job runner for the org, just in time
+	//
+	// The runner itself, not a registration token: ephemeral (it takes one
+	// job), its labels pinned to these whatever it declares, and refused
+	// unless it first connects before `start_within` seconds pass. Its
+	// credential is shown this once, as the flags of `forgejo-runner one-job`
+	// and as a `.runner` file for gitea-runner (`encoded_jit_config`). Remove
+	// it with `deleteOrgRunner` and `if_idle` when it isn't needed. A scope has
+	// at most 1000 that haven't started.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/actions/runners/generate-jitconfig (the `CreateOrgJitRunner` operationId).
+	CreateOrgJitRunnerWithResponse(ctx context.Context, org OrgParam, body CreateOrgJitRunnerJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgJitRunnerResponse, error)
+
 	// CreateOrgRunnerTokenWithBodyWithResponse Make a token that registers Actions runners for the org (for every repo in it)
 	//
 	// forgejo-runner and gitea-runner register with it (`register --token`),
@@ -96598,12 +98919,14 @@ type ClientWithResponsesInterface interface {
 
 	// DeleteOrgRunnerWithResponse Remove an Actions runner
 	//
-	// Its running tasks are cancelled, and it can't fetch any more.
+	// Its running tasks are cancelled, and it can't fetch any more. With
+	// `if_idle`, it's removed only if it isn't running a task (409 if it is),
+	// as a scaler removes a runner it no longer needs.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with DELETE /orgs/{org}/actions/runners/{runner_id} (the `DeleteOrgRunner` operationId).
-	DeleteOrgRunnerWithResponse(ctx context.Context, org OrgParam, runnerId RunnerIDParam, reqEditors ...RequestEditorFn) (*DeleteOrgRunnerResponse, error)
+	DeleteOrgRunnerWithResponse(ctx context.Context, org OrgParam, runnerId RunnerIDParam, params *DeleteOrgRunnerParams, reqEditors ...RequestEditorFn) (*DeleteOrgRunnerResponse, error)
 
 	// ListOrgSecretsWithResponse List the org's (every repo's) Actions secrets
 	//
@@ -99368,12 +101691,69 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs/stream (the `StreamJobLogs` operationId).
 	StreamJobLogsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, jobId JobIDParam, params *StreamJobLogsParams, reqEditors ...RequestEditorFn) (*StreamJobLogsResponse, error)
 
+	// LintWorkflowWithBodyWithResponse Check a workflow before it's pushed
+	//
+	// Reads a workflow file as a run would be planned from it, with the same
+	// parser, and says what's wrong, by line and column: YAML syntax, keys
+	// no workflow has, events Hagane never fires and filters they don't
+	// take, needs on jobs that aren't there, expressions that don't parse
+	// or name no context, calls whose inputs or secrets don't match the
+	// workflow called (read at ref), and what a run's trust wouldn't give
+	// it. Nothing is stored or run; only the check is audited.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/lint (the `LintWorkflow` operationId).
+	LintWorkflowWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LintWorkflowResponse, error)
+
+	// LintWorkflowWithResponse Check a workflow before it's pushed
+	//
+	// Reads a workflow file as a run would be planned from it, with the same
+	// parser, and says what's wrong, by line and column: YAML syntax, keys
+	// no workflow has, events Hagane never fires and filters they don't
+	// take, needs on jobs that aren't there, expressions that don't parse
+	// or name no context, calls whose inputs or secrets don't match the
+	// workflow called (read at ref), and what a run's trust wouldn't give
+	// it. Nothing is stored or run; only the check is audited.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/lint (the `LintWorkflow` operationId).
+	LintWorkflowWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body LintWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*LintWorkflowResponse, error)
+
 	// ListRepoRunnersWithResponse List the repo's Actions runners
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/actions/runners (the `ListRepoRunners` operationId).
 	ListRepoRunnersWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoRunnersParams, reqEditors ...RequestEditorFn) (*ListRepoRunnersResponse, error)
+
+	// GetRepoRunnerDemandWithResponse How much work is waiting for the repo's runners, for a scaler
+	//
+	// As `getOrgRunnerDemand`, for the repo's jobs and its own runners.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/runners/demand (the `GetRepoRunnerDemand` operationId).
+	GetRepoRunnerDemandWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetRepoRunnerDemandParams, reqEditors ...RequestEditorFn) (*GetRepoRunnerDemandResponse, error)
+
+	// CreateRepoJitRunnerWithBodyWithResponse Make a one-job runner for the repo, just in time
+	//
+	// As `createOrgJitRunner`, for a runner of the repo's own.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runners/generate-jitconfig (the `CreateRepoJitRunner` operationId).
+	CreateRepoJitRunnerWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRepoJitRunnerResponse, error)
+
+	// CreateRepoJitRunnerWithResponse Make a one-job runner for the repo, just in time
+	//
+	// As `createOrgJitRunner`, for a runner of the repo's own.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runners/generate-jitconfig (the `CreateRepoJitRunner` operationId).
+	CreateRepoJitRunnerWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoJitRunnerJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRepoJitRunnerResponse, error)
 
 	// CreateRepoRunnerTokenWithBodyWithResponse Make a token that registers Actions runners for the repo
 	//
@@ -99399,12 +101779,14 @@ type ClientWithResponsesInterface interface {
 
 	// DeleteRepoRunnerWithResponse Remove an Actions runner
 	//
-	// Its running tasks are cancelled, and it can't fetch any more.
+	// Its running tasks are cancelled, and it can't fetch any more. With
+	// `if_idle`, it's removed only if it isn't running a task (409 if it is),
+	// as a scaler removes a runner it no longer needs.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with DELETE /repos/{owner}/{repo}/actions/runners/{runner_id} (the `DeleteRepoRunner` operationId).
-	DeleteRepoRunnerWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runnerId RunnerIDParam, reqEditors ...RequestEditorFn) (*DeleteRepoRunnerResponse, error)
+	DeleteRepoRunnerWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runnerId RunnerIDParam, params *DeleteRepoRunnerParams, reqEditors ...RequestEditorFn) (*DeleteRepoRunnerResponse, error)
 
 	// ListWorkflowRunsWithResponse List the repo's workflow runs
 	//
@@ -99780,6 +102162,65 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /repos/{owner}/{repo}/agent-tasks/{task_number}/usage (the `ReportRepoAgentTaskUsage` operationId).
 	ReportRepoAgentTaskUsageWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, taskNumber AgentTaskNumberParam, body ReportRepoAgentTaskUsageJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportRepoAgentTaskUsageResponse, error)
 
+	// ListRepoApprovalRulesWithResponse List a repository's approval rules
+	//
+	// By name. Each is checked on its own when a pull request merges, on top of the base's rulesets.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/approval-rules (the `ListRepoApprovalRules` operationId).
+	ListRepoApprovalRulesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListRepoApprovalRulesResponse, error)
+
+	// CreateRepoApprovalRuleWithBodyWithResponse Make an approval rule
+	//
+	// A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org. At most 50 rules; 409 for a name the repository has.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/approval-rules (the `CreateRepoApprovalRule` operationId).
+	CreateRepoApprovalRuleWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRepoApprovalRuleResponse, error)
+
+	// CreateRepoApprovalRuleWithResponse Make an approval rule
+	//
+	// A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org. At most 50 rules; 409 for a name the repository has.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/approval-rules (the `CreateRepoApprovalRule` operationId).
+	CreateRepoApprovalRuleWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoApprovalRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRepoApprovalRuleResponse, error)
+
+	// DeleteRepoApprovalRuleWithResponse Delete an approval rule
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/approval-rules/{rule_id} (the `DeleteRepoApprovalRule` operationId).
+	DeleteRepoApprovalRuleWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, ruleId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteRepoApprovalRuleResponse, error)
+
+	// GetRepoApprovalRuleWithResponse Read an approval rule
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/approval-rules/{rule_id} (the `GetRepoApprovalRule` operationId).
+	GetRepoApprovalRuleWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, ruleId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetRepoApprovalRuleResponse, error)
+
+	// UpdateRepoApprovalRuleWithBodyWithResponse Change an approval rule
+	//
+	// Approvals already given count again under the rule as it is now; none is dismissed.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/approval-rules/{rule_id} (the `UpdateRepoApprovalRule` operationId).
+	UpdateRepoApprovalRuleWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, ruleId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateRepoApprovalRuleResponse, error)
+
+	// UpdateRepoApprovalRuleWithResponse Change an approval rule
+	//
+	// Approvals already given count again under the rule as it is now; none is dismissed.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/approval-rules/{rule_id} (the `UpdateRepoApprovalRule` operationId).
+	UpdateRepoApprovalRuleWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, ruleId openapi_types.UUID, body UpdateRepoApprovalRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRepoApprovalRuleResponse, error)
+
 	// GetArchiveWithResponse Download the source at a ref
 	//
 	// The files of a branch, tag or commit as a tar.gz or zip archive, made
@@ -99994,7 +102435,8 @@ type ClientWithResponsesInterface interface {
 	// conclusion once completed, an output (a title, a Markdown summary and
 	// text) and annotations on lines of files. It is also a commit status of
 	// its name, so required status checks, the merge queue and auto-merge
-	// read it. Writes `status.created` to the outbox. 404 for a commit the
+	// read it. Writes `status.created` and `check_run.created` to the outbox
+	// (and `check_run.completed` for one created completed). 404 for a commit the
 	// repo doesn't have; 409 past 1000 statuses or annotations.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -100008,7 +102450,8 @@ type ClientWithResponsesInterface interface {
 	// conclusion once completed, an output (a title, a Markdown summary and
 	// text) and annotations on lines of files. It is also a commit status of
 	// its name, so required status checks, the merge queue and auto-merge
-	// read it. Writes `status.created` to the outbox. 404 for a commit the
+	// read it. Writes `status.created` and `check_run.created` to the outbox
+	// (and `check_run.completed` for one created completed). 404 for a commit the
 	// repo doesn't have; 409 past 1000 statuses or annotations.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
@@ -100029,8 +102472,11 @@ type ClientWithResponsesInterface interface {
 	//
 	// Moves a check run on: its status, conclusion, output and links, and
 	// more annotations. Only its creator may; an Actions job's follows its
-	// job. Each update writes its commit status again. 403 for another's;
-	// 409 past 1000 annotations, or for one completed that would go back.
+	// job. Each update writes its commit status again, and the one that
+	// completes it `check_run.completed` (and `check_suite.completed` when
+	// it was the last of its creator's on the commit still going) to the
+	// outbox. 403 for another's; 409 past 1000 annotations, or for one
+	// completed that would go back.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -100041,8 +102487,11 @@ type ClientWithResponsesInterface interface {
 	//
 	// Moves a check run on: its status, conclusion, output and links, and
 	// more annotations. Only its creator may; an Actions job's follows its
-	// job. Each update writes its commit status again. 403 for another's;
-	// 409 past 1000 annotations, or for one completed that would go back.
+	// job. Each update writes its commit status again, and the one that
+	// completes it `check_run.completed` (and `check_suite.completed` when
+	// it was the last of its creator's on the commit still going) to the
+	// outbox. 403 for another's; 409 past 1000 annotations, or for one
+	// completed that would go back.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -100081,6 +102530,19 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/check-runs/{check_run_id}/reports (the `UploadCheckRunReport` operationId).
 	UploadCheckRunReportWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, params *UploadCheckRunReportParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UploadCheckRunReportResponse, error)
+
+	// RerequestCheckRunWithResponse Ask for a check run again
+	//
+	// Asks whoever made a check run to run it again, as GitHub's re-run
+	// button does: writes `check_run.rerequested` to the outbox, which
+	// webhooks deliver and `on: check_run` workflows with that type run for.
+	// The run itself doesn't change; its creator posts a new one. An Actions
+	// job's run is 409 `actions_job`: rerun the job.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/check-runs/{check_run_id}/rerequest (the `RerequestCheckRun` operationId).
+	RerequestCheckRunWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, reqEditors ...RequestEditorFn) (*RerequestCheckRunResponse, error)
 
 	// ListCollaboratorsWithResponse List a repository's collaborators
 	//
@@ -100276,12 +102738,48 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /repos/{owner}/{repo}/deployments (the `ListRepoDeployments` operationId).
 	ListRepoDeploymentsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *ListRepoDeploymentsParams, reqEditors ...RequestEditorFn) (*ListRepoDeploymentsResponse, error)
 
+	// CreateRepoDeploymentWithBodyWithResponse Make a deployment, for an outside tool
+	//
+	// GitHub's shape, for Argo CD, Flux, Spinnaker and scripts: a deployment of ref (a branch, a tag or a commit id) to environment, made unprotected if the repo has none by that name. It goes through the environment's protection as a job's does: refused (422) from a ref the environment doesn't take; waiting for its reviewers, wait timer and protection rules, if it has any, and taking no statuses until it's approved. auto_merge and required_contexts are accepted and ignored.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/deployments (the `CreateRepoDeployment` operationId).
+	CreateRepoDeploymentWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRepoDeploymentResponse, error)
+
+	// CreateRepoDeploymentWithResponse Make a deployment, for an outside tool
+	//
+	// GitHub's shape, for Argo CD, Flux, Spinnaker and scripts: a deployment of ref (a branch, a tag or a commit id) to environment, made unprotected if the repo has none by that name. It goes through the environment's protection as a job's does: refused (422) from a ref the environment doesn't take; waiting for its reviewers, wait timer and protection rules, if it has any, and taking no statuses until it's approved. auto_merge and required_contexts are accepted and ignored.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/deployments (the `CreateRepoDeployment` operationId).
+	CreateRepoDeploymentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoDeploymentJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRepoDeploymentResponse, error)
+
 	// GetRepoDeploymentWithResponse Get a deployment
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/deployments/{deployment_id} (the `GetRepoDeployment` operationId).
 	GetRepoDeploymentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, reqEditors ...RequestEditorFn) (*GetRepoDeploymentResponse, error)
+
+	// AnswerDeploymentProtectionRuleWithBodyWithResponse Answer for a protection rule
+	//
+	// For the bot a protection rule of the deployment's environment names, with its own token: approve or reject the waiting deployment, once. This is the deployment_protection_rule event's callback. A rejection rejects the deployment, and fails its job. 403 for anyone the deployment didn't ask; 409 when it, or the rule's check, no longer waits.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/deployments/{deployment_id}/protection-rule (the `AnswerDeploymentProtectionRule` operationId).
+	AnswerDeploymentProtectionRuleWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AnswerDeploymentProtectionRuleResponse, error)
+
+	// AnswerDeploymentProtectionRuleWithResponse Answer for a protection rule
+	//
+	// For the bot a protection rule of the deployment's environment names, with its own token: approve or reject the waiting deployment, once. This is the deployment_protection_rule event's callback. A rejection rejects the deployment, and fails its job. 403 for anyone the deployment didn't ask; 409 when it, or the rule's check, no longer waits.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/deployments/{deployment_id}/protection-rule (the `AnswerDeploymentProtectionRule` operationId).
+	AnswerDeploymentProtectionRuleWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, body AnswerDeploymentProtectionRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*AnswerDeploymentProtectionRuleResponse, error)
 
 	// ReviewRepoDeploymentWithBodyWithResponse Approve or reject a waiting deployment
 	//
@@ -100300,6 +102798,33 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/deployments/{deployment_id}/review (the `ReviewRepoDeployment` operationId).
 	ReviewRepoDeploymentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, body ReviewRepoDeploymentJSONRequestBody, reqEditors ...RequestEditorFn) (*ReviewRepoDeploymentResponse, error)
+
+	// ListRepoDeploymentStatusesWithResponse List a deployment's statuses
+	//
+	// Newest first. A job's are written as it moves; an outside deployment's are its tool's.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/deployments/{deployment_id}/statuses (the `ListRepoDeploymentStatuses` operationId).
+	ListRepoDeploymentStatusesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, params *ListRepoDeploymentStatusesParams, reqEditors ...RequestEditorFn) (*ListRepoDeploymentStatusesResponse, error)
+
+	// CreateRepoDeploymentStatusWithBodyWithResponse Report on an outside deployment
+	//
+	// GitHub's shape. The deployment takes the status's state (queued and pending: approved; in_progress: running). A success makes the environment's earlier successful deployments inactive, unless auto_inactive is false or the deployment is transient. 409 while the deployment waits for its protection or was rejected, and for a job's deployment, whose statuses are the job's.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/deployments/{deployment_id}/statuses (the `CreateRepoDeploymentStatus` operationId).
+	CreateRepoDeploymentStatusWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRepoDeploymentStatusResponse, error)
+
+	// CreateRepoDeploymentStatusWithResponse Report on an outside deployment
+	//
+	// GitHub's shape. The deployment takes the status's state (queued and pending: approved; in_progress: running). A success makes the environment's earlier successful deployments inactive, unless auto_inactive is false or the deployment is transient. 409 while the deployment waits for its protection or was rejected, and for a job's deployment, whose statuses are the job's.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/deployments/{deployment_id}/statuses (the `CreateRepoDeploymentStatus` operationId).
+	CreateRepoDeploymentStatusWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, body CreateRepoDeploymentStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRepoDeploymentStatusResponse, error)
 
 	// DispatchRepositoryWithBodyWithResponse Run the workflows for an outside event
 	//
@@ -100356,7 +102881,7 @@ type ClientWithResponsesInterface interface {
 
 	// PutRepoEnvironmentWithBodyWithResponse Make or change an environment
 	//
-	// Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, and the refs it may be deployed from (none: any). Reviewers must be able to read the repo; teams are the repo's org's.
+	// Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, the refs it may be deployed from (none: any), a wait timer, and protection rules: bots asked to approve or reject each deployment. Reviewers and bots must be able to read the repo; teams are the repo's org's, bots the org's or the enterprise's.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -100365,7 +102890,7 @@ type ClientWithResponsesInterface interface {
 
 	// PutRepoEnvironmentWithResponse Make or change an environment
 	//
-	// Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, and the refs it may be deployed from (none: any). Reviewers must be able to read the repo; teams are the repo's org's.
+	// Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, the refs it may be deployed from (none: any), a wait timer, and protection rules: bots asked to approve or reject each deployment. Reviewers and bots must be able to read the repo; teams are the repo's org's, bots the org's or the enterprise's.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -102494,6 +105019,19 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number} (the `UpdatePull` operationId).
 	UpdatePullWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body UpdatePullJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePullResponse, error)
+
+	// GetPullApprovalRulesWithResponse Get where a pull request stands with the approval rules
+	//
+	// Each of the repository's approval rules that applies to the pull
+	// request (its base branch is one of the rule's, and it changes a path
+	// the rule's paths match), with the approvals that count for it. One
+	// that isn't satisfied is a merge blocker of kind approval_rule. A
+	// closed or merged pull request has none.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/approval-rules (the `GetPullApprovalRules` operationId).
+	GetPullApprovalRulesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*GetPullApprovalRulesResponse, error)
 
 	// DisablePullAutoMergeWithResponse Stop a pull request's auto-merge
 	//
@@ -113843,6 +116381,137 @@ func (r ListOrgRunnersResponse) ContentType() string {
 	return ""
 }
 
+type GetOrgRunnerDemandResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RunnerDemand
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrgRunnerDemandResponse) GetJSON200() *RunnerDemand {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetOrgRunnerDemandResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOrgRunnerDemandResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrgRunnerDemandResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrgRunnerDemandResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrgRunnerDemandResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrgRunnerDemandResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrgRunnerDemandResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateOrgJitRunnerResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *JitRunner
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateOrgJitRunnerResponse) GetJSON201() *JitRunner {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateOrgJitRunnerResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateOrgJitRunnerResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateOrgJitRunnerResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateOrgJitRunnerResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateOrgJitRunnerResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateOrgJitRunnerResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateOrgJitRunnerResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateOrgJitRunnerResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type CreateOrgRunnerTokenResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -113910,6 +116579,8 @@ type DeleteOrgRunnerResponse struct {
 	HTTPResponse *http.Response
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *ErrorResponse
 }
@@ -113917,6 +116588,11 @@ type DeleteOrgRunnerResponse struct {
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r DeleteOrgRunnerResponse) GetApplicationproblemJSON404() *NotFoundResponse {
 	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeleteOrgRunnerResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
@@ -126574,6 +129250,68 @@ func (r StreamJobLogsResponse) ContentType() string {
 	return ""
 }
 
+type LintWorkflowResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkflowLint
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r LintWorkflowResponse) GetJSON200() *WorkflowLint {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r LintWorkflowResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r LintWorkflowResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r LintWorkflowResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r LintWorkflowResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r LintWorkflowResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r LintWorkflowResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r LintWorkflowResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListRepoRunnersResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -126623,6 +129361,137 @@ func (r ListRepoRunnersResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListRepoRunnersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetRepoRunnerDemandResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RunnerDemand
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRepoRunnerDemandResponse) GetJSON200() *RunnerDemand {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetRepoRunnerDemandResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetRepoRunnerDemandResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetRepoRunnerDemandResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRepoRunnerDemandResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRepoRunnerDemandResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRepoRunnerDemandResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRepoRunnerDemandResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateRepoJitRunnerResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *JitRunner
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateRepoJitRunnerResponse) GetJSON201() *JitRunner {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateRepoJitRunnerResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateRepoJitRunnerResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateRepoJitRunnerResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateRepoJitRunnerResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateRepoJitRunnerResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateRepoJitRunnerResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateRepoJitRunnerResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateRepoJitRunnerResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -126696,6 +129565,8 @@ type DeleteRepoRunnerResponse struct {
 	HTTPResponse *http.Response
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *ErrorResponse
 }
@@ -126703,6 +129574,11 @@ type DeleteRepoRunnerResponse struct {
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r DeleteRepoRunnerResponse) GetApplicationproblemJSON404() *NotFoundResponse {
 	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeleteRepoRunnerResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
@@ -128632,6 +131508,302 @@ func (r ReportRepoAgentTaskUsageResponse) ContentType() string {
 	return ""
 }
 
+type ListRepoApprovalRulesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ApprovalRuleList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRepoApprovalRulesResponse) GetJSON200() *ApprovalRuleList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRepoApprovalRulesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRepoApprovalRulesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRepoApprovalRulesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRepoApprovalRulesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRepoApprovalRulesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRepoApprovalRulesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateRepoApprovalRuleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *ApprovalRule
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateRepoApprovalRuleResponse) GetJSON201() *ApprovalRule {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateRepoApprovalRuleResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateRepoApprovalRuleResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateRepoApprovalRuleResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateRepoApprovalRuleResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateRepoApprovalRuleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateRepoApprovalRuleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateRepoApprovalRuleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateRepoApprovalRuleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteRepoApprovalRuleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteRepoApprovalRuleResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteRepoApprovalRuleResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteRepoApprovalRuleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteRepoApprovalRuleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteRepoApprovalRuleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteRepoApprovalRuleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetRepoApprovalRuleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ApprovalRule
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRepoApprovalRuleResponse) GetJSON200() *ApprovalRule {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetRepoApprovalRuleResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetRepoApprovalRuleResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRepoApprovalRuleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRepoApprovalRuleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRepoApprovalRuleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRepoApprovalRuleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateRepoApprovalRuleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ApprovalRule
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateRepoApprovalRuleResponse) GetJSON200() *ApprovalRule {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateRepoApprovalRuleResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateRepoApprovalRuleResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdateRepoApprovalRuleResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateRepoApprovalRuleResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateRepoApprovalRuleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateRepoApprovalRuleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateRepoApprovalRuleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateRepoApprovalRuleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetArchiveResponse200Headers the declared response headers of an HTTP 200 response for GetArchive
 type GetArchiveResponse200Headers struct {
 	CacheControl *string
@@ -130234,6 +133406,61 @@ func (r UploadCheckRunReportResponse) ContentType() string {
 	return ""
 }
 
+type RerequestCheckRunResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RerequestCheckRunResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RerequestCheckRunResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RerequestCheckRunResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RerequestCheckRunResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RerequestCheckRunResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RerequestCheckRunResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RerequestCheckRunResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListCollaboratorsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -131182,6 +134409,82 @@ func (r ListRepoDeploymentsResponse) ContentType() string {
 	return ""
 }
 
+type CreateRepoDeploymentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Deployment
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateRepoDeploymentResponse) GetJSON201() *Deployment {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateRepoDeploymentResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CreateRepoDeploymentResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateRepoDeploymentResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CreateRepoDeploymentResponse) GetApplicationproblemJSON422() *ErrorResponse {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateRepoDeploymentResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateRepoDeploymentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateRepoDeploymentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateRepoDeploymentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateRepoDeploymentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetRepoDeploymentResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -131231,6 +134534,75 @@ func (r GetRepoDeploymentResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetRepoDeploymentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AnswerDeploymentProtectionRuleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Deployment
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AnswerDeploymentProtectionRuleResponse) GetJSON200() *Deployment {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AnswerDeploymentProtectionRuleResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AnswerDeploymentProtectionRuleResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AnswerDeploymentProtectionRuleResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AnswerDeploymentProtectionRuleResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AnswerDeploymentProtectionRuleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AnswerDeploymentProtectionRuleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AnswerDeploymentProtectionRuleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AnswerDeploymentProtectionRuleResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -131300,6 +134672,144 @@ func (r ReviewRepoDeploymentResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ReviewRepoDeploymentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRepoDeploymentStatusesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DeploymentStatusPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRepoDeploymentStatusesResponse) GetJSON200() *DeploymentStatusPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListRepoDeploymentStatusesResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRepoDeploymentStatusesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRepoDeploymentStatusesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRepoDeploymentStatusesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRepoDeploymentStatusesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRepoDeploymentStatusesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRepoDeploymentStatusesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateRepoDeploymentStatusResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *DeploymentStatus
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateRepoDeploymentStatusResponse) GetJSON201() *DeploymentStatus {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateRepoDeploymentStatusResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CreateRepoDeploymentStatusResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateRepoDeploymentStatusResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateRepoDeploymentStatusResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateRepoDeploymentStatusResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateRepoDeploymentStatusResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateRepoDeploymentStatusResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateRepoDeploymentStatusResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateRepoDeploymentStatusResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -141778,6 +145288,61 @@ func (r UpdatePullResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdatePullResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPullApprovalRulesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PullApprovalRuleList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPullApprovalRulesResponse) GetJSON200() *PullApprovalRuleList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPullApprovalRulesResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetPullApprovalRulesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPullApprovalRulesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPullApprovalRulesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPullApprovalRulesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPullApprovalRulesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -154808,6 +158373,69 @@ func (c *ClientWithResponses) ListOrgRunnersWithResponse(ctx context.Context, or
 	return ParseListOrgRunnersResponse(rsp)
 }
 
+// GetOrgRunnerDemandWithResponse How much work is waiting for the org's runners, for a scaler
+//
+// The org's repos' jobs that are queued or running, by their `runs-on`
+// label set, and the org's own runners by state. With `label`, only the
+// jobs a runner carrying those labels could take, and the runners that
+// carry them. A queued job is `held` while its concurrency group or its
+// deployment's approval keeps it from any runner. Poll it, or follow the
+// `workflow_job` webhook events, to scale one-job runners
+// (`createOrgJitRunner`).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/actions/runners/demand (the `GetOrgRunnerDemand` operationId).
+func (c *ClientWithResponses) GetOrgRunnerDemandWithResponse(ctx context.Context, org OrgParam, params *GetOrgRunnerDemandParams, reqEditors ...RequestEditorFn) (*GetOrgRunnerDemandResponse, error) {
+	rsp, err := c.GetOrgRunnerDemand(ctx, org, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrgRunnerDemandResponse(rsp)
+}
+
+// CreateOrgJitRunnerWithBodyWithResponse Make a one-job runner for the org, just in time
+//
+// The runner itself, not a registration token: ephemeral (it takes one
+// job), its labels pinned to these whatever it declares, and refused
+// unless it first connects before `start_within` seconds pass. Its
+// credential is shown this once, as the flags of `forgejo-runner one-job`
+// and as a `.runner` file for gitea-runner (`encoded_jit_config`). Remove
+// it with `deleteOrgRunner` and `if_idle` when it isn't needed. A scope has
+// at most 1000 that haven't started.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/actions/runners/generate-jitconfig (the `CreateOrgJitRunner` operationId).
+func (c *ClientWithResponses) CreateOrgJitRunnerWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgJitRunnerResponse, error) {
+	rsp, err := c.CreateOrgJitRunnerWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgJitRunnerResponse(rsp)
+}
+
+// CreateOrgJitRunnerWithResponse Make a one-job runner for the org, just in time
+//
+// The runner itself, not a registration token: ephemeral (it takes one
+// job), its labels pinned to these whatever it declares, and refused
+// unless it first connects before `start_within` seconds pass. Its
+// credential is shown this once, as the flags of `forgejo-runner one-job`
+// and as a `.runner` file for gitea-runner (`encoded_jit_config`). Remove
+// it with `deleteOrgRunner` and `if_idle` when it isn't needed. A scope has
+// at most 1000 that haven't started.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/actions/runners/generate-jitconfig (the `CreateOrgJitRunner` operationId).
+func (c *ClientWithResponses) CreateOrgJitRunnerWithResponse(ctx context.Context, org OrgParam, body CreateOrgJitRunnerJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgJitRunnerResponse, error) {
+	rsp, err := c.CreateOrgJitRunner(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgJitRunnerResponse(rsp)
+}
+
 // CreateOrgRunnerTokenWithBodyWithResponse Make a token that registers Actions runners for the org (for every repo in it)
 //
 // forgejo-runner and gitea-runner register with it (`register --token`),
@@ -154844,13 +158472,15 @@ func (c *ClientWithResponses) CreateOrgRunnerTokenWithResponse(ctx context.Conte
 
 // DeleteOrgRunnerWithResponse Remove an Actions runner
 //
-// Its running tasks are cancelled, and it can't fetch any more.
+// Its running tasks are cancelled, and it can't fetch any more. With
+// `if_idle`, it's removed only if it isn't running a task (409 if it is),
+// as a scaler removes a runner it no longer needs.
 //
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with DELETE /orgs/{org}/actions/runners/{runner_id} (the `DeleteOrgRunner` operationId).
-func (c *ClientWithResponses) DeleteOrgRunnerWithResponse(ctx context.Context, org OrgParam, runnerId RunnerIDParam, reqEditors ...RequestEditorFn) (*DeleteOrgRunnerResponse, error) {
-	rsp, err := c.DeleteOrgRunner(ctx, org, runnerId, reqEditors...)
+func (c *ClientWithResponses) DeleteOrgRunnerWithResponse(ctx context.Context, org OrgParam, runnerId RunnerIDParam, params *DeleteOrgRunnerParams, reqEditors ...RequestEditorFn) (*DeleteOrgRunnerResponse, error) {
+	rsp, err := c.DeleteOrgRunner(ctx, org, runnerId, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -159360,6 +162990,48 @@ func (c *ClientWithResponses) StreamJobLogsWithResponse(ctx context.Context, own
 	return ParseStreamJobLogsResponse(rsp)
 }
 
+// LintWorkflowWithBodyWithResponse Check a workflow before it's pushed
+//
+// Reads a workflow file as a run would be planned from it, with the same
+// parser, and says what's wrong, by line and column: YAML syntax, keys
+// no workflow has, events Hagane never fires and filters they don't
+// take, needs on jobs that aren't there, expressions that don't parse
+// or name no context, calls whose inputs or secrets don't match the
+// workflow called (read at ref), and what a run's trust wouldn't give
+// it. Nothing is stored or run; only the check is audited.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/lint (the `LintWorkflow` operationId).
+func (c *ClientWithResponses) LintWorkflowWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LintWorkflowResponse, error) {
+	rsp, err := c.LintWorkflowWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLintWorkflowResponse(rsp)
+}
+
+// LintWorkflowWithResponse Check a workflow before it's pushed
+//
+// Reads a workflow file as a run would be planned from it, with the same
+// parser, and says what's wrong, by line and column: YAML syntax, keys
+// no workflow has, events Hagane never fires and filters they don't
+// take, needs on jobs that aren't there, expressions that don't parse
+// or name no context, calls whose inputs or secrets don't match the
+// workflow called (read at ref), and what a run's trust wouldn't give
+// it. Nothing is stored or run; only the check is audited.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/lint (the `LintWorkflow` operationId).
+func (c *ClientWithResponses) LintWorkflowWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body LintWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*LintWorkflowResponse, error) {
+	rsp, err := c.LintWorkflow(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLintWorkflowResponse(rsp)
+}
+
 // ListRepoRunnersWithResponse List the repo's Actions runners
 //
 // Returns a wrapper object for the known response body format(s).
@@ -159371,6 +163043,51 @@ func (c *ClientWithResponses) ListRepoRunnersWithResponse(ctx context.Context, o
 		return nil, err
 	}
 	return ParseListRepoRunnersResponse(rsp)
+}
+
+// GetRepoRunnerDemandWithResponse How much work is waiting for the repo's runners, for a scaler
+//
+// As `getOrgRunnerDemand`, for the repo's jobs and its own runners.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/runners/demand (the `GetRepoRunnerDemand` operationId).
+func (c *ClientWithResponses) GetRepoRunnerDemandWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, params *GetRepoRunnerDemandParams, reqEditors ...RequestEditorFn) (*GetRepoRunnerDemandResponse, error) {
+	rsp, err := c.GetRepoRunnerDemand(ctx, owner, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRepoRunnerDemandResponse(rsp)
+}
+
+// CreateRepoJitRunnerWithBodyWithResponse Make a one-job runner for the repo, just in time
+//
+// As `createOrgJitRunner`, for a runner of the repo's own.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runners/generate-jitconfig (the `CreateRepoJitRunner` operationId).
+func (c *ClientWithResponses) CreateRepoJitRunnerWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRepoJitRunnerResponse, error) {
+	rsp, err := c.CreateRepoJitRunnerWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateRepoJitRunnerResponse(rsp)
+}
+
+// CreateRepoJitRunnerWithResponse Make a one-job runner for the repo, just in time
+//
+// As `createOrgJitRunner`, for a runner of the repo's own.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runners/generate-jitconfig (the `CreateRepoJitRunner` operationId).
+func (c *ClientWithResponses) CreateRepoJitRunnerWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoJitRunnerJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRepoJitRunnerResponse, error) {
+	rsp, err := c.CreateRepoJitRunner(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateRepoJitRunnerResponse(rsp)
 }
 
 // CreateRepoRunnerTokenWithBodyWithResponse Make a token that registers Actions runners for the repo
@@ -159409,13 +163126,15 @@ func (c *ClientWithResponses) CreateRepoRunnerTokenWithResponse(ctx context.Cont
 
 // DeleteRepoRunnerWithResponse Remove an Actions runner
 //
-// Its running tasks are cancelled, and it can't fetch any more.
+// Its running tasks are cancelled, and it can't fetch any more. With
+// `if_idle`, it's removed only if it isn't running a task (409 if it is),
+// as a scaler removes a runner it no longer needs.
 //
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with DELETE /repos/{owner}/{repo}/actions/runners/{runner_id} (the `DeleteRepoRunner` operationId).
-func (c *ClientWithResponses) DeleteRepoRunnerWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runnerId RunnerIDParam, reqEditors ...RequestEditorFn) (*DeleteRepoRunnerResponse, error) {
-	rsp, err := c.DeleteRepoRunner(ctx, owner, repo, runnerId, reqEditors...)
+func (c *ClientWithResponses) DeleteRepoRunnerWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, runnerId RunnerIDParam, params *DeleteRepoRunnerParams, reqEditors ...RequestEditorFn) (*DeleteRepoRunnerResponse, error) {
+	rsp, err := c.DeleteRepoRunner(ctx, owner, repo, runnerId, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -160042,6 +163761,107 @@ func (c *ClientWithResponses) ReportRepoAgentTaskUsageWithResponse(ctx context.C
 	return ParseReportRepoAgentTaskUsageResponse(rsp)
 }
 
+// ListRepoApprovalRulesWithResponse List a repository's approval rules
+//
+// By name. Each is checked on its own when a pull request merges, on top of the base's rulesets.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/approval-rules (the `ListRepoApprovalRules` operationId).
+func (c *ClientWithResponses) ListRepoApprovalRulesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListRepoApprovalRulesResponse, error) {
+	rsp, err := c.ListRepoApprovalRules(ctx, owner, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRepoApprovalRulesResponse(rsp)
+}
+
+// CreateRepoApprovalRuleWithBodyWithResponse Make an approval rule
+//
+// A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org. At most 50 rules; 409 for a name the repository has.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/approval-rules (the `CreateRepoApprovalRule` operationId).
+func (c *ClientWithResponses) CreateRepoApprovalRuleWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRepoApprovalRuleResponse, error) {
+	rsp, err := c.CreateRepoApprovalRuleWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateRepoApprovalRuleResponse(rsp)
+}
+
+// CreateRepoApprovalRuleWithResponse Make an approval rule
+//
+// A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org. At most 50 rules; 409 for a name the repository has.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/approval-rules (the `CreateRepoApprovalRule` operationId).
+func (c *ClientWithResponses) CreateRepoApprovalRuleWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoApprovalRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRepoApprovalRuleResponse, error) {
+	rsp, err := c.CreateRepoApprovalRule(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateRepoApprovalRuleResponse(rsp)
+}
+
+// DeleteRepoApprovalRuleWithResponse Delete an approval rule
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/approval-rules/{rule_id} (the `DeleteRepoApprovalRule` operationId).
+func (c *ClientWithResponses) DeleteRepoApprovalRuleWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, ruleId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteRepoApprovalRuleResponse, error) {
+	rsp, err := c.DeleteRepoApprovalRule(ctx, owner, repo, ruleId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteRepoApprovalRuleResponse(rsp)
+}
+
+// GetRepoApprovalRuleWithResponse Read an approval rule
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/approval-rules/{rule_id} (the `GetRepoApprovalRule` operationId).
+func (c *ClientWithResponses) GetRepoApprovalRuleWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, ruleId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetRepoApprovalRuleResponse, error) {
+	rsp, err := c.GetRepoApprovalRule(ctx, owner, repo, ruleId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRepoApprovalRuleResponse(rsp)
+}
+
+// UpdateRepoApprovalRuleWithBodyWithResponse Change an approval rule
+//
+// Approvals already given count again under the rule as it is now; none is dismissed.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/approval-rules/{rule_id} (the `UpdateRepoApprovalRule` operationId).
+func (c *ClientWithResponses) UpdateRepoApprovalRuleWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, ruleId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateRepoApprovalRuleResponse, error) {
+	rsp, err := c.UpdateRepoApprovalRuleWithBody(ctx, owner, repo, ruleId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateRepoApprovalRuleResponse(rsp)
+}
+
+// UpdateRepoApprovalRuleWithResponse Change an approval rule
+//
+// Approvals already given count again under the rule as it is now; none is dismissed.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/approval-rules/{rule_id} (the `UpdateRepoApprovalRule` operationId).
+func (c *ClientWithResponses) UpdateRepoApprovalRuleWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, ruleId openapi_types.UUID, body UpdateRepoApprovalRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateRepoApprovalRuleResponse, error) {
+	rsp, err := c.UpdateRepoApprovalRule(ctx, owner, repo, ruleId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateRepoApprovalRuleResponse(rsp)
+}
+
 // GetArchiveWithResponse Download the source at a ref
 //
 // The files of a branch, tag or commit as a tar.gz or zip archive, made
@@ -160394,7 +164214,8 @@ func (c *ClientWithResponses) SyncForkBranchWithResponse(ctx context.Context, ow
 // conclusion once completed, an output (a title, a Markdown summary and
 // text) and annotations on lines of files. It is also a commit status of
 // its name, so required status checks, the merge queue and auto-merge
-// read it. Writes `status.created` to the outbox. 404 for a commit the
+// read it. Writes `status.created` and `check_run.created` to the outbox
+// (and `check_run.completed` for one created completed). 404 for a commit the
 // repo doesn't have; 409 past 1000 statuses or annotations.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -160414,7 +164235,8 @@ func (c *ClientWithResponses) CreateCheckRunWithBodyWithResponse(ctx context.Con
 // conclusion once completed, an output (a title, a Markdown summary and
 // text) and annotations on lines of files. It is also a commit status of
 // its name, so required status checks, the merge queue and auto-merge
-// read it. Writes `status.created` to the outbox. 404 for a commit the
+// read it. Writes `status.created` and `check_run.created` to the outbox
+// (and `check_run.completed` for one created completed). 404 for a commit the
 // repo doesn't have; 409 past 1000 statuses or annotations.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
@@ -160447,8 +164269,11 @@ func (c *ClientWithResponses) GetCheckRunWithResponse(ctx context.Context, owner
 //
 // Moves a check run on: its status, conclusion, output and links, and
 // more annotations. Only its creator may; an Actions job's follows its
-// job. Each update writes its commit status again. 403 for another's;
-// 409 past 1000 annotations, or for one completed that would go back.
+// job. Each update writes its commit status again, and the one that
+// completes it `check_run.completed` (and `check_suite.completed` when
+// it was the last of its creator's on the commit still going) to the
+// outbox. 403 for another's; 409 past 1000 annotations, or for one
+// completed that would go back.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -160465,8 +164290,11 @@ func (c *ClientWithResponses) UpdateCheckRunWithBodyWithResponse(ctx context.Con
 //
 // Moves a check run on: its status, conclusion, output and links, and
 // more annotations. Only its creator may; an Actions job's follows its
-// job. Each update writes its commit status again. 403 for another's;
-// 409 past 1000 annotations, or for one completed that would go back.
+// job. Each update writes its commit status again, and the one that
+// completes it `check_run.completed` (and `check_suite.completed` when
+// it was the last of its creator's on the commit still going) to the
+// outbox. 403 for another's; 409 past 1000 annotations, or for one
+// completed that would go back.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -160528,6 +164356,25 @@ func (c *ClientWithResponses) UploadCheckRunReportWithBodyWithResponse(ctx conte
 		return nil, err
 	}
 	return ParseUploadCheckRunReportResponse(rsp)
+}
+
+// RerequestCheckRunWithResponse Ask for a check run again
+//
+// Asks whoever made a check run to run it again, as GitHub's re-run
+// button does: writes `check_run.rerequested` to the outbox, which
+// webhooks deliver and `on: check_run` workflows with that type run for.
+// The run itself doesn't change; its creator posts a new one. An Actions
+// job's run is 409 `actions_job`: rerun the job.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/check-runs/{check_run_id}/rerequest (the `RerequestCheckRun` operationId).
+func (c *ClientWithResponses) RerequestCheckRunWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, checkRunId CheckRunIDParam, reqEditors ...RequestEditorFn) (*RerequestCheckRunResponse, error) {
+	rsp, err := c.RerequestCheckRun(ctx, owner, repo, checkRunId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRerequestCheckRunResponse(rsp)
 }
 
 // ListCollaboratorsWithResponse List a repository's collaborators
@@ -160832,6 +164679,36 @@ func (c *ClientWithResponses) ListRepoDeploymentsWithResponse(ctx context.Contex
 	return ParseListRepoDeploymentsResponse(rsp)
 }
 
+// CreateRepoDeploymentWithBodyWithResponse Make a deployment, for an outside tool
+//
+// GitHub's shape, for Argo CD, Flux, Spinnaker and scripts: a deployment of ref (a branch, a tag or a commit id) to environment, made unprotected if the repo has none by that name. It goes through the environment's protection as a job's does: refused (422) from a ref the environment doesn't take; waiting for its reviewers, wait timer and protection rules, if it has any, and taking no statuses until it's approved. auto_merge and required_contexts are accepted and ignored.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/deployments (the `CreateRepoDeployment` operationId).
+func (c *ClientWithResponses) CreateRepoDeploymentWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRepoDeploymentResponse, error) {
+	rsp, err := c.CreateRepoDeploymentWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateRepoDeploymentResponse(rsp)
+}
+
+// CreateRepoDeploymentWithResponse Make a deployment, for an outside tool
+//
+// GitHub's shape, for Argo CD, Flux, Spinnaker and scripts: a deployment of ref (a branch, a tag or a commit id) to environment, made unprotected if the repo has none by that name. It goes through the environment's protection as a job's does: refused (422) from a ref the environment doesn't take; waiting for its reviewers, wait timer and protection rules, if it has any, and taking no statuses until it's approved. auto_merge and required_contexts are accepted and ignored.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/deployments (the `CreateRepoDeployment` operationId).
+func (c *ClientWithResponses) CreateRepoDeploymentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body CreateRepoDeploymentJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRepoDeploymentResponse, error) {
+	rsp, err := c.CreateRepoDeployment(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateRepoDeploymentResponse(rsp)
+}
+
 // GetRepoDeploymentWithResponse Get a deployment
 //
 // Returns a wrapper object for the known response body format(s).
@@ -160843,6 +164720,36 @@ func (c *ClientWithResponses) GetRepoDeploymentWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseGetRepoDeploymentResponse(rsp)
+}
+
+// AnswerDeploymentProtectionRuleWithBodyWithResponse Answer for a protection rule
+//
+// For the bot a protection rule of the deployment's environment names, with its own token: approve or reject the waiting deployment, once. This is the deployment_protection_rule event's callback. A rejection rejects the deployment, and fails its job. 403 for anyone the deployment didn't ask; 409 when it, or the rule's check, no longer waits.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/deployments/{deployment_id}/protection-rule (the `AnswerDeploymentProtectionRule` operationId).
+func (c *ClientWithResponses) AnswerDeploymentProtectionRuleWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AnswerDeploymentProtectionRuleResponse, error) {
+	rsp, err := c.AnswerDeploymentProtectionRuleWithBody(ctx, owner, repo, deploymentId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAnswerDeploymentProtectionRuleResponse(rsp)
+}
+
+// AnswerDeploymentProtectionRuleWithResponse Answer for a protection rule
+//
+// For the bot a protection rule of the deployment's environment names, with its own token: approve or reject the waiting deployment, once. This is the deployment_protection_rule event's callback. A rejection rejects the deployment, and fails its job. 403 for anyone the deployment didn't ask; 409 when it, or the rule's check, no longer waits.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/deployments/{deployment_id}/protection-rule (the `AnswerDeploymentProtectionRule` operationId).
+func (c *ClientWithResponses) AnswerDeploymentProtectionRuleWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, body AnswerDeploymentProtectionRuleJSONRequestBody, reqEditors ...RequestEditorFn) (*AnswerDeploymentProtectionRuleResponse, error) {
+	rsp, err := c.AnswerDeploymentProtectionRule(ctx, owner, repo, deploymentId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAnswerDeploymentProtectionRuleResponse(rsp)
 }
 
 // ReviewRepoDeploymentWithBodyWithResponse Approve or reject a waiting deployment
@@ -160873,6 +164780,51 @@ func (c *ClientWithResponses) ReviewRepoDeploymentWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParseReviewRepoDeploymentResponse(rsp)
+}
+
+// ListRepoDeploymentStatusesWithResponse List a deployment's statuses
+//
+// Newest first. A job's are written as it moves; an outside deployment's are its tool's.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/deployments/{deployment_id}/statuses (the `ListRepoDeploymentStatuses` operationId).
+func (c *ClientWithResponses) ListRepoDeploymentStatusesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, params *ListRepoDeploymentStatusesParams, reqEditors ...RequestEditorFn) (*ListRepoDeploymentStatusesResponse, error) {
+	rsp, err := c.ListRepoDeploymentStatuses(ctx, owner, repo, deploymentId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRepoDeploymentStatusesResponse(rsp)
+}
+
+// CreateRepoDeploymentStatusWithBodyWithResponse Report on an outside deployment
+//
+// GitHub's shape. The deployment takes the status's state (queued and pending: approved; in_progress: running). A success makes the environment's earlier successful deployments inactive, unless auto_inactive is false or the deployment is transient. 409 while the deployment waits for its protection or was rejected, and for a job's deployment, whose statuses are the job's.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/deployments/{deployment_id}/statuses (the `CreateRepoDeploymentStatus` operationId).
+func (c *ClientWithResponses) CreateRepoDeploymentStatusWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRepoDeploymentStatusResponse, error) {
+	rsp, err := c.CreateRepoDeploymentStatusWithBody(ctx, owner, repo, deploymentId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateRepoDeploymentStatusResponse(rsp)
+}
+
+// CreateRepoDeploymentStatusWithResponse Report on an outside deployment
+//
+// GitHub's shape. The deployment takes the status's state (queued and pending: approved; in_progress: running). A success makes the environment's earlier successful deployments inactive, unless auto_inactive is false or the deployment is transient. 409 while the deployment waits for its protection or was rejected, and for a job's deployment, whose statuses are the job's.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/deployments/{deployment_id}/statuses (the `CreateRepoDeploymentStatus` operationId).
+func (c *ClientWithResponses) CreateRepoDeploymentStatusWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, deploymentId DeploymentIDParam, body CreateRepoDeploymentStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRepoDeploymentStatusResponse, error) {
+	rsp, err := c.CreateRepoDeploymentStatus(ctx, owner, repo, deploymentId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateRepoDeploymentStatusResponse(rsp)
 }
 
 // DispatchRepositoryWithBodyWithResponse Run the workflows for an outside event
@@ -160960,7 +164912,7 @@ func (c *ClientWithResponses) GetRepoEnvironmentWithResponse(ctx context.Context
 
 // PutRepoEnvironmentWithBodyWithResponse Make or change an environment
 //
-// Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, and the refs it may be deployed from (none: any). Reviewers must be able to read the repo; teams are the repo's org's.
+// Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, the refs it may be deployed from (none: any), a wait timer, and protection rules: bots asked to approve or reject each deployment. Reviewers and bots must be able to read the repo; teams are the repo's org's, bots the org's or the enterprise's.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -160975,7 +164927,7 @@ func (c *ClientWithResponses) PutRepoEnvironmentWithBodyWithResponse(ctx context
 
 // PutRepoEnvironmentWithResponse Make or change an environment
 //
-// Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, and the refs it may be deployed from (none: any). Reviewers must be able to read the repo; teams are the repo's org's.
+// Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, the refs it may be deployed from (none: any), a wait timer, and protection rules: bots asked to approve or reject each deployment. Reviewers and bots must be able to read the repo; teams are the repo's org's, bots the org's or the enterprise's.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -164339,6 +168291,25 @@ func (c *ClientWithResponses) UpdatePullWithResponse(ctx context.Context, owner 
 		return nil, err
 	}
 	return ParseUpdatePullResponse(rsp)
+}
+
+// GetPullApprovalRulesWithResponse Get where a pull request stands with the approval rules
+//
+// Each of the repository's approval rules that applies to the pull
+// request (its base branch is one of the rule's, and it changes a path
+// the rule's paths match), with the approvals that count for it. One
+// that isn't satisfied is a merge blocker of kind approval_rule. A
+// closed or merged pull request has none.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/approval-rules (the `GetPullApprovalRules` operationId).
+func (c *ClientWithResponses) GetPullApprovalRulesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*GetPullApprovalRulesResponse, error) {
+	rsp, err := c.GetPullApprovalRules(ctx, owner, repo, number, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPullApprovalRulesResponse(rsp)
 }
 
 // DisablePullAutoMergeWithResponse Stop a pull request's auto-merge
@@ -174779,6 +178750,107 @@ func ParseListOrgRunnersResponse(rsp *http.Response) (*ListOrgRunnersResponse, e
 	return response, nil
 }
 
+// ParseGetOrgRunnerDemandResponse parses an HTTP response from a GetOrgRunnerDemandWithResponse call
+func ParseGetOrgRunnerDemandResponse(rsp *http.Response) (*GetOrgRunnerDemandResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrgRunnerDemandResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RunnerDemand
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateOrgJitRunnerResponse parses an HTTP response from a CreateOrgJitRunnerWithResponse call
+func ParseCreateOrgJitRunnerResponse(rsp *http.Response) (*CreateOrgJitRunnerResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateOrgJitRunnerResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest JitRunner
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseCreateOrgRunnerTokenResponse parses an HTTP response from a CreateOrgRunnerTokenWithResponse call
 func ParseCreateOrgRunnerTokenResponse(rsp *http.Response) (*CreateOrgRunnerTokenResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -174849,6 +178921,13 @@ func ParseDeleteOrgRunnerResponse(rsp *http.Response) (*DeleteOrgRunnerResponse,
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
@@ -184531,6 +188610,53 @@ func ParseStreamJobLogsResponse(rsp *http.Response) (*StreamJobLogsResponse, err
 	return response, nil
 }
 
+// ParseLintWorkflowResponse parses an HTTP response from a LintWorkflowWithResponse call
+func ParseLintWorkflowResponse(rsp *http.Response) (*LintWorkflowResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &LintWorkflowResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkflowLint
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListRepoRunnersResponse parses an HTTP response from a ListRepoRunnersWithResponse call
 func ParseListRepoRunnersResponse(rsp *http.Response) (*ListRepoRunnersResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -184558,6 +188684,107 @@ func ParseListRepoRunnersResponse(rsp *http.Response) (*ListRepoRunnersResponse,
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetRepoRunnerDemandResponse parses an HTTP response from a GetRepoRunnerDemandWithResponse call
+func ParseGetRepoRunnerDemandResponse(rsp *http.Response) (*GetRepoRunnerDemandResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRepoRunnerDemandResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RunnerDemand
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateRepoJitRunnerResponse parses an HTTP response from a CreateRepoJitRunnerWithResponse call
+func ParseCreateRepoJitRunnerResponse(rsp *http.Response) (*CreateRepoJitRunnerResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateRepoJitRunnerResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest JitRunner
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
@@ -184641,6 +188868,13 @@ func ParseDeleteRepoRunnerResponse(rsp *http.Response) (*DeleteRepoRunnerRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
@@ -186109,6 +190343,230 @@ func ParseReportRepoAgentTaskUsageResponse(rsp *http.Response) (*ReportRepoAgent
 	return response, nil
 }
 
+// ParseListRepoApprovalRulesResponse parses an HTTP response from a ListRepoApprovalRulesWithResponse call
+func ParseListRepoApprovalRulesResponse(rsp *http.Response) (*ListRepoApprovalRulesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRepoApprovalRulesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ApprovalRuleList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateRepoApprovalRuleResponse parses an HTTP response from a CreateRepoApprovalRuleWithResponse call
+func ParseCreateRepoApprovalRuleResponse(rsp *http.Response) (*CreateRepoApprovalRuleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateRepoApprovalRuleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest ApprovalRule
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteRepoApprovalRuleResponse parses an HTTP response from a DeleteRepoApprovalRuleWithResponse call
+func ParseDeleteRepoApprovalRuleResponse(rsp *http.Response) (*DeleteRepoApprovalRuleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteRepoApprovalRuleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetRepoApprovalRuleResponse parses an HTTP response from a GetRepoApprovalRuleWithResponse call
+func ParseGetRepoApprovalRuleResponse(rsp *http.Response) (*GetRepoApprovalRuleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRepoApprovalRuleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ApprovalRule
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateRepoApprovalRuleResponse parses an HTTP response from a UpdateRepoApprovalRuleWithResponse call
+func ParseUpdateRepoApprovalRuleResponse(rsp *http.Response) (*UpdateRepoApprovalRuleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateRepoApprovalRuleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ApprovalRule
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetArchiveResponse parses an HTTP response from a GetArchiveWithResponse call
 func ParseGetArchiveResponse(rsp *http.Response) (*GetArchiveResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -187417,6 +191875,49 @@ func ParseUploadCheckRunReportResponse(rsp *http.Response) (*UploadCheckRunRepor
 	return response, nil
 }
 
+// ParseRerequestCheckRunResponse parses an HTTP response from a RerequestCheckRunWithResponse call
+func ParseRerequestCheckRunResponse(rsp *http.Response) (*RerequestCheckRunResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RerequestCheckRunResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListCollaboratorsResponse parses an HTTP response from a ListCollaboratorsWithResponse call
 func ParseListCollaboratorsResponse(rsp *http.Response) (*ListCollaboratorsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -188218,6 +192719,67 @@ func ParseListRepoDeploymentsResponse(rsp *http.Response) (*ListRepoDeploymentsR
 	return response, nil
 }
 
+// ParseCreateRepoDeploymentResponse parses an HTTP response from a CreateRepoDeploymentWithResponse call
+func ParseCreateRepoDeploymentResponse(rsp *http.Response) (*CreateRepoDeploymentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateRepoDeploymentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Deployment
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetRepoDeploymentResponse parses an HTTP response from a GetRepoDeploymentWithResponse call
 func ParseGetRepoDeploymentResponse(rsp *http.Response) (*GetRepoDeploymentResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -188258,6 +192820,60 @@ func ParseGetRepoDeploymentResponse(rsp *http.Response) (*GetRepoDeploymentRespo
 	return response, nil
 }
 
+// ParseAnswerDeploymentProtectionRuleResponse parses an HTTP response from a AnswerDeploymentProtectionRuleWithResponse call
+func ParseAnswerDeploymentProtectionRuleResponse(rsp *http.Response) (*AnswerDeploymentProtectionRuleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AnswerDeploymentProtectionRuleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Deployment
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseReviewRepoDeploymentResponse parses an HTTP response from a ReviewRepoDeploymentWithResponse call
 func ParseReviewRepoDeploymentResponse(rsp *http.Response) (*ReviewRepoDeploymentResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -188278,6 +192894,114 @@ func ParseReviewRepoDeploymentResponse(rsp *http.Response) (*ReviewRepoDeploymen
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRepoDeploymentStatusesResponse parses an HTTP response from a ListRepoDeploymentStatusesWithResponse call
+func ParseListRepoDeploymentStatusesResponse(rsp *http.Response) (*ListRepoDeploymentStatusesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRepoDeploymentStatusesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DeploymentStatusPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateRepoDeploymentStatusResponse parses an HTTP response from a CreateRepoDeploymentStatusWithResponse call
+func ParseCreateRepoDeploymentStatusResponse(rsp *http.Response) (*CreateRepoDeploymentStatusResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateRepoDeploymentStatusResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest DeploymentStatus
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest ErrorResponse
@@ -197022,6 +201746,46 @@ func ParseUpdatePullResponse(rsp *http.Response) (*UpdatePullResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPullApprovalRulesResponse parses an HTTP response from a GetPullApprovalRulesWithResponse call
+func ParseGetPullApprovalRulesResponse(rsp *http.Response) (*GetPullApprovalRulesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPullApprovalRulesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PullApprovalRuleList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

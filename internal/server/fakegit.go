@@ -261,6 +261,22 @@ func (g *FakeGit) MoveAs(repo, branch, to string, who int64) {
 	g.record(repo, r, "git", who, RefUpdate{Name: "refs/heads/" + branch, Old: old, New: to})
 }
 
+// TagAs points a tag at a commit it has, or with to "" deletes it, as a
+// push by who would.
+func (g *FakeGit) TagAs(repo, tag, to string, who int64) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	r := g.repos[repo]
+	old := r.tags[tag]
+	if to == "" {
+		delete(r.tags, tag)
+	} else {
+		r.tags[tag] = to
+	}
+	r.gen++
+	g.record(repo, r, "git", who, RefUpdate{Name: "refs/tags/" + tag, Old: old, New: to})
+}
+
 // record logs a ref transaction.
 func (g *FakeGit) record(id string, r *fakeRepo, via string, who int64, us ...RefUpdate) {
 	g.log = append(g.log, RefEvent{Repo: RepoKey{ID: id}, Generation: r.gen, Updates: us, Principal: who, Via: via, At: g.clock()})

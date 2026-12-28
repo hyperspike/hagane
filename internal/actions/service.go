@@ -263,9 +263,10 @@ func (s *Service) auth(ctx context.Context, h http.Header) (runner, error) {
 	if err != nil {
 		return runner{}, deny
 	}
-	r, err := s.q().RunnerByUUID(ctx, u)
+	r, err := s.q().RunnerByUUID(ctx, db.RunnerByUUIDParams{Uuid: u, Now: s.now()})
 	switch {
-	case errors.Is(err, pgx.ErrNoRows):
+	case errors.Is(err, pgx.ErrNoRows), err == nil && r.Late:
+		// Late: a just-in-time runner that didn't connect by its start_by.
 		return runner{}, deny
 	case err != nil:
 		return runner{}, internal(ctx, "authenticating a runner", err)

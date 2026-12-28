@@ -1,4 +1,4 @@
--- The dependency proxy (00305, docs/design/dependency-proxy.md).
+-- The dependency proxy (00332, docs/design/dependency-proxy.md).
 
 -- name: ProxyUpstream :one
 SELECT route::text AS route, coalesce(id, '00000000-0000-0000-0000-000000000000')::uuid AS id, coalesce(url, '')::text AS url,
@@ -56,7 +56,7 @@ FROM hagane_set_package_upstream(sqlc.arg(org)::uuid, sqlc.arg(id)::uuid, sqlc.a
 -- name: DeletePackageUpstream :one
 SELECT coalesce(hagane_delete_package_upstream(sqlc.arg(org)::uuid, sqlc.arg(format)::text, sqlc.arg(alias)::text), 'null')::jsonb AS was;
 
--- Package upstreams (00325): npm, PyPI and Maven.
+-- Package upstreams (00336): npm, PyPI and Maven.
 
 -- name: PkgUpstream :many
 SELECT route::text AS route, coalesce(id, '00000000-0000-0000-0000-000000000000')::uuid AS id, coalesce(alias, '')::text AS alias,

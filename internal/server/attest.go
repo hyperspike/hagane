@@ -24,7 +24,7 @@ import (
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
-// Signed attestations (00300, docs/design/attestations.md): provenance
+// Signed attestations (00331, docs/design/attestations.md): provenance
 // that Hagane writes from its own records for what jobs and agents push,
 // and what jobs ask for (createAttestation), signed with Hagane's key and
 // kept as Sigstore bundles, in Postgres and as referrers of the image.

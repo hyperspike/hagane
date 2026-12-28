@@ -1,13 +1,14 @@
 <script setup lang="ts">
 // One workflow run: what ran it and how it went, its jobs (and what each
-// waits on), and the chosen job's log. Until it finishes it's read again
-// every few seconds. Writers can cancel it, or run it (or only its
-// failed jobs) again.
+// waits on, drawn as a graph), and the chosen job's log. Until it finishes
+// it's read again every few seconds. Writers can cancel it, or run it (or
+// only its failed jobs) again.
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { api } from "@/api/client";
 import type { WorkflowJob, WorkflowRun } from "@/api/types";
 import JobLog from "@/components/actions/JobLog.vue";
+import PipelineGraph from "@/components/actions/PipelineGraph.vue";
 import RunArtifacts from "@/components/actions/RunArtifacts.vue";
 import RunSummaries from "@/components/actions/RunSummaries.vue";
 import Avatar from "@/components/Avatar.vue";
@@ -15,7 +16,7 @@ import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
-import { duration, eventWords, finished, jobTree, refWords, statusClass, statusIcon, statusWords, workflowFile } from "@/lib/actions";
+import { LOCKFILE_HINT, duration, eventWords, finished, jobTree, lockfileError, refWords, statusClass, statusIcon, statusWords, workflowFile } from "@/lib/actions";
 import { actionsLink, commitLink, param, pullLink, runLink, treeLink } from "@/lib/links";
 import { ApiError, call } from "@/lib/load";
 import { failure } from "@/lib/mutate";
@@ -79,6 +80,8 @@ const job = computed(() => {
   );
 });
 const tree = computed(() => jobTree(jobs.value));
+// The graph says more than the list once there's more than one key.
+const graphed = computed(() => new Set(jobs.value.filter((j) => !j.parent_id).map((j) => j.key)).size > 1);
 const called = computed(() => jobs.value.filter((j) => j.parent_id === job.value?.id));
 const attempt = ref(0);
 watch(
@@ -133,13 +136,15 @@ async function review(j: WorkflowJob, state: "approved" | "rejected") {
   }
 }
 const deploymentWords: Record<string, string> = {
-  waiting: "waiting for review",
+  waiting: "waiting for its protection rules",
   approved: "approved",
   rejected: "rejected",
   running: "deploying",
   success: "deployed",
   failure: "failed",
   cancelled: "cancelled",
+  error: "errored",
+  inactive: "replaced by a later deployment",
 };
 
 // A fork pull request's run from someone not trusted here waits for a writer.
@@ -223,12 +228,16 @@ async function decide(what: "approve" | "always" | "deny") {
         ><template v-if="run.approval_at">{{ " " }}<RelTime :at="run.approval_at" /></template>.
       </p>
       <p v-if="actError" class="text-danger" role="alert">{{ actError }}</p>
-      <p v-if="run.error" class="box flash text-danger" role="alert"><Icon name="alert" /> This workflow couldn't run: {{ run.error }}</p>
+      <div v-if="run.error" class="box flash text-danger" role="alert">
+        <p class="errtext"><Icon name="alert" /> This workflow couldn't run: {{ run.error }}</p>
+        <p v-if="lockfileError(run.error)" class="small secondary lockhint">{{ LOCKFILE_HINT }}</p>
+      </div>
       <section v-if="waiting.length" class="box review" aria-labelledby="rv-h">
         <h3 id="rv-h" class="box-header hh"><Icon name="shield-lock" /> Waiting for review</h3>
         <div class="pad stack-sm">
           <p class="small secondary">
-            These jobs deploy to protected environments, and run once one of each environment's reviewers approves. Until then they get none of its secrets.
+            These jobs deploy to protected environments, and run once each environment's protection passes: one of its reviewers approves, its wait timer runs out,
+            and its protection rules approve. Until then they get none of its secrets.
           </p>
           <ul class="called">
             <li v-for="j in waiting" :key="j.id" class="waitrow">
@@ -243,6 +252,7 @@ async function decide(what: "approve" | "always" | "deny") {
         </div>
       </section>
 
+      <PipelineGraph v-if="graphed" :repo="repoRef" :run="run.number" :jobs="jobs" :selected="job?.id" />
       <div class="body">
         <nav class="box jobs" aria-label="Jobs">
           <h3 class="box-header hh">Jobs</h3>
@@ -281,7 +291,8 @@ async function decide(what: "approve" | "always" | "deny") {
             </template>
           </div>
           <div v-if="job.uses" class="callpad">
-            <p v-if="job.error" class="text-danger" role="alert"><Icon name="alert" /> {{ job.error }}</p>
+            <p v-if="job.error" class="text-danger errtext" role="alert"><Icon name="alert" /> {{ job.error }}</p>
+            <p v-if="job.error && lockfileError(job.error)" class="small secondary lockhint">{{ LOCKFILE_HINT }}</p>
             <template v-if="called.length">
               <p class="small secondary">Its jobs are the called workflow's:</p>
               <ul class="called">
@@ -296,7 +307,7 @@ async function decide(what: "approve" | "always" | "deny") {
             </p>
           </div>
           <template v-else>
-            <p v-if="job.error" class="callpad text-danger" role="alert"><Icon name="alert" /> {{ job.error }}</p>
+            <p v-if="job.error" class="callpad text-danger errtext" role="alert"><Icon name="alert" /> {{ job.error }}</p>
             <JobLog :repo="repoRef" :job="job" :attempt="attempt" />
           </template>
         </div>
@@ -308,6 +319,12 @@ async function decide(what: "approve" | "always" | "deny") {
 </template>
 
 <style scoped>
+.errtext {
+  white-space: pre-line;
+}
+.lockhint {
+  margin-top: var(--space-2);
+}
 .review .pad {
   padding: var(--space-3) var(--space-4);
 }

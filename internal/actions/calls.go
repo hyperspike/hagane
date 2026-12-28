@@ -93,6 +93,8 @@ type Call struct {
 	vars map[string]string
 	// Inputs are what it passes, once Ready says it runs.
 	Inputs map[string]any
+	// LockRules are the workflow_lockfile rules for its run.
+	LockRules []LockRule
 }
 
 // CallError is a mistake in a call or the workflow it calls: the call
@@ -140,6 +142,9 @@ func (s *Service) OpenCall(ctx context.Context, row db.ActionsCallsRow) (*Call, 
 	}
 	return c, nil
 }
+
+// BaseRef is the base branch of the pull request c's run is for, if any.
+func (c *Call) BaseRef() string { return c.git.BaseRef }
 
 func refOf(v any) string {
 	m, _ := v.(map[string]any)
@@ -204,6 +209,11 @@ type Called struct {
 	Sha  string // its commit
 	Ref  string // OWNER/REPO/PATH@REF
 	Body []byte
+	// Path is its path in its repo, and Lock that workflow directory's
+	// lockfile at Sha, if it has one: its repo's lockfile covers its
+	// jobs, as on GitHub, not the caller's.
+	Path string
+	Lock *Lockfile
 }
 
 // CallPlan is what a call expands into.
@@ -259,6 +269,15 @@ func PlanCall(c *Call, w Called) (*CallPlan, error) {
 	g := Grants{OIDC: c.AgentOidc, Held: orEmpty(c.AgentGrants)}
 	if p.Jobs, err = jobsOf(body, c.git, c.Class, c.Trust, g, &held{perms: c.Permissions, idToken: c.IDToken}); err != nil {
 		return nil, bad(err)
+	}
+	lp, _, err := openLock(w.Lock, w.Path, c.LockRules)
+	if err != nil {
+		return nil, bad(err)
+	}
+	if lp != nil {
+		if err := lp.pinJobs(p.Jobs); err != nil {
+			return nil, bad(err)
+		}
 	}
 	if c.OwnGroup != "" {
 		p.Concurrency = Concurrency{} // the call's own holds for all of it

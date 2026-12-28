@@ -370,7 +370,7 @@ The client book is **enterprise**. Auditing, security controls, SCIM/OIDC and fi
 - per-principal rate limits, with agent budgets;
 - audit streams per enterprise, org and instance;
 - SARIF ingest, SBOM export and vulnerability alerts;
-- protected environments and deployment approvals;
+- protected environments and deployment approvals, wait timers and protection rules, and deployments from outside tools;
 - **importers and full export**, moved up from S5;
 - support bundles, air-gapped install;
 - **WCAG 2.2 AA from day one in the SPA**;

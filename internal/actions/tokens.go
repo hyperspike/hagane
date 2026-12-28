@@ -7,7 +7,9 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"time"
 )
 
@@ -19,6 +21,10 @@ const RegistrationPrefix = "hgr_"
 func NewRegistrationToken() (token string, hash []byte) {
 	return newToken(RegistrationPrefix)
 }
+
+// NewRunnerToken is a runner's own credential and its hash, as Register
+// gives one: for a just-in-time runner, made by its scaler.
+func NewRunnerToken() (token string, hash []byte) { return newToken("") }
 
 // newToken is prefix and 32 random bytes in hex, and its sha256.
 func newToken(prefix string) (string, []byte) {
@@ -48,3 +54,21 @@ const JobTokenPrefix = "hgj_"
 const AgentTaskPrefix = "hgagent_"
 
 const AgentTaskTokenLife = MaxTimeout * time.Minute
+
+// JitConfig is the encoded_jit_config of a just-in-time runner: base64 of
+// a gitea-runner .runner file (its Registration), ephemeral, so the daemon
+// takes one task and exits. forgejo-runner reads the same file, but its
+// daemon refuses an ephemeral runner; it runs one with one-job and flags.
+func JitConfig(id int64, uuid, name, token, url string, labels []string) string {
+	b, _ := json.Marshal(struct { // strings and a slice: never fails
+		Warning   string   `json:"WARNING"`
+		ID        int64    `json:"id"`
+		UUID      string   `json:"uuid"`
+		Name      string   `json:"name"`
+		Token     string   `json:"token"`
+		Address   string   `json:"address"`
+		Labels    []string `json:"labels"`
+		Ephemeral bool     `json:"ephemeral"`
+	}{"Made by Hagane for one job.", id, uuid, name, token, url, labels, true})
+	return base64.StdEncoding.EncodeToString(b)
+}

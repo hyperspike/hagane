@@ -1,0 +1,33 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+post:
+  operationId: createOrgJitRunner
+  summary: Make a one-job runner for the org, just in time
+  description: |
+    The runner itself, not a registration token: ephemeral (it takes one
+    job), its labels pinned to these whatever it declares, and refused
+    unless it first connects before `start_within` seconds pass. Its
+    credential is shown this once, as the flags of `forgejo-runner one-job`
+    and as a `.runner` file for gitea-runner (`encoded_jit_config`). Remove
+    it with `deleteOrgRunner` and `if_idle` when it isn't needed. A scope has
+    at most 1000 that haven't started.
+  tags: [actions]
+  x-permission: org.runners.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: runner.jit.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateJitRunner'}
+  responses:
+    '201':
+      description: The runner, and its credential this once.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/JitRunner'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -235,11 +235,7 @@ func (s *Server) GetPullReviewTier(ctx context.Context, req api.GetPullReviewTie
 	}
 	prs := rules.PullRequests(sets, rrepo, fullRef(pr.Base.Ref))
 	out.RequiredApprovals = out.required(prs)
-	dismiss := false
-	for _, r := range prs {
-		dismiss = dismiss || (r.Checks == nil && !r.Evaluate && r.Params.DismissStale)
-	}
-	approvers, _, err := s.approvers(ctx, sc, i, pr.Head.Sha, dismiss)
+	approvers, _, err := s.approvers(ctx, sc, i, pr.Head.Sha, dismissesStale(prs))
 	if err != nil {
 		return nil, err
 	}

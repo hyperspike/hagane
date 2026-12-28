@@ -1,6 +1,6 @@
 # The dependency proxy
 
-*Design, 2026-12-27; slice P1 (container images) is built, in 00305–00306, and P2 (npm, PyPI and Maven upstreams, §11) in 00325. It is the "pull-through caching" row of [the registry](registry.md) §10, and Dan's decision of 2026-12-27: container images first, then npm, PyPI and Maven upstreams through [the package registries](packages.md).*
+*Design, 2026-12-27; slice P1 (container images) is built, in 00332–00333, and P2 (npm, PyPI and Maven upstreams, §11) in 00336. It is the "pull-through caching" row of [the registry](registry.md) §10, and Dan's decision of 2026-12-27: container images first, then npm, PyPI and Maven upstreams through [the package registries](packages.md).*
 
 An org's pull-through cache for Docker Hub, GHCR, Quay or any OCI registry. A CI job that pulls `alpine` a thousand times a day reaches Docker Hub once in a while, keeps working when Docker Hub is down or rate-limiting, and pulls only what the org's owners allow.
 
@@ -55,7 +55,7 @@ A pull through the proxy can cost the org Docker Hub's rate limit and its cache 
 | `enabled` | off until an owner turns it on |
 | `username`, password | optional; the password is sealed, write-only, and never shown (`has_password`) |
 | `images` | glob patterns (`*`, `?`) of upstream image names, or package names (§11), that may be pulled; none means every name |
-| `blocked` | glob patterns of names never pulled from it, whatever `images` says (00325) |
+| `blocked` | glob patterns of names never pulled from it, whatever `images` says (00336) |
 | `tag_ttl_seconds` | how long a tag, or a package's document (§11), is trusted before it is checked again; 10 minutes by default |
 | `cache_days` | how long an entry nobody pulls is kept; 30 by default |
 
@@ -143,8 +143,8 @@ These parts are reused by npm, PyPI and Maven upstreams (§11):
 
 | | What | Status |
 |---|---|---|
-| **P1** | Images: upstreams API and SPA section, the door's proxy names, manifests and tags in Postgres, blobs in distribution, TTLs, serve-stale, quota, retention and collection, metrics | **Built** (00305–00306) |
-| **P2** | npm, PyPI and Maven upstreams on the same table, behind the package registries (§11) | **Built** (00325) |
+| **P1** | Images: upstreams API and SPA section, the door's proxy names, manifests and tags in Postgres, blobs in distribution, TTLs, serve-stale, quota, retention and collection, metrics | **Built** (00332–00333) |
+| **P2** | npm, PyPI and Maven upstreams on the same table, behind the package registries (§11) | **Built** (00336) |
 | later | Referrers through the proxy; a per-org rate limit on upstream fetches; one fetch for concurrent misses of the same blob across replicas | |
 
 **Checked in P1,** in `internal/server/registry_proxy_test.go`, against real distribution v3.1.5 as storage and a fake upstream (an `httptest` server speaking the OCI distribution API, with bearer-token auth like Docker Hub's and a CDN redirect for blobs):
@@ -162,7 +162,7 @@ These parts are reused by npm, PyPI and Maven upstreams (§11):
 
 ## 11. Package upstreams: npm, PyPI and Maven
 
-*Built, 2026-12-27, in 00325, on [the package registries](packages.md) and on this proxy's table, client and cache policy (§9).*
+*Built, 2026-12-27, in 00336, on [the package registries](packages.md) and on this proxy's table, client and cache policy (§9).*
 
 An org's registries of npm, PyPI and Maven packages (`{host}/api/packages/{org}/{format}/`, packages.md) also serve the public packages a build needs. A name the org's registry doesn't have is fetched from one of the org's upstreams of the format, cached, and served from the cache from then on. So one address in `.npmrc`, `pip.conf` or `settings.xml` serves the org's private packages and the public ones, and a build keeps working when npmjs.org, PyPI or Maven Central is down.
 

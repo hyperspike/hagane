@@ -6775,6 +6775,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/actions/runners/demand": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * How much work is waiting for the repo's runners, for a scaler
+         * @description As `getOrgRunnerDemand`, for the repo's jobs and its own runners.
+         */
+        get: operations["getRepoRunnerDemand"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/actions/runners/generate-jitconfig": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a one-job runner for the repo, just in time
+         * @description As `createOrgJitRunner`, for a runner of the repo's own.
+         */
+        post: operations["createRepoJitRunner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/actions/runners/{runner_id}": {
         parameters: {
             query?: never;
@@ -6792,7 +6840,9 @@ export interface paths {
         post?: never;
         /**
          * Remove an Actions runner
-         * @description Its running tasks are cancelled, and it can't fetch any more.
+         * @description Its running tasks are cancelled, and it can't fetch any more. With
+         *     `if_idle`, it's removed only if it isn't running a task (409 if it is),
+         *     as a scaler removes a runner it no longer needs.
          */
         delete: operations["deleteRepoRunner"];
         options?: never;
@@ -6837,6 +6887,36 @@ export interface paths {
         get: operations["listWorkflows"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/actions/lint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a workflow before it's pushed
+         * @description Reads a workflow file as a run would be planned from it, with the same
+         *     parser, and says what's wrong, by line and column: YAML syntax, keys
+         *     no workflow has, events Hagane never fires and filters they don't
+         *     take, needs on jobs that aren't there, expressions that don't parse
+         *     or name no context, calls whose inputs or secrets don't match the
+         *     workflow called (read at ref), and what a run's trust wouldn't give
+         *     it. Nothing is stored or run; only the check is audited.
+         */
+        post: operations["lintWorkflow"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7562,7 +7642,7 @@ export interface paths {
         get: operations["getRepoEnvironment"];
         /**
          * Make or change an environment
-         * @description Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, and the refs it may be deployed from (none: any). Reviewers must be able to read the repo; teams are the repo's org's.
+         * @description Its protection: the people and teams one of whom must approve each deployment (none: deployments go ahead), whether whoever started a run (or the person an agent's run acts for) may approve it, the refs it may be deployed from (none: any), a wait timer, and protection rules: bots asked to approve or reject each deployment. Reviewers and bots must be able to read the repo; teams are the repo's org's, bots the org's or the enterprise's.
          */
         put: operations["putRepoEnvironment"];
         post?: never;
@@ -7881,7 +7961,11 @@ export interface paths {
          */
         get: operations["listRepoDeployments"];
         put?: never;
-        post?: never;
+        /**
+         * Make a deployment, for an outside tool
+         * @description GitHub's shape, for Argo CD, Flux, Spinnaker and scripts: a deployment of ref (a branch, a tag or a commit id) to environment, made unprotected if the repo has none by that name. It goes through the environment's protection as a job's does: refused (422) from a ref the environment doesn't take; waiting for its reviewers, wait timer and protection rules, if it has any, and taking no statuses until it's approved. auto_merge and required_contexts are accepted and ignored.
+         */
+        post: operations["createRepoDeployment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7929,6 +8013,60 @@ export interface paths {
          * @description For one of its environment's reviewers, a person: an approved deployment's job runs, with the environment's secrets; a rejected one's fails. 403 for someone who isn't a reviewer, or who started the run when the environment prevents self-review; 409 when it isn't waiting.
          */
         post: operations["reviewRepoDeployment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/deployments/{deployment_id}/statuses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                deployment_id: components["parameters"]["DeploymentIDParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a deployment's statuses
+         * @description Newest first. A job's are written as it moves; an outside deployment's are its tool's.
+         */
+        get: operations["listRepoDeploymentStatuses"];
+        put?: never;
+        /**
+         * Report on an outside deployment
+         * @description GitHub's shape. The deployment takes the status's state (queued and pending: approved; in_progress: running). A success makes the environment's earlier successful deployments inactive, unless auto_inactive is false or the deployment is transient. 409 while the deployment waits for its protection or was rejected, and for a job's deployment, whose statuses are the job's.
+         */
+        post: operations["createRepoDeploymentStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/deployments/{deployment_id}/protection-rule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                deployment_id: components["parameters"]["DeploymentIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer for a protection rule
+         * @description For the bot a protection rule of the deployment's environment names, with its own token: approve or reject the waiting deployment, once. This is the deployment_protection_rule event's callback. A rejection rejects the deployment, and fails its job. 403 for anyone the deployment didn't ask; 409 when it, or the rule's check, no longer waits.
+         */
+        post: operations["answerDeploymentProtectionRule"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8053,6 +8191,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/actions/runners/demand": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * How much work is waiting for the org's runners, for a scaler
+         * @description The org's repos' jobs that are queued or running, by their `runs-on`
+         *     label set, and the org's own runners by state. With `label`, only the
+         *     jobs a runner carrying those labels could take, and the runners that
+         *     carry them. A queued job is `held` while its concurrency group or its
+         *     deployment's approval keeps it from any runner. Poll it, or follow the
+         *     `workflow_job` webhook events, to scale one-job runners
+         *     (`createOrgJitRunner`).
+         */
+        get: operations["getOrgRunnerDemand"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/actions/runners/generate-jitconfig": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a one-job runner for the org, just in time
+         * @description The runner itself, not a registration token: ephemeral (it takes one
+         *     job), its labels pinned to these whatever it declares, and refused
+         *     unless it first connects before `start_within` seconds pass. Its
+         *     credential is shown this once, as the flags of `forgejo-runner one-job`
+         *     and as a `.runner` file for gitea-runner (`encoded_jit_config`). Remove
+         *     it with `deleteOrgRunner` and `if_idle` when it isn't needed. A scope has
+         *     at most 1000 that haven't started.
+         */
+        post: operations["createOrgJitRunner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/actions/runners/{runner_id}": {
         parameters: {
             query?: never;
@@ -8068,7 +8262,9 @@ export interface paths {
         post?: never;
         /**
          * Remove an Actions runner
-         * @description Its running tasks are cancelled, and it can't fetch any more.
+         * @description Its running tasks are cancelled, and it can't fetch any more. With
+         *     `if_idle`, it's removed only if it isn't running a task (409 if it is),
+         *     as a scaler removes a runner it no longer needs.
          */
         delete: operations["deleteOrgRunner"];
         options?: never;
@@ -12729,7 +12925,8 @@ export interface paths {
          *     conclusion once completed, an output (a title, a Markdown summary and
          *     text) and annotations on lines of files. It is also a commit status of
          *     its name, so required status checks, the merge queue and auto-merge
-         *     read it. Writes `status.created` to the outbox. 404 for a commit the
+         *     read it. Writes `status.created` and `check_run.created` to the outbox
+         *     (and `check_run.completed` for one created completed). 404 for a commit the
          *     repo doesn't have; 409 past 1000 statuses or annotations.
          */
         post: operations["createCheckRun"];
@@ -12765,8 +12962,11 @@ export interface paths {
          * Update a check run
          * @description Moves a check run on: its status, conclusion, output and links, and
          *     more annotations. Only its creator may; an Actions job's follows its
-         *     job. Each update writes its commit status again. 403 for another's;
-         *     409 past 1000 annotations, or for one completed that would go back.
+         *     job. Each update writes its commit status again, and the one that
+         *     completes it `check_run.completed` (and `check_suite.completed` when
+         *     it was the last of its creator's on the commit still going) to the
+         *     outbox. 403 for another's; 409 past 1000 annotations, or for one
+         *     completed that would go back.
          */
         patch: operations["updateCheckRun"];
         trace?: never;
@@ -12790,6 +12990,35 @@ export interface paths {
         get: operations["listCheckRunAnnotations"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/check-runs/{check_run_id}/rerequest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                check_run_id: components["parameters"]["CheckRunIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for a check run again
+         * @description Asks whoever made a check run to run it again, as GitHub's re-run
+         *     button does: writes `check_run.rerequested` to the outbox, which
+         *     webhooks deliver and `on: check_run` workflows with that type run for.
+         *     The run itself doesn't change; its creator posts a new one. An Actions
+         *     job's run is 409 `actions_job`: rerun the job.
+         */
+        post: operations["rerequestCheckRun"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13992,6 +14221,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/pulls/{number}/approval-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get where a pull request stands with the approval rules
+         * @description Each of the repository's approval rules that applies to the pull
+         *     request (its base branch is one of the rule's, and it changes a path
+         *     the rule's paths match), with the approvals that count for it. One
+         *     that isn't satisfied is a merge blocker of kind approval_rule. A
+         *     closed or merged pull request has none.
+         */
+        get: operations["getPullApprovalRules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/approval-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a repository's approval rules
+         * @description By name. Each is checked on its own when a pull request merges, on top of the base's rulesets.
+         */
+        get: operations["listRepoApprovalRules"];
+        put?: never;
+        /**
+         * Make an approval rule
+         * @description A pull request into one of branches (every branch when none is given) that changes a path one of paths matches (any change when none is given) merges only once required_approvals of the rule's users and teams' members have approved it. users must be able to review the repository's pull requests, and teams be of its org. At most 50 rules; 409 for a name the repository has.
+         */
+        post: operations["createRepoApprovalRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/approval-rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        /** Read an approval rule */
+        get: operations["getRepoApprovalRule"];
+        put?: never;
+        post?: never;
+        /** Delete an approval rule */
+        delete: operations["deleteRepoApprovalRule"];
+        options?: never;
+        head?: never;
+        /**
+         * Change an approval rule
+         * @description Approvals already given count again under the rule as it is now; none is dismissed.
+         */
+        patch: operations["updateRepoApprovalRule"];
+        trace?: never;
+    };
     "/user/approvals": {
         parameters: {
             query?: never;
@@ -14248,6 +14561,8 @@ export interface components {
             tier_approvals?: components["schemas"]["TierApprovals"];
             /** @description review_tier's: the code graph's figures at which a pull request is at least medium or high. What's unset is the default's: medium at 1 dependent, 1 dependent file or 2 communities; high at 25 dependents, 10 dependent files or 4 communities. When several rules apply, the lowest of each wins, a rule's unset ones counting as the default's. */
             tier_thresholds?: components["schemas"]["TierThresholds"];
+            /** @description workflow_lockfile's: globs (* within a segment, ** across) of the workflow paths it requires the lockfile for, such as .github/workflows/release.yml; none is every workflow. */
+            lockfile_workflows?: string[];
             /** @description max_file_size's: the largest file a commit may add or change, in MiB. */
             max_file_size?: number;
             /** @description file_path_restriction's: globs (* within a segment, ** across) of paths no commit may change. */
@@ -14590,10 +14905,10 @@ export interface components {
         };
         MergeBlocker: {
             /**
-             * @description New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier).
+             * @description New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier); approval_rule: one of the repository's approval rules needs more approvals (getPullApprovalRules), and then ruleset and ruleset_id are the approval rule's name and id.
              * @enum {string}
              */
-            kind: "approvals" | "changes_requested" | "code_owners" | "threads" | "status_checks" | "behind" | "review_tier";
+            kind: "approvals" | "changes_requested" | "code_owners" | "threads" | "status_checks" | "behind" | "review_tier" | "approval_rule";
             message: string;
             ruleset: string;
             /** Format: uuid */
@@ -14679,6 +14994,72 @@ export interface components {
         PullTeamRef: {
             slug: string;
             name: string;
+        };
+        /** @description A named approval rule of a repository's: a pull request it applies to merges only once it has required_approvals approvals from its users and the members of its teams (docs/design/approval-rules.md). */
+        ApprovalRule: {
+            /** Format: uuid */
+            id: string;
+            /** @example Security */
+            name: string;
+            /** @description 0: an optional rule, shown on the pull request and never blocking. */
+            required_approvals: number;
+            /** @description The base branches it applies to, as rulesets' patterns (~DEFAULT_BRANCH, ~ALL, globs). Empty: every branch. */
+            branches: string[];
+            /** @description It applies to a pull request that changes a path one of these globs matches (* within a directory, ** across them). Empty: every pull request. */
+            paths: string[];
+            /** @description People whose approval counts. */
+            users: components["schemas"]["PrincipalRef"][];
+            /** @description Teams of the repository's org whose members' approval counts, and that of the members of the teams below them. */
+            teams: components["schemas"]["PullTeamRef"][];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ApprovalRuleList: {
+            items: components["schemas"]["ApprovalRule"][];
+        };
+        CreateApprovalRule: {
+            name: string;
+            /** @default 1 */
+            required_approvals: number;
+            branches?: string[];
+            paths?: string[];
+            /** @description Logins of people who may review the repository's pull requests. */
+            users?: string[];
+            /** @description Slugs of teams of the repository's org. */
+            teams?: string[];
+        };
+        /** @description A partial update; a list given replaces the list. */
+        UpdateApprovalRule: {
+            name?: string;
+            required_approvals?: number;
+            branches?: string[];
+            paths?: string[];
+            users?: string[];
+            teams?: string[];
+        };
+        /** @description An approval rule that applies to a pull request, and where it stands. */
+        PullApprovalRule: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            required_approvals: number;
+            /** @description Approvals that count for it: the latest review of each of its approvers who may review, not the author, of the head itself when the base's pull_request rules dismiss stale reviews. */
+            approvals: number;
+            approved_by: components["schemas"]["PrincipalRef"][];
+            /** @description approvals is at least required_approvals. */
+            satisfied: boolean;
+            /** @description You hold an emergency override on the repository: it doesn't block you. */
+            bypassed: boolean;
+            users: components["schemas"]["PrincipalRef"][];
+            teams: components["schemas"]["PullTeamRef"][];
+            /** @description For a rule with paths: the changed paths that brought it in, up to 20. */
+            matched_paths: string[];
+        };
+        PullApprovalRuleList: {
+            /** @description The rules that apply, by name: those of other branches, and those whose paths it doesn't change, are left out. */
+            items: components["schemas"]["PullApprovalRule"][];
         };
         SubmitPullReview: {
             /** @enum {string} */
@@ -15130,6 +15511,8 @@ export interface components {
             version: string;
             /** @description It takes one task, then goes. */
             ephemeral: boolean;
+            /** @description Made just in time by a scaler (createOrgJitRunner), its labels pinned. */
+            jit?: boolean;
             /**
              * @description active while it runs a task, idle when seen in the last minute, else offline.
              * @enum {string}
@@ -15159,6 +15542,88 @@ export interface components {
             class: components["schemas"]["RunnerClass"];
             /** Format: date-time */
             expires_at: string;
+        };
+        RunnerDemand: {
+            class: components["schemas"]["RunnerClass"];
+            /** @description The labels asked about; empty for every job. */
+            labels: string[];
+            /**
+             * Format: int64
+             * @description Jobs queued that a runner could take now.
+             */
+            queued: number;
+            /**
+             * Format: int64
+             * @description Jobs queued but held by their concurrency group or deployment approval.
+             */
+            held: number;
+            /** Format: int64 */
+            running: number;
+            /**
+             * Format: date-time
+             * @description When the longest-waiting takeable job was queued; absent when none is.
+             */
+            oldest_queued_at?: string;
+            runners: components["schemas"]["RunnerSupply"];
+            /** @description By runs-on label set, the most queued first; at most 100. */
+            sets: components["schemas"]["RunnerDemandSet"][];
+        };
+        RunnerDemandSet: {
+            runs_on: string[];
+            /** Format: int64 */
+            queued: number;
+            /** Format: int64 */
+            held: number;
+            /** Format: int64 */
+            running: number;
+            /** Format: date-time */
+            oldest_queued_at?: string;
+        };
+        /** @description The scope's own runners of the class that carry the labels. */
+        RunnerSupply: {
+            /**
+             * Format: int64
+             * @description Running a task.
+             */
+            active: number;
+            /**
+             * Format: int64
+             * @description Seen in the last minute and not running a task.
+             */
+            idle: number;
+            /** Format: int64 */
+            offline: number;
+            /**
+             * Format: int64
+             * @description Just-in-time runners that have never connected (counted in offline too).
+             */
+            unstarted: number;
+        };
+        CreateJitRunner: {
+            name: string;
+            /** @description As a runner declares them: a name, or name:scheme://image (forgejo-runner's ubuntu-latest:docker://node:24). */
+            labels: string[];
+            class?: components["schemas"]["RunnerClass"];
+            /** @description Seconds it has to first connect; ten minutes by default, a day at most. */
+            start_within?: number;
+        };
+        JitRunner: {
+            runner: components["schemas"]["Runner"];
+            /**
+             * Format: uuid
+             * @description forgejo-runner one-job --uuid
+             */
+            uuid: string;
+            /** @description The runner's own credential (one-job --token-url file://...). */
+            token: string;
+            /** @description Hagane's URL for runners (one-job --url). */
+            url: string;
+            /** @description The labels as given, for one-job --label. */
+            labels: string[];
+            /** Format: date-time */
+            start_by: string;
+            /** @description Base64 of a gitea-runner .runner file for it, ephemeral. */
+            encoded_jit_config: string;
         };
         WorkflowRun: {
             /**
@@ -15447,6 +15912,38 @@ export interface components {
             /** @description The runner sent the last line: there will be no more. */
             complete: boolean;
         };
+        LintWorkflow: {
+            /** @description Where the file is or will be, such as .github/workflows/ci.yml; a file outside the workflow directories is warned of. */
+            path: string;
+            /** @description The workflow's YAML. */
+            content: string;
+            /** @description The branch, tag or commit the file is for, where its ./ calls are read from and its workflow directory is compared; the default branch by default. */
+            ref?: string;
+            /** @description All the other workflow files as they will be pushed, such as a checkout's. When given, ./ calls are read from these rather than at ref, and the workflow directory Hagane will read is the first that they or path are in. */
+            workflows?: components["schemas"]["LintWorkflowFile"][];
+        };
+        LintWorkflowFile: {
+            path: string;
+            content: string;
+        };
+        WorkflowProblem: {
+            /** @description From 1; 0 for the whole file. */
+            line: number;
+            /** @description From 1; 0 for the whole file. */
+            column: number;
+            /**
+             * @description An error fails the run, or the workflow never runs; a warning is what probably isn't meant.
+             * @enum {string}
+             */
+            severity: "error" | "warning";
+            /** @description The kind of check, such as syntax, key, on, needs, expression, call, trust or plan (docs/guides/actions-lint.md). */
+            rule: string;
+            message: string;
+        };
+        WorkflowLint: {
+            /** @description By line, then column. */
+            problems: components["schemas"]["WorkflowProblem"][];
+        };
         JobLogLine: {
             /** Format: int64 */
             index: number;
@@ -15482,8 +15979,12 @@ export interface components {
         };
         Environment: {
             name: string;
-            /** @description Whether a deployment to it waits for a review: it has reviewers. */
+            /** @description Whether a deployment to it waits: it has reviewers, a wait timer or protection rules. */
             protected: boolean;
+            /** @description Minutes a deployment waits from when it's made before it may go ahead; 0, none. */
+            wait_timer: number;
+            /** @description Bots, each asked to approve or reject every deployment by its timeout; one that rejects or doesn't answer rejects the deployment. */
+            protection_rules: components["schemas"]["EnvironmentProtectionRule"][];
             /** @description People and teams, one of whom approves each deployment; none, and deployments go ahead. */
             reviewers: components["schemas"]["EnvironmentReviewer"][];
             /** @description Whoever started a run (or the person an agent's run acts for) can't approve its deployments. */
@@ -15506,6 +16007,9 @@ export interface components {
         };
         PutEnvironment: {
             reviewers?: components["schemas"]["EnvironmentReviewer"][];
+            /** @description Minutes; 0 or none, no timer. */
+            wait_timer?: number;
+            protection_rules?: components["schemas"]["EnvironmentProtectionRule"][];
             prevent_self_review?: boolean;
             ref_patterns?: string[];
         };
@@ -16184,23 +16688,43 @@ export interface components {
             /** Format: int64 */
             id: number;
             environment: string;
+            /**
+             * Format: int64
+             * @description A job's deployment's run; none for an outside tool's.
+             */
+            run_number?: number;
             /** Format: int64 */
-            run_number: number;
-            /** Format: int64 */
-            job_id: number;
-            job_name: string;
+            job_id?: number;
+            job_name?: string;
+            /** @description What it does: deploy, unless its tool said otherwise. */
+            task: string;
+            description: string;
+            /** @description Its tool's own, kept as given. */
+            payload: {
+                [key: string]: unknown;
+            };
+            transient_environment: boolean;
+            production_environment: boolean;
+            /** @description A full ref, or a commit id an outside tool deployed. */
             ref: string;
             sha: string;
-            /** @description The job's environment url:, as its workflow gives it. */
+            /** @description Where it is: the job's environment url:, or its latest status's environment_url. */
             url?: string;
-            /** @description Who started the run; "" when no one did, or they're gone. */
+            /** @description Who started the run, or made it through the API; "" when no one did, or they're gone. */
             creator: string;
+            /**
+             * Format: date-time
+             * @description Its environment's wait timer: it waits until then.
+             */
+            wait_until?: string;
+            /** @description Its environment's protection rules' answers. */
+            checks: components["schemas"]["DeploymentCheck"][];
             state: components["schemas"]["DeploymentState"];
             /**
-             * @description Why it was rejected: by a reviewer (or its environment going), its ref, or 30 days waiting.
+             * @description Why it was rejected: by a reviewer (or its environment going), its ref, 30 days waiting, or a protection rule (rejecting, or not answering in time).
              * @enum {string}
              */
-            reason?: "reviewer" | "ref" | "timeout";
+            reason?: "reviewer" | "ref" | "timeout" | "rule";
             reviews: components["schemas"]["DeploymentReview"][];
             /** Format: date-time */
             created_at: string;
@@ -16208,10 +16732,10 @@ export interface components {
             updated_at: string;
         };
         /**
-         * @description waiting for a review; approved (its job may run); rejected; then its job's running and outcome.
+         * @description waiting for its environment's protection; approved (its job may run, its tool may go ahead); rejected; then running and its outcome: success, failure, cancelled (a job's), error (an outside tool's); inactive once a later one succeeded.
          * @enum {string}
          */
-        DeploymentState: "waiting" | "approved" | "rejected" | "running" | "success" | "failure" | "cancelled";
+        DeploymentState: "waiting" | "approved" | "rejected" | "running" | "success" | "failure" | "cancelled" | "error" | "inactive";
         DeploymentReview: {
             reviewer: string;
             /** @enum {string} */
@@ -16228,6 +16752,82 @@ export interface components {
             /** @enum {string} */
             state: "approved" | "rejected";
             comment?: string;
+        };
+        CreateDeployment: {
+            /** @description A branch or tag, by name or in full, or a commit id. */
+            ref: string;
+            /** @default production */
+            environment: string;
+            /** @default deploy */
+            task: string;
+            description?: string;
+            /** @description Anything its tool wants kept: an object, or a string holding one in JSON (GitHub takes either). At most 64 KiB. */
+            payload?: unknown;
+            /** @default false */
+            transient_environment: boolean;
+            /** @description By default, whether the environment is called production. */
+            production_environment?: boolean;
+            /** @description GitHub's; ignored: Hagane never merges into the ref. */
+            auto_merge?: boolean;
+            /** @description GitHub's; ignored: required checks are rulesets'. */
+            required_contexts?: string[];
+        };
+        DeploymentStatus: {
+            /** Format: int64 */
+            id: number;
+            state: components["schemas"]["DeploymentStatusState"];
+            description: string;
+            log_url: string;
+            environment_url: string;
+            /** @description Who posted it; "" for Hagane's own, as a job moves. */
+            creator: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @enum {string} */
+        DeploymentStatusState: "waiting" | "queued" | "pending" | "in_progress" | "success" | "failure" | "error" | "inactive";
+        DeploymentStatusPage: {
+            items: components["schemas"]["DeploymentStatus"][];
+            next_cursor?: string;
+        };
+        CreateDeploymentStatus: {
+            /** @enum {string} */
+            state: "queued" | "pending" | "in_progress" | "success" | "failure" | "error" | "inactive";
+            description?: string;
+            log_url?: string;
+            /** @description GitHub's old name for log_url. */
+            target_url?: string;
+            environment_url?: string;
+            /** @description GitHub's; accepted, and must be the deployment's if given. */
+            environment?: string;
+            /** @default true */
+            auto_inactive: boolean;
+        };
+        DeploymentCheck: {
+            bot: string;
+            /** @enum {string} */
+            state: "pending" | "approved" | "rejected" | "timed_out";
+            comment: string;
+            /** Format: date-time */
+            deadline: string;
+            /** Format: date-time */
+            answered_at?: string;
+        };
+        AnswerProtectionRule: {
+            /** @enum {string} */
+            state: "approved" | "rejected";
+            comment?: string;
+            /** @description GitHub's; accepted, and must be the deployment's if given. */
+            environment_name?: string;
+        };
+        EnvironmentProtectionRule: {
+            /** @description A bot of the repo's org (or its enterprise's) that can read the repo. */
+            bot: string;
+            /**
+             * @description How long it has to answer.
+             * @default 30
+             */
+            timeout_minutes: number;
         };
         PutActionsSecret: {
             /** @description Sealed by the server; nothing shows it again. */
@@ -21178,6 +21778,17 @@ export interface components {
              *     (getPullReviewTier), whose floor its tier_paths set and which the
              *     code graph raises at its tier_thresholds, and needs
              *     tier_approvals' approvals at that tier to merge; it refuses no push.
+             *     workflow_lockfile: GitHub's Require lockfile policy. A run on a
+             *     matching ref of a workflow it targets (lockfile_workflows; every
+             *     workflow when it names none) fails, with no jobs, unless the
+             *     workflow lockfile in the workflow's directory
+             *     (.github/workflows/actions.lock, which gh actions-lock writes) has
+             *     the workflow, as one with no uses: needs too; so does a call of a
+             *     reusable workflow whose own repo's lockfile hasn't it. In evaluate
+             *     mode such a run runs, and is recorded (ruleset.evaluated). Bypass
+             *     actors don't exempt runs, and it refuses no push. A workflow the
+             *     lockfile has runs each action at the commit the lockfile records,
+             *     whether or not a rule applies.
              *
              *     The push rules read every commit that reaches a matching ref, as
              *     required_signatures does: pushed, already in the repo, or written by
@@ -21197,8 +21808,8 @@ export interface components {
              *     refuses any write to a matching ref.
              * @enum {string}
              */
-            type: "creation" | "update" | "deletion" | "non_fast_forward" | "agents" | "pull_request" | "required_status_checks" | "merge_queue" | "required_linear_history" | "required_signatures" | "workflow_policy" | "required_workflows" | "review_tier" | "max_file_size" | "file_path_restriction" | "file_extension_restriction" | "max_file_path_length" | "commit_message_pattern" | "commit_author_email_pattern" | "committer_email_pattern";
-            /** @description The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows) or the review_tier rule's (tier_paths, tier_approvals, tier_thresholds), or a push rule's (its own field, or a pattern rule's operator, pattern, negate and name); no other rule has any. */
+            type: "creation" | "update" | "deletion" | "non_fast_forward" | "agents" | "pull_request" | "required_status_checks" | "merge_queue" | "required_linear_history" | "required_signatures" | "workflow_policy" | "required_workflows" | "review_tier" | "workflow_lockfile" | "max_file_size" | "file_path_restriction" | "file_extension_restriction" | "max_file_path_length" | "commit_message_pattern" | "commit_author_email_pattern" | "committer_email_pattern";
+            /** @description The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows) or the review_tier rule's (tier_paths, tier_approvals, tier_thresholds), or the workflow_lockfile rule's (lockfile_workflows), or a push rule's (its own field, or a pattern rule's operator, pattern, negate and name); no other rule has any. */
             parameters?: components["schemas"]["PullRequestRuleParameters"];
         };
         /** @description Exempt from this ruleset. Agents never are. */
@@ -23557,6 +24168,12 @@ export interface components {
         /** @description Only drafts (true) or only ready ones (false). */
         PullDraftFilterParam: boolean;
         RunnerIDParam: number;
+        /** @description The runners' class; standard by default. */
+        RunnerClassParam: components["schemas"]["RunnerClass"];
+        /** @description A label a runner carries (its name, before any colon). Repeat it for several. */
+        RunnerLabelParam: string[];
+        /** @description Only if it isn't running a task. */
+        IfIdleParam: boolean;
         /** @description The run's number in the repo. */
         RunNumberParam: number;
         /** @description The workflow's file name, such as ci.yml. */
@@ -34984,9 +35601,76 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
-    deleteRepoRunner: {
+    getRepoRunnerDemand: {
+        parameters: {
+            query?: {
+                /** @description The runners' class; standard by default. */
+                class?: components["parameters"]["RunnerClassParam"];
+                /** @description A label a runner carries (its name, before any colon). Repeat it for several. */
+                label?: components["parameters"]["RunnerLabelParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The demand, as of now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerDemand"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createRepoJitRunner: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateJitRunner"];
+            };
+        };
+        responses: {
+            /** @description The runner, and its credential this once. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JitRunner"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteRepoRunner: {
+        parameters: {
+            query?: {
+                /** @description Only if it isn't running a task. */
+                if_idle?: components["parameters"]["IfIdleParam"];
+            };
             header?: never;
             path: {
                 /** @description User or org login. */
@@ -35006,6 +35690,7 @@ export interface operations {
                 content?: never;
             };
             404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };
@@ -35059,6 +35744,37 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowPage"];
                 };
             };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    lintWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LintWorkflow"];
+            };
+        };
+        responses: {
+            /** @description The problems, none when it's fine. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowLint"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
@@ -36548,6 +37264,39 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    createRepoDeployment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDeployment"];
+            };
+        };
+        responses: {
+            /** @description Made; waiting or approved. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deployment"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            422: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     getRepoDeployment: {
         parameters: {
             query?: never;
@@ -36594,6 +37343,105 @@ export interface operations {
         };
         responses: {
             /** @description Reviewed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deployment"];
+                };
+            };
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listRepoDeploymentStatuses: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                deployment_id: components["parameters"]["DeploymentIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The statuses. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeploymentStatusPage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createRepoDeploymentStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                deployment_id: components["parameters"]["DeploymentIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDeploymentStatus"];
+            };
+        };
+        responses: {
+            /** @description Posted. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeploymentStatus"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    answerDeploymentProtectionRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                deployment_id: components["parameters"]["DeploymentIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerProtectionRule"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -36805,9 +37653,72 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
-    deleteOrgRunner: {
+    getOrgRunnerDemand: {
+        parameters: {
+            query?: {
+                /** @description The runners' class; standard by default. */
+                class?: components["parameters"]["RunnerClassParam"];
+                /** @description A label a runner carries (its name, before any colon). Repeat it for several. */
+                label?: components["parameters"]["RunnerLabelParam"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The demand, as of now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerDemand"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createOrgJitRunner: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateJitRunner"];
+            };
+        };
+        responses: {
+            /** @description The runner, and its credential this once. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JitRunner"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteOrgRunner: {
+        parameters: {
+            query?: {
+                /** @description Only if it isn't running a task. */
+                if_idle?: components["parameters"]["IfIdleParam"];
+            };
             header?: never;
             path: {
                 org: components["parameters"]["OrgParam"];
@@ -36825,6 +37736,7 @@ export interface operations {
                 content?: never;
             };
             404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };
@@ -44521,6 +45433,32 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    rerequestCheckRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                check_run_id: components["parameters"]["CheckRunIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Asked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     listMergeQueue: {
         parameters: {
             query?: {
@@ -46205,6 +47143,176 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getPullApprovalRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rules that apply. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullApprovalRuleList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listRepoApprovalRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The approval rules. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRuleList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createRepoApprovalRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateApprovalRule"];
+            };
+        };
+        responses: {
+            /** @description The approval rule. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRule"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getRepoApprovalRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The approval rule. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRule"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteRepoApprovalRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateRepoApprovalRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateApprovalRule"];
+            };
+        };
+        responses: {
+            /** @description The approval rule, as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRule"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

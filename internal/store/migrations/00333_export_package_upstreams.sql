@@ -1,4 +1,4 @@
--- The dependency proxy's upstreams (00305) aren't in an org's export: a
+-- The dependency proxy's upstreams (00332) aren't in an org's export: a
 -- password is sealed to this installation, and the cache is a copy of
 -- other registries'. 00277's hagane_export_left_out counts them.
 

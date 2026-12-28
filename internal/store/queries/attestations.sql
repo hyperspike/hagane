@@ -1,4 +1,4 @@
--- Signed attestations (00300, docs/design/attestations.md).
+-- Signed attestations (00331, docs/design/attestations.md).
 
 -- name: AttestPush :one
 SELECT coalesce(hagane_attest_push(sqlc.arg(repo)::uuid, sqlc.arg(image)::text, sqlc.arg(digest)::text, sqlc.arg(name)::text,

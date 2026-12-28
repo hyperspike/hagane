@@ -1,4 +1,4 @@
--- Package registries' core (00310, docs/design/packages.md).
+-- Package registries' core (00334, docs/design/packages.md).
 
 -- name: PkgJobRepo :one
 -- The repo of the job whose token the caller is; the zero id for none.

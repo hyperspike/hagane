@@ -36,7 +36,7 @@ export const statusWords: Record<JobStatus, string> = {
 };
 export const finished = (s: string) => s === "success" || s === "failure" || s === "cancelled" || s === "skipped";
 
-const events: Record<string, string> = { push: "Push", pull_request: "Pull request", pull_request_target: "Pull request", merge_group: "Merge queue", workflow_dispatch: "Manual", schedule: "Schedule", release: "Release", issues: "Issue", issue_comment: "Comment", workflow_run: "Another run", repository_dispatch: "Outside event" };
+const events: Record<string, string> = { push: "Push", pull_request: "Pull request", pull_request_target: "Pull request", merge_group: "Merge queue", workflow_dispatch: "Manual", schedule: "Schedule", release: "Release", issues: "Issue", issue_comment: "Comment", workflow_run: "Another run", repository_dispatch: "Outside event", create: "Branch or tag made", delete: "Branch or tag deleted", label: "Label", fork: "Fork", check_run: "Check run", check_suite: "Checks" };
 export const eventWords = (e: string) => events[e] ?? e;
 
 /** refs/heads/main → main; refs/tags/v1 → v1; refs/pull/3/head → #3. */
@@ -82,3 +82,11 @@ export function jobTree<J extends { id: number; name: string; parent_id?: number
   add(undefined, 0);
   return out;
 }
+
+/** Whether a run's or job's error is the workflow lockfile's (internal/actions/lockfile.go words them). */
+export const lockfileError = (e: string | undefined) => !!e && /\bactions\.lock\b|\blockfile missing pin\b|\bworkflow lockfile\b/.test(e);
+
+/** What to do about one. */
+export const LOCKFILE_HINT =
+  "The workflow lockfile pins each action a workflow uses to a commit. gh actions-lock, the GitHub CLI extension, writes it: run it in a checkout, " +
+  "review the diff, and commit the lockfile with the workflows. Don't edit it by hand.";

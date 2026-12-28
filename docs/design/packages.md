@@ -1,6 +1,6 @@
 # Package registries: the core, and npm
 
-*Design, 2026-12-27. The core and npm (P1) are built (00310); PyPI and Maven come next, on the same core. It follows [the OCI registry](registry.md) wherever a format doesn't force otherwise, and says where one does.*
+*Design, 2026-12-27. The core and npm (P1) are built (00334); PyPI and Maven come next, on the same core. It follows [the OCI registry](registry.md) wherever a format doesn't force otherwise, and says where one does.*
 
 npm packages, and later PyPI's and Maven's, kept by Hagane, at one address per org per format. Hagane keeps the record in Postgres and the files in the blob store (`HAGANE_BLOB_URL`), as release files and LFS objects are. There's no second server behind it, as there is for images: these formats are documents and files over plain HTTP, and Hagane serves both itself.
 
@@ -132,7 +132,7 @@ Spec operations, for every format (`{format}` is `npm`, later `pypi` and `maven`
 
 ### The seam for an upstream
 
-Reads that find nothing here fall through to the org's upstreams of the format: the dependency proxy's npm, PyPI and Maven upstreams, [dependency-proxy.md §11](dependency-proxy.md#11-package-upstreams-npm-pypi-and-maven) (P4, built in 00325). Publishing never reaches an upstream. **A name the org has, or had, is never served from one, whatever version is asked for, and npm's `@{org}` scope never is,** so a proxy can't be used to take over a name (dependency confusion). The rule is `hagane_pkg_is_local`, and it's checked in Postgres by every cache function. Each format's handler calls its fall-through where its own lookup misses: npm's packument and tarball, PyPI's project page and file, and Maven's artifact metadata and file (`package_proxy.go`, `package_proxy_formats.go`).
+Reads that find nothing here fall through to the org's upstreams of the format: the dependency proxy's npm, PyPI and Maven upstreams, [dependency-proxy.md §11](dependency-proxy.md#11-package-upstreams-npm-pypi-and-maven) (P4, built in 00336). Publishing never reaches an upstream. **A name the org has, or had, is never served from one, whatever version is asked for, and npm's `@{org}` scope never is,** so a proxy can't be used to take over a name (dependency confusion). The rule is `hagane_pkg_is_local`, and it's checked in Postgres by every cache function. Each format's handler calls its fall-through where its own lookup misses: npm's packument and tarball, PyPI's project page and file, and Maven's artifact metadata and file (`package_proxy.go`, `package_proxy_formats.go`).
 
 ### Export
 
@@ -245,10 +245,10 @@ What each needs, and what it reuses unchanged: the tables, `hagane_pkg_publish`,
 
 | | What | Needs |
 |---|---|---|
-| **P1** | **Built** (00310). The core, npm, the API and pages | |
+| **P1** | **Built** (00334). The core, npm, the API and pages | |
 | **P2** | **Built** (no migration: the core takes it as it is). PyPI, §5 | P1 |
 | P3 | Maven, with snapshots | P1 |
-| **P4** | **Built** (00325). The upstream proxy: npm, PyPI and Maven upstreams, [dependency-proxy.md §11](dependency-proxy.md#11-package-upstreams-npm-pypi-and-maven) | P1 |
+| **P4** | **Built** (00336). The upstream proxy: npm, PyPI and Maven upstreams, [dependency-proxy.md §11](dependency-proxy.md#11-package-upstreams-npm-pypi-and-maven) | P1 |
 | P5 | Export and import of packages; retention of staged versions and snapshots | P1 |
 | Later | npm provenance bundles, `on: registry_package` for these, the SBOM and the graph's reference tier reading published versions | |
 
@@ -338,7 +338,7 @@ The management API (§1) takes `pypi` as `{format}`, with the normalized name. `
 
 ## 6. Maven (P3)
 
-*Built (00320).* Where this and §3's sketch differ, this is what was built.
+*Built (00335).* Where this and §3's sketch differ, this is what was built.
 
 At `{host}/api/packages/{org}/maven/`, one repository per org, in Maven 2's layout: `com/acme/widgets/1.0/widgets-1.0[-classifier].jar`. It's the address Gitea uses too. Clients name it in `settings.xml` and the POM, or in Gradle:
 
@@ -366,7 +366,7 @@ Maven's resolver and Gradle deploy a version a `PUT` at a time: the jar and its 
 
 - **The POM makes the version.** It's the one file that says what the version is and where its code is, and Maven sends it after the jar. So a file whose build has no POM yet **waits** (`pkg_pending`): stored, but not listed or fetchable. The POM's `PUT` checks it, finds the repo (below), and in one `hagane_pkg_publish` (with `fresh` false) records the version with the POM's summary as `metadata` and the POM, joined by the uploader's waiting files of the same build. Files after the POM join the version straight away. A version without a POM never appears; its waiting files go an hour later.
 - **Who may make a file wait**: for a package that exists, or a job's deploy, whoever may publish to its repo. For a new package from a person, a member of the org: the POM's repo decides at once after, and one caller's waiting files are capped at 2 GiB.
-- **`hagane_pkg_publish` already took files into an existing version** (`fresh` false, for PyPI and Maven), refusing any filename the package has or had. So the core's tables and its publish are unchanged. 00320 adds `pkg_pending` with `hagane_pkg_pend`, `hagane_pkg_pending` and `hagane_pkg_unpend`, and `hagane_pkg_prune` for SNAPSHOTs (below).
+- **`hagane_pkg_publish` already took files into an existing version** (`fresh` false, for PyPI and Maven), refusing any filename the package has or had. So the core's tables and its publish are unchanged. 00335 adds `pkg_pending` with `hagane_pkg_pend`, `hagane_pkg_pending` and `hagane_pkg_unpend`, and `hagane_pkg_prune` for SNAPSHOTs (below).
 - **The repo, on a new package's POM**: the job's, for a job token; otherwise the first of `<scm><url>`, `<scm><connection>`, `<scm><developerConnection>` and `<url>` (less `scm:git:`) that names a repo of this org here, in any of the forms npm's `repository` may take. Otherwise it's a 400 saying what to set. The link then decides, as for npm.
 - **The POM must be the path's**: its `groupId`, `artifactId` and `version` (or its parent's) must be the path's, unless they're still properties (`${revision}`), which Maven 3 deploys unflattened. At most 4 MiB.
 - **A file is immutable once it's the version's.** The same bytes again are a 200 (a retried deploy); other bytes are a 409, as are a deleted version's files. A file is at most 1 GiB, and the repo's quota counts it.
