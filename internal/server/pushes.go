@@ -24,7 +24,7 @@ import (
 //     Hagane's own writes (updating a branch, applying suggestions) record
 //     this in their request; the stream then finds nothing to do;
 //   - records who pushed: each branch's last pusher, and each pull request
-//     head's (00372), and asks for the reviews of the approval rules a new
+//     head's (00471), and asks for the reviews of the approval rules a new
 //     head brings in (approval_rule_requests.go);
 //   - for a pull request whose base it is, records the new base, and if the
 //     head is now in the base (pushed there outside Hagane), notes the pull
@@ -167,7 +167,7 @@ func (s *Server) handlePush(ctx context.Context, ev RefEvent) error {
 				return err
 			}
 		}
-		// Who last pushed the branch, for a pull request it opens (00372).
+		// Who last pushed the branch, for a pull request it opens (00471).
 		if isBranch {
 			if err := qs.BranchPushed(ctx, db.BranchPushedParams{RepoID: repo.ID, Ref: branch, After: u.New, Actor: actor,
 				Via: pushVia(ev.Via), At: at}); err != nil {
@@ -220,7 +220,7 @@ func (s *Server) handlePush(ctx context.Context, ev RefEvent) error {
 				if err != nil {
 					return err
 				}
-				// Who pushed the head (00372), and the approval rules it
+				// Who pushed the head (00471), and the approval rules it
 				// brings in asking for their reviews.
 				if err := qs.PullPushed(ctx, db.PullPushedParams{IssueID: pr.IssueID, Before: pr.HeadSha, After: u.New, Actor: actor,
 					Via: pushVia(ev.Via), At: at}); err != nil {

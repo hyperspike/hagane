@@ -16,7 +16,7 @@ import (
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
-// Named approval rules (docs/design/approval-rules.md, 00280, 00372): a
+// Named approval rules (docs/design/approval-rules.md, 00280, 00471): a
 // rule names the people and teams whose approval counts for it and how
 // many it needs, for the base branches and changed paths it lists. A rule
 // is a repo's own, or its org's, which the org's repos it targets inherit

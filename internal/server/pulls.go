@@ -488,7 +488,7 @@ func (s *Server) CreatePull(ctx context.Context, req api.CreatePullRequestObject
 	for n, f := range view.Files {
 		files[n] = f.Path
 	}
-	// Who pushed the head it opens with (00372).
+	// Who pushed the head it opens with (00471).
 	if err := q(ctx).PullOpenedPush(ctx, i.ID); err != nil {
 		return nil, internalError(err)
 	}
@@ -637,7 +637,7 @@ func (s *Server) UpdatePull(ctx context.Context, req api.UpdatePullRequestObject
 		}
 	}
 	// Marked ready: the reviews a draft held back. Otherwise a new base can
-	// bring approval rules in (00372); a draft's asks nothing.
+	// bring approval rules in (00471); a draft's asks nothing.
 	var asked []db.RequestRuleReviewsRow
 	baseRef := p.BaseRef
 	if pu.BaseRef != nil {

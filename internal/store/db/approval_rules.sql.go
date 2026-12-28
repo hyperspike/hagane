@@ -473,7 +473,7 @@ const pullPushes = `-- name: PullPushes :many
 SELECT issue_id, after_sha, before_sha, pusher_id, on_behalf_of, via, at FROM pull_pushes WHERE issue_id = $1 ORDER BY at, after_sha
 `
 
-// Pushes and review requests (00372).
+// Pushes and review requests (00471).
 func (q *Queries) PullPushes(ctx context.Context, issueID uuid.UUID) ([]PullPush, error) {
 	rows, err := q.db.Query(ctx, pullPushes, issueID)
 	if err != nil {
@@ -597,7 +597,7 @@ WHERE r.id = $1::uuid AND hagane_props_match(a.prop_include, a.prop_exclude, hag
 ORDER BY lower(a.name)
 `
 
-// Org rules (00372).
+// Org rules (00471).
 // The repo's org's rules whose property condition the repo meets; the
 // server matches their name patterns.
 func (q *Queries) RepoOrgApprovalRules(ctx context.Context, repoID uuid.UUID) ([]ApprovalRule, error) {

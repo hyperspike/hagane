@@ -1,6 +1,6 @@
 # Named approval rules
 
-*Design, 2026-12-27. Built the same day: migration 00280, `internal/server/approval_rules.go`, the SPA's Settings › Approval rules and the merge box's rule list. Part two, 2026-12-28 (Dan's three follow-ups): org rules, the pusher bar and review requests, migration 00372 and `internal/server/approval_rule_requests.go`.*
+*Design, 2026-12-27. Built the same day: migration 00280, `internal/server/approval_rules.go`, the SPA's Settings › Approval rules and the merge box's rule list. Part two, 2026-12-28 (Dan's three follow-ups): org rules, the pusher bar and review requests, migration 00471 and `internal/server/approval_rule_requests.go`.*
 
 A ruleset's `pull_request` rule counts approvals from anyone who may merge. CODEOWNERS asks for an owner of each file it covers, and review tiers raise the count as the change gets riskier. None of them says "two of the security team, and one of legal for the licence files", with the security team's approvals counted separately from everyone else's. GitLab's approval rules do. This is that: a rule has a name, its own approvers, a count, and the branches and paths it applies to.
 
@@ -49,12 +49,12 @@ GitHub's setting is "Require approval of the most recent reviewable push" (`requ
 
    An agent's push bars the human it acts for too, as the author rule does. The setting is per rule, not on the ruleset's `pull_request` rule. GitHub's `require_last_push_approval` there is still open (see the open questions).
 2. **"Reviewable push".** Hagane counts every push that moved the head: git, the API (web edits), and Hagane's own writes of the head for someone, such as Update branch, applied suggestions and resolved conflicts, which are that person's push. A push that restores a head someone else pushed earlier makes the restorer that commit's pusher.
-3. **The records.** `pull_pushes` (00372) has one row per head commit of each pull request: who pushed it (and the human an agent acts for), how, and when. Rows are written as the push happens, never inferred from commit authors:
+3. **The records.** `pull_pushes` (00471) has one row per head commit of each pull request: who pushed it (and the human an agent acts for), how, and when. Rows are written as the push happens, never inferred from commit authors:
    - the ref stream (`handlePush`) records each git or API push that moves an open pull request's head, with the pusher gitdb reports;
    - a request that writes the head itself (`updatePullBranch`, `applyPullSuggestions`, `resolvePullConflicts`) records its principal, since the ref stream sees those as Hagane's own;
    - opening a pull request records who pushed the head it opens with, from `branch_last_pushes`, which the ref stream keeps for every branch: its tip and who pushed it. If the stream hasn't reached that push yet, it records it on the pull request when it does.
    
-   Pushes made before migration 00372 aren't known. Pull requests opened before it bar nobody until their next push.
+   Pushes made before migration 00471 aren't known. Pull requests opened before it bar nobody until their next push.
 4. **What it doesn't do.** It doesn't dismiss approvals, as GitHub doesn't: it only leaves some out of the count. Stale approvals are still the base's `pull_request` rule's (decision 5). `getPullApprovalRules` lists each rule's `pushers_excluded`: the rule's approvers whose approval it leaves out.
 
 ## Review requests
@@ -68,7 +68,7 @@ GitHub's setting is "Require approval of the most recent reviewable push" (`requ
    - turning it back into a draft keeps the requests it has;
    - asking by hand works on a draft as before.
 
-   CODEOWNERS had no record of whom it had asked: it asked only on opening, so it never needed one. Asking on ready made it ask again after a draft-ready cycle, so `pull_owner_requests` (00372) now records each CODEOWNERS entry (a login or `org/team`) a pull request has asked. As with rules, someone who withdrew isn't asked again on the next ready.
+   CODEOWNERS had no record of whom it had asked: it asked only on opening, so it never needed one. Asking on ready made it ask again after a draft-ready cycle, so `pull_owner_requests` (00471) now records each CODEOWNERS entry (a login or `org/team`) a pull request has asked. As with rules, someone who withdrew isn't asked again on the next ready.
 5. **Best effort after a move.** Asking after a head or base move runs in a savepoint. If it fails, the move stands and the failure is logged. The next push tries the rules again.
 
 ## API

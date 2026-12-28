@@ -12,7 +12,7 @@ import (
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
-// Review requests from approval rules, and push records (00372,
+// Review requests from approval rules, and push records (00471,
 // docs/design/approval-rules.md). When a rule first applies to a pull
 // request (as it opens, or a push or a new base brings it in) its people
 // are asked for a review and its teams get a team request, never the

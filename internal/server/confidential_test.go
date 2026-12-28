@@ -530,7 +530,7 @@ var checkedFunctions = map[string]string{
 	"hagane_issue_transfer": "checks",
 	// A check run's pull requests for on: check_run (00288): none confidential.
 	"hagane_actions_sha_pulls": "checks",
-	// Approval rules' review requests (00372): a request's caller must see
+	// Approval rules' review requests (00471): a request's caller must see
 	// the pull request (hagane_sees_issue); the ref stream's is its own
 	// pull request's. It returns approvers, nothing of the issue.
 	"hagane_request_rule_reviews": "checks",

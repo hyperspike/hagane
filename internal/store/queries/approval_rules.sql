@@ -31,7 +31,7 @@ INSERT INTO approval_rule_approvers (rule_id, team_id) VALUES (sqlc.arg(rule_id)
 -- name: ClearApprovalRuleApprovers :exec
 DELETE FROM approval_rule_approvers WHERE rule_id = sqlc.arg(rule_id);
 
--- Org rules (00372).
+-- Org rules (00471).
 
 -- name: RepoOrgApprovalRules :many
 -- The repo's org's rules whose property condition the repo meets; the
@@ -77,7 +77,7 @@ SELECT coalesce((SELECT t.id::text FROM teams t WHERE t.org_id = sqlc.arg(org_id
 -- name: OrgTeamRefs :many
 SELECT t.id, t.slug, t.name FROM teams t WHERE t.org_id = sqlc.arg(org_id)::uuid AND t.id = ANY(sqlc.arg(ids)::uuid[]) AND t.deleted_at IS NULL;
 
--- Pushes and review requests (00372).
+-- Pushes and review requests (00471).
 
 -- name: PullPushes :many
 SELECT * FROM pull_pushes WHERE issue_id = sqlc.arg(issue_id) ORDER BY at, after_sha;

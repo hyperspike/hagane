@@ -1,6 +1,6 @@
 # Runner autoscaling
 
-Status: built (00292), 2026-12-27; the scaler's credential rotates itself, and overlapping scale sets split the demand (00384, 00385), 2026-12-28. Roadmap: "Runner autoscaling", with the forge-operator driver (#3).
+Status: built (00292), 2026-12-27; the scaler's credential rotates itself, and overlapping scale sets split the demand (00472, 00473), 2026-12-28. Roadmap: "Runner autoscaling", with the forge-operator driver (#3).
 
 Today runners are registered by hand with a registration token, and each runs as many jobs as it lives for. A scaler, such as forge-operator's, needs three things from Hagane to run one-job runners on demand instead:
 
@@ -49,7 +49,7 @@ This page settles how Hagane provides them. The scaler itself is forge-operator'
 
    `runs_on` is the sorted, comma-joined label set. The 50 sets with the most work are named, and the rest are summed as `(other)`, which bounds the series.
 
-7. **Rotating the scaler's credential** (00384). Dan, 2026-12-28: rotating by hand isn't acceptable. The scaler's bot token rotates itself, by the scope's runners permission, so the token that can already manage runners is the only thing needed.
+7. **Rotating the scaler's credential** (00472). Dan, 2026-12-28: rotating by hand isn't acceptable. The scaler's bot token rotates itself, by the scope's runners permission, so the token that can already manage runners is the only thing needed.
    - `POST /orgs/{org}/actions/runners/scaler-token/rotate` and `.../repos/{owner}/{repo}/...` (`rotateOrgScalerToken`, `rotateRepoScalerToken`), audited as `runner.scaler.token.rotated`. Only a bot's token rotates (409 `not_rotatable`); a person's isn't the scaler's credential. The new token has the old one's name, permissions and repos. It lives `expires_in`, the old one's lifetime by default, cut to the bot's 30 days and the token policies' limit, and at least an hour. The answer shows it once.
    - The old token isn't revoked at once. It **overlaps for an hour**, then expires. Once the scaler has stored the new token, it revokes the old one with the new one: `DELETE .../scaler-token/previous` (`revokeOrgScalerPreviousToken`, `revokeRepoScalerPreviousToken`), audited as `runner.scaler.token.revoked` with the revoked token's id and its successor's.
    - **A rotation nobody stored is done again.** If the scaler crashes between rotating and storing, it still holds the old token, which still works. Rotating from it again revokes the unused successor (`replaced_id`, in the audit record too) and makes another. Once the successor has been used (its `last_used_at`, written on its first use), the old token can't rotate any more (409 `superseded`), so a copy of an old token can't fork the chain. The successor is linked to the old token by `credentials.rotated_from`.
@@ -58,7 +58,7 @@ This page settles how Hagane provides them. The scaler itself is forge-operator'
    - **Rotation doesn't need the operator running** (Dan, 2026-12-28: "spool up a node to rotate"). For each scale set the operator also makes a daily CronJob, on its own image (`/manager rotate-hagane-token`), whose ServiceAccount may only get and update that one Secret. It does the same rotate, store, revoke, so a stopped or crashing controller doesn't let the token run out. The controller's rotation stays as the fast path. They don't race: a rotation first claims the Secret with an annotation written against its resourceVersion (a lease that lapses after 10 minutes), and the loser backs off before it calls Hagane; storing checks the Secret still holds the old token and the claim. Hagane needs nothing more for this: `superseded` and the replacement of an unused successor already cover a second rotation that gets through.
    - Its limit: a token not rotated for its whole life, with neither the operator nor the CronJob running (or both failing for 30 days), needs a new token by hand.
 
-8. **Overlapping scale sets split the demand** (00385). Two scale sets can fit the same job: `linux` and `linux, gpu` for a job that asks for `linux`. Each counted it, so both scaled up for it. Now the demand query names its scale set (`scale_set`) and the others the scaler runs that could fit the same jobs (`peer`, repeated, as `name|repository|label,label`). Each job is counted for one of them, the one that fits it most specifically:
+8. **Overlapping scale sets split the demand** (00473). Two scale sets can fit the same job: `linux` and `linux, gpu` for a job that asks for `linux`. Each counted it, so both scaled up for it. Now the demand query names its scale set (`scale_set`) and the others the scaler runs that could fit the same jobs (`peer`, repeated, as `name|repository|label,label`). Each job is counted for one of them, the one that fits it most specifically:
    1. a repo's scale set before an org's, since it was made for that repo;
    2. then the one with the fewest labels: every candidate carries the job's labels, so the fewest is the one with the fewest beyond the job's, and a `gpu` pod isn't started for a job any runner could take;
    3. then the lowest name, byte by byte (`COLLATE "C"`), so every scaler, and Hagane, agree on a tie.
@@ -84,7 +84,7 @@ This page settles how Hagane provides them. The scaler itself is forge-operator'
   - `TestRealRunnersJit`: both stock runners run one job from a just-in-time runner and exit;
   - `TestRunnerDemandMetrics`.
 
-## As built (00384, 00385)
+## As built (00472, 00473)
 
 - `credentials.rotated_from`.
 - New functions: `hagane_scaler_token`, `hagane_rotate_scaler_token`, `hagane_revoke_rotated_token`.
