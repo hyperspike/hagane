@@ -249,7 +249,9 @@ END $$;
 -- its people who can read the repo's pull requests, never the author (or
 -- the human an agent author acts for), and its teams, as team requests.
 -- For a request, by its principal, who must be able to open pull
--- requests; for the ref stream, by actor. What it asked, for the caller.
+-- requests and see the pull request (hagane_sees_issue); for the ref
+-- stream, by actor. What it asked, for the caller: approvers' logins and
+-- team slugs, nothing of the issue.
 -- +goose StatementBegin
 CREATE FUNCTION hagane_request_rule_reviews(issue uuid, rule_ids uuid[], actor uuid, now_at timestamptz)
 RETURNS TABLE (rule_name text, login text, team text)
@@ -262,7 +264,7 @@ BEGIN
   IF p.issue_id IS NULL OR p.merged_at IS NOT NULL OR i.state <> 'open' THEN RETURN; END IF;
   SELECT * INTO r FROM repos WHERE id = p.repo_id;
   IF hagane_current_principal() IS NOT NULL THEN
-    IF NOT 'repo.pulls.create' = ANY(hagane_request_repo_perms(r.id)) THEN RETURN; END IF;
+    IF NOT 'repo.pulls.create' = ANY(hagane_request_repo_perms(r.id)) OR NOT hagane_sees_issue(issue) THEN RETURN; END IF;
     actor := hagane_current_principal();
   END IF;
   SELECT on_behalf_of INTO behalf FROM principals WHERE id = actor;
