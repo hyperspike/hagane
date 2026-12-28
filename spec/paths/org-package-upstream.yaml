@@ -5,16 +5,25 @@ parameters:
     required: true
     description: The upstream's name in the proxy's addresses; `docker.io` is Docker Hub.
     schema: {type: string, pattern: '^[a-z0-9]+(?:(?:\.|_|__|-+)[a-z0-9]+)*$', maxLength: 64}
+  - name: format
+    in: query
+    required: false
+    description: The upstream's format; `oci` when left out. An alias is one upstream's per format.
+    schema: {$ref: '../openapi.yaml#/components/schemas/PackageUpstreamFormat'}
 put:
   operationId: setPackageUpstream
   summary: Create or change a package upstream
   description: |
-    The upstream at `alias`. Docker Hub's (`docker.io`) has a fixed
-    address; any other needs `url`. A password is sealed and never shown;
+    The upstream at `alias`, of `format` (`oci` by default). The public
+    registries' (`docker.io`, `npmjs.org`, `pypi.org`, `maven-central`)
+    have fixed addresses; any other needs `url`. For a package format,
+    a name the org's own registry has, or had, is never fetched from an
+    upstream, and npm's `@{org}` scope never is
+    (docs/design/dependency-proxy.md §11). A password is sealed and never shown;
     leave it out to keep the one there, or send `""` to remove it. Changing
     the address's host forgets the password unless a new one is given.
-    Turning an upstream on is refused while the org has a repository named
-    `proxy`, and while one is on no repository can take that name.
+    Turning an OCI upstream on is refused while the org has a repository
+    named `proxy`, and while one is on no repository can take that name.
   tags: [packages]
   x-permission: org.packages.write
   x-surface: both
@@ -39,8 +48,8 @@ delete:
   operationId: deletePackageUpstream
   summary: Delete a package upstream
   description: |
-    Deletes the upstream, its credential and its cache. Docker Hub's goes
-    back to its default, off.
+    Deletes the upstream, its credential and its cache. A public
+    registry's goes back to its default, off.
   tags: [packages]
   x-permission: org.packages.write
   x-surface: both

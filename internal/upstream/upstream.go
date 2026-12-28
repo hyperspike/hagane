@@ -1,6 +1,6 @@
 // Package upstream reaches the registries a package proxy pulls through:
-// Docker Hub, GHCR or any OCI registry now, npm, PyPI and Maven
-// registries later (docs/design/dependency-proxy.md §9).
+// Docker Hub, GHCR or any OCI registry, and npm, PyPI and Maven
+// registries (docs/design/dependency-proxy.md §3, §11).
 //
 // Every request goes through an egress client (internal/egress), which
 // refuses private addresses on the address actually dialled and follows no
@@ -44,6 +44,10 @@ type Remote struct {
 	URL      *url.URL
 	Username string
 	Password string
+	// Preemptive sends the credentials with the first request, as npm,
+	// pip and Maven do with theirs: Basic with a username, or the password
+	// as a bearer token without one. To the upstream's own host only.
+	Preemptive bool
 }
 
 // Client reaches upstreams.
@@ -95,7 +99,22 @@ func (c *Client) Count(kind, result string) { metrics.UpstreamRequest(c.Format, 
 // token for, if the upstream asks for one. The answer is the upstream's
 // last, whatever its status; the caller closes it.
 func (c *Client) Do(ctx context.Context, rm Remote, kind, method, path string, head http.Header, scope string) (*http.Response, error) {
-	res, err := c.do(ctx, rm, kind, method, path, head, scope)
+	u := *rm.URL
+	u.Path, u.RawPath = strings.TrimSuffix(u.Path, "/")+path, ""
+	return c.DoURL(ctx, rm, kind, method, &u, head, scope)
+}
+
+// DoURL is Do of an address the upstream gave, such as a PyPI file's on
+// another host: the same rules apply, and the credentials go only to rm's
+// own host.
+func (c *Client) DoURL(ctx context.Context, rm Remote, kind, method string, u *url.URL, head http.Header, scope string) (*http.Response, error) {
+	var res *http.Response
+	var err error
+	if u.Scheme != "https" && !(c.Insecure && u.Scheme == "http") {
+		err = &RefusedError{Why: "an address that isn't https: " + u.Scheme + "://" + u.Host}
+	} else {
+		res, err = c.do(ctx, rm, kind, method, u, head, scope)
+	}
 	switch {
 	case Refused(err):
 		c.Count(kind, "refused")
@@ -111,12 +130,17 @@ func (c *Client) Do(ctx context.Context, rm Remote, kind, method, path string, h
 	return res, err
 }
 
-func (c *Client) do(ctx context.Context, rm Remote, kind, method, path string, head http.Header, scope string) (*http.Response, error) {
-	u := *rm.URL
-	u.Path, u.RawPath = strings.TrimSuffix(u.Path, "/")+path, ""
+func (c *Client) do(ctx context.Context, rm Remote, kind, method string, u *url.URL, head http.Header, scope string) (*http.Response, error) {
 	key := tokenKey(rm, scope)
 	auth := c.cached(key)
-	res, err := c.follow(ctx, rm.URL, method, &u, head, auth)
+	switch {
+	case !rm.Preemptive || rm.Password == "" && rm.Username == "":
+	case rm.Username != "":
+		auth = basic(rm)
+	default:
+		auth = "Bearer " + rm.Password
+	}
+	res, err := c.follow(ctx, rm.URL, method, u, head, auth)
 	if err != nil || res.StatusCode != http.StatusUnauthorized {
 		return res, err
 	}
@@ -136,7 +160,7 @@ func (c *Client) do(ctx context.Context, rm Remote, kind, method, path string, h
 		return res, nil
 	}
 	_ = res.Body.Close()
-	return c.follow(ctx, rm.URL, method, &u, head, auth)
+	return c.follow(ctx, rm.URL, method, u, head, auth)
 }
 
 // follow makes the request, following redirects by the rules above.

@@ -42,8 +42,8 @@ SELECT tags::bigint AS tags, manifests::bigint AS manifests, blobs::bigint AS bl
 
 -- name: PackageUpstreams :many
 SELECT coalesce(id, '00000000-0000-0000-0000-000000000000')::uuid AS id, alias::text AS alias, url::text AS url, enabled::boolean AS enabled,
-  username::text AS username, has_password::boolean AS has_password, images::text[] AS images, tag_ttl::int AS tag_ttl,
-  cache_days::int AS cache_days, coalesce(created_at, 'epoch')::timestamptz AS created_at, coalesce(updated_at, 'epoch')::timestamptz AS updated_at,
+  username::text AS username, has_password::boolean AS has_password, images::text[] AS images, blocked::text[] AS blocked,
+  tag_ttl::int AS tag_ttl, cache_days::int AS cache_days, coalesce(created_at, 'epoch')::timestamptz AS created_at, coalesce(updated_at, 'epoch')::timestamptz AS updated_at,
   used::bigint AS used
 FROM hagane_package_upstreams(sqlc.arg(org)::uuid, sqlc.arg(format)::text);
 
@@ -51,7 +51,44 @@ FROM hagane_package_upstreams(sqlc.arg(org)::uuid, sqlc.arg(format)::text);
 SELECT coalesce(was, 'null')::jsonb AS was, became::jsonb AS became
 FROM hagane_set_package_upstream(sqlc.arg(org)::uuid, sqlc.arg(id)::uuid, sqlc.arg(format)::text, sqlc.arg(alias)::text, sqlc.arg(url)::text,
   sqlc.arg(enabled)::boolean, sqlc.arg(username)::text, sqlc.narg(password)::text, sqlc.arg(keep_password)::boolean, sqlc.arg(images)::text[],
-  sqlc.arg(tag_ttl)::int, sqlc.arg(cache_days)::int, sqlc.arg(now)::timestamptz);
+  sqlc.arg(blocked)::text[], sqlc.arg(tag_ttl)::int, sqlc.arg(cache_days)::int, sqlc.arg(now)::timestamptz);
 
 -- name: DeletePackageUpstream :one
 SELECT coalesce(hagane_delete_package_upstream(sqlc.arg(org)::uuid, sqlc.arg(format)::text, sqlc.arg(alias)::text), 'null')::jsonb AS was;
+
+-- Package upstreams (00325): npm, PyPI and Maven.
+
+-- name: PkgUpstream :many
+SELECT route::text AS route, coalesce(id, '00000000-0000-0000-0000-000000000000')::uuid AS id, coalesce(alias, '')::text AS alias,
+  coalesce(url, '')::text AS url, coalesce(username, '')::text AS username, coalesce(password, '')::text AS password,
+  coalesce(images, '{}')::text[] AS images, coalesce(blocked, '{}')::text[] AS blocked, coalesce(tag_ttl, 0)::int AS tag_ttl
+FROM hagane_pkg_upstream(sqlc.arg(org)::text, sqlc.arg(format)::text, sqlc.arg(name)::text);
+
+-- name: ProxyDoc :many
+SELECT body::bytea AS body, etag::text AS etag, last_modified::text AS last_modified, base_url::text AS base_url, checked_at::timestamptz AS checked_at
+FROM hagane_proxy_doc(sqlc.arg(upstream)::uuid, sqlc.arg(name)::text, sqlc.arg(kind)::text, sqlc.arg(now)::timestamptz);
+
+-- name: ProxyPutDoc :one
+SELECT hagane_proxy_put_doc(sqlc.arg(upstream)::uuid, sqlc.arg(name)::text, sqlc.arg(kind)::text, sqlc.arg(body)::bytea, sqlc.arg(etag)::text,
+  sqlc.arg(last_modified)::text, sqlc.arg(base_url)::text, sqlc.arg(quota)::bigint, sqlc.arg(now)::timestamptz)::boolean AS stored;
+
+-- name: ProxyDocChecked :exec
+SELECT hagane_proxy_doc_checked(sqlc.arg(upstream)::uuid, sqlc.arg(name)::text, sqlc.arg(kind)::text, sqlc.arg(now)::timestamptz);
+
+-- name: ProxyDropDoc :exec
+SELECT hagane_proxy_drop_doc(sqlc.arg(upstream)::uuid, sqlc.arg(name)::text);
+
+-- name: ProxyPkgFile :many
+SELECT blob_key::text AS blob_key, size::bigint AS size, sha1::text AS sha1, md5::text AS md5, sha256::text AS sha256, sha512::text AS sha512
+FROM hagane_proxy_pkg_file(sqlc.arg(upstream)::uuid, sqlc.arg(name)::text, sqlc.arg(filename)::text, sqlc.arg(now)::timestamptz);
+
+-- name: ProxyPutFile :one
+SELECT hagane_proxy_put_file(sqlc.arg(upstream)::uuid, sqlc.arg(name)::text, sqlc.arg(filename)::text, sqlc.arg(key)::text, sqlc.arg(size)::bigint,
+  sqlc.arg(sha1)::text, sqlc.arg(md5)::text, sqlc.arg(sha256)::text, sqlc.arg(sha512)::text, sqlc.arg(quota)::bigint,
+  sqlc.arg(now)::timestamptz)::text AS result;
+
+-- name: ProxyForgetFile :exec
+SELECT hagane_proxy_forget_file(sqlc.arg(upstream)::uuid, sqlc.arg(name)::text, sqlc.arg(filename)::text);
+
+-- name: ProxyPkgExpire :one
+SELECT docs::bigint AS docs, files::bigint AS files FROM hagane_proxy_pkg_expire(sqlc.arg(now)::timestamptz);

@@ -41,26 +41,14 @@ const (
 )
 
 type pkgOptions struct {
-	quota    int64
-	upstream PackageUpstream
+	quota int64
 	// snapshotBuilds is how many builds of a Maven SNAPSHOT are kept.
 	snapshotBuilds int
 }
 
-// PackageUpstream is the seam for the dependency proxy: reads of a package
-// that isn't here fall through to it. Publishing never does, so a name the
-// org has is always its own.
-type PackageUpstream interface {
-	// Metadata is the upstream's document for name, as the format serves
-	// it and rewritten to be fetched from here; ErrNoUpstreamPackage when
-	// it has none.
-	Metadata(ctx context.Context, org, format, name string, abbreviated bool) ([]byte, error)
-	// File is one of its files, as the document named it.
-	File(ctx context.Context, org, format, name, filename string) (io.ReadCloser, error)
-}
-
-// ErrNoUpstreamPackage is a PackageUpstream's answer for a name it hasn't.
-var ErrNoUpstreamPackage = errors.New("packages: the upstream has no such package")
+// Reads of a name that isn't here fall through to the org's upstreams of
+// the format (the dependency proxy, package_proxy.go). Publishing never
+// does, and a name the org has, or had, is never an upstream's.
 
 // Packages serves PackagesPrefix: {org}/{format}/ and what's below it.
 func (s *Server) Packages() http.Handler {

@@ -2399,13 +2399,22 @@ func (e PackageSettingsRetentionFrom) Valid() bool {
 
 // Defines values for PackageUpstreamFormat.
 const (
-	Oci PackageUpstreamFormat = "oci"
+	PackageUpstreamFormatMaven PackageUpstreamFormat = "maven"
+	PackageUpstreamFormatNpm   PackageUpstreamFormat = "npm"
+	PackageUpstreamFormatOci   PackageUpstreamFormat = "oci"
+	PackageUpstreamFormatPypi  PackageUpstreamFormat = "pypi"
 )
 
 // Valid indicates whether the value is a known member of the PackageUpstreamFormat enum.
 func (e PackageUpstreamFormat) Valid() bool {
 	switch e {
-	case Oci:
+	case PackageUpstreamFormatMaven:
+		return true
+	case PackageUpstreamFormatNpm:
+		return true
+	case PackageUpstreamFormatOci:
+		return true
+	case PackageUpstreamFormatPypi:
 		return true
 	default:
 		return false
@@ -12967,31 +12976,36 @@ type PackageTagRule struct {
 
 // PackageUpstream A registry the org's dependency proxy pulls through (docs/design/dependency-proxy.md).
 type PackageUpstream struct {
-	// Address Where to pull from: `{host}/{org}/proxy/{alias}`, then the image.
+	// Address Where to pull from: `{host}/{org}/proxy/{alias}`, then the image; for a package format, the org's registry of it, `{host}/api/packages/{org}/{format}/`.
 	Address string `json:"address"`
 
 	// Alias Its name in the proxy's addresses.
 	Alias string `json:"alias"`
 
+	// Blocked Patterns of names never pulled from it, whatever `images` says.
+	Blocked *[]string `json:"blocked,omitempty"`
+
 	// CacheDays How long what nobody pulls is kept.
 	CacheDays int `json:"cache_days"`
 
 	// CreatedAt None for Docker Hub's default.
-	CreatedAt *time.Time            `json:"created_at,omitempty"`
-	Enabled   bool                  `json:"enabled"`
-	Format    PackageUpstreamFormat `json:"format"`
+	CreatedAt *time.Time `json:"created_at,omitempty"`
+	Enabled   bool       `json:"enabled"`
+
+	// Format What the upstream serves: container images, or npm, PyPI or Maven packages.
+	Format PackageUpstreamFormat `json:"format"`
 
 	// HasPassword Whether a password is kept, sealed. It is never shown.
 	HasPassword bool `json:"has_password"`
 
-	// Images Patterns of the upstream's image names that may be pulled (`*` any characters, `?` one); none means any.
+	// Images Patterns of the upstream's image or package names that may be pulled (`*` any characters, `?` one); none means any.
 	Images []string `json:"images"`
 
-	// TagTtlSeconds How long a tag is trusted before the upstream is asked again.
+	// TagTtlSeconds How long a tag, or a package's document (packument, project page, maven-metadata.xml), is trusted before the upstream is asked again.
 	TagTtlSeconds int        `json:"tag_ttl_seconds"`
 	UpdatedAt     *time.Time `json:"updated_at,omitempty"`
 
-	// Url The registry's address. Docker Hub's is fixed.
+	// Url The registry's address. The public registries' (docker.io, npmjs.org, pypi.org, maven-central) are fixed.
 	Url string `json:"url"`
 
 	// Used Bytes its cache holds.
@@ -12999,7 +13013,7 @@ type PackageUpstream struct {
 	Username string `json:"username"`
 }
 
-// PackageUpstreamFormat defines model for PackageUpstream.Format.
+// PackageUpstreamFormat What the upstream serves: container images, or npm, PyPI or Maven packages.
 type PackageUpstreamFormat string
 
 // PackageUpstreamList defines model for PackageUpstreamList.
@@ -15318,6 +15332,7 @@ type SetPackageTag struct {
 
 // SetPackageUpstream defines model for SetPackageUpstream.
 type SetPackageUpstream struct {
+	Blocked   *[]string `json:"blocked,omitempty"`
 	CacheDays *int      `json:"cache_days,omitempty"`
 	Enabled   bool      `json:"enabled"`
 	Images    *[]string `json:"images,omitempty"`
@@ -15326,7 +15341,7 @@ type SetPackageUpstream struct {
 	Password      *string `json:"password,omitempty"`
 	TagTtlSeconds *int    `json:"tag_ttl_seconds,omitempty"`
 
-	// Url https://…; not for docker.io.
+	// Url https://…; not for docker.io, npmjs.org, pypi.org or maven-central. PyPI's is the index's, above `simple/`.
 	Url      *string `json:"url,omitempty"`
 	Username *string `json:"username,omitempty"`
 }
@@ -18017,6 +18032,24 @@ type ListOrgMembersParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListPackageUpstreamsParams defines parameters for ListPackageUpstreams.
+type ListPackageUpstreamsParams struct {
+	// Format Only this format's upstreams; every format's when left out.
+	Format *PackageUpstreamFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// DeletePackageUpstreamParams defines parameters for DeletePackageUpstream.
+type DeletePackageUpstreamParams struct {
+	// Format The upstream's format; `oci` when left out. An alias is one upstream's per format.
+	Format *PackageUpstreamFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// SetPackageUpstreamParams defines parameters for SetPackageUpstream.
+type SetPackageUpstreamParams struct {
+	// Format The upstream's format; `oci` when left out. An alias is one upstream's per format.
+	Format *PackageUpstreamFormat `form:"format,omitempty" json:"format,omitempty"`
 }
 
 // ListOrgPackagesParams defines parameters for ListOrgPackages.
@@ -24415,49 +24448,61 @@ type ClientInterface interface {
 
 	// ListPackageUpstreams List an org's package upstreams
 	//
-	// The registries the org's dependency proxy pulls through
-	// (`{host}/{org}/proxy/{alias}/{image}`), with Docker Hub's
-	// (`docker.io`), which is off until an owner turns it on, and the bytes
-	// the org's cache holds. Passwords are never shown. For the org's owners.
+	// The registries the org's dependency proxy pulls through: images at
+	// `{host}/{org}/proxy/{alias}/{image}`, and npm, PyPI and Maven
+	// packages behind the org's own registries. The public registries
+	// (`docker.io`, `npmjs.org`, `pypi.org`, `maven-central`) are listed,
+	// off until an owner turns them on, and the bytes the org's cache holds.
+	// Image upstreams are listed only on a forge with a registry, package
+	// ones only on one that keeps files. Passwords are never shown. For the
+	// org's owners.
 	//
 	// Corresponds with GET /orgs/{org}/package-upstreams (the `ListPackageUpstreams` operationId).
-	ListPackageUpstreams(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ListPackageUpstreams(ctx context.Context, org OrgParam, params *ListPackageUpstreamsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeletePackageUpstream Delete a package upstream
 	//
-	// Deletes the upstream, its credential and its cache. Docker Hub's goes
-	// back to its default, off.
+	// Deletes the upstream, its credential and its cache. A public
+	// registry's goes back to its default, off.
 	//
 	// Corresponds with DELETE /orgs/{org}/package-upstreams/{alias} (the `DeletePackageUpstream` operationId).
-	DeletePackageUpstream(ctx context.Context, org OrgParam, alias string, reqEditors ...RequestEditorFn) (*http.Response, error)
+	DeletePackageUpstream(ctx context.Context, org OrgParam, alias string, params *DeletePackageUpstreamParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SetPackageUpstreamWithBody Create or change a package upstream
 	//
-	// The upstream at `alias`. Docker Hub's (`docker.io`) has a fixed
-	// address; any other needs `url`. A password is sealed and never shown;
+	// The upstream at `alias`, of `format` (`oci` by default). The public
+	// registries' (`docker.io`, `npmjs.org`, `pypi.org`, `maven-central`)
+	// have fixed addresses; any other needs `url`. For a package format,
+	// a name the org's own registry has, or had, is never fetched from an
+	// upstream, and npm's `@{org}` scope never is
+	// (docs/design/dependency-proxy.md §11). A password is sealed and never shown;
 	// leave it out to keep the one there, or send `""` to remove it. Changing
 	// the address's host forgets the password unless a new one is given.
-	// Turning an upstream on is refused while the org has a repository named
-	// `proxy`, and while one is on no repository can take that name.
+	// Turning an OCI upstream on is refused while the org has a repository
+	// named `proxy`, and while one is on no repository can take that name.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PUT /orgs/{org}/package-upstreams/{alias} (the `SetPackageUpstream` operationId).
-	SetPackageUpstreamWithBody(ctx context.Context, org OrgParam, alias string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	SetPackageUpstreamWithBody(ctx context.Context, org OrgParam, alias string, params *SetPackageUpstreamParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SetPackageUpstream Create or change a package upstream
 	//
-	// The upstream at `alias`. Docker Hub's (`docker.io`) has a fixed
-	// address; any other needs `url`. A password is sealed and never shown;
+	// The upstream at `alias`, of `format` (`oci` by default). The public
+	// registries' (`docker.io`, `npmjs.org`, `pypi.org`, `maven-central`)
+	// have fixed addresses; any other needs `url`. For a package format,
+	// a name the org's own registry has, or had, is never fetched from an
+	// upstream, and npm's `@{org}` scope never is
+	// (docs/design/dependency-proxy.md §11). A password is sealed and never shown;
 	// leave it out to keep the one there, or send `""` to remove it. Changing
 	// the address's host forgets the password unless a new one is given.
-	// Turning an upstream on is refused while the org has a repository named
-	// `proxy`, and while one is on no repository can take that name.
+	// Turning an OCI upstream on is refused while the org has a repository
+	// named `proxy`, and while one is on no repository can take that name.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with PUT /orgs/{org}/package-upstreams/{alias} (the `SetPackageUpstream` operationId).
-	SetPackageUpstream(ctx context.Context, org OrgParam, alias string, body SetPackageUpstreamJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	SetPackageUpstream(ctx context.Context, org OrgParam, alias string, params *SetPackageUpstreamParams, body SetPackageUpstreamJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListOrgPackages List an org's packages
 	//
@@ -37308,14 +37353,18 @@ func (c *Client) SetOrgPackageSettings(ctx context.Context, org OrgParam, body S
 
 // ListPackageUpstreams List an org's package upstreams
 //
-// The registries the org's dependency proxy pulls through
-// (`{host}/{org}/proxy/{alias}/{image}`), with Docker Hub's
-// (`docker.io`), which is off until an owner turns it on, and the bytes
-// the org's cache holds. Passwords are never shown. For the org's owners.
+// The registries the org's dependency proxy pulls through: images at
+// `{host}/{org}/proxy/{alias}/{image}`, and npm, PyPI and Maven
+// packages behind the org's own registries. The public registries
+// (`docker.io`, `npmjs.org`, `pypi.org`, `maven-central`) are listed,
+// off until an owner turns them on, and the bytes the org's cache holds.
+// Image upstreams are listed only on a forge with a registry, package
+// ones only on one that keeps files. Passwords are never shown. For the
+// org's owners.
 //
 // Corresponds with GET /orgs/{org}/package-upstreams (the `ListPackageUpstreams` operationId).
-func (c *Client) ListPackageUpstreams(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListPackageUpstreamsRequest(c.Server, org)
+func (c *Client) ListPackageUpstreams(ctx context.Context, org OrgParam, params *ListPackageUpstreamsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListPackageUpstreamsRequest(c.Server, org, params)
 	if err != nil {
 		return nil, err
 	}
@@ -37328,12 +37377,12 @@ func (c *Client) ListPackageUpstreams(ctx context.Context, org OrgParam, reqEdit
 
 // DeletePackageUpstream Delete a package upstream
 //
-// Deletes the upstream, its credential and its cache. Docker Hub's goes
-// back to its default, off.
+// Deletes the upstream, its credential and its cache. A public
+// registry's goes back to its default, off.
 //
 // Corresponds with DELETE /orgs/{org}/package-upstreams/{alias} (the `DeletePackageUpstream` operationId).
-func (c *Client) DeletePackageUpstream(ctx context.Context, org OrgParam, alias string, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewDeletePackageUpstreamRequest(c.Server, org, alias)
+func (c *Client) DeletePackageUpstream(ctx context.Context, org OrgParam, alias string, params *DeletePackageUpstreamParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeletePackageUpstreamRequest(c.Server, org, alias, params)
 	if err != nil {
 		return nil, err
 	}
@@ -37346,18 +37395,22 @@ func (c *Client) DeletePackageUpstream(ctx context.Context, org OrgParam, alias 
 
 // SetPackageUpstreamWithBody Create or change a package upstream
 //
-// The upstream at `alias`. Docker Hub's (`docker.io`) has a fixed
-// address; any other needs `url`. A password is sealed and never shown;
+// The upstream at `alias`, of `format` (`oci` by default). The public
+// registries' (`docker.io`, `npmjs.org`, `pypi.org`, `maven-central`)
+// have fixed addresses; any other needs `url`. For a package format,
+// a name the org's own registry has, or had, is never fetched from an
+// upstream, and npm's `@{org}` scope never is
+// (docs/design/dependency-proxy.md §11). A password is sealed and never shown;
 // leave it out to keep the one there, or send `""` to remove it. Changing
 // the address's host forgets the password unless a new one is given.
-// Turning an upstream on is refused while the org has a repository named
-// `proxy`, and while one is on no repository can take that name.
+// Turning an OCI upstream on is refused while the org has a repository
+// named `proxy`, and while one is on no repository can take that name.
 //
 // Takes any type of body and a specified content type.
 //
 // Corresponds with PUT /orgs/{org}/package-upstreams/{alias} (the `SetPackageUpstream` operationId).
-func (c *Client) SetPackageUpstreamWithBody(ctx context.Context, org OrgParam, alias string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewSetPackageUpstreamRequestWithBody(c.Server, org, alias, contentType, body)
+func (c *Client) SetPackageUpstreamWithBody(ctx context.Context, org OrgParam, alias string, params *SetPackageUpstreamParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetPackageUpstreamRequestWithBody(c.Server, org, alias, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -37370,18 +37423,22 @@ func (c *Client) SetPackageUpstreamWithBody(ctx context.Context, org OrgParam, a
 
 // SetPackageUpstream Create or change a package upstream
 //
-// The upstream at `alias`. Docker Hub's (`docker.io`) has a fixed
-// address; any other needs `url`. A password is sealed and never shown;
+// The upstream at `alias`, of `format` (`oci` by default). The public
+// registries' (`docker.io`, `npmjs.org`, `pypi.org`, `maven-central`)
+// have fixed addresses; any other needs `url`. For a package format,
+// a name the org's own registry has, or had, is never fetched from an
+// upstream, and npm's `@{org}` scope never is
+// (docs/design/dependency-proxy.md §11). A password is sealed and never shown;
 // leave it out to keep the one there, or send `""` to remove it. Changing
 // the address's host forgets the password unless a new one is given.
-// Turning an upstream on is refused while the org has a repository named
-// `proxy`, and while one is on no repository can take that name.
+// Turning an OCI upstream on is refused while the org has a repository
+// named `proxy`, and while one is on no repository can take that name.
 //
 // Takes a body of the `application/json` content type.
 //
 // Corresponds with PUT /orgs/{org}/package-upstreams/{alias} (the `SetPackageUpstream` operationId).
-func (c *Client) SetPackageUpstream(ctx context.Context, org OrgParam, alias string, body SetPackageUpstreamJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewSetPackageUpstreamRequest(c.Server, org, alias, body)
+func (c *Client) SetPackageUpstream(ctx context.Context, org OrgParam, alias string, params *SetPackageUpstreamParams, body SetPackageUpstreamJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetPackageUpstreamRequest(c.Server, org, alias, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -63114,7 +63171,7 @@ func NewSetOrgPackageSettingsRequestWithBody(server string, org OrgParam, conten
 }
 
 // NewListPackageUpstreamsRequest constructs an http.Request for the ListPackageUpstreams method
-func NewListPackageUpstreamsRequest(server string, org OrgParam) (*http.Request, error) {
+func NewListPackageUpstreamsRequest(server string, org OrgParam, params *ListPackageUpstreamsParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -63139,6 +63196,33 @@ func NewListPackageUpstreamsRequest(server string, org OrgParam) (*http.Request,
 		return nil, err
 	}
 
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Format != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "format", *params.Format, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
@@ -63148,7 +63232,7 @@ func NewListPackageUpstreamsRequest(server string, org OrgParam) (*http.Request,
 }
 
 // NewDeletePackageUpstreamRequest constructs an http.Request for the DeletePackageUpstream method
-func NewDeletePackageUpstreamRequest(server string, org OrgParam, alias string) (*http.Request, error) {
+func NewDeletePackageUpstreamRequest(server string, org OrgParam, alias string, params *DeletePackageUpstreamParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -63178,6 +63262,33 @@ func NewDeletePackageUpstreamRequest(server string, org OrgParam, alias string) 
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Format != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "format", *params.Format, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
@@ -63189,18 +63300,18 @@ func NewDeletePackageUpstreamRequest(server string, org OrgParam, alias string) 
 }
 
 // NewSetPackageUpstreamRequest calls the generic SetPackageUpstream builder with application/json body
-func NewSetPackageUpstreamRequest(server string, org OrgParam, alias string, body SetPackageUpstreamJSONRequestBody) (*http.Request, error) {
+func NewSetPackageUpstreamRequest(server string, org OrgParam, alias string, params *SetPackageUpstreamParams, body SetPackageUpstreamJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := runtime.JSONMarshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewSetPackageUpstreamRequestWithBody(server, org, alias, "application/json", bodyReader)
+	return NewSetPackageUpstreamRequestWithBody(server, org, alias, params, "application/json", bodyReader)
 }
 
 // NewSetPackageUpstreamRequestWithBody constructs an http.Request for the SetPackageUpstream method, with any body, and a specified content type
-func NewSetPackageUpstreamRequestWithBody(server string, org OrgParam, alias string, contentType string, body io.Reader) (*http.Request, error) {
+func NewSetPackageUpstreamRequestWithBody(server string, org OrgParam, alias string, params *SetPackageUpstreamParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -63230,6 +63341,33 @@ func NewSetPackageUpstreamRequestWithBody(server string, org OrgParam, alias str
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Format != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "format", *params.Format, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
@@ -97558,53 +97696,65 @@ type ClientWithResponsesInterface interface {
 
 	// ListPackageUpstreamsWithResponse List an org's package upstreams
 	//
-	// The registries the org's dependency proxy pulls through
-	// (`{host}/{org}/proxy/{alias}/{image}`), with Docker Hub's
-	// (`docker.io`), which is off until an owner turns it on, and the bytes
-	// the org's cache holds. Passwords are never shown. For the org's owners.
+	// The registries the org's dependency proxy pulls through: images at
+	// `{host}/{org}/proxy/{alias}/{image}`, and npm, PyPI and Maven
+	// packages behind the org's own registries. The public registries
+	// (`docker.io`, `npmjs.org`, `pypi.org`, `maven-central`) are listed,
+	// off until an owner turns them on, and the bytes the org's cache holds.
+	// Image upstreams are listed only on a forge with a registry, package
+	// ones only on one that keeps files. Passwords are never shown. For the
+	// org's owners.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /orgs/{org}/package-upstreams (the `ListPackageUpstreams` operationId).
-	ListPackageUpstreamsWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListPackageUpstreamsResponse, error)
+	ListPackageUpstreamsWithResponse(ctx context.Context, org OrgParam, params *ListPackageUpstreamsParams, reqEditors ...RequestEditorFn) (*ListPackageUpstreamsResponse, error)
 
 	// DeletePackageUpstreamWithResponse Delete a package upstream
 	//
-	// Deletes the upstream, its credential and its cache. Docker Hub's goes
-	// back to its default, off.
+	// Deletes the upstream, its credential and its cache. A public
+	// registry's goes back to its default, off.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with DELETE /orgs/{org}/package-upstreams/{alias} (the `DeletePackageUpstream` operationId).
-	DeletePackageUpstreamWithResponse(ctx context.Context, org OrgParam, alias string, reqEditors ...RequestEditorFn) (*DeletePackageUpstreamResponse, error)
+	DeletePackageUpstreamWithResponse(ctx context.Context, org OrgParam, alias string, params *DeletePackageUpstreamParams, reqEditors ...RequestEditorFn) (*DeletePackageUpstreamResponse, error)
 
 	// SetPackageUpstreamWithBodyWithResponse Create or change a package upstream
 	//
-	// The upstream at `alias`. Docker Hub's (`docker.io`) has a fixed
-	// address; any other needs `url`. A password is sealed and never shown;
+	// The upstream at `alias`, of `format` (`oci` by default). The public
+	// registries' (`docker.io`, `npmjs.org`, `pypi.org`, `maven-central`)
+	// have fixed addresses; any other needs `url`. For a package format,
+	// a name the org's own registry has, or had, is never fetched from an
+	// upstream, and npm's `@{org}` scope never is
+	// (docs/design/dependency-proxy.md §11). A password is sealed and never shown;
 	// leave it out to keep the one there, or send `""` to remove it. Changing
 	// the address's host forgets the password unless a new one is given.
-	// Turning an upstream on is refused while the org has a repository named
-	// `proxy`, and while one is on no repository can take that name.
+	// Turning an OCI upstream on is refused while the org has a repository
+	// named `proxy`, and while one is on no repository can take that name.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /orgs/{org}/package-upstreams/{alias} (the `SetPackageUpstream` operationId).
-	SetPackageUpstreamWithBodyWithResponse(ctx context.Context, org OrgParam, alias string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetPackageUpstreamResponse, error)
+	SetPackageUpstreamWithBodyWithResponse(ctx context.Context, org OrgParam, alias string, params *SetPackageUpstreamParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetPackageUpstreamResponse, error)
 
 	// SetPackageUpstreamWithResponse Create or change a package upstream
 	//
-	// The upstream at `alias`. Docker Hub's (`docker.io`) has a fixed
-	// address; any other needs `url`. A password is sealed and never shown;
+	// The upstream at `alias`, of `format` (`oci` by default). The public
+	// registries' (`docker.io`, `npmjs.org`, `pypi.org`, `maven-central`)
+	// have fixed addresses; any other needs `url`. For a package format,
+	// a name the org's own registry has, or had, is never fetched from an
+	// upstream, and npm's `@{org}` scope never is
+	// (docs/design/dependency-proxy.md §11). A password is sealed and never shown;
 	// leave it out to keep the one there, or send `""` to remove it. Changing
 	// the address's host forgets the password unless a new one is given.
-	// Turning an upstream on is refused while the org has a repository named
-	// `proxy`, and while one is on no repository can take that name.
+	// Turning an OCI upstream on is refused while the org has a repository
+	// named `proxy`, and while one is on no repository can take that name.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /orgs/{org}/package-upstreams/{alias} (the `SetPackageUpstream` operationId).
-	SetPackageUpstreamWithResponse(ctx context.Context, org OrgParam, alias string, body SetPackageUpstreamJSONRequestBody, reqEditors ...RequestEditorFn) (*SetPackageUpstreamResponse, error)
+	SetPackageUpstreamWithResponse(ctx context.Context, org OrgParam, alias string, params *SetPackageUpstreamParams, body SetPackageUpstreamJSONRequestBody, reqEditors ...RequestEditorFn) (*SetPackageUpstreamResponse, error)
 
 	// ListOrgPackagesWithResponse List an org's packages
 	//
@@ -156541,16 +156691,20 @@ func (c *ClientWithResponses) SetOrgPackageSettingsWithResponse(ctx context.Cont
 
 // ListPackageUpstreamsWithResponse List an org's package upstreams
 //
-// The registries the org's dependency proxy pulls through
-// (`{host}/{org}/proxy/{alias}/{image}`), with Docker Hub's
-// (`docker.io`), which is off until an owner turns it on, and the bytes
-// the org's cache holds. Passwords are never shown. For the org's owners.
+// The registries the org's dependency proxy pulls through: images at
+// `{host}/{org}/proxy/{alias}/{image}`, and npm, PyPI and Maven
+// packages behind the org's own registries. The public registries
+// (`docker.io`, `npmjs.org`, `pypi.org`, `maven-central`) are listed,
+// off until an owner turns them on, and the bytes the org's cache holds.
+// Image upstreams are listed only on a forge with a registry, package
+// ones only on one that keeps files. Passwords are never shown. For the
+// org's owners.
 //
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /orgs/{org}/package-upstreams (the `ListPackageUpstreams` operationId).
-func (c *ClientWithResponses) ListPackageUpstreamsWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListPackageUpstreamsResponse, error) {
-	rsp, err := c.ListPackageUpstreams(ctx, org, reqEditors...)
+func (c *ClientWithResponses) ListPackageUpstreamsWithResponse(ctx context.Context, org OrgParam, params *ListPackageUpstreamsParams, reqEditors ...RequestEditorFn) (*ListPackageUpstreamsResponse, error) {
+	rsp, err := c.ListPackageUpstreams(ctx, org, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -156559,14 +156713,14 @@ func (c *ClientWithResponses) ListPackageUpstreamsWithResponse(ctx context.Conte
 
 // DeletePackageUpstreamWithResponse Delete a package upstream
 //
-// Deletes the upstream, its credential and its cache. Docker Hub's goes
-// back to its default, off.
+// Deletes the upstream, its credential and its cache. A public
+// registry's goes back to its default, off.
 //
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with DELETE /orgs/{org}/package-upstreams/{alias} (the `DeletePackageUpstream` operationId).
-func (c *ClientWithResponses) DeletePackageUpstreamWithResponse(ctx context.Context, org OrgParam, alias string, reqEditors ...RequestEditorFn) (*DeletePackageUpstreamResponse, error) {
-	rsp, err := c.DeletePackageUpstream(ctx, org, alias, reqEditors...)
+func (c *ClientWithResponses) DeletePackageUpstreamWithResponse(ctx context.Context, org OrgParam, alias string, params *DeletePackageUpstreamParams, reqEditors ...RequestEditorFn) (*DeletePackageUpstreamResponse, error) {
+	rsp, err := c.DeletePackageUpstream(ctx, org, alias, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -156575,18 +156729,22 @@ func (c *ClientWithResponses) DeletePackageUpstreamWithResponse(ctx context.Cont
 
 // SetPackageUpstreamWithBodyWithResponse Create or change a package upstream
 //
-// The upstream at `alias`. Docker Hub's (`docker.io`) has a fixed
-// address; any other needs `url`. A password is sealed and never shown;
+// The upstream at `alias`, of `format` (`oci` by default). The public
+// registries' (`docker.io`, `npmjs.org`, `pypi.org`, `maven-central`)
+// have fixed addresses; any other needs `url`. For a package format,
+// a name the org's own registry has, or had, is never fetched from an
+// upstream, and npm's `@{org}` scope never is
+// (docs/design/dependency-proxy.md §11). A password is sealed and never shown;
 // leave it out to keep the one there, or send `""` to remove it. Changing
 // the address's host forgets the password unless a new one is given.
-// Turning an upstream on is refused while the org has a repository named
-// `proxy`, and while one is on no repository can take that name.
+// Turning an OCI upstream on is refused while the org has a repository
+// named `proxy`, and while one is on no repository can take that name.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with PUT /orgs/{org}/package-upstreams/{alias} (the `SetPackageUpstream` operationId).
-func (c *ClientWithResponses) SetPackageUpstreamWithBodyWithResponse(ctx context.Context, org OrgParam, alias string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetPackageUpstreamResponse, error) {
-	rsp, err := c.SetPackageUpstreamWithBody(ctx, org, alias, contentType, body, reqEditors...)
+func (c *ClientWithResponses) SetPackageUpstreamWithBodyWithResponse(ctx context.Context, org OrgParam, alias string, params *SetPackageUpstreamParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetPackageUpstreamResponse, error) {
+	rsp, err := c.SetPackageUpstreamWithBody(ctx, org, alias, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -156595,18 +156753,22 @@ func (c *ClientWithResponses) SetPackageUpstreamWithBodyWithResponse(ctx context
 
 // SetPackageUpstreamWithResponse Create or change a package upstream
 //
-// The upstream at `alias`. Docker Hub's (`docker.io`) has a fixed
-// address; any other needs `url`. A password is sealed and never shown;
+// The upstream at `alias`, of `format` (`oci` by default). The public
+// registries' (`docker.io`, `npmjs.org`, `pypi.org`, `maven-central`)
+// have fixed addresses; any other needs `url`. For a package format,
+// a name the org's own registry has, or had, is never fetched from an
+// upstream, and npm's `@{org}` scope never is
+// (docs/design/dependency-proxy.md §11). A password is sealed and never shown;
 // leave it out to keep the one there, or send `""` to remove it. Changing
 // the address's host forgets the password unless a new one is given.
-// Turning an upstream on is refused while the org has a repository named
-// `proxy`, and while one is on no repository can take that name.
+// Turning an OCI upstream on is refused while the org has a repository
+// named `proxy`, and while one is on no repository can take that name.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with PUT /orgs/{org}/package-upstreams/{alias} (the `SetPackageUpstream` operationId).
-func (c *ClientWithResponses) SetPackageUpstreamWithResponse(ctx context.Context, org OrgParam, alias string, body SetPackageUpstreamJSONRequestBody, reqEditors ...RequestEditorFn) (*SetPackageUpstreamResponse, error) {
-	rsp, err := c.SetPackageUpstream(ctx, org, alias, body, reqEditors...)
+func (c *ClientWithResponses) SetPackageUpstreamWithResponse(ctx context.Context, org OrgParam, alias string, params *SetPackageUpstreamParams, body SetPackageUpstreamJSONRequestBody, reqEditors ...RequestEditorFn) (*SetPackageUpstreamResponse, error) {
+	rsp, err := c.SetPackageUpstream(ctx, org, alias, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}

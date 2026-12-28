@@ -31,8 +31,8 @@ func (q *Queries) DeletePackageUpstream(ctx context.Context, arg DeletePackageUp
 
 const packageUpstreams = `-- name: PackageUpstreams :many
 SELECT coalesce(id, '00000000-0000-0000-0000-000000000000')::uuid AS id, alias::text AS alias, url::text AS url, enabled::boolean AS enabled,
-  username::text AS username, has_password::boolean AS has_password, images::text[] AS images, tag_ttl::int AS tag_ttl,
-  cache_days::int AS cache_days, coalesce(created_at, 'epoch')::timestamptz AS created_at, coalesce(updated_at, 'epoch')::timestamptz AS updated_at,
+  username::text AS username, has_password::boolean AS has_password, images::text[] AS images, blocked::text[] AS blocked,
+  tag_ttl::int AS tag_ttl, cache_days::int AS cache_days, coalesce(created_at, 'epoch')::timestamptz AS created_at, coalesce(updated_at, 'epoch')::timestamptz AS updated_at,
   used::bigint AS used
 FROM hagane_package_upstreams($1::uuid, $2::text)
 `
@@ -50,6 +50,7 @@ type PackageUpstreamsRow struct {
 	Username    string
 	HasPassword bool
 	Images      []string
+	Blocked     []string
 	TagTtl      int32
 	CacheDays   int32
 	CreatedAt   time.Time
@@ -74,11 +75,69 @@ func (q *Queries) PackageUpstreams(ctx context.Context, arg PackageUpstreamsPara
 			&i.Username,
 			&i.HasPassword,
 			&i.Images,
+			&i.Blocked,
 			&i.TagTtl,
 			&i.CacheDays,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Used,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pkgUpstream = `-- name: PkgUpstream :many
+
+SELECT route::text AS route, coalesce(id, '00000000-0000-0000-0000-000000000000')::uuid AS id, coalesce(alias, '')::text AS alias,
+  coalesce(url, '')::text AS url, coalesce(username, '')::text AS username, coalesce(password, '')::text AS password,
+  coalesce(images, '{}')::text[] AS images, coalesce(blocked, '{}')::text[] AS blocked, coalesce(tag_ttl, 0)::int AS tag_ttl
+FROM hagane_pkg_upstream($1::text, $2::text, $3::text)
+`
+
+type PkgUpstreamParams struct {
+	Org    string
+	Format string
+	Name   string
+}
+
+type PkgUpstreamRow struct {
+	Route    string
+	ID       uuid.UUID
+	Alias    string
+	Url      string
+	Username string
+	Password string
+	Images   []string
+	Blocked  []string
+	TagTtl   int32
+}
+
+// Package upstreams (00325): npm, PyPI and Maven.
+func (q *Queries) PkgUpstream(ctx context.Context, arg PkgUpstreamParams) ([]PkgUpstreamRow, error) {
+	rows, err := q.db.Query(ctx, pkgUpstream, arg.Org, arg.Format, arg.Name)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PkgUpstreamRow{}
+	for rows.Next() {
+		var i PkgUpstreamRow
+		if err := rows.Scan(
+			&i.Route,
+			&i.ID,
+			&i.Alias,
+			&i.Url,
+			&i.Username,
+			&i.Password,
+			&i.Images,
+			&i.Blocked,
+			&i.TagTtl,
 		); err != nil {
 			return nil, err
 		}
@@ -176,6 +235,92 @@ func (q *Queries) ProxyChecked(ctx context.Context, arg ProxyCheckedParams) erro
 	return err
 }
 
+const proxyDoc = `-- name: ProxyDoc :many
+SELECT body::bytea AS body, etag::text AS etag, last_modified::text AS last_modified, base_url::text AS base_url, checked_at::timestamptz AS checked_at
+FROM hagane_proxy_doc($1::uuid, $2::text, $3::text, $4::timestamptz)
+`
+
+type ProxyDocParams struct {
+	Upstream uuid.UUID
+	Name     string
+	Kind     string
+	Now      time.Time
+}
+
+type ProxyDocRow struct {
+	Body         []byte
+	Etag         string
+	LastModified string
+	BaseUrl      string
+	CheckedAt    time.Time
+}
+
+func (q *Queries) ProxyDoc(ctx context.Context, arg ProxyDocParams) ([]ProxyDocRow, error) {
+	rows, err := q.db.Query(ctx, proxyDoc,
+		arg.Upstream,
+		arg.Name,
+		arg.Kind,
+		arg.Now,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ProxyDocRow{}
+	for rows.Next() {
+		var i ProxyDocRow
+		if err := rows.Scan(
+			&i.Body,
+			&i.Etag,
+			&i.LastModified,
+			&i.BaseUrl,
+			&i.CheckedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const proxyDocChecked = `-- name: ProxyDocChecked :exec
+SELECT hagane_proxy_doc_checked($1::uuid, $2::text, $3::text, $4::timestamptz)
+`
+
+type ProxyDocCheckedParams struct {
+	Upstream uuid.UUID
+	Name     string
+	Kind     string
+	Now      time.Time
+}
+
+func (q *Queries) ProxyDocChecked(ctx context.Context, arg ProxyDocCheckedParams) error {
+	_, err := q.db.Exec(ctx, proxyDocChecked,
+		arg.Upstream,
+		arg.Name,
+		arg.Kind,
+		arg.Now,
+	)
+	return err
+}
+
+const proxyDropDoc = `-- name: ProxyDropDoc :exec
+SELECT hagane_proxy_drop_doc($1::uuid, $2::text)
+`
+
+type ProxyDropDocParams struct {
+	Upstream uuid.UUID
+	Name     string
+}
+
+func (q *Queries) ProxyDropDoc(ctx context.Context, arg ProxyDropDocParams) error {
+	_, err := q.db.Exec(ctx, proxyDropDoc, arg.Upstream, arg.Name)
+	return err
+}
+
 const proxyExpire = `-- name: ProxyExpire :one
 SELECT tags::bigint AS tags, manifests::bigint AS manifests, blobs::bigint AS blobs FROM hagane_proxy_expire($1::timestamptz)
 `
@@ -256,6 +401,21 @@ func (q *Queries) ProxyForgetBlob(ctx context.Context, arg ProxyForgetBlobParams
 	return err
 }
 
+const proxyForgetFile = `-- name: ProxyForgetFile :exec
+SELECT hagane_proxy_forget_file($1::uuid, $2::text, $3::text)
+`
+
+type ProxyForgetFileParams struct {
+	Upstream uuid.UUID
+	Name     string
+	Filename string
+}
+
+func (q *Queries) ProxyForgetFile(ctx context.Context, arg ProxyForgetFileParams) error {
+	_, err := q.db.Exec(ctx, proxyForgetFile, arg.Upstream, arg.Name, arg.Filename)
+	return err
+}
+
 const proxyLease = `-- name: ProxyLease :one
 SELECT hagane_proxy_lease($1::uuid, $2::text[], $3::timestamptz)::bigint[] AS ids
 `
@@ -271,6 +431,75 @@ func (q *Queries) ProxyLease(ctx context.Context, arg ProxyLeaseParams) ([]int64
 	var ids []int64
 	err := row.Scan(&ids)
 	return ids, err
+}
+
+const proxyPkgExpire = `-- name: ProxyPkgExpire :one
+SELECT docs::bigint AS docs, files::bigint AS files FROM hagane_proxy_pkg_expire($1::timestamptz)
+`
+
+type ProxyPkgExpireRow struct {
+	Docs  int64
+	Files int64
+}
+
+func (q *Queries) ProxyPkgExpire(ctx context.Context, now time.Time) (ProxyPkgExpireRow, error) {
+	row := q.db.QueryRow(ctx, proxyPkgExpire, now)
+	var i ProxyPkgExpireRow
+	err := row.Scan(&i.Docs, &i.Files)
+	return i, err
+}
+
+const proxyPkgFile = `-- name: ProxyPkgFile :many
+SELECT blob_key::text AS blob_key, size::bigint AS size, sha1::text AS sha1, md5::text AS md5, sha256::text AS sha256, sha512::text AS sha512
+FROM hagane_proxy_pkg_file($1::uuid, $2::text, $3::text, $4::timestamptz)
+`
+
+type ProxyPkgFileParams struct {
+	Upstream uuid.UUID
+	Name     string
+	Filename string
+	Now      time.Time
+}
+
+type ProxyPkgFileRow struct {
+	BlobKey string
+	Size    int64
+	Sha1    string
+	Md5     string
+	Sha256  string
+	Sha512  string
+}
+
+func (q *Queries) ProxyPkgFile(ctx context.Context, arg ProxyPkgFileParams) ([]ProxyPkgFileRow, error) {
+	rows, err := q.db.Query(ctx, proxyPkgFile,
+		arg.Upstream,
+		arg.Name,
+		arg.Filename,
+		arg.Now,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ProxyPkgFileRow{}
+	for rows.Next() {
+		var i ProxyPkgFileRow
+		if err := rows.Scan(
+			&i.BlobKey,
+			&i.Size,
+			&i.Sha1,
+			&i.Md5,
+			&i.Sha256,
+			&i.Sha512,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const proxyPut = `-- name: ProxyPut :one
@@ -303,6 +532,79 @@ func (q *Queries) ProxyPut(ctx context.Context, arg ProxyPutParams) (bool, error
 	var stored bool
 	err := row.Scan(&stored)
 	return stored, err
+}
+
+const proxyPutDoc = `-- name: ProxyPutDoc :one
+SELECT hagane_proxy_put_doc($1::uuid, $2::text, $3::text, $4::bytea, $5::text,
+  $6::text, $7::text, $8::bigint, $9::timestamptz)::boolean AS stored
+`
+
+type ProxyPutDocParams struct {
+	Upstream     uuid.UUID
+	Name         string
+	Kind         string
+	Body         []byte
+	Etag         string
+	LastModified string
+	BaseUrl      string
+	Quota        int64
+	Now          time.Time
+}
+
+func (q *Queries) ProxyPutDoc(ctx context.Context, arg ProxyPutDocParams) (bool, error) {
+	row := q.db.QueryRow(ctx, proxyPutDoc,
+		arg.Upstream,
+		arg.Name,
+		arg.Kind,
+		arg.Body,
+		arg.Etag,
+		arg.LastModified,
+		arg.BaseUrl,
+		arg.Quota,
+		arg.Now,
+	)
+	var stored bool
+	err := row.Scan(&stored)
+	return stored, err
+}
+
+const proxyPutFile = `-- name: ProxyPutFile :one
+SELECT hagane_proxy_put_file($1::uuid, $2::text, $3::text, $4::text, $5::bigint,
+  $6::text, $7::text, $8::text, $9::text, $10::bigint,
+  $11::timestamptz)::text AS result
+`
+
+type ProxyPutFileParams struct {
+	Upstream uuid.UUID
+	Name     string
+	Filename string
+	Key      string
+	Size     int64
+	Sha1     string
+	Md5      string
+	Sha256   string
+	Sha512   string
+	Quota    int64
+	Now      time.Time
+}
+
+func (q *Queries) ProxyPutFile(ctx context.Context, arg ProxyPutFileParams) (string, error) {
+	row := q.db.QueryRow(ctx, proxyPutFile,
+		arg.Upstream,
+		arg.Name,
+		arg.Filename,
+		arg.Key,
+		arg.Size,
+		arg.Sha1,
+		arg.Md5,
+		arg.Sha256,
+		arg.Sha512,
+		arg.Quota,
+		arg.Now,
+	)
+	var result string
+	err := row.Scan(&result)
+	return result, err
 }
 
 const proxyUntag = `-- name: ProxyUntag :exec
@@ -363,7 +665,7 @@ const setPackageUpstream = `-- name: SetPackageUpstream :one
 SELECT coalesce(was, 'null')::jsonb AS was, became::jsonb AS became
 FROM hagane_set_package_upstream($1::uuid, $2::uuid, $3::text, $4::text, $5::text,
   $6::boolean, $7::text, $8::text, $9::boolean, $10::text[],
-  $11::int, $12::int, $13::timestamptz)
+  $11::text[], $12::int, $13::int, $14::timestamptz)
 `
 
 type SetPackageUpstreamParams struct {
@@ -377,6 +679,7 @@ type SetPackageUpstreamParams struct {
 	Password     *string
 	KeepPassword bool
 	Images       []string
+	Blocked      []string
 	TagTtl       int32
 	CacheDays    int32
 	Now          time.Time
@@ -399,6 +702,7 @@ func (q *Queries) SetPackageUpstream(ctx context.Context, arg SetPackageUpstream
 		arg.Password,
 		arg.KeepPassword,
 		arg.Images,
+		arg.Blocked,
 		arg.TagTtl,
 		arg.CacheDays,
 		arg.Now,

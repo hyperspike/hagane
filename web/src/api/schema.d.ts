@@ -333,7 +333,10 @@ export interface paths {
     };
     "/orgs/{org}/package-upstreams": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only this format's upstreams; every format's when left out. */
+                format?: components["schemas"]["PackageUpstreamFormat"];
+            };
             header?: never;
             path: {
                 org: components["parameters"]["OrgParam"];
@@ -342,10 +345,14 @@ export interface paths {
         };
         /**
          * List an org's package upstreams
-         * @description The registries the org's dependency proxy pulls through
-         *     (`{host}/{org}/proxy/{alias}/{image}`), with Docker Hub's
-         *     (`docker.io`), which is off until an owner turns it on, and the bytes
-         *     the org's cache holds. Passwords are never shown. For the org's owners.
+         * @description The registries the org's dependency proxy pulls through: images at
+         *     `{host}/{org}/proxy/{alias}/{image}`, and npm, PyPI and Maven
+         *     packages behind the org's own registries. The public registries
+         *     (`docker.io`, `npmjs.org`, `pypi.org`, `maven-central`) are listed,
+         *     off until an owner turns them on, and the bytes the org's cache holds.
+         *     Image upstreams are listed only on a forge with a registry, package
+         *     ones only on one that keeps files. Passwords are never shown. For the
+         *     org's owners.
          */
         get: operations["listPackageUpstreams"];
         put?: never;
@@ -358,7 +365,10 @@ export interface paths {
     };
     "/orgs/{org}/package-upstreams/{alias}": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The upstream's format; `oci` when left out. An alias is one upstream's per format. */
+                format?: components["schemas"]["PackageUpstreamFormat"];
+            };
             header?: never;
             path: {
                 org: components["parameters"]["OrgParam"];
@@ -370,19 +380,23 @@ export interface paths {
         get?: never;
         /**
          * Create or change a package upstream
-         * @description The upstream at `alias`. Docker Hub's (`docker.io`) has a fixed
-         *     address; any other needs `url`. A password is sealed and never shown;
+         * @description The upstream at `alias`, of `format` (`oci` by default). The public
+         *     registries' (`docker.io`, `npmjs.org`, `pypi.org`, `maven-central`)
+         *     have fixed addresses; any other needs `url`. For a package format,
+         *     a name the org's own registry has, or had, is never fetched from an
+         *     upstream, and npm's `@{org}` scope never is
+         *     (docs/design/dependency-proxy.md §11). A password is sealed and never shown;
          *     leave it out to keep the one there, or send `""` to remove it. Changing
          *     the address's host forgets the password unless a new one is given.
-         *     Turning an upstream on is refused while the org has a repository named
-         *     `proxy`, and while one is on no repository can take that name.
+         *     Turning an OCI upstream on is refused while the org has a repository
+         *     named `proxy`, and while one is on no repository can take that name.
          */
         put: operations["setPackageUpstream"];
         post?: never;
         /**
          * Delete a package upstream
-         * @description Deletes the upstream, its credential and its cache. Docker Hub's goes
-         *     back to its default, off.
+         * @description Deletes the upstream, its credential and its cache. A public
+         *     registry's goes back to its default, off.
          */
         delete: operations["deletePackageUpstream"];
         options?: never;
@@ -19287,21 +19301,22 @@ export interface components {
         PackageUpstream: {
             /** @description Its name in the proxy's addresses. */
             alias: string;
-            /** @enum {string} */
-            format: "oci";
-            /** @description The registry's address. Docker Hub's is fixed. */
+            format: components["schemas"]["PackageUpstreamFormat"];
+            /** @description The registry's address. The public registries' (docker.io, npmjs.org, pypi.org, maven-central) are fixed. */
             url: string;
             enabled: boolean;
             username: string;
             /** @description Whether a password is kept, sealed. It is never shown. */
             has_password: boolean;
-            /** @description Patterns of the upstream's image names that may be pulled (`*` any characters, `?` one); none means any. */
+            /** @description Patterns of the upstream's image or package names that may be pulled (`*` any characters, `?` one); none means any. */
             images: string[];
-            /** @description How long a tag is trusted before the upstream is asked again. */
+            /** @description Patterns of names never pulled from it, whatever `images` says. */
+            blocked?: string[];
+            /** @description How long a tag, or a package's document (packument, project page, maven-metadata.xml), is trusted before the upstream is asked again. */
             tag_ttl_seconds: number;
             /** @description How long what nobody pulls is kept. */
             cache_days: number;
-            /** @description Where to pull from: `{host}/{org}/proxy/{alias}`, then the image. */
+            /** @description Where to pull from: `{host}/{org}/proxy/{alias}`, then the image; for a package format, the org's registry of it, `{host}/api/packages/{org}/{format}/`. */
             address: string;
             /**
              * Format: int64
@@ -19316,6 +19331,11 @@ export interface components {
             /** Format: date-time */
             updated_at?: string;
         };
+        /**
+         * @description What the upstream serves: container images, or npm, PyPI or Maven packages.
+         * @enum {string}
+         */
+        PackageUpstreamFormat: "oci" | "npm" | "pypi" | "maven";
         PackageUpstreamList: {
             upstreams: components["schemas"]["PackageUpstream"][];
             /**
@@ -19330,13 +19350,14 @@ export interface components {
             quota: number;
         };
         SetPackageUpstream: {
-            /** @description https://…; not for docker.io. */
+            /** @description https://…; not for docker.io, npmjs.org, pypi.org or maven-central. PyPI's is the index's, above `simple/`. */
             url?: string;
             enabled: boolean;
             username?: string;
             /** @description Left out keeps the one there; `""` removes it. */
             password?: string;
             images?: string[];
+            blocked?: string[];
             /** @default 600 */
             tag_ttl_seconds: number;
             /** @default 30 */
@@ -24025,7 +24046,10 @@ export interface operations {
     };
     listPackageUpstreams: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only this format's upstreams; every format's when left out. */
+                format?: components["schemas"]["PackageUpstreamFormat"];
+            };
             header?: never;
             path: {
                 org: components["parameters"]["OrgParam"];
@@ -24049,7 +24073,10 @@ export interface operations {
     };
     setPackageUpstream: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The upstream's format; `oci` when left out. An alias is one upstream's per format. */
+                format?: components["schemas"]["PackageUpstreamFormat"];
+            };
             header?: never;
             path: {
                 org: components["parameters"]["OrgParam"];
@@ -24081,7 +24108,10 @@ export interface operations {
     };
     deletePackageUpstream: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The upstream's format; `oci` when left out. An alias is one upstream's per format. */
+                format?: components["schemas"]["PackageUpstreamFormat"];
+            };
             header?: never;
             path: {
                 org: components["parameters"]["OrgParam"];

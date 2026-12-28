@@ -265,6 +265,14 @@
 //	                             dependency proxy's upstreams may be in
 //	HAGANE_PROXY_DOCKER_HUB      where docker.io is pulled from (default
 //	                             https://registry-1.docker.io), such as a mirror
+//	HAGANE_PROXY_NPMJS           where npmjs.org is fetched from (default
+//	                             https://registry.npmjs.org); likewise
+//	HAGANE_PROXY_PYPI            pypi.org's index (default https://pypi.org) and
+//	HAGANE_PROXY_MAVEN_CENTRAL   maven-central (default
+//	                             https://repo.maven.apache.org/maven2). The
+//	                             proxy quota, the allowed ranges and these
+//	                             need no registry: npm, PyPI and Maven
+//	                             upstreams need only HAGANE_BLOB_URL.
 //	HAGANE_SMTP_URL              the mail server notifications are mailed through:
 //	                             smtp://user:password@host:587 (STARTTLS),
 //	                             smtps://user:password@host:465, or
@@ -1086,6 +1094,10 @@ func serve(ctx context.Context, args []string) error {
 			return fmt.Errorf("HAGANE_ACTIONS_CACHE_QUOTA %q isn't a number of bytes", v)
 		}
 	}
+	pkgProxy, err := packageProxyOptions()
+	if err != nil {
+		return err
+	}
 	registry, err := registryOptions(ctx, seal, pool)
 	if err != nil {
 		return err
@@ -1141,7 +1153,7 @@ func serve(ctx context.Context, args []string) error {
 	slackApp := slack.App{ClientID: os.Getenv("HAGANE_SLACK_CLIENT_ID"), ClientSecret: os.Getenv("HAGANE_SLACK_CLIENT_SECRET"),
 		SigningSecret: os.Getenv("HAGANE_SLACK_SIGNING_SECRET"), HTTP: imports.HTTP}
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Slack: slackApp, Licence: server.LicenceOptions{File: os.Getenv("HAGANE_LICENCE_FILE")}, Import: imports, Issuer: is, SPIFFE: sv, WAG: wv, Secrets: seal, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
-		Blobs: blobs, AttachmentQuota: attachmentQuota, ChatAttachmentQuota: chatAttachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry, PackageQuota: packageQuota, MavenSnapshotBuilds: snapshotBuilds,
+		Blobs: blobs, AttachmentQuota: attachmentQuota, ChatAttachmentQuota: chatAttachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry, PackageProxy: pkgProxy, PackageQuota: packageQuota, MavenSnapshotBuilds: snapshotBuilds,
 		Limiter: limiter, Results: results, Signals: sigs, Geo: geo, Wake: wakes, Maintenance: maint, Window: win})
 	if lfsDirect {
 		go srv.CheckLFSUploads(ctx, time.Minute)

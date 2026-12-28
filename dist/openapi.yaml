@@ -799,14 +799,24 @@ paths:
   /orgs/{org}/package-upstreams:
     parameters:
       - $ref: '#/components/parameters/OrgParam'
+      - name: format
+        in: query
+        required: false
+        description: Only this format's upstreams; every format's when left out.
+        schema:
+          $ref: '#/components/schemas/PackageUpstreamFormat'
     get:
       operationId: listPackageUpstreams
       summary: List an org's package upstreams
       description: |
-        The registries the org's dependency proxy pulls through
-        (`{host}/{org}/proxy/{alias}/{image}`), with Docker Hub's
-        (`docker.io`), which is off until an owner turns it on, and the bytes
-        the org's cache holds. Passwords are never shown. For the org's owners.
+        The registries the org's dependency proxy pulls through: images at
+        `{host}/{org}/proxy/{alias}/{image}`, and npm, PyPI and Maven
+        packages behind the org's own registries. The public registries
+        (`docker.io`, `npmjs.org`, `pypi.org`, `maven-central`) are listed,
+        off until an owner turns them on, and the bytes the org's cache holds.
+        Image upstreams are listed only on a forge with a registry, package
+        ones only on one that keeps files. Passwords are never shown. For the
+        org's owners.
       tags:
         - packages
       x-permission: org.packages.read
@@ -834,16 +844,26 @@ paths:
           type: string
           pattern: ^[a-z0-9]+(?:(?:\.|_|__|-+)[a-z0-9]+)*$
           maxLength: 64
+      - name: format
+        in: query
+        required: false
+        description: The upstream's format; `oci` when left out. An alias is one upstream's per format.
+        schema:
+          $ref: '#/components/schemas/PackageUpstreamFormat'
     put:
       operationId: setPackageUpstream
       summary: Create or change a package upstream
       description: |
-        The upstream at `alias`. Docker Hub's (`docker.io`) has a fixed
-        address; any other needs `url`. A password is sealed and never shown;
+        The upstream at `alias`, of `format` (`oci` by default). The public
+        registries' (`docker.io`, `npmjs.org`, `pypi.org`, `maven-central`)
+        have fixed addresses; any other needs `url`. For a package format,
+        a name the org's own registry has, or had, is never fetched from an
+        upstream, and npm's `@{org}` scope never is
+        (docs/design/dependency-proxy.md §11). A password is sealed and never shown;
         leave it out to keep the one there, or send `""` to remove it. Changing
         the address's host forgets the password unless a new one is given.
-        Turning an upstream on is refused while the org has a repository named
-        `proxy`, and while one is on no repository can take that name.
+        Turning an OCI upstream on is refused while the org has a repository
+        named `proxy`, and while one is on no repository can take that name.
       tags:
         - packages
       x-permission: org.packages.write
@@ -876,8 +896,8 @@ paths:
       operationId: deletePackageUpstream
       summary: Delete a package upstream
       description: |
-        Deletes the upstream, its credential and its cache. Docker Hub's goes
-        back to its default, off.
+        Deletes the upstream, its credential and its cache. A public
+        registry's goes back to its default, off.
       tags:
         - packages
       x-permission: org.packages.write
@@ -37216,12 +37236,10 @@ components:
           type: string
           description: Its name in the proxy's addresses.
         format:
-          type: string
-          enum:
-            - oci
+          $ref: '#/components/schemas/PackageUpstreamFormat'
         url:
           type: string
-          description: The registry's address. Docker Hub's is fixed.
+          description: The registry's address. The public registries' (docker.io, npmjs.org, pypi.org, maven-central) are fixed.
         enabled:
           type: boolean
         username:
@@ -37233,16 +37251,21 @@ components:
           type: array
           items:
             type: string
-          description: Patterns of the upstream's image names that may be pulled (`*` any characters, `?` one); none means any.
+          description: Patterns of the upstream's image or package names that may be pulled (`*` any characters, `?` one); none means any.
+        blocked:
+          type: array
+          items:
+            type: string
+          description: Patterns of names never pulled from it, whatever `images` says.
         tag_ttl_seconds:
           type: integer
-          description: How long a tag is trusted before the upstream is asked again.
+          description: How long a tag, or a package's document (packument, project page, maven-metadata.xml), is trusted before the upstream is asked again.
         cache_days:
           type: integer
           description: How long what nobody pulls is kept.
         address:
           type: string
-          description: 'Where to pull from: `{host}/{org}/proxy/{alias}`, then the image.'
+          description: 'Where to pull from: `{host}/{org}/proxy/{alias}`, then the image; for a package format, the org''s registry of it, `{host}/api/packages/{org}/{format}/`.'
         used:
           type: integer
           format: int64
@@ -37254,6 +37277,14 @@ components:
         updated_at:
           type: string
           format: date-time
+    PackageUpstreamFormat:
+      type: string
+      enum:
+        - oci
+        - npm
+        - pypi
+        - maven
+      description: 'What the upstream serves: container images, or npm, PyPI or Maven packages.'
     PackageUpstreamList:
       type: object
       required:
@@ -37281,7 +37312,7 @@ components:
         url:
           type: string
           maxLength: 2048
-          description: https://…; not for docker.io.
+          description: https://…; not for docker.io, npmjs.org, pypi.org or maven-central. PyPI's is the index's, above `simple/`.
         enabled:
           type: boolean
         username:
@@ -37298,7 +37329,13 @@ components:
           maxItems: 50
           items:
             type: string
-            pattern: ^[a-z0-9._/*?-]{1,255}$
+            pattern: ^[A-Za-z0-9._/*?@:-]{1,255}$
+        blocked:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            pattern: ^[A-Za-z0-9._/*?@:-]{1,255}$
         tag_ttl_seconds:
           type: integer
           minimum: 0

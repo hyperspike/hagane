@@ -2923,6 +2923,8 @@ components:
       $ref: components/packages.yaml#/OrgPackageSettings
     PackageUpstream:
       $ref: components/packages.yaml#/PackageUpstream
+    PackageUpstreamFormat:
+      $ref: components/packages.yaml#/PackageUpstreamFormat
     PackageUpstreamList:
       $ref: components/packages.yaml#/PackageUpstreamList
     SetPackageUpstream:

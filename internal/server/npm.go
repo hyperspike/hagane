@@ -291,25 +291,6 @@ func (q *npmRequest) find(ctx context.Context, qs *db.Queries, name, perm string
 
 // --- reading ---
 
-// upstream answers a read of a name this org doesn't have here: the seam
-// for the dependency proxy. Without one, it's a 404.
-func (q *npmRequest) upstream(name string, abbreviated bool) error {
-	u := q.s.pkg.upstream
-	if u == nil {
-		return errNpmNoPackage
-	}
-	b, err := u.Metadata(q.r.Context(), q.org, pkgNpm, name, abbreviated)
-	if errors.Is(err, ErrNoUpstreamPackage) {
-		return errNpmNoPackage
-	}
-	if err != nil {
-		return err
-	}
-	q.w.Header().Set("Content-Type", "application/json")
-	_, err = q.w.Write(b)
-	return err
-}
-
 func (q *npmRequest) document(name string) error {
 	abbreviated := strings.Contains(q.r.Header.Get("Accept"), npmAbbreviated) && q.r.URL.Query().Get("write") != "true"
 	var doc map[string]any
@@ -477,18 +458,8 @@ func (q *npmRequest) tarball(name, filename string) error {
 		}
 		return nil
 	})
-	if err == errNpmNoPackage && q.s.pkg.upstream != nil {
-		body, err := q.s.pkg.upstream.File(q.r.Context(), q.org, pkgNpm, name, filename)
-		if errors.Is(err, ErrNoUpstreamPackage) {
-			return errNpmNoPackage
-		}
-		if err != nil {
-			return err
-		}
-		defer func() { _ = body.Close() }()
-		q.w.Header().Set("Content-Type", "application/octet-stream")
-		_, err = io.Copy(q.w, body)
-		return err
+	if err == errNpmNoPackage {
+		return q.upstreamTarball(name, filename)
 	}
 	if err != nil {
 		return err

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -22,20 +23,93 @@ import (
 // setPackageUpstream, deletePackageUpstream. A password is sealed bound to
 // its row and never shown; changing the host forgets it.
 
-var upstreamAlias = regexp.MustCompile(`^` + ociComponent + `$`)
+var (
+	upstreamAlias = regexp.MustCompile(`^` + ociComponent + `$`)
+	// packagePattern is a package upstream's allowlist or blocklist
+	// pattern: a name with * and ?. npm's have @ and /, Maven's :.
+	packagePattern = regexp.MustCompile(`^[A-Za-z0-9._/*?@:-]{1,255}$`)
+)
 
 const (
 	defaultTagTTL    = 600
 	defaultCacheDays = 30
 )
 
-// upstreamsOf is the org's upstreams, Docker Hub's default among them.
-func (s *Server) upstreamsOf(ctx context.Context, oid uuid.UUID, org string) (api.PackageUpstreamList, []db.PackageUpstreamsRow, error) {
-	rows, err := q(ctx).PackageUpstreams(ctx, db.PackageUpstreamsParams{Org: oid, Format: proxyFormat})
-	if err != nil {
-		return api.PackageUpstreamList{}, nil, internalError(err)
+// upstreamFormats is the formats this forge proxies: images with a
+// registry, packages with a blob store for their files; only want, when
+// it's given.
+func (s *Server) upstreamFormats(want api.PackageUpstreamFormat) []string {
+	var out []string
+	for _, f := range []string{proxyFormat, pkgNpm, pkgPypi, pkgMaven} {
+		if want != "" && string(want) != f {
+			continue
+		}
+		if f == proxyFormat && s.registry != nil || f != proxyFormat && s.blobs != nil {
+			out = append(out, f)
+		}
 	}
-	out := api.PackageUpstreamList{Upstreams: []api.PackageUpstream{}, Quota: s.registry.Proxy.Quota}
+	return out
+}
+
+// upstreamFormat is the format a request names, oci when it names none,
+// once this forge proxies it.
+func (s *Server) upstreamFormat(f api.PackageUpstreamFormat) (string, error) {
+	if f == "" {
+		f = api.PackageUpstreamFormatOci
+	}
+	if !f.Valid() {
+		return "", problem(http.StatusBadRequest, "invalid_request", "An upstream's format is oci, npm, pypi or maven.")
+	}
+	if len(s.upstreamFormats(f)) == 0 {
+		return "", s.noRegistry()
+	}
+	return string(f), nil
+}
+
+// proxyQuota is the bytes an org's proxy cache may hold, images and
+// packages together.
+func (s *Server) proxyQuota() int64 {
+	if s.registry != nil {
+		return s.registry.Proxy.Quota
+	}
+	return s.pkgProxy.quota
+}
+
+// upstreamsOf is the org's upstreams of formats, the public registries'
+// defaults among them.
+func (s *Server) upstreamsOf(ctx context.Context, oid uuid.UUID, org string, formats []string) (api.PackageUpstreamList, map[string][]db.PackageUpstreamsRow, error) {
+	out := api.PackageUpstreamList{Upstreams: []api.PackageUpstream{}, Quota: s.proxyQuota()}
+	all := map[string][]db.PackageUpstreamsRow{}
+	for _, f := range formats {
+		rows, err := q(ctx).PackageUpstreams(ctx, db.PackageUpstreamsParams{Org: oid, Format: f})
+		if err != nil {
+			return out, nil, internalError(err)
+		}
+		all[f] = rows
+		for _, r := range rows {
+			u := api.PackageUpstream{Alias: r.Alias, Format: api.PackageUpstreamFormat(f), Url: r.Url, Enabled: r.Enabled, Username: r.Username,
+				HasPassword: r.HasPassword, Images: r.Images, Blocked: r.Blocked, TagTtlSeconds: int(r.TagTtl), CacheDays: int(r.CacheDays), Used: r.Used,
+				Address: s.upstreamAddress(f, org, r.Alias)}
+			if d := s.defaultUpstream(f, r.Alias); d != nil {
+				u.Url = d.String()
+			}
+			if r.ID != uuid.Nil {
+				u.CreatedAt, u.UpdatedAt = r.CreatedAt, r.UpdatedAt
+			}
+			out.Used += r.Used
+			out.Upstreams = append(out.Upstreams, u)
+		}
+	}
+	return out, all, nil
+}
+
+// upstreamAddress is where clients pull through an upstream: an image
+// proxy's name, or the org's registry of the format, which its upstreams
+// serve behind.
+func (s *Server) upstreamAddress(format, org, alias string) string {
+	if format != proxyFormat {
+		return s.baseURL + PackagesPrefix + url.PathEscape(org) + "/" + format + "/"
+	}
 	host := s.baseURL
 	if s.registry.URL != nil {
 		host = s.registry.URL.String()
@@ -43,36 +117,43 @@ func (s *Server) upstreamsOf(ctx context.Context, oid uuid.UUID, org string) (ap
 	if u, err := url.Parse(host); err == nil && u.Host != "" {
 		host = u.Host
 	}
-	for _, r := range rows {
-		u := api.PackageUpstream{Alias: r.Alias, Format: api.PackageUpstreamFormat(proxyFormat), Url: r.Url, Enabled: r.Enabled, Username: r.Username,
-			HasPassword: r.HasPassword, Images: r.Images, TagTtlSeconds: int(r.TagTtl), CacheDays: int(r.CacheDays), Used: r.Used,
-			Address: strings.ToLower(host + "/" + org + "/proxy/" + r.Alias)}
-		if r.Alias == dockerHubAlias {
-			u.Url = s.registry.Proxy.DockerHub.String()
-		}
-		if r.ID != uuid.Nil {
-			u.CreatedAt, u.UpdatedAt = r.CreatedAt, r.UpdatedAt
-		}
-		out.Used += r.Used
-		out.Upstreams = append(out.Upstreams, u)
+	return strings.ToLower(host + "/" + org + "/proxy/" + alias)
+}
+
+// defaultUpstream is the fixed address of a public registry's alias in
+// format; nil for any other.
+func (s *Server) defaultUpstream(format, alias string) *url.URL {
+	switch {
+	case format == proxyFormat && alias == dockerHubAlias:
+		return s.registry.Proxy.DockerHub
+	case format == pkgNpm && alias == npmjsAlias:
+		return s.pkgProxy.opts.NpmJS
+	case format == pkgPypi && alias == pypiAlias:
+		return s.pkgProxy.opts.PyPI
+	case format == pkgMaven && alias == mavenCentralAlias:
+		return s.pkgProxy.opts.MavenCentral
 	}
-	return out, rows, nil
+	return nil
 }
 
 func (s *Server) noRegistry() error {
-	return problem(http.StatusNotFound, "not_found", "This forge has no registry, so no dependency proxy.")
+	return problem(http.StatusNotFound, "not_found", "This forge has no registry for that, so no dependency proxy.")
 }
 
 // ListPackageUpstreams is the listPackageUpstreams operation.
 func (s *Server) ListPackageUpstreams(ctx context.Context, req api.ListPackageUpstreamsRequestObject) (api.ListPackageUpstreamsResponseObject, error) {
-	if s.registry == nil {
+	if req.Params.Format != "" && !req.Params.Format.Valid() {
+		return nil, problem(http.StatusBadRequest, "invalid_request", "An upstream's format is oci, npm, pypi or maven.")
+	}
+	formats := s.upstreamFormats(req.Params.Format)
+	if len(formats) == 0 && req.Params.Format == "" {
 		return nil, s.noRegistry()
 	}
 	oid, err := orgID(ctx, req.Org)
 	if err != nil {
 		return nil, err
 	}
-	out, _, err := s.upstreamsOf(ctx, oid, req.Org)
+	out, _, err := s.upstreamsOf(ctx, oid, req.Org, formats)
 	if err != nil {
 		return nil, err
 	}
@@ -81,8 +162,9 @@ func (s *Server) ListPackageUpstreams(ctx context.Context, req api.ListPackageUp
 
 // SetPackageUpstream is the setPackageUpstream operation.
 func (s *Server) SetPackageUpstream(ctx context.Context, req api.SetPackageUpstreamRequestObject) (api.SetPackageUpstreamResponseObject, error) {
-	if s.registry == nil {
-		return nil, s.noRegistry()
+	format, err := s.upstreamFormat(req.Params.Format)
+	if err != nil {
+		return nil, err
 	}
 	b := req.Body
 	alias := req.Alias
@@ -93,10 +175,11 @@ func (s *Server) SetPackageUpstream(ctx context.Context, req api.SetPackageUpstr
 	if err != nil {
 		return nil, err
 	}
-	_, rows, err := s.upstreamsOf(ctx, oid, req.Org)
+	_, all, err := s.upstreamsOf(ctx, oid, req.Org, []string{format})
 	if err != nil {
 		return nil, err
 	}
+	rows := all[format]
 	var was *db.PackageUpstreamsRow
 	for i := range rows {
 		if rows[i].Alias == alias && rows[i].ID != uuid.Nil {
@@ -104,23 +187,33 @@ func (s *Server) SetPackageUpstream(ctx context.Context, req api.SetPackageUpstr
 		}
 	}
 	addr := ""
-	if alias == dockerHubAlias {
-		if b.Url != "" && strings.TrimSuffix(b.Url, "/") != s.registry.Proxy.DockerHub.String() {
-			return nil, problem(http.StatusBadRequest, "invalid_request", "Docker Hub's address is fixed. Give another registry an alias of its own.")
+	if d := s.defaultUpstream(format, alias); d != nil {
+		if b.Url != "" && strings.TrimSuffix(b.Url, "/") != d.String() {
+			return nil, problem(http.StatusBadRequest, "invalid_request", alias+"'s address is fixed. Give another registry an alias of its own.")
 		}
 	} else {
 		if b.Url == "" {
 			return nil, problem(http.StatusBadRequest, "invalid_request", "Give the registry's address, as https://host.")
 		}
-		u, err := checkUpstreamURL(b.Url, s.registry.Proxy.Insecure)
+		insecure := s.pkgProxy.opts.Insecure
+		if format == proxyFormat {
+			insecure = s.registry.Proxy.Insecure
+		}
+		u, err := checkUpstreamURL(b.Url, insecure)
 		if err != nil {
 			return nil, problem(http.StatusBadRequest, "invalid_request", err.Error())
 		}
+		if format == pkgPypi {
+			u.Path = strings.TrimSuffix(u.Path, "/simple")
+		}
 		addr = u.String()
 	}
-	for _, p := range b.Images {
-		if !imagePattern.MatchString(p) {
+	for _, p := range append(slices.Clone(b.Images), b.Blocked...) {
+		if format == proxyFormat && !imagePattern.MatchString(p) {
 			return nil, problem(http.StatusBadRequest, "invalid_request", "An image pattern is a lower-case image name, with * for any characters and ? for one.")
+		}
+		if !packagePattern.MatchString(p) {
+			return nil, problem(http.StatusBadRequest, "invalid_request", "A name pattern is a package's name, with * for any characters and ? for one.")
 		}
 	}
 	ttl := defaultTagTTL
@@ -131,7 +224,7 @@ func (s *Server) SetPackageUpstream(ctx context.Context, req api.SetPackageUpstr
 	if days == 0 {
 		days = defaultCacheDays
 	}
-	if ttl < 0 || ttl > 604800 || days < 1 || days > 3650 || len(b.Images) > 50 || len(b.Username) > 255 {
+	if ttl < 0 || ttl > 604800 || days < 1 || days > 3650 || len(b.Images) > 50 || len(b.Blocked) > 50 || len(b.Username) > 255 {
 		return nil, problem(http.StatusBadRequest, "invalid_request", "A tag TTL is at most a week, an entry is kept 1 to 3650 days, and there are at most 50 patterns.")
 	}
 	id := uuid.New()
@@ -160,13 +253,16 @@ func (s *Server) SetPackageUpstream(ctx context.Context, req api.SetPackageUpstr
 			said = "removed"
 		}
 	}
-	images := b.Images
+	images, blocked := b.Images, b.Blocked
 	if images == nil {
 		images = []string{}
 	}
-	got, err := q(ctx).SetPackageUpstream(ctx, db.SetPackageUpstreamParams{Org: oid, ID: id, Format: proxyFormat, Alias: alias, Url: addr,
-		Enabled: b.Enabled, Username: b.Username, Password: password, KeepPassword: keep, Images: images, TagTtl: int32(ttl), CacheDays: int32(days),
-		Now: s.now()})
+	if blocked == nil {
+		blocked = []string{}
+	}
+	got, err := q(ctx).SetPackageUpstream(ctx, db.SetPackageUpstreamParams{Org: oid, ID: id, Format: format, Alias: alias, Url: addr,
+		Enabled: b.Enabled, Username: b.Username, Password: password, KeepPassword: keep, Images: images, Blocked: blocked, TagTtl: int32(ttl),
+		CacheDays: int32(days), Now: s.now()})
 	switch {
 	case store.IsUniqueViolation(err, "package_upstreams_proxy_repo"):
 		return nil, problem(http.StatusConflict, "proxy_repo", "The org has a repository named proxy, which is the dependency proxy's name. Rename it first.")
@@ -179,8 +275,8 @@ func (s *Server) SetPackageUpstream(ctx context.Context, req api.SetPackageUpstr
 	}
 	st := stateFrom(ctx)
 	st.resource = "org:" + oid.String()
-	st.detail = map[string]any{"alias": alias, "upstream": json.RawMessage(got.Became), "was": json.RawMessage(got.Was), "password": said}
-	out, _, err := s.upstreamsOf(ctx, oid, req.Org)
+	st.detail = map[string]any{"alias": alias, "format": format, "upstream": json.RawMessage(got.Became), "was": json.RawMessage(got.Was), "password": said}
+	out, _, err := s.upstreamsOf(ctx, oid, req.Org, []string{format})
 	if err != nil {
 		return nil, err
 	}
@@ -194,14 +290,15 @@ func (s *Server) SetPackageUpstream(ctx context.Context, req api.SetPackageUpstr
 
 // DeletePackageUpstream is the deletePackageUpstream operation.
 func (s *Server) DeletePackageUpstream(ctx context.Context, req api.DeletePackageUpstreamRequestObject) (api.DeletePackageUpstreamResponseObject, error) {
-	if s.registry == nil {
-		return nil, s.noRegistry()
+	format, err := s.upstreamFormat(req.Params.Format)
+	if err != nil {
+		return nil, err
 	}
 	oid, err := orgID(ctx, req.Org)
 	if err != nil {
 		return nil, err
 	}
-	was, err := q(ctx).DeletePackageUpstream(ctx, db.DeletePackageUpstreamParams{Org: oid, Format: proxyFormat, Alias: req.Alias})
+	was, err := q(ctx).DeletePackageUpstream(ctx, db.DeletePackageUpstreamParams{Org: oid, Format: format, Alias: req.Alias})
 	switch {
 	case store.IsCode(err, "42501"):
 		return nil, problem(http.StatusNotFound, "not_found", "No such org.")
@@ -210,7 +307,7 @@ func (s *Server) DeletePackageUpstream(ctx context.Context, req api.DeletePackag
 	}
 	st := stateFrom(ctx)
 	st.resource = "org:" + oid.String()
-	st.detail = map[string]any{"alias": req.Alias, "was": json.RawMessage(was)}
+	st.detail = map[string]any{"alias": req.Alias, "format": format, "was": json.RawMessage(was)}
 	return api.DeletePackageUpstream204Response{}, nil
 }
 

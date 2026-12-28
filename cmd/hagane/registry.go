@@ -47,6 +47,32 @@ func registryIssuer(ctx context.Context, seal secrets.Sealer, pool *pgxpool.Pool
 	return is, is.Init(ctx)
 }
 
+// packageProxyOptions are the dependency proxy's for npm, PyPI and Maven,
+// from the environment: the same egress rules and quota as the image
+// proxy's, and the public registries' addresses.
+func packageProxyOptions() (o server.PackageProxyOptions, err error) {
+	allow, err := cidrsFrom("HAGANE_UPSTREAM_ALLOW")
+	if err != nil {
+		return o, err
+	}
+	o.HTTP = egress.ClientAllowing(allow, 0) // a file may be large; each request has its own deadline
+	if v := os.Getenv("HAGANE_PROXY_QUOTA"); v != "" {
+		if o.Quota, err = strconv.ParseInt(v, 10, 64); err != nil || o.Quota <= 0 {
+			return o, fmt.Errorf("HAGANE_PROXY_QUOTA %q isn't a number of bytes", v)
+		}
+	}
+	if o.NpmJS, err = httpURL("HAGANE_PROXY_NPMJS"); err != nil {
+		return o, err
+	}
+	if o.PyPI, err = httpURL("HAGANE_PROXY_PYPI"); err != nil {
+		return o, err
+	}
+	if o.MavenCentral, err = httpURL("HAGANE_PROXY_MAVEN_CENTRAL"); err != nil {
+		return o, err
+	}
+	return o, nil
+}
+
 // registryOptions are the registry's, from the environment; the zero
 // options, for none, without HAGANE_REGISTRY_STORAGE_URL.
 func registryOptions(ctx context.Context, seal secrets.Sealer, pool *pgxpool.Pool) (o server.RegistryOptions, err error) {

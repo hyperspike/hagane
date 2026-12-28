@@ -1791,6 +1791,7 @@ type PackageUpstream struct {
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	UpdatedBy *uuid.UUID
+	Blocked   []string
 }
 
 type PkgFile struct {
@@ -2056,6 +2057,33 @@ type ProxyManifest struct {
 	Digest     string
 	MediaType  string
 	Body       []byte
+	FetchedAt  time.Time
+	PulledAt   time.Time
+}
+
+type ProxyPkgDoc struct {
+	UpstreamID   uuid.UUID
+	Name         string
+	Kind         string
+	Body         []byte
+	Etag         string
+	LastModified string
+	BaseUrl      string
+	FetchedAt    time.Time
+	CheckedAt    time.Time
+	PulledAt     time.Time
+}
+
+type ProxyPkgFile struct {
+	UpstreamID uuid.UUID
+	Name       string
+	Filename   string
+	BlobKey    string
+	Size       int64
+	Sha1       string
+	Md5        string
+	Sha256     string
+	Sha512     string
 	FetchedAt  time.Time
 	PulledAt   time.Time
 }

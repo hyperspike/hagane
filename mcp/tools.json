@@ -17326,10 +17326,20 @@
   {
     "name": "list_package_upstreams",
     "title": "List an org's package upstreams",
-    "description": "List an org's package upstreams. The registries the org's dependency proxy pulls through\n(`{host}/{org}/proxy/{alias}/{image}`), with Docker Hub's\n(`docker.io`), which is off until an owner turns it on, and the bytes\nthe org's cache holds. Passwords are never shown. For the org's owners.",
+    "description": "List an org's package upstreams. The registries the org's dependency proxy pulls through: images at\n`{host}/{org}/proxy/{alias}/{image}`, and npm, PyPI and Maven\npackages behind the org's own registries. The public registries\n(`docker.io`, `npmjs.org`, `pypi.org`, `maven-central`) are listed,\noff until an owner turns them on, and the bytes the org's cache holds.\nImage upstreams are listed only on a forge with a registry, package\nones only on one that keeps files. Passwords are never shown. For the\norg's owners.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "format": {
+          "description": "Only this format's upstreams; every format's when left out.",
+          "enum": [
+            "oci",
+            "npm",
+            "pypi",
+            "maven"
+          ],
+          "type": "string"
+        },
         "org": {
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
           "type": "string"
@@ -17348,6 +17358,10 @@
     "x-operation": {
       "agent": "allow",
       "args": {
+        "format": {
+          "in": "query",
+          "name": "format"
+        },
         "org": {
           "in": "path",
           "name": "org"

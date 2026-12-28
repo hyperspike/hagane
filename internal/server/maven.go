@@ -456,7 +456,7 @@ func (q *mavenRequest) getFile(c mavenCoords) error {
 		}
 		return nil
 	})
-	if errors.Is(err, errMavenMissing) && q.s.pkg.upstream != nil {
+	if errors.Is(err, errMavenMissing) {
 		return q.upstreamFile(c)
 	}
 	if err != nil {
@@ -495,30 +495,6 @@ func (q *mavenRequest) getFile(c mavenCoords) error {
 		return err
 	}
 	defer func() { _ = body.Close() }()
-	_, err = io.Copy(q.w, body)
-	return err
-}
-
-// upstreamFile is the seam for the dependency proxy: a file this org
-// doesn't have here.
-func (q *mavenRequest) upstreamFile(c mavenCoords) error {
-	name := c.filename
-	if c.sum != "" {
-		name += "." + c.sum
-	}
-	body, err := q.s.pkg.upstream.File(q.r.Context(), q.org, pkgMaven, c.name(), c.version+"/"+name)
-	if errors.Is(err, ErrNoUpstreamPackage) {
-		return errMavenMissing
-	}
-	if err != nil {
-		return err
-	}
-	defer func() { _ = body.Close() }()
-	q.w.Header().Set("Content-Type", "application/octet-stream")
-	if q.r.Method == http.MethodHead {
-		q.w.WriteHeader(http.StatusOK)
-		return nil
-	}
 	_, err = io.Copy(q.w, body)
 	return err
 }
@@ -664,10 +640,10 @@ func (q *mavenRequest) getMetadata(c mavenCoords) error {
 		b, err = snapshotMetadata(c, v)
 		return err
 	})
-	if errors.Is(err, errMavenMissing) && q.s.pkg.upstream != nil && c.version == "" {
-		up, uerr := q.s.pkg.upstream.Metadata(q.r.Context(), q.org, pkgMaven, c.name(), false)
+	if errors.Is(err, errMavenMissing) && c.version == "" {
+		up, uerr := q.upstreamMetadata(c)
 		switch {
-		case errors.Is(uerr, ErrNoUpstreamPackage):
+		case errors.Is(uerr, errMavenMissing):
 		case uerr != nil:
 			return uerr
 		default:

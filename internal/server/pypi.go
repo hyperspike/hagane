@@ -351,27 +351,59 @@ func (q *pypiRequest) project(name string) error {
 		}
 		return nil
 	})
+	if errors.Is(err, errPypiNoProject) {
+		return q.upstreamProject(name)
+	}
 	if err != nil {
 		return err
 	}
+	listed := make([]pypiListed, 0, len(files))
+	for _, f := range files {
+		l := pypiListed{version: f.version, filename: f.file.Filename, sha256: f.file.Sha256, size: f.file.Size, requires: f.requires,
+			metadata: f.metadata, yanked: f.yanked, reason: f.reason}
+		if t, err := time.Parse(time.RFC3339Nano, f.file.CreatedAt); err == nil {
+			l.uploaded = t.UTC().Format("2006-01-02T15:04:05.000000Z")
+		}
+		listed = append(listed, l)
+	}
+	return q.projectPage(name, etag, listed, versions)
+}
+
+// pypiListed is a file as a project's page lists it: the org's own, or an
+// upstream's.
+type pypiListed struct {
+	version, filename, sha256 string
+	size                      int64 // -1 when it isn't known
+	uploaded                  string
+	requires                  string
+	metadata                  string // the sha256 of its core metadata; "" for none
+	yanked                    bool
+	reason                    string
+}
+
+// projectPage answers with a project's page of files, which link to
+// files/{name}/{filename} here.
+func (q *pypiRequest) projectPage(name, etag string, files []pypiListed, versions []string) error {
 	sort.SliceStable(files, func(i, j int) bool {
 		if c := comparePyVersions(files[i].version, files[j].version); c != 0 {
 			return c < 0
 		}
-		return files[i].file.Filename < files[j].file.Filename
+		return files[i].filename < files[j].filename
 	})
 	slices.SortFunc(versions, comparePyVersions)
 	// Relative to the project's page, so they work at whatever address
 	// the index was reached by.
-	link := func(f pkgFileInfo) string {
-		return "../../files/" + url.PathEscape(name) + "/" + url.PathEscape(f.Filename)
+	link := func(f pypiListed) string {
+		return "../../files/" + url.PathEscape(name) + "/" + url.PathEscape(f.filename)
 	}
 	out := []map[string]any{}
 	for _, f := range files {
-		j := map[string]any{"filename": f.file.Filename, "url": link(f.file), "hashes": map[string]string{"sha256": f.file.Sha256},
-			"size": f.file.Size, "yanked": false}
-		if t, err := time.Parse(time.RFC3339Nano, f.file.CreatedAt); err == nil {
-			j["upload-time"] = t.UTC().Format("2006-01-02T15:04:05.000000Z")
+		j := map[string]any{"filename": f.filename, "url": link(f), "hashes": map[string]string{"sha256": f.sha256}, "yanked": false}
+		if f.size >= 0 {
+			j["size"] = f.size
+		}
+		if f.uploaded != "" {
+			j["upload-time"] = f.uploaded
 		}
 		if f.requires != "" {
 			j["requires-python"] = f.requires
@@ -400,7 +432,7 @@ func (q *pypiRequest) project(name string) error {
 		b.WriteString("<!DOCTYPE html>\n<html><head><meta name=\"pypi:repository-version\" content=\"" + pypiAPIVersion + "\"><title>Links for " + n + "</title></head><body>\n")
 		b.WriteString("<h1>Links for " + n + "</h1>\n")
 		for _, f := range files {
-			b.WriteString(`<a href="` + html.EscapeString(link(f.file)+"#sha256="+f.file.Sha256) + `"`)
+			b.WriteString(`<a href="` + html.EscapeString(link(f)+"#sha256="+f.sha256) + `"`)
 			if f.requires != "" {
 				b.WriteString(` data-requires-python="` + html.EscapeString(f.requires) + `"`)
 			}
@@ -410,7 +442,7 @@ func (q *pypiRequest) project(name string) error {
 			if f.yanked {
 				b.WriteString(` data-yanked="` + html.EscapeString(f.reason) + `"`)
 			}
-			b.WriteString(">" + html.EscapeString(f.file.Filename) + "</a><br>\n")
+			b.WriteString(">" + html.EscapeString(f.filename) + "</a><br>\n")
 		}
 		b.WriteString("</body></html>\n")
 		return b.String()
@@ -441,18 +473,8 @@ func (q *pypiRequest) file(name, filename string) error {
 		}
 		return nil
 	})
-	if errors.Is(err, errPypiNoProject) && q.s.pkg.upstream != nil {
-		body, err := q.s.pkg.upstream.File(q.r.Context(), q.org, pkgPypi, name, filename)
-		if errors.Is(err, ErrNoUpstreamPackage) {
-			return errPypiNoProject
-		}
-		if err != nil {
-			return err
-		}
-		defer func() { _ = body.Close() }()
-		q.w.Header().Set("Content-Type", "application/octet-stream")
-		_, err = io.Copy(q.w, body)
-		return err
+	if errors.Is(err, errPypiNoProject) {
+		return q.upstreamFile(name, filename)
 	}
 	if err != nil {
 		return err

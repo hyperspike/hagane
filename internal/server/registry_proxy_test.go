@@ -206,7 +206,7 @@ func newProxyRig(t *testing.T, h *harness, hub *fakeUpstream, quota int64, bucke
 // upstream sets the org's upstream alias.
 func (o *ociRig) upstream(alias string, body client.SetPackageUpstream) client.PackageUpstream {
 	o.t.Helper()
-	r, err := o.as(fixture.TokenAlice).SetPackageUpstreamWithResponse(ctx, "acme", alias, body)
+	r, err := o.as(fixture.TokenAlice).SetPackageUpstreamWithResponse(ctx, "acme", alias, nil, body)
 	want(o.t, "an upstream", r, err, 200)
 	return *r.JSON200
 }
@@ -291,7 +291,7 @@ func TestProxyPull(t *testing.T) {
 	if !strings.HasPrefix(sealed, "hgs1:") || strings.Contains(sealed, up.pass) {
 		t.Errorf("stored as %q", sealed)
 	}
-	list, err := o.as(fixture.TokenAlice).ListPackageUpstreamsWithResponse(ctx, "acme")
+	list, err := o.as(fixture.TokenAlice).ListPackageUpstreamsWithResponse(ctx, "acme", &client.ListPackageUpstreamsParams{Format: ptr(client.PackageUpstreamFormatOci)})
 	want(t, "the list", list, err, 200)
 	if strings.Contains(string(list.Body), up.pass) || len(list.JSON200.Upstreams) != 2 || list.JSON200.Upstreams[0].Alias != "docker.io" ||
 		list.JSON200.Upstreams[0].Enabled || list.JSON200.Used != int64(len(m)+len(layer)+2) {
@@ -378,7 +378,7 @@ func TestProxyPull(t *testing.T) {
 	if hub.count("GET manifest library/alpine:3.20") != 1 {
 		t.Errorf("Docker Hub: %v", hub.hits)
 	}
-	r, err := o2.as(fixture.TokenAlice).SetPackageUpstreamWithResponse(ctx, "acme", "docker.io", client.SetPackageUpstream{Enabled: true, Url: ptr("https://evil.example")})
+	r, err := o2.as(fixture.TokenAlice).SetPackageUpstreamWithResponse(ctx, "acme", "docker.io", nil, client.SetPackageUpstream{Enabled: true, Url: ptr("https://evil.example")})
 	want(t, "docker.io elsewhere", r, err, 400)
 }
 
@@ -481,9 +481,9 @@ func TestProxyEgress(t *testing.T) {
 	if m == "" {
 		t.Fatal("no manifest")
 	}
-	r2, err := o.as(fixture.TokenAlice).SetPackageUpstreamWithResponse(ctx, "acme", "creds", client.SetPackageUpstream{Url: ptr("https://user:pw@registry.example"), Enabled: true})
+	r2, err := o.as(fixture.TokenAlice).SetPackageUpstreamWithResponse(ctx, "acme", "creds", nil, client.SetPackageUpstream{Url: ptr("https://user:pw@registry.example"), Enabled: true})
 	want(t, "credentials in the URL", r2, err, 400)
-	r2, err = o.as(fixture.TokenBob).SetPackageUpstreamWithResponse(ctx, "acme", "mine", client.SetPackageUpstream{Url: ptr("https://registry.example"), Enabled: true})
+	r2, err = o.as(fixture.TokenBob).SetPackageUpstreamWithResponse(ctx, "acme", "mine", nil, client.SetPackageUpstream{Url: ptr("https://registry.example"), Enabled: true})
 	want(t, "a member", r2, err, 403)
 }
 
@@ -563,20 +563,20 @@ func TestProxyName(t *testing.T) {
 	alice := o.as(fixture.TokenAlice)
 	r, err := alice.CreateOrgRepositoryWithResponse(ctx, "acme", nil, client.CreateRepository{Name: "Proxy"})
 	want(t, "a repo named Proxy, before", r, err, 201)
-	s, err := alice.SetPackageUpstreamWithResponse(ctx, "acme", "ghcr.io", client.SetPackageUpstream{Url: ptr("https://ghcr.io"), Enabled: true})
+	s, err := alice.SetPackageUpstreamWithResponse(ctx, "acme", "ghcr.io", nil, client.SetPackageUpstream{Url: ptr("https://ghcr.io"), Enabled: true})
 	want(t, "an upstream on, with the repo", s, err, 409)
-	s, err = alice.SetPackageUpstreamWithResponse(ctx, "acme", "ghcr.io", client.SetPackageUpstream{Url: ptr("https://ghcr.io"), Enabled: false})
+	s, err = alice.SetPackageUpstreamWithResponse(ctx, "acme", "ghcr.io", nil, client.SetPackageUpstream{Url: ptr("https://ghcr.io"), Enabled: false})
 	want(t, "an upstream off, with the repo", s, err, 200)
 	d, err := alice.DeleteRepositoryWithResponse(ctx, "acme", "Proxy")
 	want(t, "the repo deleted", d, err, 204)
-	s, err = alice.SetPackageUpstreamWithResponse(ctx, "acme", "ghcr.io", client.SetPackageUpstream{Url: ptr("https://ghcr.io"), Enabled: true})
+	s, err = alice.SetPackageUpstreamWithResponse(ctx, "acme", "ghcr.io", nil, client.SetPackageUpstream{Url: ptr("https://ghcr.io"), Enabled: true})
 	want(t, "an upstream on, now", s, err, 200)
 	r, err = alice.CreateOrgRepositoryWithResponse(ctx, "acme", nil, client.CreateRepository{Name: "proxy"})
 	want(t, "a repo named proxy, after", r, err, 409)
 	if n := o.n(`SELECT count(*) FROM repos WHERE lower(name) = 'proxy' AND deleted_at IS NULL`); n != 0 {
 		t.Errorf("%d", n)
 	}
-	del, err := alice.DeletePackageUpstreamWithResponse(ctx, "acme", "ghcr.io")
+	del, err := alice.DeletePackageUpstreamWithResponse(ctx, "acme", "ghcr.io", nil)
 	want(t, "deleted", del, err, 204)
 	if n := o.n(`SELECT count(*) FROM audit_log WHERE event = 'org.package.upstream.deleted'`); n != 1 {
 		t.Errorf("%d deletions audited", n)

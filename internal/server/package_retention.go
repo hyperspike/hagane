@@ -21,9 +21,13 @@ const packageRetainBatch = 50
 
 // RetainPackages applies every repo's retention rules once, and gives
 // how many tags and manifests went. The worker calls it; tests too. The
-// dependency proxy's cache is expired in the same round (ExpireProxy).
+// dependency proxy's cache is expired in the same round (ExpireProxy,
+// ExpireProxyPackages).
 func (s *Server) RetainPackages(ctx context.Context) (int64, error) {
 	if err := s.ExpireProxy(ctx); err != nil {
+		return 0, err
+	}
+	if err := s.ExpireProxyPackages(ctx); err != nil {
 		return 0, err
 	}
 	var total int64
@@ -51,7 +55,7 @@ func (s *Server) ExpireProxy(ctx context.Context) error {
 
 // RunPackageRetention applies retention every interval until ctx ends.
 func (s *Server) RunPackageRetention(ctx context.Context, every time.Duration) {
-	if s.registry == nil {
+	if s.registry == nil && s.blobs == nil {
 		return
 	}
 	for {

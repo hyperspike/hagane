@@ -86,6 +86,7 @@ type Server struct {
 	chatAttachmentQuota int64
 	releaseQuota        int64
 	pkg                 pkgOptions
+	pkgProxy            pkgProxy
 	lfsQuota            int64
 	lfsMaxObject        int64
 	lfsDirect           bool        // clients may reach the blob store
@@ -206,9 +207,10 @@ type Options struct {
 	// the others together (docs/design/packages.md §1); the registry's
 	// Quota, or DefaultPackageQuota, by default.
 	PackageQuota int64
-	// PackageUpstream is where reads of packages that aren't here fall
-	// through to (the dependency proxy); nil for none.
-	PackageUpstream PackageUpstream
+	// PackageProxy is the dependency proxy's npm, PyPI and Maven upstreams
+	// (package_proxy.go), where reads of packages that aren't here fall
+	// through to.
+	PackageProxy PackageProxyOptions
 	// MavenSnapshotBuilds is how many builds of a Maven SNAPSHOT are kept;
 	// DefaultMavenSnapshotBuilds when it's 0.
 	MavenSnapshotBuilds int
@@ -277,7 +279,8 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 	if opts.Registry.Storage != nil {
 		s.registry = newRegistry(s, opts.Registry)
 	}
-	s.pkg = pkgOptions{quota: opts.PackageQuota, upstream: opts.PackageUpstream, snapshotBuilds: opts.MavenSnapshotBuilds}
+	s.pkg = pkgOptions{quota: opts.PackageQuota, snapshotBuilds: opts.MavenSnapshotBuilds}
+	s.pkgProxy = newPkgProxy(opts.PackageProxy, s.registry)
 	if s.pkg.quota <= 0 {
 		s.pkg.quota = opts.Registry.Quota
 	}

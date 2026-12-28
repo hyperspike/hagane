@@ -1,13 +1,22 @@
 parameters:
   - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+  - name: format
+    in: query
+    required: false
+    description: Only this format's upstreams; every format's when left out.
+    schema: {$ref: '../openapi.yaml#/components/schemas/PackageUpstreamFormat'}
 get:
   operationId: listPackageUpstreams
   summary: List an org's package upstreams
   description: |
-    The registries the org's dependency proxy pulls through
-    (`{host}/{org}/proxy/{alias}/{image}`), with Docker Hub's
-    (`docker.io`), which is off until an owner turns it on, and the bytes
-    the org's cache holds. Passwords are never shown. For the org's owners.
+    The registries the org's dependency proxy pulls through: images at
+    `{host}/{org}/proxy/{alias}/{image}`, and npm, PyPI and Maven
+    packages behind the org's own registries. The public registries
+    (`docker.io`, `npmjs.org`, `pypi.org`, `maven-central`) are listed,
+    off until an owner turns them on, and the bytes the org's cache holds.
+    Image upstreams are listed only on a forge with a registry, package
+    ones only on one that keeps files. Passwords are never shown. For the
+    org's owners.
   tags: [packages]
   x-permission: org.packages.read
   x-surface: both
