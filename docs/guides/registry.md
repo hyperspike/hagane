@@ -192,3 +192,19 @@ kubectl create secret docker-registry hagane --docker-server=hagane.example.com 
 
 Pushes, tags and deletions go to the audit log and to webhooks
 (`package.published`, `.tagged`, `.untagged`, `.deleted`). A pull is a line in Hagane's own log (`package.pulled`).
+
+## Signed attestations
+
+Every manifest an Actions job or an agent pushes gets SLSA v1 provenance, written by Hagane from its own records of the run and signed with Hagane's key ([the design](../design/attestations.md)). It's stored as a Sigstore bundle referring to the image.
+
+- **The key.** With a secret store (`HAGANE_BAO_ADDR` or `HAGANE_SECRETS_KEY_FILE`), Hagane makes one on first start and keeps it sealed in the database. To keep it in a file instead: `hagane attest-key generate /etc/hagane/attest.pem`, then `HAGANE_ATTEST_KEY=/etc/hagane/attest.pem`. With neither, nothing is signed, and pushes' attestations wait.
+- **Rotating:** `hagane attest-key rotate` (or a new `HAGANE_ATTEST_KEY` file). Old keys stay published, so what they signed still verifies. `hagane attest-key revoke <key id>` is for a key that leaked. `hagane attest-key list` shows them; `hagane attest-key public` prints the signing key.
+- **Checking an image:**
+
+  ```sh
+  curl -fsSO https://hagane.example/.well-known/hagane/attestation.pub
+  cosign verify-attestation --key attestation.pub --type slsaprovenance1 \
+    --rekor-threshold=0 --timestamp-threshold=0 hagane.example/acme/widgets@sha256:…
+  ```
+
+- **Jobs** with `permissions: {attestations: write}` attest other files with `POST /api/v1/repos/{owner}/{repo}/attestations` and their `GITHUB_TOKEN`.
