@@ -368,3 +368,17 @@ func (s *Service) inlineSource(ctx context.Context, r server.GraphRepo, c caller
 	}
 	return note, nil
 }
+
+// NodeFiles is the file each of keys lives in, in the branch's graph;
+// keys it doesn't have are left out.
+func (s *Service) NodeFiles(ctx context.Context, r server.GraphRepo, ref string, keys []string) (map[string]string, error) {
+	c, err := read(r, ref, "")
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.graph.NodeFiles(ctx, c.Caller, c.ref, keys)
+	if err != nil {
+		return nil, c.mapErr(err)
+	}
+	return out, nil
+}

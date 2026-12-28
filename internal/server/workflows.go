@@ -148,6 +148,9 @@ func (s *Server) ListRunSummaries(ctx context.Context, req api.ListRunSummariesR
 	if err != nil {
 		return nil, err
 	}
+	if err := s.ciHidden(ctx, &r.ID, nil, nil); err != nil {
+		return nil, err
+	}
 	rows, err := q(ctx).ListRunSummaries(ctx, r.ID)
 	if err != nil {
 		return nil, internalError(err)
@@ -183,6 +186,9 @@ func (s *Server) GetJobLogs(ctx context.Context, req api.GetJobLogsRequestObject
 	n := req.Params.Limit
 	if n == 0 {
 		n = logLimit
+	}
+	if err := s.ciHidden(ctx, nil, &req.JobId, nil); err != nil {
+		return nil, err
 	}
 	out, _, err := jobLog(ctx, q(ctx), uuid.MustParse(s.repoFrom(ctx).ID), req.JobId, req.Params.Attempt, from, min(n, logMaxLimit))
 	if err != nil {

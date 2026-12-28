@@ -7,12 +7,14 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/agenthide"
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/sbom"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -127,11 +129,89 @@ func dropHidden[T any](m *agenthide.Matcher, list []T, paths func(T) []string) (
 
 func diffPaths(f api.FileDiff) []string { return []string{f.Path, f.OldPath} }
 
+// hideCompare leaves m's hidden files out of a comparison of base and
+// head: its files, the additions and deletions they bring, and the paths
+// that conflict. Mergeable stays as it is: the merge still conflicts.
+func (s *Server) hideCompare(ctx context.Context, m *agenthide.Matcher, key RepoKey, base, head string, view *api.CompareView) error {
+	if m == nil {
+		return nil
+	}
+	for _, f := range view.Files {
+		if m.Any(f.Path, f.OldPath) {
+			view.Additions -= int64(f.Additions)
+			view.Deletions -= int64(f.Deletions)
+		}
+	}
+	view.Files, view.HiddenFiles = dropHidden(m, view.Files, func(f api.FileStat) []string { return []string{f.Path, f.OldPath} })
+	if view.Mergeable.ConflictedPaths == 0 {
+		return nil
+	}
+	cs, err := s.git.ListConflicts(ctx, key, head, base)
+	if err != nil {
+		return err
+	}
+	n := 0
+	for _, c := range cs {
+		if !m.Hidden(c.Path) {
+			n++
+		}
+	}
+	view.Mergeable.ConflictedPaths = n
+	return nil
+}
+
+// hiddenTreeEntries counts the entries of directory dir at commit that m
+// hides, over all its pages, so a page's total_entries can leave them
+// out.
+func (s *Server) hiddenTreeEntries(ctx context.Context, m *agenthide.Matcher, key RepoKey, commit, dir string) (int, error) {
+	n, token := 0, ""
+	for {
+		t, _, err := s.git.TreeView(ctx, key, commit, dir, token, 100, false)
+		if err != nil {
+			return 0, err
+		}
+		for _, e := range t.Entries {
+			if hiddenEntry(m, e) {
+				n++
+			}
+		}
+		if token = t.NextCursor; token == "" {
+			return n, nil
+		}
+	}
+}
+
+func hiddenEntry(m *agenthide.Matcher, e api.TreeEntry) bool {
+	if e.Type == api.Tree {
+		return m.HiddenDir(e.Path)
+	}
+	return m.Hidden(e.Path)
+}
+
 // dropHiddenJSON removes, anywhere in v (a JSON-shaped response), every
 // object whose file or path field is hidden, and then every object that
 // names, by key, src, dst or node, a node of a hidden file it removed: a
 // graph's edges to them, say. It returns how many objects it removed.
 func dropHiddenJSON(m *agenthide.Matcher, body any) (int, error) {
+	return dropHiddenKeys(m, body, nil)
+}
+
+// keyFiles says which file each of a code graph's node keys lives in;
+// keys it doesn't know are left out.
+type keyFiles func(keys []string) (map[string]string, error)
+
+// keyFields are the fields of a graph answer whose strings are node keys.
+var keyFields = []string{"key", "src", "dst", "node", "from", "to", "meet"}
+
+// dropHiddenKeys is dropHiddenJSON for a code graph's answer, which can
+// name a node only by its key: an edge's end, a cycle's members, a
+// community's top members, a path's meeting point. With files, the keys
+// the answer doesn't place in a file are looked up, and those of hidden
+// files are left out too, wherever they are. Community labels, which
+// name their top members and directory, are redacted when either is
+// hidden, or when the answer doesn't carry the community to check; and a
+// Mermaid drawing, which no filter reads, is left out.
+func dropHiddenKeys(m *agenthide.Matcher, body any, files keyFiles) (int, error) {
 	if m == nil {
 		return 0, nil
 	}
@@ -156,17 +236,25 @@ func dropHiddenJSON(m *agenthide.Matcher, body any) (int, error) {
 		return false
 	}
 	byKey := func(o map[string]any) bool {
-		for _, f := range []string{"key", "src", "dst", "node"} {
-			if k, ok := o[f].(string); ok && keys[k] {
+		for _, f := range keyFields {
+			if k, ok := o[f].(string); ok && keys[k] && f != "meet" {
 				return true
 			}
 		}
 		return false
 	}
-	if o, ok := v.(map[string]any); ok && hiddenObj(o) {
-		return 0, errHiddenRoot
+	if o, ok := v.(map[string]any); ok {
+		if hiddenObj(o) {
+			return 0, errHiddenRoot
+		}
+		// A read about one node: its own.
+		for _, f := range []string{"node", "root"} {
+			if n, ok := o[f].(map[string]any); ok && hiddenObj(n) {
+				return 0, errHiddenRoot
+			}
+		}
 	}
-	n := 0
+	n, changed, byKeys := 0, false, false
 	// Under a key that names files ("files", "dependent_files"), a string
 	// is a path.
 	pathList := func(key string) bool { return strings.Contains(key, "file") || strings.Contains(key, "path") }
@@ -180,6 +268,11 @@ func dropHiddenJSON(m *agenthide.Matcher, body any) (int, error) {
 					n++
 					continue
 				}
+				if s, ok := e.(string); ok && (k == "meet" && keys[s] || files != nil && k == "mermaid" && s != "") {
+					t[k] = ""
+					changed = true
+					continue
+				}
 				t[k] = walk(k, e, drop)
 			}
 			return t
@@ -190,7 +283,7 @@ func dropHiddenJSON(m *agenthide.Matcher, body any) (int, error) {
 					n++
 					continue
 				}
-				if p, ok := e.(string); ok && pathList(key) && m.Hidden(p) {
+				if p, ok := e.(string); ok && (pathList(key) && m.Hidden(p) || byKeys && keys[p]) {
 					n++
 					continue
 				}
@@ -201,10 +294,17 @@ func dropHiddenJSON(m *agenthide.Matcher, body any) (int, error) {
 		return v
 	}
 	v = walk("", v, hiddenObj)
+	if files != nil {
+		if err := hiddenKeysOf(m, v, keys, files); err != nil {
+			return 0, err
+		}
+		changed = redactLabels(m, v, keys) || changed
+	}
 	if len(keys) > 0 {
+		byKeys = true
 		v = walk("", v, byKey)
 	}
-	if n == 0 {
+	if n == 0 && !changed {
 		return 0, nil
 	}
 	if b, err = json.Marshal(v); err != nil {
@@ -218,6 +318,157 @@ func dropHiddenJSON(m *agenthide.Matcher, body any) (int, error) {
 	}
 	pv.Elem().Set(out.Elem())
 	return n, nil
+}
+
+// hiddenKeysOf adds to keys those named in v, by a key field or in a list
+// of strings, that v doesn't place in a file and that files places in a
+// hidden one.
+func hiddenKeysOf(m *agenthide.Matcher, v any, keys map[string]bool, files keyFiles) error {
+	placed, named := map[string]bool{}, map[string]bool{}
+	var collect func(key string, v any)
+	collect = func(key string, v any) {
+		switch t := v.(type) {
+		case map[string]any:
+			if k, ok := t["key"].(string); ok {
+				if f, ok := t["file"].(string); ok && f != "" {
+					placed[k] = true
+				}
+			}
+			for f, e := range t {
+				if s, ok := e.(string); ok && s != "" && slices.Contains(keyFields, f) {
+					named[s] = true
+				}
+				collect(f, e)
+			}
+		case []any:
+			for _, e := range t {
+				if s, ok := e.(string); ok {
+					if s != "" && !strings.Contains(key, "file") && !strings.Contains(key, "path") {
+						named[s] = true
+					}
+					continue
+				}
+				collect(key, e)
+			}
+		}
+	}
+	collect("", v)
+	var ask []string
+	for k := range named {
+		if !placed[k] && !keys[k] {
+			ask = append(ask, k)
+		}
+	}
+	if len(ask) == 0 {
+		return nil
+	}
+	slices.Sort(ask)
+	got, err := files(ask)
+	if err != nil {
+		return err
+	}
+	for k, f := range got {
+		if f != "" && m.Hidden(f) {
+			keys[k] = true
+		}
+	}
+	return nil
+}
+
+// redactLabels redacts in v the community labels that may name what m
+// hides (keys: hidden nodes). A community's label is the directory most of
+// its top members live in, then the names of its first three: it is kept
+// when neither is hidden, else it is the directory alone if that isn't,
+// else "community N". Labels of communities v doesn't carry (a linked
+// community's, an edge end's) are taken from those it does, or redacted.
+// It says whether it changed anything.
+func redactLabels(m *agenthide.Matcher, v any, keys map[string]bool) bool {
+	labels := map[int]string{}
+	changed := false
+	redacted := func(id int) string { return "community " + strconv.Itoa(id) }
+	var communities func(v any)
+	communities = func(v any) {
+		switch t := v.(type) {
+		case map[string]any:
+			label, ok1 := t["label"].(string)
+			top, ok2 := t["top"].([]any)
+			id, ok3 := t["id"].(float64)
+			if ok1 && ok2 && ok3 {
+				dir, _, _ := strings.Cut(label, ": ")
+				named := false
+				for i, k := range top {
+					if s, ok := k.(string); ok && i < 3 && keys[s] {
+						named = true
+					}
+				}
+				dirHidden := dir != "" && dir != "." && m.HiddenDir(dir)
+				switch {
+				case dirHidden:
+					label = redacted(int(id))
+				case named:
+					label = dir
+				}
+				if d, ok := t["directory"].(string); ok && d != "" && d != "." && m.HiddenDir(d) {
+					t["directory"] = ""
+					changed = true
+				}
+				if label != t["label"] {
+					t["label"] = label
+					changed = true
+				}
+				labels[int(id)] = label
+			}
+			for _, e := range t {
+				communities(e)
+			}
+		case []any:
+			for _, e := range t {
+				communities(e)
+			}
+		}
+	}
+	communities(v)
+	var others func(v any)
+	others = func(v any) {
+		switch t := v.(type) {
+		case map[string]any:
+			fix := func(labelField, idField string) {
+				label, ok1 := t[labelField].(string)
+				id, ok2 := t[idField].(float64)
+				if !ok1 || !ok2 || label == "" {
+					return
+				}
+				if _, isCommunity := t["top"]; isCommunity && labelField == "label" {
+					return
+				}
+				want, ok := labels[int(id)]
+				if !ok {
+					want = redacted(int(id))
+				}
+				if want != label {
+					t[labelField] = want
+					changed = true
+				}
+			}
+			fix("community_label", "community")
+			if _, ok := t["size"]; ok {
+				fix("label", "id") // a linked community, or one without its top members
+				if d, ok := t["directory"].(string); ok && d != "" && d != "." && m.HiddenDir(d) {
+					t["directory"] = ""
+					changed = true
+				}
+			}
+			for _, e := range t {
+				others(e)
+			}
+		case []any:
+			for _, e := range t {
+				others(e)
+			}
+		}
+	}
+	others(v)
+	return changed
 }
 
 // hiddenOps are the reads whose answers name files outside the code
@@ -263,19 +514,24 @@ func (s *Server) hidePaths(f StrictHandlerFunc, operationID string) StrictHandle
 // hidden file: a graph node's source, say.
 var errHiddenRoot = errors.New("the answer is a hidden file's")
 
-// graphHidden filters a code graph answer for an agent (dropHiddenJSON);
-// one about a hidden file is a 404, and op, when its answer is free text
-// (graph-query, the report's Markdown, an export) that no filter can
-// read, is refused while the repo hides any file.
-func graphHidden[B any](m *agenthide.Matcher, op string, body *B) error {
+// graphHidden filters a code graph answer for an agent (dropHiddenKeys,
+// with files to place the keys it names); one about a hidden file is a
+// 404, and op, when its answer is free text (graph-query, a lookup's, the
+// report's Markdown, an export) that no filter can read, is refused while
+// the repo hides any file.
+func graphHidden[B any](m *agenthide.Matcher, op string, body *B, files keyFiles) error {
 	if m == nil {
 		return nil
 	}
-	if op == "graph-query" || op == "graph-report-markdown" || op == "graph-export" {
+	switch op {
+	case "graph-query", "graph-lookup", "graph-report-markdown", "graph-export":
 		return problem(http.StatusForbidden, "hidden_from_agents",
 			"This repository hides files from agents, and this answer is text that can't be filtered. Use the graph's other reads.")
 	}
-	_, err := dropHiddenJSON(m, body)
+	if l, ok := any(body).(*api.GraphLayout); ok {
+		hideLayout(m, l)
+	}
+	_, err := dropHiddenKeys(m, body, files)
 	if errors.Is(err, errHiddenRoot) {
 		return hiddenNotFound()
 	}
@@ -283,6 +539,36 @@ func graphHidden[B any](m *agenthide.Matcher, op string, body *B) error {
 		return internalError(err)
 	}
 	return nil
+}
+
+// graphFiles is keyFiles for repo's graph of ref.
+func (s *Server) graphFiles(ctx context.Context, repo GraphRepo, ref string) keyFiles {
+	return func(keys []string) (map[string]string, error) {
+		return s.graph.NodeFiles(ctx, repo, ref, keys)
+	}
+}
+
+// hideLayout leaves a layout's nodes in hidden files out, and the edges to
+// them; edges name nodes by index, so the rest are numbered anew.
+func hideLayout(m *agenthide.Matcher, l *api.GraphLayout) {
+	at := make([]int, len(l.Nodes))
+	nodes := make([]api.GraphLayoutNode, 0, len(l.Nodes))
+	for i, n := range l.Nodes {
+		at[i] = -1
+		if !m.Hidden(n.File) {
+			at[i] = len(nodes)
+			nodes = append(nodes, n)
+		}
+	}
+	edges := make([]api.GraphLayoutEdge, 0, len(l.Edges))
+	for _, e := range l.Edges {
+		if e.S < 0 || e.S >= len(at) || e.T < 0 || e.T >= len(at) || at[e.S] < 0 || at[e.T] < 0 {
+			continue
+		}
+		e.S, e.T = at[e.S], at[e.T]
+		edges = append(edges, e)
+	}
+	l.Nodes, l.Edges = nodes, edges
 }
 
 // The settings.
@@ -387,4 +673,77 @@ func (s *Server) SetRepoAgentHiddenPaths(ctx context.Context, req api.SetRepoAge
 		return nil, err
 	}
 	return api.SetRepoAgentHiddenPaths200JSONResponse(out), nil
+}
+
+// hideSBOM leaves out of an SBOM, for an agent, the dependencies that
+// come only from files hidden from it, and returns the kept ones'
+// "ecosystem:name". A dependency is kept when a manifest it lists is not
+// hidden, or when a kept one depends on it (a lockfile's transitive
+// dependency). The graph doesn't keep which lockfile named a dependency
+// that no manifest declares, so one that no kept dependency reaches is
+// left out: it may be a hidden lockfile's. Edges keep only kept ends.
+func hideSBOM(m *agenthide.Matcher, d *sbom.Doc) map[string]bool {
+	if m == nil {
+		return nil
+	}
+	keep := map[string]bool{}
+	var todo []string
+	for _, dep := range d.Deps {
+		for _, f := range dep.Manifests {
+			if !m.Hidden(f) {
+				keep[dep.Key] = true
+				todo = append(todo, dep.Key)
+				break
+			}
+		}
+	}
+	next := map[string][]string{}
+	for _, e := range d.Edges {
+		next[e.From] = append(next[e.From], e.To)
+	}
+	for len(todo) > 0 {
+		k := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		for _, to := range next[k] {
+			if !keep[to] {
+				keep[to] = true
+				todo = append(todo, to)
+			}
+		}
+	}
+	names := map[string]bool{}
+	// Copies: the graph's answer may be shared (a cache, the fake).
+	d.Deps = slices.DeleteFunc(slices.Clone(d.Deps), func(dep sbom.Dep) bool {
+		if !keep[dep.Key] {
+			return true
+		}
+		names[dep.Ecosystem+":"+dep.Name] = true
+		return false
+	})
+	for i := range d.Deps {
+		d.Deps[i].Manifests = slices.DeleteFunc(slices.Clone(d.Deps[i].Manifests), m.Hidden)
+	}
+	d.Edges = slices.DeleteFunc(slices.Clone(d.Edges), func(e sbom.Edge) bool { return !keep[e.From] || !keep[e.To] })
+	return names
+}
+
+// ciHidden refuses an agent the logs, summaries or artifacts of a run, in
+// a repo that hides files from agents, that isn't its own
+// (hagane_agent_ci_hidden): a person's run, or another agent's, can print
+// a hidden file. The run is named by its id, or by a job's or an
+// artifact's.
+func (s *Server) ciHidden(ctx context.Context, run, job, artifact *int64) error {
+	p := principalFrom(ctx)
+	if p == nil || p.Kind == "user" {
+		return nil
+	}
+	hidden, err := q(ctx).AgentCIHidden(ctx, db.AgentCIHiddenParams{Repo: s.repoUUID(ctx), Run: run, Job: job, Artifact: artifact})
+	if err != nil {
+		return internalError(err)
+	}
+	if hidden {
+		return problem(http.StatusForbidden, "hidden_from_agents",
+			"This repository hides files from agents, and this run isn't yours: its logs and artifacts can show them. Ask a person.")
+	}
+	return nil
 }

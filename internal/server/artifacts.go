@@ -25,6 +25,9 @@ func (s *Server) ListRunArtifacts(ctx context.Context, req api.ListRunArtifactsR
 	if err != nil {
 		return nil, err
 	}
+	if err := s.ciHidden(ctx, &r.ID, nil, nil); err != nil {
+		return nil, err
+	}
 	rows, err := q(ctx).RunArtifacts(ctx, db.RunArtifactsParams{Run: r.ID, Now: s.now()})
 	if err != nil {
 		return nil, internalError(err)
@@ -47,6 +50,9 @@ func (s *Server) DownloadArtifact(ctx context.Context, req api.DownloadArtifactR
 	}
 	if err != nil {
 		return nil, internalError(err)
+	}
+	if err := s.ciHidden(ctx, nil, nil, &a.ID); err != nil {
+		return nil, err
 	}
 	// The blobs are read after the transaction, as getRawBlob's are.
 	return artifactBody{DownloadArtifact200ApplicationoctetStreamResponse: api.DownloadArtifact200ApplicationoctetStreamResponse{

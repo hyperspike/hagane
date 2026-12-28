@@ -1,6 +1,6 @@
 # Files hidden from agents
 
-An org or a repo can name files that agents must not see. People see them as before. This is the Agents row "Hiding chosen files from agents" in the roadmap. It was built on 2026-12-28 in migration 00460.
+An org or a repo can name files that agents must not see. People see them as before. This is the Agents row "Hiding chosen files from agents" in the roadmap. It was built on 2026-12-28 in migration 00460. Most of the gaps it left were closed the same day in 00480.
 
 ## Decided
 
@@ -50,7 +50,9 @@ Settings reads and writes refuse agents outright (`x-agent: deny`, and the SQL r
 
 **Matching.** `internal/agenthide` wraps go-git's gitignore matcher. The org's and the repo's patterns are matched as two separate sets, so a repo `!` can't undo an org pattern. A path is hidden when it matches or any directory above it does. The matcher is built per request and only for agents. Nothing is cached in-process. gitdb's cache is cleared by the NOTIFY.
 
-**Answers that change.** These fields were added to say what was left out:
+**Answers that change.** Counts are an agent's: `TreeView.total_entries` leaves out the directory's hidden entries on every page (Hagane counts them over all the directory's pages when there is more than one); a pull request's `changed_files`, `additions` and `deletions` leave out hidden files, in `getPull` and `listPulls`; `conflicted_paths`, on a pull request and on `compareCommits`, counts only the conflicts outside hidden files (Hagane lists the conflicts to count them, only for an agent and only when there are any). `mergeable` stays false when a hidden file conflicts: the merge still does. The merge blockers are worked out from every file, as before.
+
+These fields were added to say what was left out:
 
 - `TreeView.hidden_entries`;
 - `hidden_files` on `CompareView`, `CommitView` and `FileDiffPage`;
@@ -71,10 +73,17 @@ Covered, for an agent:
 | `compareCommits` | hidden files left out and counted; their additions and deletions taken off the totals |
 | `listCompareFiles` (pull request files and patches) | hidden files left out and counted; paging stays on the unfiltered list |
 | `getArchive` | 403 `hidden_from_agents` on a repo with patterns |
+| `getLanguages` | hidden files left out. gitdb's count takes no paths, so for an agent Hagane walks the tree itself, a directory at a time and never into a hidden one, and sorts each file by gitdb's rules (copied into `internal/server/languages_hidden.go` from gitdb 9fc6f2a). A tree of more than 5000 directories is refused (403 `hidden_from_agents`) rather than counted in part |
+| `getGraphSBOM`, `getGraphVEX`, `getGraphLicences` (and its CSV) | dependencies whose only manifests are hidden left out, as are those only they reach. The graph doesn't record which lockfile named a dependency that no manifest declares, so such a dependency is kept only when a kept one depends on it. Edges keep only kept ends; a kept dependency's hidden manifests are taken off its list. The VEX leaves out the advisories of dependencies left out |
+| `getWikiPage`, `getWikiRaw`, `listWikiPageHistory`, `saveWikiPage`, `deleteWikiPage` | the repo's patterns apply to the wiki's files: 404 at a hidden path (`secret/` hides `secret/Keys.md`) |
+| `listWikiPages` | hidden pages and directories left out |
+| `getJobLogs`, `streamJobLogs`, `listRunSummaries`, `listRunArtifacts`, `downloadArtifact` | on a repo with patterns, 403 `hidden_from_agents` unless the run is the agent's own (below) |
+| `downloadLfsObject` | 403 `hidden_from_agents` on a repo with patterns |
 | `searchCode` | hidden matches left out, counted in `hidden_matches` |
 | `searchCodeSemantic` | nodes in hidden files left out |
-| graph reads through `graphRead` (nodes, neighbours, traverse, path, dependents, hubs, communities, community, cycles, source, lookup, rules, compare, impact, upgrade impact, advisories, layout, community links) | records naming a hidden file left out, then records that point at a removed key; a read about a hidden node is 404 |
-| `graph-query`, the Markdown graph report, `exportGraph` | 403: their answers are text that can't be filtered |
+| graph reads through `graphRead` (nodes, neighbours, traverse, path, dependents, hubs, communities, community, cycles, source, rules, compare, impact, upgrade impact, advisories, layout, community links) | records naming a hidden file left out, then records that point at a removed key; a read about a hidden node is 404 (the answer's own `node` or `root` too). Keys the answer names without placing them in a file (an edge's ends, a cycle's members and hops, a community's top members, a path's meeting point) are looked up in the graph (`NodeFiles`, codegraph's `CodeNodesByKeys`), and those of hidden files are left out wherever they are. A layout's hidden nodes are left out and its edges, which name nodes by index, numbered anew. A Mermaid drawing is left out |
+| community labels | a label is its top members' directory and the names of its first three. It is kept when neither is hidden; else it is the directory alone if that isn't hidden, else `community N`. A label of a community the answer doesn't carry with its top members (a linked community's, an edge end's) is taken from one it does, or is `community N`. A hidden `directory` is emptied |
+| `graph-query`, `lookupGraph`, the Markdown graph report, `exportGraph` | 403: their answers are text that can't be filtered |
 | `getGraphReport` (JSON), `getGraphNode`, `getPullImpact` | filtered as above; hidden files left out of the impact's input |
 | `listPullConflicts` | hidden conflicts left out; `resolvable` is false if any were |
 | `getRepoTemplates`, and an issue made from a template | a hidden issue or pull request template is left out, and can't be used to fill an issue; Hagane fills no pull request's body itself, so a client that fills one has only the templates shown |
@@ -95,7 +104,7 @@ Writes an agent asks for are refused when they touch a hidden path:
 - `applyPullSuggestions`, `resolvePullConflicts`;
 - `mergePull` and `mergePullStack`, when what the pull request changes since its merge base includes a hidden path (any method);
 - `enqueuePull` and `enablePullAutoMerge`, on the same check, when they are asked. The merges come later, so each is checked again then:
-  - the merge queue's worker drops an entry an agent enqueued (by its principal: an agent, or WAG-bound) that would change a hidden path on the tip it would merge onto, as `failed` with reason `hidden_from_agents` (`hagane_queue_agent_hidden`, worker only);
+  - the merge queue's worker drops an entry an agent enqueued that would change a hidden path on the tip it would merge onto, as `failed` with reason `hidden_from_agents` (`hagane_queue_entry_agent_hidden`, worker only). An entry is an agent's when its principal is an agent or WAG-bound, or when the caller that enqueued it was an agent: a trigger records `hagane_agent_caller()` in `merge_queue_entries.enqueued_as_agent`, and the run whose job or task token it used in `enqueued_run` (00480). So an entry an agent-trust run put there with its job token, whose principal is the Actions bot, is checked too;
   - auto-merge merges as whoever turned it on, through `mergePull`, so the check there refuses it; auto-merge then goes off with reason `hidden_from_agents`, shown on the timeline;
 - `createPullReviewComment` and `createPullReview`, for a comment, a suggestion or a reply on a hidden path: 404, as reading the file is, so the path isn't shown to be there;
 - `updatePullBranch`: a rebase when the head's own changes touch a hidden path; a merge when what the base brings does;
@@ -111,7 +120,17 @@ Writes an agent asks for are refused when they touch a hidden path:
 - **Pushes.** Agents can't push such a repo at all, as above. The policy hook also checks each push that does reach it. If the pusher is an agent, a commit new in the push that adds, changes or deletes a hidden path is refused. Commits the repo already had are others' work, and an agent may bring them onto its branch.
 - **Hagane's writes for an agent.** gitdb sees these as written for the agent's person, not the agent, so the hook can't tell. Hagane checks them itself before writing (the list above).
 - **The wiki.** Its git is mapped to the parent repo, so agents can't clone it either.
-- **LFS.** Objects are fetched by id. An id is only learned from a pointer file, and hidden pointer files are 404 or left out. An agent also can't clone. So LFS downloads by id are not refused separately.
+- **LFS.** Objects are fetched by id, and nothing says which pointer an id is behind. So on a repo with patterns an agent's downloads are refused, as git is: the batch API's `download` (403, over HTTPS and with the token `git-lfs-authenticate` gives over SSH, which uses the same handler), the object's own URL, and `downloadLfsObject`. Lock listings and verification leave out locks on hidden paths. Uploads aren't refused here: an agent can't push the pointers.
+
+### CI logs and artifacts
+
+A run's logs, step summaries and artifacts can print any file the run read, and a person's run reads them all. So on a repo with patterns an agent may read them only of its own runs (`hagane_agent_ci_hidden`, 00480):
+
+- the run whose job token it holds (an agent-trust run's token, which counts as an agent);
+- with an agent task's token, that task's run;
+- with the agent's own token, the runs of its tasks.
+
+Any other run's, a person's or another agent-trust run's, is a 403 `hidden_from_agents`. A WAG credential has no runs of its own. A run that isn't the repo's is 404 as before. People are unaffected. Within an Actions run, the ArtifactService only ever served the job's own run.
 
 ### Export
 
@@ -125,23 +144,25 @@ Writes an agent asks for are refused when they touch a hidden path:
 - `internal/server` `TestAgentHiddenPulls` (fake git): the agent's comment, suggestion and review comment on a hidden file are 404, and its comment on another file and bob's on the hidden one go in; with `.github/` hidden, bob sees the pull request and issue templates and the agent neither, and its issue from the hidden template is refused; the agent's enqueue (approved by bob) of a pull request changing a hidden file is a 403, of another is queued; one it enqueued while nothing was hidden is dropped by the queue's worker with reason `hidden_from_agents` once the file is hidden.
 - `internal/server` `TestAgentHiddenAutoMerge`: an agent-trust run's job token can't turn on auto-merge for a pull request changing a hidden file (403); one turned on before the file was hidden doesn't merge and goes off with reason `hidden_from_agents`; on a pull request changing nothing hidden, it merges. The job's permissions were set while its run was trusted, then the run was made an agent's in the database: a real agent run would need an agent task's grant to merge.
 - `TestOrgExport`, `TestOrgExportParts` and `TestOrgExportRoundTrip` carry org and repo patterns through.
+- `internal/server`, the 00480 gaps (fake git, fake graph): `TestAgentHiddenCounts` (a tree's total, paged and not; `getPull` and `listPulls`' changed files, additions and conflicted paths; a compare's conflicted paths), `TestAgentHiddenLanguages`, `TestAgentHiddenSBOM` (CycloneDX, SPDX, VEX and the licence report), `TestAgentHiddenGraphKeys` (the report's cycles, community top members and labels; a hidden node's read is 404; a node's neighbours), `TestAgentHiddenWiki`, `TestAgentHiddenCI` (an agent-trust run's job token, the agent's own token with its task's run, a person's run; bob; no patterns), `TestAgentHiddenLFS` (the batch API, the object's URL, the REST download, locks), `TestAgentHiddenQueueRun` (an agent-trust run's job token enqueues, the entry is recorded as an agent's with its run, and the worker drops it; bob's entry stays).
+- `internal/authz` `TestAgentHiddenGit` also has the agent's LFS downloads: its task token's batch over HTTPS and an SSH key's `git-lfs-authenticate` token (`LFSLogin`), 200 before patterns and 403 after.
 
 ## Not checked
 
 These are gaps, or things nobody has tried:
 
-- **Counts aren't adjusted** in `TreeView.total_entries`, a pull request's `changed_files`, or `MergeStatus.conflicted_paths`. An agent can tell that something is missing, which it is told anyway.
 - **Commit messages aren't filtered.** A message can name a hidden file.
-- **`getLanguages`** counts hidden files.
-- **`getGraphSBOM` and `getGraphVEX`** aren't filtered. They list packages, and a hidden manifest's packages show.
-- **Graph keys.** A node's symbol key can still appear in an edge when the node itself isn't in the same answer. Community labels aren't filtered.
-- **Wiki pages** live in their own git tree, and the repo's patterns don't apply to them.
-- **The merge queue's second check** knows the enqueuer only by principal. An entry enqueued with an agent-trust run's job token is enqueued by the Actions bot, so only the check at enqueue time covers it.
-- **Webhooks and other people's CI.** Webhook payloads list changed files unfiltered. A person's CI logs and artifacts are not filtered either. Only agent-trust runs are kept out.
+- **Webhook payloads** list changed files unfiltered. Webhooks go to their configured URL whoever triggered them; an agent that controls a receiver can read them.
+- **SSH's message** is only "repository not found". gitdb doesn't pass on a read refusal's reason. A clear message would need a gitdb change.
+- **Counts, still.** A community's `size` and `files`, and the graph report's `stats`, count hidden files' nodes. A compare whose file list gitdb truncated takes off only the listed hidden files' additions and deletions. `mergeable` is false when only a hidden file conflicts, with `conflicted_paths` 0; on `compareCommits` that `mergeable` object is all zero, so the answer leaves it out.
+- **The SBOM's versions.** A kept dependency's locked versions, checksums and registry may come from a hidden lockfile: the graph doesn't keep which lockfile pinned them. A dependency no manifest declares and no kept one reaches is left out even when its lockfile isn't hidden.
+- **`getLanguages` for an agent** sorts files by a copy of gitdb's rules: if gitdb's change, the agent's breakdown can differ from a person's in names, though never by a hidden file. It walks the tree with one gitdb read a directory.
+- **Graph keys** not in the graph that was read (a compare's head-only nodes, a dependency graph's) are taken to be visible. Community labels of communities an answer doesn't carry are redacted even when nothing they name is hidden.
+- **`listGraphAdvisories`** filters its matches as other graph reads do (by file), not by the SBOM's rule: a match for a dependency only a hidden manifest declares still shows. `getPullLicences` isn't filtered either.
+- **Check runs' output** (title, summary, text) that CI posts isn't filtered or refused; only their annotations and reports are. A person's CI can print a hidden file there.
+- **LFS uploads** by an agent aren't refused on such a repo, and `getLfsObject` (an object's size, and a lock's path when the caller names the path) isn't either.
 - **Forks.** A fork a person makes into another org carries only that org's patterns, not the source's.
 - **Personal orgs** have no org-level patterns, because org permissions leave personal orgs out. Their repos can still have their own.
 - **Negation** follows go-git's gitignore rules. They are close to git's but not tried against every case git handles.
-- **SSH's message** is only "repository not found". gitdb doesn't pass on a read refusal's reason. A clear message would need a gitdb change.
 - **The policy hook's agent check** only runs when the pusher is the agent. Today agents can't push such a repo at all, so it is a second line, for a push gitdb let in before the NOTIFY reached it.
-- **LFS objects** aren't refused by id (see above).
-- Real Managed Agents and WAG-bound agents were not tried. The SQL covers them, and the tests used an agent principal's own token, a task token and a job token.
+- Real Managed Agents and WAG-bound agents were not tried. The SQL covers them, and the tests used an agent principal's own token, a task token and a job token. A task token's own run, for CI logs, was not tried: the test gave the agent's own token a task's run.

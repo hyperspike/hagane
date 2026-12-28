@@ -377,6 +377,11 @@ func (s *Server) branchLicences(ctx context.Context, repo GraphRepo, rid uuid.UU
 	if err != nil {
 		return api.LicenceReport{}, err
 	}
+	hid, err := s.hiddenFor(ctx, rid.String())
+	if err != nil {
+		return api.LicenceReport{}, err
+	}
+	hideSBOM(hid, &doc)
 	p, refs, err := repoLicencePolicy(ctx, rid)
 	if err != nil {
 		return api.LicenceReport{}, err

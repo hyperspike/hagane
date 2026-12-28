@@ -397,6 +397,11 @@ func (s *Server) lfsBatch(w http.ResponseWriter, r *http.Request, c lfsCaller, o
 	out := make([]lfsObject, len(in.Objects))
 	direct := s.newLFSDirect(c, perm)
 	err := s.lfsTx(r, c, owner, name, perm, func(ctx context.Context, repo *repoRow, _ []string) error {
+		if perm == lfsRead {
+			if err := s.lfsHidden(ctx, repo); err != nil {
+				return err
+			}
+		}
 		rid := uuid.MustParse(repo.ID)
 		oids := make([]string, len(in.Objects))
 		for i, o := range in.Objects {
@@ -615,6 +620,9 @@ func (s *Server) lfsPut(w http.ResponseWriter, r *http.Request, c lfsCaller, own
 func (s *Server) lfsGet(w http.ResponseWriter, r *http.Request, c lfsCaller, owner, name, oid string) error {
 	var o db.LFSFindRow
 	err := s.lfsTx(r, c, owner, name, lfsRead, func(ctx context.Context, repo *repoRow, _ []string) error {
+		if err := s.lfsHidden(ctx, repo); err != nil {
+			return err
+		}
 		var err error
 		o, err = s.findLFS(ctx, repo, oid)
 		return err
@@ -627,6 +635,21 @@ func (s *Server) lfsGet(w http.ResponseWriter, r *http.Request, c lfsCaller, own
 		return err
 	}
 	return sendLFS(w, body, o, oid)
+}
+
+// lfsHidden refuses an agent the download of a repo's Git LFS files when
+// the repo hides any file from agents (docs/design/agent-hidden-files.md):
+// an object is asked for by id, and nothing says which pointer it is
+// behind, so none is given, as git itself isn't.
+func (s *Server) lfsHidden(ctx context.Context, repo *repoRow) error {
+	hid, err := s.hiddenFor(ctx, repo.ID)
+	if err != nil {
+		return err
+	}
+	if hid != nil {
+		return lfsFail(http.StatusForbidden, "This repository hides files from agents, so an agent can't download its Git LFS files.")
+	}
+	return nil
 }
 
 func (s *Server) findLFS(ctx context.Context, repo *repoRow, oid string) (db.LFSFindRow, error) {
@@ -814,9 +837,15 @@ func (s *Server) lfsListLocks(w http.ResponseWriter, r *http.Request, c lfsCalle
 		if err != nil {
 			return err
 		}
-		locks := make([]any, len(rows))
-		for i, l := range rows {
-			locks[i] = lfsLockJSON(l)
+		hid, err := s.hiddenFor(ctx, repo.ID)
+		if err != nil {
+			return err
+		}
+		locks := []any{}
+		for _, l := range rows {
+			if !hid.Hidden(l.Path) {
+				locks = append(locks, lfsLockJSON(l))
+			}
 		}
 		if out["locks"] = locks; next != "" {
 			out["next_cursor"] = next
@@ -842,7 +871,17 @@ func (s *Server) lfsVerifyLocks(w http.ResponseWriter, r *http.Request, c lfsCal
 	out := map[string]any{}
 	err := s.lfsTx(r, c, owner, name, lfsWrite, func(ctx context.Context, repo *repoRow, _ []string) error {
 		rows, next, err := s.lfsPage(ctx, repo, db.LFSLocksParams{}, in.Cursor, in.Limit)
+		if err != nil {
+			return err
+		}
+		hid, err := s.hiddenFor(ctx, repo.ID)
+		if err != nil {
+			return err
+		}
 		for _, l := range rows {
+			if hid.Hidden(l.Path) {
+				continue
+			}
 			if c.p != nil && l.OwnerID.String() == c.p.ID {
 				ours = append(ours, lfsLockJSON(l))
 			} else {
@@ -986,6 +1025,12 @@ func (s *Server) GetLfsObject(ctx context.Context, req api.GetLfsObjectRequestOb
 func (s *Server) DownloadLfsObject(ctx context.Context, req api.DownloadLfsObjectRequestObject) (api.DownloadLfsObjectResponseObject, error) {
 	if s.blobs == nil {
 		return nil, notFound()
+	}
+	if hid, err := s.hidden(ctx); err != nil {
+		return nil, err
+	} else if hid != nil {
+		return nil, problem(http.StatusForbidden, "hidden_from_agents",
+			"This repository hides files from agents, so an agent can't download its Git LFS files.")
 	}
 	o, err := s.lfsFor(ctx, req.Oid)
 	if err != nil {

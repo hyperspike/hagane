@@ -444,13 +444,16 @@ func (s *Server) GetTree(ctx context.Context, req api.GetTreeRequestObject) (api
 	}
 	if hid != nil {
 		n := len(view.Entries)
-		view.Entries = slices.DeleteFunc(view.Entries, func(e api.TreeEntry) bool {
-			if e.Type == api.Tree {
-				return hid.HiddenDir(e.Path)
-			}
-			return hid.Hidden(e.Path)
-		})
+		view.Entries = slices.DeleteFunc(view.Entries, func(e api.TreeEntry) bool { return hiddenEntry(hid, e) })
 		view.HiddenEntries = n - len(view.Entries)
+		// The total is the directory's, over every page.
+		all := view.HiddenEntries
+		if token != "" || view.NextCursor != "" {
+			if all, err = s.hiddenTreeEntries(ctx, hid, r.key(), view.CommitId, p.Path); err != nil {
+				return nil, gitError(err)
+			}
+		}
+		view.TotalEntries -= all
 		if view.Readme.Path != "" && hid.Hidden(view.Readme.Path) {
 			view.Readme = api.FileContent{}
 		}
@@ -584,14 +587,8 @@ func (s *Server) CompareCommits(ctx context.Context, req api.CompareCommitsReque
 	if err != nil {
 		return nil, gitError(err)
 	}
-	if hid != nil {
-		for _, f := range view.Files {
-			if hid.Any(f.Path, f.OldPath) {
-				view.Additions -= int64(f.Additions)
-				view.Deletions -= int64(f.Deletions)
-			}
-		}
-		view.Files, view.HiddenFiles = dropHidden(hid, view.Files, func(f api.FileStat) []string { return []string{f.Path, f.OldPath} })
+	if err := s.hideCompare(ctx, hid, r.key(), p.Base, p.Head, &view); err != nil {
+		return nil, gitError(err)
 	}
 	s.verifyCommits(ctx, r, view.Commits, kp)
 	etag, cache := etagFor(pin.Generation, fixed, "compare", parts...)
@@ -863,7 +860,12 @@ type PathChange struct {
 func (s *Server) GetLanguages(ctx context.Context, req api.GetLanguagesRequestObject) (api.GetLanguagesResponseObject, error) {
 	r, p := s.repoFrom(ctx), req.Params
 	fixed := immutable(p.Ref)
-	if etag, ok, err := s.notModified(ctx, r.key(), p.IfNoneMatch, fixed, "languages", p.Ref); err != nil || ok {
+	hid, err := s.hidden(ctx)
+	if err != nil {
+		return nil, err
+	}
+	parts := hiddenParts(hid, []string{p.Ref})
+	if etag, ok, err := s.notModified(ctx, r.key(), p.IfNoneMatch, fixed, "languages", parts...); err != nil || ok {
 		return api.GetLanguages304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
 	}
 	gen, err := s.git.Generation(ctx, r.key())
@@ -881,7 +883,19 @@ func (s *Server) GetLanguages(ctx context.Context, req api.GetLanguagesRequestOb
 		// be cached by it.
 		empty, rev = !ok, tip
 	}
-	if !empty {
+	if !empty && hid != nil {
+		// An agent's: gitdb's count takes no paths (languages_hidden.go).
+		commit, ok, err := s.git.ResolveCommit(ctx, r.key(), rev)
+		if err != nil {
+			return nil, gitError(err)
+		}
+		if !ok {
+			return nil, notFound()
+		}
+		if out.Languages, err = s.hiddenLanguages(ctx, hid, r.key(), commit); err != nil {
+			return nil, err
+		}
+	} else if !empty {
 		langs, err := s.git.Languages(ctx, r.key(), rev)
 		if err != nil {
 			return nil, gitError(err)
@@ -890,7 +904,7 @@ func (s *Server) GetLanguages(ctx context.Context, req api.GetLanguagesRequestOb
 			out.Languages = append(out.Languages, api.Language{Name: l.Name, Bytes: l.Bytes, Share: l.Share})
 		}
 	}
-	etag, cache := etagFor(gen, fixed, "languages", p.Ref)
+	etag, cache := etagFor(gen, fixed, "languages", parts...)
 	return api.GetLanguages200JSONResponse{Body: out, Headers: api.GetLanguages200ResponseHeaders{ETag: etag, CacheControl: cache}}, nil
 }
 

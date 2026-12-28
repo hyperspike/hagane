@@ -113,6 +113,11 @@ func (s *Server) ListWikiPages(ctx context.Context, _ api.ListWikiPagesRequestOb
 	if !ok {
 		return api.ListWikiPages200JSONResponse(out), nil
 	}
+	// The repo's patterns apply to its wiki's pages too, for an agent.
+	hid, err := s.hidden(ctx)
+	if err != nil {
+		return nil, err
+	}
 	// Breadth first, a directory a read, at most wikiMaxDepth deep.
 	dirs := []string{""}
 	for depth := 0; len(dirs) > 0 && depth < wikiMaxDepth; depth++ {
@@ -126,6 +131,7 @@ func (s *Server) ListWikiPages(ctx context.Context, _ api.ListWikiPagesRequestOb
 				}
 				for _, e := range t.Entries {
 					switch {
+					case hiddenEntry(hid, e):
 					case e.Type == "tree":
 						next = append(next, e.Path)
 					case e.Type == "blob" && strings.HasSuffix(e.Path, ".md"):
@@ -144,6 +150,19 @@ func (s *Server) ListWikiPages(ctx context.Context, _ api.ListWikiPagesRequestOb
 		dirs = next
 	}
 	return api.ListWikiPages200JSONResponse(out), nil
+}
+
+// wikiHidden is a 404 for an agent's read or write of a wiki page (or
+// file) at a path the repo hides from it, as for the repo's own files.
+func (s *Server) wikiHidden(ctx context.Context, p string) error {
+	hid, err := s.hidden(ctx)
+	if err != nil {
+		return err
+	}
+	if hid.Hidden(p) {
+		return hiddenNotFound()
+	}
+	return nil
 }
 
 // wikiPage reads one page at the wiki's tip.
@@ -182,6 +201,9 @@ func (s *Server) GetWikiPage(ctx context.Context, req api.GetWikiPageRequestObje
 	if err != nil {
 		return nil, err
 	}
+	if err := s.wikiHidden(ctx, p); err != nil {
+		return nil, err
+	}
 	id, err := s.wikiOn(ctx, r)
 	if err != nil {
 		return nil, err
@@ -216,6 +238,9 @@ func (s *Server) SaveWikiPage(ctx context.Context, req api.SaveWikiPageRequestOb
 	}
 	p, err := wikiPath(req.Params.Name)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.wikiHidden(ctx, p); err != nil {
 		return nil, err
 	}
 	id, err := s.wikiOn(ctx, r)
@@ -273,6 +298,9 @@ func (s *Server) DeleteWikiPage(ctx context.Context, req api.DeleteWikiPageReque
 	if err != nil {
 		return nil, err
 	}
+	if err := s.wikiHidden(ctx, p); err != nil {
+		return nil, err
+	}
 	id, err := s.wikiOn(ctx, r)
 	if err != nil {
 		return nil, err
@@ -299,6 +327,9 @@ func (s *Server) ListWikiPageHistory(ctx context.Context, req api.ListWikiPageHi
 	r := s.repoFrom(ctx)
 	p, err := wikiPath(req.Params.Name)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.wikiHidden(ctx, p); err != nil {
 		return nil, err
 	}
 	id, err := s.wikiOn(ctx, r)
@@ -347,6 +378,9 @@ func (s *Server) wikiFollow(ctx context.Context, r *repoRow, to string, redirect
 func (s *Server) GetWikiRaw(ctx context.Context, req api.GetWikiRawRequestObject) (api.GetWikiRawResponseObject, error) {
 	r, p := s.repoFrom(ctx), req.Params
 	if err := checkPath(p.Path); err != nil {
+		return nil, err
+	}
+	if err := s.wikiHidden(ctx, p.Path); err != nil {
 		return nil, err
 	}
 	id, err := s.wikiOn(ctx, r)

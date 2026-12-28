@@ -28,6 +28,32 @@ func (q *Queries) ActionsGitHidden(ctx context.Context, arg ActionsGitHiddenPara
 	return hidden, err
 }
 
+const agentCIHidden = `-- name: AgentCIHidden :one
+SELECT hagane_agent_ci_hidden($1::uuid, $2::bigint, $3::bigint,
+  $4::bigint)::boolean AS hidden
+`
+
+type AgentCIHiddenParams struct {
+	Repo     uuid.UUID
+	Run      *int64
+	Job      *int64
+	Artifact *int64
+}
+
+// Whether an agent is refused a run's logs, summaries or artifacts
+// (00480): the run by id, or by one of its jobs or artifacts.
+func (q *Queries) AgentCIHidden(ctx context.Context, arg AgentCIHiddenParams) (bool, error) {
+	row := q.db.QueryRow(ctx, agentCIHidden,
+		arg.Repo,
+		arg.Run,
+		arg.Job,
+		arg.Artifact,
+	)
+	var hidden bool
+	err := row.Scan(&hidden)
+	return hidden, err
+}
+
 const agentHiddenPaths = `-- name: AgentHiddenPaths :one
 
 SELECT h.org_patterns::text[] AS org_patterns, h.repo_patterns::text[] AS repo_patterns
@@ -105,22 +131,18 @@ func (q *Queries) GitdbAgentHidden(ctx context.Context, arg GitdbAgentHiddenPara
 
 const queueAgentHidden = `-- name: QueueAgentHidden :one
 SELECT h.org_patterns::text[] AS org_patterns, h.repo_patterns::text[] AS repo_patterns
-FROM hagane_queue_agent_hidden($1::uuid, $2::uuid) h
+FROM hagane_queue_entry_agent_hidden($1::uuid) h
 `
-
-type QueueAgentHiddenParams struct {
-	Repo      uuid.UUID
-	Principal uuid.UUID
-}
 
 type QueueAgentHiddenRow struct {
 	OrgPatterns  []string
 	RepoPatterns []string
 }
 
-// What a repo hides from whoever enqueued a pull request, if an agent.
-func (q *Queries) QueueAgentHidden(ctx context.Context, arg QueueAgentHiddenParams) (QueueAgentHiddenRow, error) {
-	row := q.db.QueryRow(ctx, queueAgentHidden, arg.Repo, arg.Principal)
+// What a repo hides from whoever enqueued a queue entry, if an agent
+// (00480: by the caller then, or the principal now).
+func (q *Queries) QueueAgentHidden(ctx context.Context, entry uuid.UUID) (QueueAgentHiddenRow, error) {
+	row := q.db.QueryRow(ctx, queueAgentHidden, entry)
 	var i QueueAgentHiddenRow
 	err := row.Scan(&i.OrgPatterns, &i.RepoPatterns)
 	return i, err
