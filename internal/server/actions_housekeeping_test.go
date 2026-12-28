@@ -128,8 +128,8 @@ func TestActionsHousekeeping(t *testing.T) {
 		t.Fatalf("the zombie's runner: %v %v", res, err)
 	}
 
-	// Runners: an ephemeral one goes once its task has; one unseen for a
-	// day goes.
+	// Runners: an ephemeral one goes once its task has; one unseen for
+	// 14 days goes, as on GitHub, and not after a day.
 	git.PushAs(fixture.RepoWidgets, "main", "Other", map[string]string{".github/workflows/other.yml": housekeepOther}, 42)
 	r.drain(t)
 	b := r.runner(t, "widgets", client.RunnerStandard)
@@ -142,9 +142,13 @@ func TestActionsHousekeeping(t *testing.T) {
 		t.Fatalf("a busy runner was removed: %+v", n)
 	}
 	b.finish(t, once)
-	sql(`UPDATE runners SET last_seen_at = $2 WHERE uuid = $1`, a.uuid, now.Add(-25*time.Hour))
-	if n, _ = r.svc.Housekeep(ctx); n.Runners != 2 {
-		t.Fatalf("round three: %+v", n)
+	sql(`UPDATE runners SET last_seen_at = $2 WHERE uuid = $1`, a.uuid, now.Add(-13*24*time.Hour))
+	if n, _ = r.svc.Housekeep(ctx); n.Runners != 1 {
+		t.Fatalf("round three, a runner unseen for 13 days: %+v", n)
+	}
+	sql(`UPDATE runners SET last_seen_at = $2 WHERE uuid = $1`, a.uuid, now.Add(-15*24*time.Hour))
+	if n, _ = r.svc.Housekeep(ctx); n.Runners != 1 {
+		t.Fatalf("round four: %+v", n)
 	}
 	if got := status(`SELECT count(*)::text FROM runners WHERE deleted_at IS NULL`); got != "0" {
 		t.Errorf("%s runners left", got)

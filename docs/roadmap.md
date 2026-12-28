@@ -162,10 +162,10 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | "Possible duplicates" with the real embedding model | 14 made-up issues |
 | Repo templates and language stats against gitdb | Tried on the demo's gitdb (2026-12-27): languages right; making a repo from a template failed there and is fixed |
 | Following a job's log while a real runner writes it | Tried on the demo (2026-12-27): each poll by cursor brings only the new lines |
-| SAML's encrypted assertions, IdP-initiated sign-in and single logout with Okta, Entra ID, ADFS or Keycloak | crewjam's IdP in tests only; the provider page not looked at in a browser |
+| SAML's encrypted assertions, IdP-initiated sign-in and single logout with Okta, Entra ID, ADFS or Keycloak | crewjam's IdP in tests only. The provider page was looked at in headless Chromium (2026-12-27) with Keycloak's own metadata: it reads it, makes Hagane's key, and sends signed requests. No sign-in against Keycloak: Hagane takes only https IdP URLs, and the demo's Keycloak is plain http |
 | SSH certificates from Vault, Teleport or step-ca | Certificates the tests sign, over gitdb's SSH; the page not looked at in a browser |
 | Mermaid inside the SPA | Tried in the SPA on the demo, in headless Chromium (2026-12-27), with maths |
-| The first-hour screens: templates, stars, CSV, languages, live logs | Not looked at in a browser |
+| The first-hour screens: templates, stars, CSV, languages, live logs | Stars, the run page, CSV, Mermaid and maths looked at in headless Chromium on the demo (2026-12-27); stars also through the API for each visibility |
 | gitdb's hardware soak, game day and benchmarks | Open, by the architecture's §2 |
 
 ## Closed since 2026-12-23
