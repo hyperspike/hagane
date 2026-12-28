@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/hyperspike/hagane/client"
@@ -22,6 +23,12 @@ func TestPersonalRepositories(t *testing.T) {
 	}
 	if a := h.srv.Last(t); a.Event != "repo.created" || a.Resource != "repo:"+r.Id.String() {
 		t.Fatalf("audit %+v", a)
+	}
+	// bob wasn't in gitdb (no sync-gitdb-users yet, as for someone an
+	// identity provider just signed in): his repo made his gitdb user, and
+	// with it his personal org, not a plain org that would take his name.
+	if _, ok := h.srv.Git.UserIDs["bob"]; !ok || !slices.Contains(h.srv.Git.Orgs, "bob") {
+		t.Fatalf("gitdb users %v, orgs %v", h.srv.Git.UserIDs, h.srv.Git.Orgs)
 	}
 	again, err := bob.CreateUserRepositoryWithResponse(ctx, key, client.CreateRepository{Name: "Notes", AutoInit: ptr(true)})
 	want(t, "a replay", again, err, 201)
@@ -179,4 +186,18 @@ func names(rs []client.Repository) string {
 		out += r.Name
 	}
 	return out
+}
+
+// TestPersonalRepositoryPlainOrg: where gitdb already holds a plain org
+// with the user's name, made before personal repos made the user, a
+// personal repo still goes in it.
+func TestPersonalRepositoryPlainOrg(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.srv.Git.Orgs = append(h.srv.Git.Orgs, "dave")
+	c, err := h.as(fixture.TokenDave).CreateUserRepositoryWithResponse(ctx, nil, client.CreateRepository{Name: "notes"})
+	want(t, "a personal repo", c, err, 201)
+	if _, ok := h.srv.Git.UserIDs["dave"]; ok {
+		t.Fatalf("gitdb users %v: the org has the name", h.srv.Git.UserIDs)
+	}
 }

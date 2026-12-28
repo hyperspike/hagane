@@ -354,6 +354,29 @@ func (s *Server) actionsBotInGitdb(ctx context.Context, row db.ActionsGitRow) er
 
 var errNoGitUsers = errors.New("this gitdb can't make users")
 
+// personalOrgInGitdb makes sure of a user's personal org in gitdb, which
+// gitdb makes with the user, so it makes the user if gitdb hasn't one yet:
+// someone signed in by an identity provider has none until
+// sync-gitdb-users runs. A plain org by that name would hold the login,
+// and gitdb would never take the user, as its users and orgs share one
+// namespace. The user's gitdb id isn't recorded here: sync-gitdb-users
+// finds the user and records it. Where gitdb already has a plain org
+// named so, as one made before this was so, that org is used.
+func (s *Server) personalOrgInGitdb(ctx context.Context, org string) error {
+	gu, ok := s.git.(interface {
+		ProvisionUser(ctx context.Context, login string) (int64, string, error)
+	})
+	if !ok {
+		return s.git.CreateOrg(ctx, org)
+	}
+	_, _, err := gu.ProvisionUser(ctx, org)
+	var pr *Problem
+	if errors.As(err, &pr) && pr.Status == http.StatusNotFound {
+		return s.git.CreateOrg(ctx, org)
+	}
+	return err
+}
+
 // agentInGitdb makes and links the agent's gitdb account, if it hasn't
 // one for this issuer, as the Actions bot's is.
 func (s *Server) agentInGitdb(ctx context.Context, row db.AgentTaskGitRow) error {

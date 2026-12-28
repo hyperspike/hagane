@@ -163,6 +163,28 @@ func TestSyncPrincipals(t *testing.T) {
 	}
 }
 
+// A login gitdb won't take, as one a gitdb org holds, is skipped and
+// named: the others are still synced.
+func TestSyncPrincipalsGoesOn(t *testing.T) {
+	t.Parallel()
+	_, a := start(t)
+	d := pgtest.Shared(t).NewDB(t)
+	if err := fixture.Seed(ctx, d.Super, specmeta.Scopes); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.CreateOrg(ctx, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	n, err := a.SyncPrincipals(ctx, d.Super, "")
+	if err == nil || !strings.Contains(err.Error(), "sync alice") || n != 3 {
+		t.Fatalf("synced %d: %v", n, err)
+	}
+	var id *int64
+	if err := d.Super.QueryRow(ctx, `SELECT gitdb_id FROM principals WHERE login = 'bob'`).Scan(&id); err != nil || id == nil {
+		t.Errorf("bob, after alice, isn't synced: %v %v", id, err)
+	}
+}
+
 func TestPages(t *testing.T) {
 	t.Parallel()
 	g, a := start(t)

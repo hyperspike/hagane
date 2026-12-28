@@ -2010,11 +2010,20 @@ func (g *FakeGit) ProvisionUser(_ context.Context, login string) (int64, string,
 	if g.UserIDs == nil {
 		g.UserIDs = map[string]int64{}
 	}
+	// As gitdb's: users and orgs share one namespace, and a user comes with
+	// a personal org of the same name.
 	if id, ok := g.UserIDs[name]; ok {
+		if !slices.Contains(g.Orgs, name) {
+			g.Orgs = append(g.Orgs, name)
+		}
 		return id, name, nil
+	}
+	if slices.Contains(g.Orgs, name) {
+		return 0, "", problem(http.StatusNotFound, "not_found", "No user "+name+".")
 	}
 	g.nextID++
 	g.UserIDs[name] = 1000 + g.nextID
+	g.Orgs = append(g.Orgs, name)
 	return g.UserIDs[name], name, nil
 }
 

@@ -120,7 +120,7 @@ func (s *Server) CreateFork(ctx context.Context, req api.CreateForkRequestObject
 	// gitdb last, as the service account: see createRepo.
 	gctx := AsService(ctx)
 	if fork.OwnerUser != nil {
-		if err := s.git.CreateOrg(gctx, fork.GitdbOrg); err != nil {
+		if err := s.personalOrgInGitdb(gctx, fork.GitdbOrg); err != nil {
 			return nil, gitError(err)
 		}
 	}

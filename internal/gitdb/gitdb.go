@@ -1425,24 +1425,32 @@ func (g *Git) GetUser(ctx context.Context, name string) (User, error) {
 // issuer (Hagane's URL, as gitdb trusts it) it also links each one's
 // subject, its principal id, so the git tokens Hagane signs authenticate
 // it. pool must be able to write principals (the migrator's). It returns
-// how many it changed.
+// how many it changed. One gitdb refuses (a login a gitdb org holds) is
+// skipped and named in the error, and the rest are synced: one stuck
+// principal doesn't keep everyone after it out of gitdb.
 func (g *Git) SyncPrincipals(ctx context.Context, pool *pgxpool.Pool, issuer string) (int, error) {
 	q := db.New(pool)
 	n := 0
 	var after uuid.UUID
+	var refused []error
 	for {
 		batch, err := q.UnsyncedPrincipals(ctx, db.UnsyncedPrincipalsParams{Issuer: issuer, After: after, Lim: 100})
 		if err != nil {
 			return n, err
 		}
 		if len(batch) == 0 {
-			return n, nil
+			return n, errors.Join(refused...)
 		}
 		for _, p := range batch {
 			after = p.ID
 			name := strings.ToLower(p.Login)
 			if p.GitdbID == 0 {
 				u, err := g.CreateUser(ctx, p.Login)
+				var pr *server.Problem
+				if errors.As(err, &pr) && pr.Status < 500 {
+					refused = append(refused, fmt.Errorf("gitdb: sync %s: %w", p.Login, err))
+					continue
+				}
 				if err != nil {
 					return n, fmt.Errorf("gitdb: sync %s: %w", p.Login, err)
 				}

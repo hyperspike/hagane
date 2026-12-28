@@ -290,9 +290,7 @@ func (s *Server) createRepo(ctx context.Context, op, key string, b api.CreateRep
 	// sweep will remove those (not built yet). As the service account: see
 	// AsService.
 	if created.OwnerUser != nil {
-		// A user's personal org in gitdb, which gitdb makes with the user:
-		// this only makes sure of it (an existing one is no error).
-		if err := s.git.CreateOrg(AsService(ctx), created.GitdbOrg); err != nil {
+		if err := s.personalOrgInGitdb(AsService(ctx), created.GitdbOrg); err != nil {
 			return nil, gitError(err)
 		}
 	}
