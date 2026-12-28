@@ -139,6 +139,17 @@ tags:
       service identity the org's owners manage; an agent acts for the human
       who created it and can never do more than they can. Agents can't
       create or manage either.
+  - name: passkeys
+    description: |
+      Passkeys as a second factor for admins, beside the identity
+      provider's sign-in (docs/design/passkey-admin-approval.md). An
+      operation marked `x-passkey` answers a session 403 `passkey_required`
+      with a check (`passkey.check_id` and WebAuthn options); answer it
+      with answerPasskeyCheck, then repeat the request unchanged with
+      `Passkey-Check: <check_id>`. A check is bound to the request, the
+      session and a challenge, lasts 5 minutes and is used once. With the
+      enterprise's two-person rule, the riskiest operations wait for a
+      second admin to approve the check with their own passkey.
   - name: approvals
     description: |
       Human approval of agent operations marked `x-agent: approve`. The agent's
@@ -270,6 +281,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: two-person
       x-audit:
         event: org.deleted
       responses:
@@ -2678,6 +2690,7 @@ paths:
       x-permission: enterprise.roles.write
       x-surface: both
       x-agent: deny
+      x-passkey: required
       x-audit:
         event: role.created
       requestBody:
@@ -2736,6 +2749,7 @@ paths:
       x-permission: enterprise.roles.write
       x-surface: both
       x-agent: deny
+      x-passkey: required
       x-audit:
         event: role.updated
       requestBody:
@@ -2768,6 +2782,7 @@ paths:
       x-permission: enterprise.roles.write
       x-surface: both
       x-agent: deny
+      x-passkey: required
       x-audit:
         event: role.deleted
       responses:
@@ -3057,6 +3072,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: two-person
       x-audit:
         event: audit.settings.updated
       requestBody:
@@ -3113,6 +3129,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: required
       x-audit:
         event: audit.stream.created
       requestBody:
@@ -3169,6 +3186,7 @@ paths:
       x-permission: enterprise.audit.write
       x-surface: both
       x-agent: deny
+      x-passkey: required
       x-audit:
         event: audit.stream.updated
       requestBody:
@@ -3203,6 +3221,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: two-person
       x-audit:
         event: audit.stream.deleted
       responses:
@@ -3742,6 +3761,7 @@ paths:
       x-permission: enterprise.audit.write
       x-surface: both
       x-agent: deny
+      x-passkey: required
       x-audit:
         event: signals.settings.updated
       requestBody:
@@ -3960,6 +3980,7 @@ paths:
       x-permission: enterprise.security.write
       x-surface: both
       x-agent: deny
+      x-passkey: required
       x-audit:
         event: enterprise.sshca.added
       requestBody:
@@ -4366,6 +4387,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: required
       x-audit:
         event: security.unfrozen
       requestBody:
@@ -4433,6 +4455,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: required
       x-audit:
         event: security.unfrozen
       requestBody:
@@ -4804,6 +4827,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: required
       x-audit:
         event: security.unfrozen
       requestBody:
@@ -4871,6 +4895,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: required
       x-audit:
         event: security.unfrozen
       requestBody:
@@ -5593,6 +5618,7 @@ paths:
       x-permission: enterprise.agentissuers.write
       x-surface: both
       x-agent: deny
+      x-passkey: required
       x-audit:
         event: enterprise.agentissuer.created
       requestBody:
@@ -5694,6 +5720,7 @@ paths:
       x-permission: enterprise.spiffe.write
       x-surface: both
       x-agent: deny
+      x-passkey: required
       x-audit:
         event: spiffe.domain.created
       requestBody:
@@ -5748,6 +5775,7 @@ paths:
       x-permission: enterprise.spiffe.write
       x-surface: both
       x-agent: deny
+      x-passkey: required
       x-audit:
         event: spiffe.domain.updated
       requestBody:
@@ -5940,6 +5968,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: two-person
       x-audit:
         event: legal.hold.released
       responses:
@@ -6159,6 +6188,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: required
       x-audit:
         event: override.started
       requestBody:
@@ -6724,6 +6754,7 @@ paths:
       x-permission: enterprise.retention.write
       x-surface: both
       x-agent: deny
+      x-passkey: two-person
       x-audit:
         event: retention.updated
       requestBody:
@@ -7050,6 +7081,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: two-person
       x-audit:
         event: idp.created
       requestBody:
@@ -7112,6 +7144,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: two-person
       x-audit:
         event: idp.updated
       requestBody:
@@ -7234,6 +7267,7 @@ paths:
       x-permission: enterprise.idps.write
       x-surface: both
       x-agent: deny
+      x-passkey: required
       x-audit:
         event: idp.samlkey.rotated
       responses:
@@ -8378,6 +8412,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: two-person
       x-audit:
         event: org.sso.updated
       requestBody:
@@ -8435,6 +8470,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: required
       x-audit:
         event: enterprise.ipallowlist.updated
       requestBody:
@@ -8662,6 +8698,140 @@ paths:
           $ref: '#/components/responses/ErrorResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/passkey-policy:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: getPasskeyPolicy
+      summary: Get the enterprise's passkey policy
+      description: |
+        Whether admins (enterprise and org owners) must have a passkey, how
+        long they have to add one, and whether the riskiest operations need a
+        second admin (docs/design/passkey-admin-approval.md §4).
+      tags:
+        - passkeys
+      x-permission: enterprise.passkeys.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyPolicy'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updatePasskeyPolicy
+      summary: Change the enterprise's passkey policy
+      description: |
+        The grace counts from when `mode` became `required`. The two-person
+        rule needs `required`. While passkeys are required, tokens can't make
+        the operations that ask for one.
+      tags:
+        - passkeys
+      x-permission: enterprise.passkeys.write
+      x-surface: both
+      x-agent: deny
+      x-passkey: two-person
+      x-audit:
+        event: enterprise.passkeypolicy.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePasskeyPolicy'
+      responses:
+        '200':
+          description: The policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyPolicy'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/passkey-enrolment:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: listPasskeyEnrolment
+      summary: List the admins and their passkeys
+      description: The enterprise's owners and its orgs' owners, and how many passkeys each has.
+      tags:
+        - passkeys
+      x-permission: enterprise.passkeys.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The admins, by login.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyEnrolmentPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/members/{login}/passkeys:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/LoginParam'
+    get:
+      operationId: listMemberPasskeys
+      summary: List a member's passkeys
+      description: Their names and dates, never their keys.
+      tags:
+        - passkeys
+      x-permission: enterprise.passkeys.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The passkeys.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: resetMemberPasskeys
+      summary: Reset a member's passkeys
+      description: |
+        For someone who lost theirs: removes them all, and tells them by
+        email. Needs your own passkey; not for yourself.
+      tags:
+        - passkeys
+      x-permission: enterprise.passkeys.write
+      x-surface: both
+      x-agent: deny
+      x-passkey: required
+      x-audit:
+        event: passkey.reset
+      responses:
+        '200':
+          description: How many were removed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyReset'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/token-policy:
     parameters:
       - $ref: '#/components/parameters/EnterpriseParam'
@@ -8701,6 +8871,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: required
       x-audit:
         event: enterprise.tokenpolicy.updated
       requestBody:
@@ -8892,6 +9063,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: required
       x-audit:
         event: bot.token.created
       requestBody:
@@ -9330,6 +9502,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: required
       x-audit:
         event: org.ipallowlist.updated
       requestBody:
@@ -9392,6 +9565,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-step-up: true
+      x-passkey: required
       x-audit:
         event: org.tokenpolicy.updated
       requestBody:
@@ -27954,6 +28128,312 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /user/passkeys:
+    get:
+      operationId: listUserPasskeys
+      summary: List your passkeys
+      description: |
+        The passkeys you registered in Hagane, a second factor beside your
+        identity provider's sign-in (docs/design/passkey-admin-approval.md),
+        and whether the enterprise requires one of you.
+      tags:
+        - passkeys
+      x-permission: user.passkeys.read
+      x-surface: ui
+      x-agent: deny
+      responses:
+        '200':
+          description: Your passkeys, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyList'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createUserPasskey
+      summary: Add a passkey
+      description: |
+        Finishes a registration (startPasskeyRegistration) with the credential
+        the browser made. At most 10. Adding one when you have one already
+        needs a passkey check, so a stolen session can't add its own. You're
+        told by email.
+      tags:
+        - passkeys
+      x-permission: user.passkeys.write
+      x-surface: ui
+      x-agent: deny
+      x-passkey: required
+      x-audit:
+        event: passkey.registered
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePasskey'
+      responses:
+        '201':
+          description: The passkey.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Passkey'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/passkeys/{passkey_id}:
+    parameters:
+      - $ref: '#/components/parameters/PasskeyIDParam'
+    patch:
+      operationId: updateUserPasskey
+      summary: Rename a passkey
+      tags:
+        - passkeys
+      x-permission: user.passkeys.write
+      x-surface: ui
+      x-agent: deny
+      x-audit:
+        event: passkey.renamed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePasskey'
+      responses:
+        '200':
+          description: The passkey.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Passkey'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteUserPasskey
+      summary: Remove a passkey
+      description: |
+        Needs a passkey check, or a sign-in at your identity provider in the
+        last 15 minutes, for a passkey you lost. You can't remove your last one
+        while the enterprise requires one of you: an owner resets you instead.
+        You're told by email.
+      tags:
+        - passkeys
+      x-permission: user.passkeys.write
+      x-surface: ui
+      x-agent: deny
+      x-passkey: or-step-up
+      x-audit:
+        event: passkey.removed
+      responses:
+        '204':
+          description: Removed.
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/passkey-registrations:
+    post:
+      operationId: startPasskeyRegistration
+      summary: Start adding a passkey
+      description: |
+        The options for navigator.credentials.create: a challenge for this
+        session, good for 5 minutes, and your passkeys to exclude.
+      tags:
+        - passkeys
+      x-permission: user.passkeys.write
+      x-surface: ui
+      x-agent: deny
+      x-audit:
+        event: passkey.registration.started
+      responses:
+        '201':
+          description: The registration.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyRegistration'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/passkey-checks/{check_id}:
+    parameters:
+      - $ref: '#/components/parameters/PasskeyCheckIDParam'
+    get:
+      operationId: getPasskeyCheck
+      summary: Get one of your passkey checks
+      description: Where it is, for a request waiting on a second admin.
+      tags:
+        - passkeys
+      x-permission: user.passkeys.read
+      x-surface: ui
+      x-agent: deny
+      responses:
+        '200':
+          description: The check.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyCheck'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: answerPasskeyCheck
+      summary: Answer a passkey check
+      description: |
+        With the assertion navigator.credentials.get made from the check's
+        options, which must be verified by the user (PIN or biometric). Then
+        repeat the refused request, unchanged, with `Passkey-Check: <id>`,
+        within 5 minutes; or, when the check is two-person, once a second admin
+        has approved it. A wrong answer is audited, and the check stays open
+        until it expires.
+      tags:
+        - passkeys
+      x-permission: user.passkeys.write
+      x-surface: ui
+      x-agent: deny
+      x-audit:
+        event: passkey.check.answered
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnswerPasskeyCheck'
+      responses:
+        '200':
+          description: The check, answered or pending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyCheck'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/passkey-approvals:
+    get:
+      operationId: listPasskeyApprovals
+      summary: List requests waiting on your approval
+      description: |
+        Other admins' requests that need a second admin's passkey (the
+        enterprise's two-person rule), on what you could do yourself: the org's
+        or the enterprise's permission the operation needs.
+      tags:
+        - passkeys
+      x-permission: user.passkeys.read
+      x-surface: ui
+      x-agent: deny
+      responses:
+        '200':
+          description: The requests, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyApprovalPage'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/passkey-approvals/{check_id}/approve:
+    parameters:
+      - $ref: '#/components/parameters/PasskeyCheckIDParam'
+    post:
+      operationId: approvePasskeyApproval
+      summary: Approve another admin's request
+      description: |
+        With your own passkey (this operation's check is bound to the
+        request you approve). Not your own request. The requester then has 15
+        minutes to repeat it.
+      tags:
+        - passkeys
+      x-permission: user.passkeys.write
+      x-surface: ui
+      x-agent: deny
+      x-passkey: required
+      x-audit:
+        event: passkey.approval.approved
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyDecision'
+      responses:
+        '204':
+          description: Approved.
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/passkey-approvals/{check_id}/reject:
+    parameters:
+      - $ref: '#/components/parameters/PasskeyCheckIDParam'
+    post:
+      operationId: rejectPasskeyApproval
+      summary: Reject another admin's request
+      description: The requester is told, with your reason.
+      tags:
+        - passkeys
+      x-permission: user.passkeys.write
+      x-surface: ui
+      x-agent: deny
+      x-audit:
+        event: passkey.approval.rejected
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyDecision'
+      responses:
+        '204':
+          description: Rejected.
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /user/sessions/{session_id}:
     parameters:
       - $ref: '#/components/parameters/SessionIDParam'
@@ -28103,6 +28583,7 @@ components:
             user:notifications: Read your inbox, mark what is in it, and choose what is mailed.
             user:repos: Create your own repositories.
             user:tokens: See and revoke your personal tokens.
+            user:passkeys: See your passkeys and decide other admins' requests (in the browser only).
             approvals: See and decide agent approval requests.
             audit:read: Read the audit logs you may.
             audit:admin: Stream the enterprise's audit log, export it to its bucket, set its retention, and shred a person's trail.
@@ -28196,6 +28677,20 @@ components:
       schema:
         type: string
         pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$
+    PasskeyIDParam:
+      name: passkey_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PasskeyCheckIDParam:
+      name: check_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     EnterpriseParam:
       name: enterprise
       in: path
@@ -39990,7 +40485,7 @@ components:
           description: The request id.
         code:
           type: string
-          description: A stable machine-readable code, e.g. `agent_approval_required`.
+          description: A stable machine-readable code, e.g. `agent_approval_required` or `passkey_required`.
         errors:
           type: array
           items:
@@ -40002,6 +40497,8 @@ components:
           type: string
           format: uuid
           description: 'Set with trust_boundary and agent_fan_out: the approval the agent''s person can give for this one call. Once it is approved, the agent repeats the call, the same, with an Approval-Id header.'
+        passkey:
+          $ref: '#/components/schemas/PasskeyChallenge'
     FieldError:
       type: object
       required:
@@ -48379,6 +48876,317 @@ components:
           type: string
         appealed:
           type: boolean
+    Passkey:
+      type: object
+      required:
+        - id
+        - name
+        - synced
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        synced:
+          type: boolean
+          description: Whether the authenticator may sync it to your other devices (WebAuthn's backup eligible).
+        created_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+          description: When it last answered a check; absent when it hasn't.
+    PasskeyList:
+      type: object
+      required:
+        - items
+        - required
+        - admin
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Passkey'
+        required:
+          type: boolean
+          description: Whether the enterprise requires passkeys of admins.
+        admin:
+          type: boolean
+          description: 'Whether you are one: an enterprise owner or an org owner.'
+        enrol_by:
+          type: string
+          format: date-time
+          description: 'When the enterprise requires you to have a passkey by: set while you have none and it requires one of you.'
+    WebAuthnOptions:
+      type: object
+      additionalProperties: true
+      description: 'WebAuthn''s options, as JSON ({"publicKey": {...}}, binary fields base64url): pass publicKey to navigator.credentials.create or get.'
+    WebAuthnCredential:
+      type: object
+      additionalProperties: true
+      description: 'The PublicKeyCredential the browser made, as JSON (PublicKeyCredential.toJSON(): id, rawId, type and response, binary fields base64url).'
+    PasskeyRegistration:
+      type: object
+      required:
+        - id
+        - options
+        - expires_at
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Give it back with the new passkey.
+        options:
+          $ref: '#/components/schemas/WebAuthnOptions'
+        expires_at:
+          type: string
+          format: date-time
+    CreatePasskey:
+      type: object
+      required:
+        - registration_id
+        - credential
+      properties:
+        registration_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: What to call it; Passkey by default.
+        credential:
+          $ref: '#/components/schemas/WebAuthnCredential'
+    UpdatePasskey:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+          x-go-type-skip-optional-pointer: false
+    PasskeyChallenge:
+      type: object
+      description: 'Set with passkey_required. Either a check to answer (check_id and options: run navigator.credentials.get, post the answer to answerPasskeyCheck, then repeat the request with a Passkey-Check header), or enrol: where to add a passkey first. With neither, a token was refused: do this in the browser.'
+      required:
+        - operation
+      properties:
+        operation:
+          type: string
+          description: The operation that asked.
+        check_id:
+          type: string
+          format: uuid
+        options:
+          $ref: '#/components/schemas/WebAuthnOptions'
+        expires_at:
+          type: string
+          format: date-time
+        enrol:
+          type: string
+          description: Where to add a passkey, such as /settings/passkeys.
+        two_person:
+          type: boolean
+          description: A second admin must approve the request too, once you have answered.
+    PasskeyCheckState:
+      type: string
+      enum:
+        - open
+        - answered
+        - pending
+        - approved
+        - rejected
+        - used
+        - expired
+      x-enum-varnames:
+        - PasskeyCheckOpen
+        - PasskeyCheckAnswered
+        - PasskeyCheckPending
+        - PasskeyCheckApproved
+        - PasskeyCheckRejected
+        - PasskeyCheckUsed
+        - PasskeyCheckExpired
+      description: 'open: waiting for your passkey; answered: repeat the request now; pending: waiting for a second admin; approved: repeat the request now; rejected; used; expired.'
+    PasskeyCheck:
+      type: object
+      required:
+        - id
+        - operation
+        - method
+        - path
+        - state
+        - two_person
+        - expires_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        operation:
+          type: string
+        method:
+          type: string
+        path:
+          type: string
+        state:
+          $ref: '#/components/schemas/PasskeyCheckState'
+        two_person:
+          type: boolean
+        expires_at:
+          type: string
+          format: date-time
+          description: When it must be answered, decided or used by.
+        decided_by:
+          type: string
+          description: The second admin who approved or rejected it.
+        reason:
+          type: string
+          description: Why they rejected it.
+    AnswerPasskeyCheck:
+      type: object
+      required:
+        - credential
+      properties:
+        credential:
+          $ref: '#/components/schemas/WebAuthnCredential'
+    PasskeyApproval:
+      type: object
+      required:
+        - id
+        - requester
+        - operation
+        - method
+        - path
+        - body
+        - requested_at
+        - expires_at
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The requester's check.
+        requester:
+          type: string
+        operation:
+          type: string
+        method:
+          type: string
+        path:
+          type: string
+        body:
+          type: object
+          additionalProperties: true
+          description: The request's body, with fields whose names say secret, password, private or token masked.
+        requested_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+    PasskeyApprovalPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PasskeyApproval'
+    PasskeyDecision:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 1000
+    PasskeyPolicyMode:
+      type: string
+      enum:
+        - 'off'
+        - required
+      x-enum-varnames:
+        - PasskeyPolicyOff
+        - PasskeyPolicyRequired
+    PasskeyPolicy:
+      type: object
+      required:
+        - mode
+        - grace_days
+        - two_person
+      properties:
+        mode:
+          $ref: '#/components/schemas/PasskeyPolicyMode'
+        grace_days:
+          type: integer
+          minimum: 0
+          maximum: 90
+        two_person:
+          type: boolean
+          description: The riskiest operations need a second admin's approval too.
+        required_since:
+          type: string
+          format: date-time
+        enrol_by:
+          type: string
+          format: date-time
+          description: When the grace ends.
+        updated_at:
+          type: string
+          format: date-time
+    UpdatePasskeyPolicy:
+      type: object
+      properties:
+        mode:
+          allOf:
+            - $ref: '#/components/schemas/PasskeyPolicyMode'
+          x-go-type-skip-optional-pointer: false
+        grace_days:
+          type: integer
+          minimum: 0
+          maximum: 90
+          x-go-type-skip-optional-pointer: false
+        two_person:
+          type: boolean
+          x-go-type-skip-optional-pointer: false
+    PasskeyEnrolment:
+      type: object
+      required:
+        - login
+        - enterprise_owner
+        - org_owner
+        - passkeys
+      properties:
+        login:
+          type: string
+        enterprise_owner:
+          type: boolean
+        org_owner:
+          type: integer
+          description: How many orgs they own.
+        passkeys:
+          type: integer
+        last_used_at:
+          type: string
+          format: date-time
+    PasskeyEnrolmentPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PasskeyEnrolment'
+    PasskeyReset:
+      type: object
+      required:
+        - removed
+      properties:
+        removed:
+          type: integer
     SecurityNotice:
       type: object
       required:
@@ -48391,6 +49199,8 @@ components:
         - severity
         - appeal_from
         - appeal_message
+        - passkey_event
+        - actor
       properties:
         id:
           type: string
@@ -48403,7 +49213,8 @@ components:
             - human
             - appeal
             - impersonation
-          description: 'Why you were told: you own the scope, it''s about you, about your agent, an appeal to you, or an admin saw Hagane as you.'
+            - passkey
+          description: 'Why you were told: you own the scope, it''s about you, about your agent, an appeal to you, an admin saw Hagane as you, or your passkeys (or a request waiting on your passkey).'
         at:
           type: string
           format: date-time
@@ -48441,6 +49252,21 @@ components:
             ends_at:
               type: string
               format: date-time
+        passkey_event:
+          type: string
+          enum:
+            - ''
+            - registered
+            - removed
+            - reset
+            - approval
+          description: 'For reason passkey: a passkey of yours was added or removed, an owner reset yours, or another admin''s request waits on your approval.'
+        actor:
+          type: string
+          description: 'Who did it: the owner who reset your passkeys, or who asks for approval.'
+        passkey_check_id:
+          type: string
+          description: 'For approval: the request, a uuid.'
     SecurityAppeal:
       type: object
       required:

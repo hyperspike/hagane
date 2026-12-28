@@ -22,6 +22,7 @@ const all = [
   { name: "user-tokens", label: "API tokens", icon: "code", people: true },
   { name: "user-git", label: "Git over HTTPS", icon: "git-branch", people: true },
   { name: "user-sessions", label: "Sessions", icon: "globe", people: true },
+  { name: "user-passkeys", label: "Passkeys", icon: "passkey-fill", people: true },
   { name: "user-security", label: "Security", icon: "shield", people: true },
   { name: "user-issue-types", label: "Issue types and fields", icon: "issue-opened", people: true },
   { name: "user-saved-replies", label: "Saved replies", icon: "reply", people: true },

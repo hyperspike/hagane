@@ -186,6 +186,40 @@ func SetEnterpriseOwner(ctx context.Context, pool *pgxpool.Pool, enterprise, log
 	})
 }
 
+// ResetPasskeys removes all of a person's passkeys, as the schema owner
+// (`hagane passkeys reset`): for the only owner of an enterprise who lost
+// theirs, whom no other owner can reset. It's audited, and they're told.
+// It returns how many there were.
+func ResetPasskeys(ctx context.Context, pool *pgxpool.Pool, enterprise, login string, at time.Time) (int64, error) {
+	var n int64
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		var eid, pid string
+		err := tx.QueryRow(ctx, `SELECT e.id, p.id FROM enterprises e
+			JOIN principals p ON p.enterprise_id = e.id AND lower(p.login) = lower($2) AND p.kind = 'user' AND p.deleted_at IS NULL
+			WHERE lower(e.slug) = lower($1)`, enterprise, login).Scan(&eid, &pid)
+		if NotFound(err) {
+			return fmt.Errorf("store: enterprise %q has no user %q", enterprise, login)
+		}
+		if err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `DELETE FROM passkeys WHERE principal_id = $1`, pid)
+		if err != nil {
+			return err
+		}
+		n = tag.RowsAffected()
+		if _, err := tx.Exec(ctx, `INSERT INTO security_notices (principal_id, reason, passkey_event, actor_login, at, email)
+			VALUES ($1, 'passkey', 'reset', 'hagane', $2, 'due')`, pid, at); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO audit_log (enterprise_id, at, event, operation, actor_kind, resource, detail)
+			VALUES ($1, $2, 'passkey.reset', 'cli', 'operator', 'principal:' || $3, jsonb_build_object('login', $4::text, 'removed', $5::bigint))`,
+			eid, at, pid, login, n)
+		return err
+	})
+	return n, err
+}
+
 // Open opens a pool that scans timestamptz as UTC (pgx's default is the
 // process's local zone, which would leak into API responses).
 func Open(ctx context.Context, dsn string) (*pgxpool.Pool, error) {

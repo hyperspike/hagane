@@ -10917,6 +10917,42 @@
     }
   },
   {
+    "name": "get_passkey_policy",
+    "title": "Get the enterprise's passkey policy",
+    "description": "Get the enterprise's passkey policy. Whether admins (enterprise and org owners) must have a passkey, how\nlong they have to add one, and whether the riskiest operations need a\nsecond admin (docs/design/passkey-admin-approval.md §4).",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enterprise"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        }
+      },
+      "id": "getPasskeyPolicy",
+      "method": "GET",
+      "path": "/enterprises/{enterprise}/passkey-policy"
+    }
+  },
+  {
     "name": "get_private_vulnerability_reporting",
     "title": "Whether the repo takes private vulnerability reports",
     "description": "Whether the repo takes private vulnerability reports.",
@@ -16877,6 +16913,52 @@
     }
   },
   {
+    "name": "list_member_passkeys",
+    "title": "List a member's passkeys",
+    "description": "List a member's passkeys. Their names and dates, never their keys.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        },
+        "login": {
+          "description": "A user or bot login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enterprise",
+        "login"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        },
+        "login": {
+          "in": "path",
+          "name": "login"
+        }
+      },
+      "id": "listMemberPasskeys",
+      "method": "GET",
+      "path": "/enterprises/{enterprise}/members/{login}/passkeys"
+    }
+  },
+  {
     "name": "list_merge_queue",
     "title": "List a branch's merge queue",
     "description": "List a branch's merge queue. Its entries in order: those being tested (batched, with their\ncandidates), then those waiting.",
@@ -18513,6 +18595,42 @@
       "id": "listPackages",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/packages"
+    }
+  },
+  {
+    "name": "list_passkey_enrolment",
+    "title": "List the admins and their passkeys",
+    "description": "List the admins and their passkeys. The enterprise's owners and its orgs' owners, and how many passkeys each has.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enterprise"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        }
+      },
+      "id": "listPasskeyEnrolment",
+      "method": "GET",
+      "path": "/enterprises/{enterprise}/passkey-enrolment"
     }
   },
   {

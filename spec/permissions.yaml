@@ -469,6 +469,12 @@ permissions:
   enterprise.keys.write:
     resource: enterprise
     description: Set, change, rotate and remove the enterprise's own encryption key. Losing the key for good loses everything it keeps.
+  enterprise.passkeys.read:
+    resource: enterprise
+    description: See the enterprise's passkey policy, which admins have passkeys, and a member's passkeys (never their keys).
+  enterprise.passkeys.write:
+    resource: enterprise
+    description: Require passkeys of admins and turn on the two-person rule, and reset a member's passkeys when they lost theirs.
   enterprise.ratelimits.read:
     resource: enterprise
     description: See the enterprise's rate limits and who is exempt from them.
@@ -568,6 +574,12 @@ permissions:
     description: >-
       Write in the conversations you may, react, edit and delete your messages, and manage the channels you
       manage, join and leave them, and answer invitations. What each conversation allows is still checked.
+  user.passkeys.read:
+    resource: self
+    description: See your passkeys and your passkey checks, and other admins' requests waiting on your approval.
+  user.passkeys.write:
+    resource: self
+    description: Add, rename and remove your passkeys, answer passkey checks, and approve or reject other admins' requests.
   approvals.read:
     resource: self
     description: See approval requests you made (agents) or must decide (humans).
@@ -676,7 +688,7 @@ scopes:
     permissions: [enterprise.bots.read, enterprise.bots.write]
   enterprise:sso:
     permissions: [enterprise.idps.read, enterprise.idps.write, enterprise.ipallowlist.read, enterprise.ipallowlist.write,
-                  enterprise.tokenpolicy.read, enterprise.tokenpolicy.write]
+                  enterprise.tokenpolicy.read, enterprise.tokenpolicy.write, enterprise.passkeys.read, enterprise.passkeys.write]
   org:security:
     permissions: [org.ipallowlist.read, org.ipallowlist.write, org.tokenpolicy.read, org.tokenpolicy.write,
                   org.tokenapprovals.read, org.tokenapprovals.write, org.security.read, org.security.write, org.vulnerabilities.read]
@@ -719,6 +731,8 @@ scopes:
     permissions: [user.repos.create]
   user:tokens:
     permissions: [user.tokens.read, user.tokens.write]
+  user:passkeys:
+    permissions: [user.passkeys.read, user.passkeys.write]
   approvals:
     permissions: [approvals.read, approvals.decide]
   audit:read:
@@ -837,4 +851,5 @@ roles:
                     enterprise.security.read, enterprise.security.write, enterprise.vulnerabilities.read, enterprise.overrides.read, enterprise.overrides.write,
                     enterprise.licence.read, enterprise.keys.read, enterprise.keys.write, enterprise.health.read, enterprise.storage.read, enterprise.storage.write,
                     enterprise.impersonation.read, enterprise.impersonation.write,
-                    enterprise.impersonation.act, enterprise.abuse.read, enterprise.abuse.write]
+                    enterprise.impersonation.act, enterprise.abuse.read, enterprise.abuse.write,
+                    enterprise.passkeys.read, enterprise.passkeys.write]

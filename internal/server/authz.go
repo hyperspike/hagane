@@ -380,6 +380,12 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 		if err := s.stepUp(ctx, meta, operationID); err != nil {
 			return nil, err
 		}
+		// A sensitive operation's passkey check (passkeys.go), once the
+		// caller is known to be allowed it.
+		ctx = withPasskeyRequest(ctx, r, req, meta)
+		if err := s.passkeyGate(ctx, passkeyRequestFrom(ctx), meta.Passkey); err != nil {
+			return nil, err
+		}
 		passedAuthorize(ctx)
 		return f(ctx, w, r, req)
 	}
@@ -501,6 +507,17 @@ func (s *Server) audit(f StrictHandlerFunc, operationID string) StrictHandlerFun
 		var approvedBy string
 		if a, ok := ctx.Value(approvalKey).(*approvalRow); ok {
 			rec.ApprovalID, rec.ApprovedBy, approvedBy = a.ID, a.DecidedBy, a.DecidedByID
+		}
+		// A write a passkey check let through says which, and a
+		// two-person one who approved it.
+		if pr := passkeyRequestFrom(ctx); pr != nil && pr.used != nil {
+			if rec.Detail == nil {
+				rec.Detail = map[string]any{}
+			}
+			rec.Detail["passkey"] = map[string]any{"check": pr.used.check, "passkey": pr.used.passkey}
+			if pr.used.twoPerson {
+				rec.ApprovalID, rec.ApprovedBy, approvedBy = pr.used.check.String(), pr.used.approvedBy, pr.used.byID
+			}
 		}
 		if err := s.record(ctx, rec, approvedBy); err != nil {
 			var p *Problem

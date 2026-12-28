@@ -90,6 +90,8 @@ const ICONS = [
   "project", "table", "project-roadmap", "grabber", "note", "calendar",
   // Pinned issues, saved replies and edit history (D4).
   "pin", "reply",
+  // Passkeys.
+  "passkey-fill",
 ];
 const data = JSON.parse(fs.readFileSync(path.join(root, "node_modules/@primer/octicons/build/data.json"), "utf8"));
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "node_modules/@primer/octicons/package.json"), "utf8"));

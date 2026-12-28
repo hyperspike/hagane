@@ -4752,6 +4752,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/enterprises/{enterprise}/passkey-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the enterprise's passkey policy
+         * @description Whether admins (enterprise and org owners) must have a passkey, how
+         *     long they have to add one, and whether the riskiest operations need a
+         *     second admin (docs/design/passkey-admin-approval.md §4).
+         */
+        get: operations["getPasskeyPolicy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the enterprise's passkey policy
+         * @description The grace counts from when `mode` became `required`. The two-person
+         *     rule needs `required`. While passkeys are required, tokens can't make
+         *     the operations that ask for one.
+         */
+        patch: operations["updatePasskeyPolicy"];
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/passkey-enrolment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the admins and their passkeys
+         * @description The enterprise's owners and its orgs' owners, and how many passkeys each has.
+         */
+        get: operations["listPasskeyEnrolment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/members/{login}/passkeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a member's passkeys
+         * @description Their names and dates, never their keys.
+         */
+        get: operations["listMemberPasskeys"];
+        put?: never;
+        post?: never;
+        /**
+         * Reset a member's passkeys
+         * @description For someone who lost theirs: removes them all, and tells them by
+         *     email. Needs your own passkey; not for yourself.
+         */
+        delete: operations["resetMemberPasskeys"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enterprises/{enterprise}/token-policy": {
         parameters: {
             query?: never;
@@ -15814,6 +15898,181 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/user/passkeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your passkeys
+         * @description The passkeys you registered in Hagane, a second factor beside your
+         *     identity provider's sign-in (docs/design/passkey-admin-approval.md),
+         *     and whether the enterprise requires one of you.
+         */
+        get: operations["listUserPasskeys"];
+        put?: never;
+        /**
+         * Add a passkey
+         * @description Finishes a registration (startPasskeyRegistration) with the credential
+         *     the browser made. At most 10. Adding one when you have one already
+         *     needs a passkey check, so a stolen session can't add its own. You're
+         *     told by email.
+         */
+        post: operations["createUserPasskey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/passkeys/{passkey_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                passkey_id: components["parameters"]["PasskeyIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a passkey
+         * @description Needs a passkey check, or a sign-in at your identity provider in the
+         *     last 15 minutes, for a passkey you lost. You can't remove your last one
+         *     while the enterprise requires one of you: an owner resets you instead.
+         *     You're told by email.
+         */
+        delete: operations["deleteUserPasskey"];
+        options?: never;
+        head?: never;
+        /** Rename a passkey */
+        patch: operations["updateUserPasskey"];
+        trace?: never;
+    };
+    "/user/passkey-registrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start adding a passkey
+         * @description The options for navigator.credentials.create: a challenge for this
+         *     session, good for 5 minutes, and your passkeys to exclude.
+         */
+        post: operations["startPasskeyRegistration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/passkey-checks/{check_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                check_id: components["parameters"]["PasskeyCheckIDParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get one of your passkey checks
+         * @description Where it is, for a request waiting on a second admin.
+         */
+        get: operations["getPasskeyCheck"];
+        put?: never;
+        /**
+         * Answer a passkey check
+         * @description With the assertion navigator.credentials.get made from the check's
+         *     options, which must be verified by the user (PIN or biometric). Then
+         *     repeat the refused request, unchanged, with `Passkey-Check: <id>`,
+         *     within 5 minutes; or, when the check is two-person, once a second admin
+         *     has approved it. A wrong answer is audited, and the check stays open
+         *     until it expires.
+         */
+        post: operations["answerPasskeyCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/passkey-approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List requests waiting on your approval
+         * @description Other admins' requests that need a second admin's passkey (the
+         *     enterprise's two-person rule), on what you could do yourself: the org's
+         *     or the enterprise's permission the operation needs.
+         */
+        get: operations["listPasskeyApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/passkey-approvals/{check_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                check_id: components["parameters"]["PasskeyCheckIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve another admin's request
+         * @description With your own passkey (this operation's check is bound to the
+         *     request you approve). Not your own request. The requester then has 15
+         *     minutes to repeat it.
+         */
+        post: operations["approvePasskeyApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/passkey-approvals/{check_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                check_id: components["parameters"]["PasskeyCheckIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject another admin's request
+         * @description The requester is told, with your reason.
+         */
+        post: operations["rejectPasskeyApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/user/sessions/{session_id}": {
         parameters: {
             query?: never;
@@ -20745,7 +21004,7 @@ export interface components {
             detail?: string;
             /** @description The request id. */
             instance?: string;
-            /** @description A stable machine-readable code, e.g. `agent_approval_required`. */
+            /** @description A stable machine-readable code, e.g. `agent_approval_required` or `passkey_required`. */
             code?: string;
             errors?: components["schemas"]["FieldError"][];
             /** @description Set with sso_required: where to sign in, such as /login/acme-okta; and with step_up_required: where to sign in again, such as /login/acme-okta/step-up. A client adds its own return_to. */
@@ -20755,6 +21014,7 @@ export interface components {
              * @description Set with trust_boundary and agent_fan_out: the approval the agent's person can give for this one call. Once it is approved, the agent repeats the call, the same, with an Approval-Id header.
              */
             approval_id?: string;
+            passkey?: components["schemas"]["PasskeyChallenge"];
         };
         FieldError: {
             field: string;
@@ -24634,14 +24894,170 @@ export interface components {
             reason: string;
             appealed: boolean;
         };
+        Passkey: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description Whether the authenticator may sync it to your other devices (WebAuthn's backup eligible). */
+            synced: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When it last answered a check; absent when it hasn't.
+             */
+            last_used_at?: string;
+        };
+        PasskeyList: {
+            items: components["schemas"]["Passkey"][];
+            /** @description Whether the enterprise requires passkeys of admins. */
+            required: boolean;
+            /** @description Whether you are one: an enterprise owner or an org owner. */
+            admin: boolean;
+            /**
+             * Format: date-time
+             * @description When the enterprise requires you to have a passkey by: set while you have none and it requires one of you.
+             */
+            enrol_by?: string;
+        };
+        /** @description WebAuthn's options, as JSON ({"publicKey": {...}}, binary fields base64url): pass publicKey to navigator.credentials.create or get. */
+        WebAuthnOptions: {
+            [key: string]: unknown;
+        };
+        /** @description The PublicKeyCredential the browser made, as JSON (PublicKeyCredential.toJSON(): id, rawId, type and response, binary fields base64url). */
+        WebAuthnCredential: {
+            [key: string]: unknown;
+        };
+        PasskeyRegistration: {
+            /**
+             * Format: uuid
+             * @description Give it back with the new passkey.
+             */
+            id: string;
+            options: components["schemas"]["WebAuthnOptions"];
+            /** Format: date-time */
+            expires_at: string;
+        };
+        CreatePasskey: {
+            /** Format: uuid */
+            registration_id: string;
+            /** @description What to call it; Passkey by default. */
+            name?: string;
+            credential: components["schemas"]["WebAuthnCredential"];
+        };
+        UpdatePasskey: {
+            name?: string;
+        };
+        /** @description Set with passkey_required. Either a check to answer (check_id and options: run navigator.credentials.get, post the answer to answerPasskeyCheck, then repeat the request with a Passkey-Check header), or enrol: where to add a passkey first. With neither, a token was refused: do this in the browser. */
+        PasskeyChallenge: {
+            /** @description The operation that asked. */
+            operation: string;
+            /** Format: uuid */
+            check_id?: string;
+            options?: components["schemas"]["WebAuthnOptions"];
+            /** Format: date-time */
+            expires_at?: string;
+            /** @description Where to add a passkey, such as /settings/passkeys. */
+            enrol?: string;
+            /** @description A second admin must approve the request too, once you have answered. */
+            two_person?: boolean;
+        };
+        /**
+         * @description open: waiting for your passkey; answered: repeat the request now; pending: waiting for a second admin; approved: repeat the request now; rejected; used; expired.
+         * @enum {string}
+         */
+        PasskeyCheckState: "open" | "answered" | "pending" | "approved" | "rejected" | "used" | "expired";
+        PasskeyCheck: {
+            /** Format: uuid */
+            id: string;
+            operation: string;
+            method: string;
+            path: string;
+            state: components["schemas"]["PasskeyCheckState"];
+            two_person: boolean;
+            /**
+             * Format: date-time
+             * @description When it must be answered, decided or used by.
+             */
+            expires_at: string;
+            /** @description The second admin who approved or rejected it. */
+            decided_by?: string;
+            /** @description Why they rejected it. */
+            reason?: string;
+        };
+        AnswerPasskeyCheck: {
+            credential: components["schemas"]["WebAuthnCredential"];
+        };
+        PasskeyApproval: {
+            /**
+             * Format: uuid
+             * @description The requester's check.
+             */
+            id: string;
+            requester: string;
+            operation: string;
+            method: string;
+            path: string;
+            /** @description The request's body, with fields whose names say secret, password, private or token masked. */
+            body: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            requested_at: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        PasskeyApprovalPage: {
+            items: components["schemas"]["PasskeyApproval"][];
+        };
+        PasskeyDecision: {
+            reason?: string;
+        };
+        /** @enum {string} */
+        PasskeyPolicyMode: "off" | "required";
+        PasskeyPolicy: {
+            mode: components["schemas"]["PasskeyPolicyMode"];
+            grace_days: number;
+            /** @description The riskiest operations need a second admin's approval too. */
+            two_person: boolean;
+            /** Format: date-time */
+            required_since?: string;
+            /**
+             * Format: date-time
+             * @description When the grace ends.
+             */
+            enrol_by?: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        UpdatePasskeyPolicy: {
+            mode?: components["schemas"]["PasskeyPolicyMode"];
+            grace_days?: number;
+            two_person?: boolean;
+        };
+        PasskeyEnrolment: {
+            login: string;
+            enterprise_owner: boolean;
+            /** @description How many orgs they own. */
+            org_owner: number;
+            passkeys: number;
+            /** Format: date-time */
+            last_used_at?: string;
+        };
+        PasskeyEnrolmentPage: {
+            items: components["schemas"]["PasskeyEnrolment"][];
+        };
+        PasskeyReset: {
+            removed: number;
+        };
         SecurityNotice: {
             /** Format: uuid */
             id: string;
             /**
-             * @description Why you were told: you own the scope, it's about you, about your agent, an appeal to you, or an admin saw Hagane as you.
+             * @description Why you were told: you own the scope, it's about you, about your agent, an appeal to you, an admin saw Hagane as you, or your passkeys (or a request waiting on your passkey).
              * @enum {string}
              */
-            reason: "owner" | "subject" | "human" | "appeal" | "impersonation";
+            reason: "owner" | "subject" | "human" | "appeal" | "impersonation" | "passkey";
             /** Format: date-time */
             at: string;
             read: boolean;
@@ -24660,6 +25076,15 @@ export interface components {
                 /** Format: date-time */
                 ends_at: string;
             };
+            /**
+             * @description For reason passkey: a passkey of yours was added or removed, an owner reset yours, or another admin's request waits on your approval.
+             * @enum {string}
+             */
+            passkey_event: "" | "registered" | "removed" | "reset" | "approval";
+            /** @description Who did it: the owner who reset your passkeys, or who asks for approval. */
+            actor: string;
+            /** @description For approval: the request, a uuid. */
+            passkey_check_id?: string;
         };
         SecurityAppeal: {
             message: string;
@@ -26674,6 +27099,8 @@ export interface components {
         TeamParam: string;
         /** @description A user or bot login. */
         LoginParam: string;
+        PasskeyIDParam: string;
+        PasskeyCheckIDParam: string;
         /** @description The enterprise's slug. */
         EnterpriseParam: string;
         RoleLevelParam: components["schemas"]["RoleLevel"];
@@ -34698,6 +35125,141 @@ export interface operations {
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ErrorResponse"];
             422: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getPasskeyPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The policy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyPolicy"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updatePasskeyPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePasskeyPolicy"];
+            };
+        };
+        responses: {
+            /** @description The policy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyPolicy"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listPasskeyEnrolment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The admins, by login. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyEnrolmentPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listMemberPasskeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The passkeys. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    resetMemberPasskeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many were removed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyReset"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };
@@ -52470,6 +53032,269 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Signed out. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listUserPasskeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your passkeys, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyList"];
+                };
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createUserPasskey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePasskey"];
+            };
+        };
+        responses: {
+            /** @description The passkey. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Passkey"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteUserPasskey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                passkey_id: components["parameters"]["PasskeyIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateUserPasskey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                passkey_id: components["parameters"]["PasskeyIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePasskey"];
+            };
+        };
+        responses: {
+            /** @description The passkey. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Passkey"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    startPasskeyRegistration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The registration. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyRegistration"];
+                };
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getPasskeyCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                check_id: components["parameters"]["PasskeyCheckIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The check. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyCheck"];
+                };
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    answerPasskeyCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                check_id: components["parameters"]["PasskeyCheckIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerPasskeyCheck"];
+            };
+        };
+        responses: {
+            /** @description The check, answered or pending. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyCheck"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listPasskeyApprovals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requests, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyApprovalPage"];
+                };
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    approvePasskeyApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                check_id: components["parameters"]["PasskeyCheckIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PasskeyDecision"];
+            };
+        };
+        responses: {
+            /** @description Approved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    rejectPasskeyApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                check_id: components["parameters"]["PasskeyCheckIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PasskeyDecision"];
+            };
+        };
+        responses: {
+            /** @description Rejected. */
             204: {
                 headers: {
                     [name: string]: unknown;

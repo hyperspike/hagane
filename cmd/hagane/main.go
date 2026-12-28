@@ -65,6 +65,9 @@
 //	                 make an enterprise, as the schema owner: a new install's
 //	                 first step; again for one that exists changes nothing
 //	hagane enterprise-owner <enterprise> <login> [-remove]
+//	hagane passkeys reset <enterprise> <login>
+//	                 remove all of a person's passkeys, as the schema owner,
+//	                 for the only owner who lost theirs; they're told
 //	hagane ip-allowlist disable <enterprise> [<org>]
 //	                 make a user an owner of its enterprise (who manages the
 //	                 enterprise's custom roles), or no longer one, as the
@@ -430,7 +433,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: hagane notices | licence install <file> | licence status | support bundle | airgap check | migrate | setup-roles ... | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | enterprise create <slug> | idp add <slug> ... | idp secret <slug> ... | idp set <slug> ... | secrets keygen <file> | kms status | maintenance on|off|status [--json] | upgrade check|plan | enterprise-owner <enterprise> <login> | ip-allowlist disable <enterprise> [<org>] | graph create-login ... | graph add-model ...")
+		fmt.Fprintln(os.Stderr, "usage: hagane notices | licence install <file> | licence status | support bundle | airgap check | migrate | setup-roles ... | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | enterprise create <slug> | idp add <slug> ... | idp secret <slug> ... | idp set <slug> ... | secrets keygen <file> | kms status | maintenance on|off|status [--json] | upgrade check|plan | enterprise-owner <enterprise> <login> | passkeys reset <enterprise> <login> | ip-allowlist disable <enterprise> [<org>] | graph create-login ... | graph add-model ...")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -472,6 +475,8 @@ func main() {
 		err = enterpriseCmd(ctx, os.Args[2:], os.Stdout)
 	case "ip-allowlist":
 		err = ipAllowlistCmd(ctx, os.Args[2:])
+	case "passkeys":
+		err = passkeysCmd(ctx, os.Args[2:])
 	case "secrets":
 		err = secretsCmd(ctx, os.Args[2:])
 	case "kms":
@@ -1724,6 +1729,29 @@ func enterpriseOwner(ctx context.Context, args []string) error {
 		return err
 	}
 	slog.Info("enterprise owners changed", "enterprise", args[0], "login", args[1], "owner", !*remove)
+	return nil
+}
+
+// passkeysCmd is `hagane passkeys reset <enterprise> <login>`
+// (docs/design/passkey-admin-approval.md §5).
+func passkeysCmd(ctx context.Context, args []string) error {
+	if len(args) != 3 || args[0] != "reset" {
+		return errors.New("usage: hagane passkeys reset <enterprise> <login>")
+	}
+	dsn, err := env("HAGANE_MIGRATE_DATABASE_URL")
+	if err != nil {
+		return err
+	}
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	n, err := store.ResetPasskeys(ctx, pool, args[1], args[2], time.Now().UTC())
+	if err != nil {
+		return err
+	}
+	slog.Info("passkeys reset", "enterprise", args[1], "login", args[2], "removed", n)
 	return nil
 }
 

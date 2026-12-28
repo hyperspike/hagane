@@ -139,6 +139,17 @@ tags:
       service identity the org's owners manage; an agent acts for the human
       who created it and can never do more than they can. Agents can't
       create or manage either.
+  - name: passkeys
+    description: |
+      Passkeys as a second factor for admins, beside the identity
+      provider's sign-in (docs/design/passkey-admin-approval.md). An
+      operation marked `x-passkey` answers a session 403 `passkey_required`
+      with a check (`passkey.check_id` and WebAuthn options); answer it
+      with answerPasskeyCheck, then repeat the request unchanged with
+      `Passkey-Check: <check_id>`. A check is bound to the request, the
+      session and a challenge, lasts 5 minutes and is used once. With the
+      enterprise's two-person rule, the riskiest operations wait for a
+      second admin to approve the check with their own passkey.
   - name: approvals
     description: |
       Human approval of agent operations marked `x-agent: approve`. The agent's
@@ -539,6 +550,12 @@ paths:
     $ref: paths/enterprise-keys.yaml
   /enterprises/{enterprise}/keys/rotate:
     $ref: paths/enterprise-keys-rotate.yaml
+  /enterprises/{enterprise}/passkey-policy:
+    $ref: paths/enterprise-passkey-policy.yaml
+  /enterprises/{enterprise}/passkey-enrolment:
+    $ref: paths/enterprise-passkey-enrolment.yaml
+  /enterprises/{enterprise}/members/{login}/passkeys:
+    $ref: paths/enterprise-member-passkeys.yaml
   /enterprises/{enterprise}/token-policy:
     $ref: paths/enterprise-token-policy.yaml
   /enterprises/{enterprise}/bots:
@@ -1359,6 +1376,20 @@ paths:
     $ref: paths/user-token.yaml
   /user/sessions:
     $ref: paths/user-sessions.yaml
+  /user/passkeys:
+    $ref: paths/user-passkeys.yaml
+  /user/passkeys/{passkey_id}:
+    $ref: paths/user-passkey.yaml
+  /user/passkey-registrations:
+    $ref: paths/user-passkey-registrations.yaml
+  /user/passkey-checks/{check_id}:
+    $ref: paths/user-passkey-check.yaml
+  /user/passkey-approvals:
+    $ref: paths/user-passkey-approvals.yaml
+  /user/passkey-approvals/{check_id}/approve:
+    $ref: paths/user-passkey-approval-approve.yaml
+  /user/passkey-approvals/{check_id}/reject:
+    $ref: paths/user-passkey-approval-reject.yaml
   /user/sessions/{session_id}:
     $ref: paths/user-session.yaml
   /approvals/{approval_id}:
@@ -1407,6 +1438,7 @@ components:
             user:notifications: Read your inbox, mark what is in it, and choose what is mailed.
             user:repos: Create your own repositories.
             user:tokens: See and revoke your personal tokens.
+            user:passkeys: See your passkeys and decide other admins' requests (in the browser only).
             approvals: See and decide agent approval requests.
             audit:read: Read the audit logs you may.
             audit:admin: Stream the enterprise's audit log, export it to its bucket, set its retention, and shred a person's trail.
@@ -1490,6 +1522,16 @@ components:
       required: true
       description: A user or bot login.
       schema: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'}
+    PasskeyIDParam:
+      name: passkey_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    PasskeyCheckIDParam:
+      name: check_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
     EnterpriseParam:
       name: enterprise
       in: path
@@ -3752,6 +3794,46 @@ components:
       $ref: components/security.yaml#/MySecurity
     MyFreeze:
       $ref: components/security.yaml#/MyFreeze
+    Passkey:
+      $ref: components/passkeys.yaml#/Passkey
+    PasskeyList:
+      $ref: components/passkeys.yaml#/PasskeyList
+    WebAuthnOptions:
+      $ref: components/passkeys.yaml#/WebAuthnOptions
+    WebAuthnCredential:
+      $ref: components/passkeys.yaml#/WebAuthnCredential
+    PasskeyRegistration:
+      $ref: components/passkeys.yaml#/PasskeyRegistration
+    CreatePasskey:
+      $ref: components/passkeys.yaml#/CreatePasskey
+    UpdatePasskey:
+      $ref: components/passkeys.yaml#/UpdatePasskey
+    PasskeyChallenge:
+      $ref: components/passkeys.yaml#/PasskeyChallenge
+    PasskeyCheckState:
+      $ref: components/passkeys.yaml#/PasskeyCheckState
+    PasskeyCheck:
+      $ref: components/passkeys.yaml#/PasskeyCheck
+    AnswerPasskeyCheck:
+      $ref: components/passkeys.yaml#/AnswerPasskeyCheck
+    PasskeyApproval:
+      $ref: components/passkeys.yaml#/PasskeyApproval
+    PasskeyApprovalPage:
+      $ref: components/passkeys.yaml#/PasskeyApprovalPage
+    PasskeyDecision:
+      $ref: components/passkeys.yaml#/PasskeyDecision
+    PasskeyPolicyMode:
+      $ref: components/passkeys.yaml#/PasskeyPolicyMode
+    PasskeyPolicy:
+      $ref: components/passkeys.yaml#/PasskeyPolicy
+    UpdatePasskeyPolicy:
+      $ref: components/passkeys.yaml#/UpdatePasskeyPolicy
+    PasskeyEnrolment:
+      $ref: components/passkeys.yaml#/PasskeyEnrolment
+    PasskeyEnrolmentPage:
+      $ref: components/passkeys.yaml#/PasskeyEnrolmentPage
+    PasskeyReset:
+      $ref: components/passkeys.yaml#/PasskeyReset
     SecurityNotice:
       $ref: components/security.yaml#/SecurityNotice
     SecurityAppeal:

@@ -4,6 +4,7 @@ import AppHeader from "@/components/AppHeader.vue";
 import LicenceBanner from "@/components/licence/LicenceBanner.vue";
 import MaintenanceBanner from "@/components/MaintenanceBanner.vue";
 import ImpersonationBanner from "@/components/moderation/ImpersonationBanner.vue";
+import PasskeyDialog from "@/components/PasskeyDialog.vue";
 import StepUpDialog from "@/components/StepUpDialog.vue";
 import { t } from "@/lib/i18n";
 </script>
@@ -19,6 +20,7 @@ import { t } from "@/lib/i18n";
     <RouterView />
   </main>
   <AppFooter />
+  <PasskeyDialog />
 </template>
 
 <style scoped>

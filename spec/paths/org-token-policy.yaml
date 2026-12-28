@@ -31,6 +31,7 @@ put:
   x-surface: both
   x-agent: deny
   x-step-up: true
+  x-passkey: required
   x-audit: {event: org.tokenpolicy.updated}
   requestBody:
     required: true

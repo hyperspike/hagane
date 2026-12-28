@@ -1,0 +1,20 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/PasskeyCheckIDParam'
+post:
+  operationId: rejectPasskeyApproval
+  summary: Reject another admin's request
+  description: The requester is told, with your reason.
+  tags: [passkeys]
+  x-permission: user.passkeys.write
+  x-surface: ui
+  x-agent: deny
+  x-audit: {event: passkey.approval.rejected}
+  requestBody:
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/PasskeyDecision'}
+  responses:
+    '204': {description: Rejected.}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

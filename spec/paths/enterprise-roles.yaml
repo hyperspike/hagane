@@ -33,6 +33,7 @@ post:
   x-permission: enterprise.roles.write
   x-surface: both
   x-agent: deny
+  x-passkey: required
   x-audit: {event: role.created}
   requestBody:
     required: true

@@ -29,6 +29,7 @@ post:
   x-surface: both
   x-agent: deny
   x-step-up: true
+  x-passkey: two-person
   x-audit: {event: idp.created}
   requestBody:
     required: true

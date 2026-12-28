@@ -26,6 +26,7 @@ put:
   x-permission: enterprise.retention.write
   x-surface: both
   x-agent: deny
+  x-passkey: two-person
   x-audit: {event: retention.updated}
   requestBody:
     required: true

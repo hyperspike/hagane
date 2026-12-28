@@ -84,6 +84,8 @@ type Server struct {
 	planningFrom func(ctx context.Context, repo uuid.UUID, branch string) (*GraphPlanning, error)
 	// baseURL is Hagane's own URL, to know references written as one.
 	baseURL             string
+	// passkeyRP is the WebAuthn relying party, from baseURL (passkeys.go).
+	passkeyRP passkeyRP
 	blobs               blobstore.Store
 	attachmentQuota     int64
 	chatAttachmentQuota int64

@@ -1,0 +1,24 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/PasskeyCheckIDParam'
+post:
+  operationId: approvePasskeyApproval
+  summary: Approve another admin's request
+  description: |
+    With your own passkey (this operation's check is bound to the
+    request you approve). Not your own request. The requester then has 15
+    minutes to repeat it.
+  tags: [passkeys]
+  x-permission: user.passkeys.write
+  x-surface: ui
+  x-agent: deny
+  x-passkey: required
+  x-audit: {event: passkey.approval.approved}
+  requestBody:
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/PasskeyDecision'}
+  responses:
+    '204': {description: Approved.}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

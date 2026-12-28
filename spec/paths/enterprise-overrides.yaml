@@ -41,6 +41,7 @@ post:
   x-surface: both
   x-agent: deny
   x-step-up: true
+  x-passkey: required
   x-audit: {event: override.started}
   requestBody:
     required: true

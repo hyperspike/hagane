@@ -23,6 +23,7 @@ patch:
   x-permission: enterprise.spiffe.write
   x-surface: both
   x-agent: deny
+  x-passkey: required
   x-audit: {event: spiffe.domain.updated}
   requestBody:
     required: true

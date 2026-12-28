@@ -2110,6 +2110,55 @@ type PackageUpstream struct {
 	Blocked   []string
 }
 
+type Passkey struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	PrincipalID  uuid.UUID
+	Name         string
+	CredentialID []byte
+	Record       []byte
+	Synced       bool
+	CreatedAt    time.Time
+	LastUsedAt   *time.Time
+}
+
+type PasskeyCheck struct {
+	ID             uuid.UUID
+	EnterpriseID   uuid.UUID
+	PrincipalID    uuid.UUID
+	CredentialID   uuid.UUID
+	Kind           string
+	Operation      string
+	Method         string
+	Path           string
+	RequestDigest  string
+	Body           []byte
+	Permission     string
+	ResourceKind   string
+	ResourceID     *uuid.UUID
+	SessionData    []byte
+	TwoPerson      bool
+	State          string
+	CreatedAt      time.Time
+	ExpiresAt      time.Time
+	AnsweredAt     *time.Time
+	PasskeyID      *uuid.UUID
+	DecidedBy      *uuid.UUID
+	DecidedAt      *time.Time
+	DecidedPasskey *uuid.UUID
+	Reason         string
+	UsedAt         *time.Time
+}
+
+type PasskeyPolicy struct {
+	EnterpriseID  uuid.UUID
+	Mode          string
+	GraceDays     int32
+	TwoPerson     bool
+	RequiredSince *time.Time
+	UpdatedAt     time.Time
+}
+
 type PkgFile struct {
 	VersionID   uuid.UUID
 	PackageID   uuid.UUID
@@ -2974,6 +3023,9 @@ type SecurityNotice struct {
 	ReadAt          *time.Time
 	Email           string
 	ImpersonationID *uuid.UUID
+	PasskeyEvent    string
+	ActorLogin      string
+	PasskeyCheckID  *uuid.UUID
 }
 
 type SecurityRule struct {

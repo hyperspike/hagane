@@ -3213,6 +3213,57 @@ func (e PackageUpstreamFormat) Valid() bool {
 	}
 }
 
+// Defines values for PasskeyCheckState.
+const (
+	PasskeyCheckAnswered PasskeyCheckState = "answered"
+	PasskeyCheckApproved PasskeyCheckState = "approved"
+	PasskeyCheckExpired  PasskeyCheckState = "expired"
+	PasskeyCheckOpen     PasskeyCheckState = "open"
+	PasskeyCheckPending  PasskeyCheckState = "pending"
+	PasskeyCheckRejected PasskeyCheckState = "rejected"
+	PasskeyCheckUsed     PasskeyCheckState = "used"
+)
+
+// Valid indicates whether the value is a known member of the PasskeyCheckState enum.
+func (e PasskeyCheckState) Valid() bool {
+	switch e {
+	case PasskeyCheckAnswered:
+		return true
+	case PasskeyCheckApproved:
+		return true
+	case PasskeyCheckExpired:
+		return true
+	case PasskeyCheckOpen:
+		return true
+	case PasskeyCheckPending:
+		return true
+	case PasskeyCheckRejected:
+		return true
+	case PasskeyCheckUsed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PasskeyPolicyMode.
+const (
+	PasskeyPolicyOff      PasskeyPolicyMode = "off"
+	PasskeyPolicyRequired PasskeyPolicyMode = "required"
+)
+
+// Valid indicates whether the value is a known member of the PasskeyPolicyMode enum.
+func (e PasskeyPolicyMode) Valid() bool {
+	switch e {
+	case PasskeyPolicyOff:
+		return true
+	case PasskeyPolicyRequired:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PrincipalRefKind.
 const (
 	PrincipalRefKindAgent PrincipalRefKind = "agent"
@@ -4368,12 +4419,40 @@ func (e SecurityFindingState) Valid() bool {
 	}
 }
 
+// Defines values for SecurityNoticePasskeyEvent.
+const (
+	SecurityNoticePasskeyEventApproval   SecurityNoticePasskeyEvent = "approval"
+	SecurityNoticePasskeyEventEmpty      SecurityNoticePasskeyEvent = ""
+	SecurityNoticePasskeyEventRegistered SecurityNoticePasskeyEvent = "registered"
+	SecurityNoticePasskeyEventRemoved    SecurityNoticePasskeyEvent = "removed"
+	SecurityNoticePasskeyEventReset      SecurityNoticePasskeyEvent = "reset"
+)
+
+// Valid indicates whether the value is a known member of the SecurityNoticePasskeyEvent enum.
+func (e SecurityNoticePasskeyEvent) Valid() bool {
+	switch e {
+	case SecurityNoticePasskeyEventApproval:
+		return true
+	case SecurityNoticePasskeyEventEmpty:
+		return true
+	case SecurityNoticePasskeyEventRegistered:
+		return true
+	case SecurityNoticePasskeyEventRemoved:
+		return true
+	case SecurityNoticePasskeyEventReset:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SecurityNoticeReason.
 const (
 	SecurityNoticeReasonAppeal        SecurityNoticeReason = "appeal"
 	SecurityNoticeReasonHuman         SecurityNoticeReason = "human"
 	SecurityNoticeReasonImpersonation SecurityNoticeReason = "impersonation"
 	SecurityNoticeReasonOwner         SecurityNoticeReason = "owner"
+	SecurityNoticeReasonPasskey       SecurityNoticeReason = "passkey"
 	SecurityNoticeReasonSubject       SecurityNoticeReason = "subject"
 )
 
@@ -4387,6 +4466,8 @@ func (e SecurityNoticeReason) Valid() bool {
 	case SecurityNoticeReasonImpersonation:
 		return true
 	case SecurityNoticeReasonOwner:
+		return true
+	case SecurityNoticeReasonPasskey:
 		return true
 	case SecurityNoticeReasonSubject:
 		return true
@@ -8267,6 +8348,12 @@ type AnswerDirectInvitation struct {
 	Accept bool `json:"accept"`
 }
 
+// AnswerPasskeyCheck defines model for AnswerPasskeyCheck.
+type AnswerPasskeyCheck struct {
+	// Credential The PublicKeyCredential the browser made, as JSON (PublicKeyCredential.toJSON(): id, rawId, type and response, binary fields base64url).
+	Credential WebAuthnCredential `json:"credential"`
+}
+
 // AnswerProtectionRule defines model for AnswerProtectionRule.
 type AnswerProtectionRule struct {
 	Comment *string `json:"comment,omitempty"`
@@ -10437,6 +10524,16 @@ type CreateOrganization struct {
 
 	// Name The display name.
 	Name *string `json:"name,omitempty"`
+}
+
+// CreatePasskey defines model for CreatePasskey.
+type CreatePasskey struct {
+	// Credential The PublicKeyCredential the browser made, as JSON (PublicKeyCredential.toJSON(): id, rawId, type and response, binary fields base64url).
+	Credential WebAuthnCredential `json:"credential"`
+
+	// Name What to call it; Passkey by default.
+	Name           *string            `json:"name,omitempty"`
+	RegistrationId openapi_types.UUID `json:"registration_id"`
 }
 
 // CreateProject defines model for CreateProject.
@@ -15618,6 +15715,146 @@ type PackageVersionPage struct {
 	NextCursor *string          `json:"next_cursor"`
 }
 
+// Passkey defines model for Passkey.
+type Passkey struct {
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// LastUsedAt When it last answered a check; absent when it hasn't.
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+	Name       string     `json:"name"`
+
+	// Synced Whether the authenticator may sync it to your other devices (WebAuthn's backup eligible).
+	Synced bool `json:"synced"`
+}
+
+// PasskeyApproval defines model for PasskeyApproval.
+type PasskeyApproval struct {
+	// Body The request's body, with fields whose names say secret, password, private or token masked.
+	Body      map[string]any `json:"body"`
+	ExpiresAt time.Time      `json:"expires_at"`
+
+	// Id The requester's check.
+	Id          openapi_types.UUID `json:"id"`
+	Method      string             `json:"method"`
+	Operation   string             `json:"operation"`
+	Path        string             `json:"path"`
+	RequestedAt time.Time          `json:"requested_at"`
+	Requester   string             `json:"requester"`
+}
+
+// PasskeyApprovalPage defines model for PasskeyApprovalPage.
+type PasskeyApprovalPage struct {
+	Items []PasskeyApproval `json:"items"`
+}
+
+// PasskeyChallenge Set with passkey_required. Either a check to answer (check_id and options: run navigator.credentials.get, post the answer to answerPasskeyCheck, then repeat the request with a Passkey-Check header), or enrol: where to add a passkey first. With neither, a token was refused: do this in the browser.
+type PasskeyChallenge struct {
+	CheckId *openapi_types.UUID `json:"check_id,omitempty"`
+
+	// Enrol Where to add a passkey, such as /settings/passkeys.
+	Enrol     *string    `json:"enrol,omitempty"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+
+	// Operation The operation that asked.
+	Operation string `json:"operation"`
+
+	// Options WebAuthn's options, as JSON ({"publicKey": {...}}, binary fields base64url): pass publicKey to navigator.credentials.create or get.
+	Options *WebAuthnOptions `json:"options,omitempty"`
+
+	// TwoPerson A second admin must approve the request too, once you have answered.
+	TwoPerson *bool `json:"two_person,omitempty"`
+}
+
+// PasskeyCheck defines model for PasskeyCheck.
+type PasskeyCheck struct {
+	// DecidedBy The second admin who approved or rejected it.
+	DecidedBy *string `json:"decided_by,omitempty"`
+
+	// ExpiresAt When it must be answered, decided or used by.
+	ExpiresAt time.Time          `json:"expires_at"`
+	Id        openapi_types.UUID `json:"id"`
+	Method    string             `json:"method"`
+	Operation string             `json:"operation"`
+	Path      string             `json:"path"`
+
+	// Reason Why they rejected it.
+	Reason *string `json:"reason,omitempty"`
+
+	// State open: waiting for your passkey; answered: repeat the request now; pending: waiting for a second admin; approved: repeat the request now; rejected; used; expired.
+	State     PasskeyCheckState `json:"state"`
+	TwoPerson bool              `json:"two_person"`
+}
+
+// PasskeyCheckState open: waiting for your passkey; answered: repeat the request now; pending: waiting for a second admin; approved: repeat the request now; rejected; used; expired.
+type PasskeyCheckState string
+
+// PasskeyDecision defines model for PasskeyDecision.
+type PasskeyDecision struct {
+	Reason *string `json:"reason,omitempty"`
+}
+
+// PasskeyEnrolment defines model for PasskeyEnrolment.
+type PasskeyEnrolment struct {
+	EnterpriseOwner bool       `json:"enterprise_owner"`
+	LastUsedAt      *time.Time `json:"last_used_at,omitempty"`
+	Login           string     `json:"login"`
+
+	// OrgOwner How many orgs they own.
+	OrgOwner int `json:"org_owner"`
+	Passkeys int `json:"passkeys"`
+}
+
+// PasskeyEnrolmentPage defines model for PasskeyEnrolmentPage.
+type PasskeyEnrolmentPage struct {
+	Items []PasskeyEnrolment `json:"items"`
+}
+
+// PasskeyList defines model for PasskeyList.
+type PasskeyList struct {
+	// Admin Whether you are one: an enterprise owner or an org owner.
+	Admin bool `json:"admin"`
+
+	// EnrolBy When the enterprise requires you to have a passkey by: set while you have none and it requires one of you.
+	EnrolBy *time.Time `json:"enrol_by,omitempty"`
+	Items   []Passkey  `json:"items"`
+
+	// Required Whether the enterprise requires passkeys of admins.
+	Required bool `json:"required"`
+}
+
+// PasskeyPolicy defines model for PasskeyPolicy.
+type PasskeyPolicy struct {
+	// EnrolBy When the grace ends.
+	EnrolBy       *time.Time        `json:"enrol_by,omitempty"`
+	GraceDays     int               `json:"grace_days"`
+	Mode          PasskeyPolicyMode `json:"mode"`
+	RequiredSince *time.Time        `json:"required_since,omitempty"`
+
+	// TwoPerson The riskiest operations need a second admin's approval too.
+	TwoPerson bool       `json:"two_person"`
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+}
+
+// PasskeyPolicyMode defines model for PasskeyPolicyMode.
+type PasskeyPolicyMode string
+
+// PasskeyRegistration defines model for PasskeyRegistration.
+type PasskeyRegistration struct {
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// Id Give it back with the new passkey.
+	Id openapi_types.UUID `json:"id"`
+
+	// Options WebAuthn's options, as JSON ({"publicKey": {...}}, binary fields base64url): pass publicKey to navigator.credentials.create or get.
+	Options WebAuthnOptions `json:"options"`
+}
+
+// PasskeyReset defines model for PasskeyReset.
+type PasskeyReset struct {
+	Removed int `json:"removed"`
+}
+
 // PatternCondition Globs: * matches within one path segment, ** across them, ? one
 // character. For refs, ~DEFAULT_BRANCH is the repo's default branch; ~ALL
 // matches everything. Ref patterns match the branch or tag name, without
@@ -15668,13 +15905,16 @@ type Problem struct {
 	// ApprovalId Set with trust_boundary and agent_fan_out: the approval the agent's person can give for this one call. Once it is approved, the agent repeats the call, the same, with an Approval-Id header.
 	ApprovalId *openapi_types.UUID `json:"approval_id,omitempty"`
 
-	// Code A stable machine-readable code, e.g. `agent_approval_required`.
+	// Code A stable machine-readable code, e.g. `agent_approval_required` or `passkey_required`.
 	Code   *string       `json:"code,omitempty"`
 	Detail *string       `json:"detail,omitempty"`
 	Errors *[]FieldError `json:"errors,omitempty"`
 
 	// Instance The request id.
 	Instance *string `json:"instance,omitempty"`
+
+	// Passkey Set with passkey_required. Either a check to answer (check_id and options: run navigator.credentials.get, post the answer to answerPasskeyCheck, then repeat the request with a Passkey-Check header), or enrol: where to add a passkey first. With neither, a token was refused: do this in the browser.
+	Passkey *PasskeyChallenge `json:"passkey,omitempty"`
 
 	// SignIn Set with sso_required: where to sign in, such as /login/acme-okta; and with step_up_required: where to sign in again, such as /login/acme-okta/step-up. A client adds its own return_to.
 	SignIn *string `json:"sign_in,omitempty"`
@@ -17861,6 +18101,8 @@ type SecurityFindingState string
 
 // SecurityNotice defines model for SecurityNotice.
 type SecurityNotice struct {
+	// Actor Who did it: the owner who reset your passkeys, or who asks for approval.
+	Actor         string             `json:"actor"`
 	AppealFrom    string             `json:"appeal_from"`
 	AppealMessage string             `json:"appeal_message"`
 	At            time.Time          `json:"at"`
@@ -17877,15 +18119,24 @@ type SecurityNotice struct {
 		Mode   ImpersonationMode `json:"mode"`
 		Reason string            `json:"reason"`
 	} `json:"impersonation,omitempty"`
-	Read bool `json:"read"`
 
-	// Reason Why you were told: you own the scope, it's about you, about your agent, an appeal to you, or an admin saw Hagane as you.
+	// PasskeyCheckId For approval: the request, a uuid.
+	PasskeyCheckId *string `json:"passkey_check_id,omitempty"`
+
+	// PasskeyEvent For reason passkey: a passkey of yours was added or removed, an owner reset yours, or another admin's request waits on your approval.
+	PasskeyEvent SecurityNoticePasskeyEvent `json:"passkey_event"`
+	Read         bool                       `json:"read"`
+
+	// Reason Why you were told: you own the scope, it's about you, about your agent, an appeal to you, an admin saw Hagane as you, or your passkeys (or a request waiting on your passkey).
 	Reason   SecurityNoticeReason `json:"reason"`
 	Rule     string               `json:"rule"`
 	Severity string               `json:"severity"`
 }
 
-// SecurityNoticeReason Why you were told: you own the scope, it's about you, about your agent, an appeal to you, or an admin saw Hagane as you.
+// SecurityNoticePasskeyEvent For reason passkey: a passkey of yours was added or removed, an owner reset yours, or another admin's request waits on your approval.
+type SecurityNoticePasskeyEvent string
+
+// SecurityNoticeReason Why you were told: you own the scope, it's about you, about your agent, an appeal to you, an admin saw Hagane as you, or your passkeys (or a request waiting on your passkey).
 type SecurityNoticeReason string
 
 // SecurityRule A built-in detection rule and the enterprise's settings for it
@@ -19607,6 +19858,18 @@ type UpdateOrganization struct {
 	Name *string `json:"name,omitempty"`
 }
 
+// UpdatePasskey defines model for UpdatePasskey.
+type UpdatePasskey struct {
+	Name *string `json:"name,omitempty"`
+}
+
+// UpdatePasskeyPolicy defines model for UpdatePasskeyPolicy.
+type UpdatePasskeyPolicy struct {
+	GraceDays *int               `json:"grace_days,omitempty"`
+	Mode      *PasskeyPolicyMode `json:"mode,omitempty"`
+	TwoPerson *bool              `json:"two_person,omitempty"`
+}
+
 // UpdateProject defines model for UpdateProject.
 type UpdateProject struct {
 	BaseRole         *ProjectBaseRole `json:"base_role,omitempty"`
@@ -20143,6 +20406,12 @@ type WagWorkspaceKind string
 type WagWorkspacePage struct {
 	Items []WagWorkspace `json:"items"`
 }
+
+// WebAuthnCredential The PublicKeyCredential the browser made, as JSON (PublicKeyCredential.toJSON(): id, rawId, type and response, binary fields base64url).
+type WebAuthnCredential map[string]any
+
+// WebAuthnOptions WebAuthn's options, as JSON ({"publicKey": {...}}, binary fields base64url): pass publicKey to navigator.credentials.create or get.
+type WebAuthnOptions map[string]any
 
 // Webhook defines model for Webhook.
 type Webhook struct {
@@ -20748,6 +21017,12 @@ type OwnerParam = string
 
 // PackageImageParam defines model for PackageImageParam.
 type PackageImageParam = string
+
+// PasskeyCheckIDParam defines model for PasskeyCheckIDParam.
+type PasskeyCheckIDParam = openapi_types.UUID
+
+// PasskeyIDParam defines model for PasskeyIDParam.
+type PasskeyIDParam = openapi_types.UUID
 
 // ProjectFieldIDParam defines model for ProjectFieldIDParam.
 type ProjectFieldIDParam = openapi_types.UUID
@@ -23831,6 +24106,9 @@ type SetOrgSsoJSONRequestBody = SetOrgSSO
 // StartEmergencyOverrideJSONRequestBody defines body for StartEmergencyOverride for application/json ContentType.
 type StartEmergencyOverrideJSONRequestBody = StartEmergencyOverride
 
+// UpdatePasskeyPolicyJSONRequestBody defines body for UpdatePasskeyPolicy for application/json ContentType.
+type UpdatePasskeyPolicyJSONRequestBody = UpdatePasskeyPolicy
+
 // CreatePropertyDefinitionJSONRequestBody defines body for CreatePropertyDefinition for application/json ContentType.
 type CreatePropertyDefinitionJSONRequestBody = CreatePropertyDefinition
 
@@ -24532,6 +24810,21 @@ type SetEmailSettingsJSONRequestBody = SetEmailSettings
 
 // MarkNotificationJSONRequestBody defines body for MarkNotification for application/json ContentType.
 type MarkNotificationJSONRequestBody = MarkNotification
+
+// ApprovePasskeyApprovalJSONRequestBody defines body for ApprovePasskeyApproval for application/json ContentType.
+type ApprovePasskeyApprovalJSONRequestBody = PasskeyDecision
+
+// RejectPasskeyApprovalJSONRequestBody defines body for RejectPasskeyApproval for application/json ContentType.
+type RejectPasskeyApprovalJSONRequestBody = PasskeyDecision
+
+// AnswerPasskeyCheckJSONRequestBody defines body for AnswerPasskeyCheck for application/json ContentType.
+type AnswerPasskeyCheckJSONRequestBody = AnswerPasskeyCheck
+
+// CreateUserPasskeyJSONRequestBody defines body for CreateUserPasskey for application/json ContentType.
+type CreateUserPasskeyJSONRequestBody = CreatePasskey
+
+// UpdateUserPasskeyJSONRequestBody defines body for UpdateUserPasskey for application/json ContentType.
+type UpdateUserPasskeyJSONRequestBody = UpdatePasskey
 
 // CreateUserProjectJSONRequestBody defines body for CreateUserProject for application/json ContentType.
 type CreateUserProjectJSONRequestBody = CreateProject
@@ -26269,6 +26562,21 @@ type ClientInterface interface {
 	// Corresponds with POST /enterprises/{enterprise}/members/{login}/freeze (the `FreezeEnterpriseMember` operationId).
 	FreezeEnterpriseMember(ctx context.Context, enterprise EnterpriseParam, login LoginParam, body FreezeEnterpriseMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ResetMemberPasskeys Reset a member's passkeys
+	//
+	// For someone who lost theirs: removes them all, and tells them by
+	// email. Needs your own passkey; not for yourself.
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/members/{login}/passkeys (the `ResetMemberPasskeys` operationId).
+	ResetMemberPasskeys(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListMemberPasskeys List a member's passkeys
+	//
+	// Their names and dates, never their keys.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/members/{login}/passkeys (the `ListMemberPasskeys` operationId).
+	ListMemberPasskeys(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// UnfreezeEnterpriseMemberWithBody Unfreeze a member
 	//
 	// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed. Lifting a member in the enterprise lifts their org freezes too.
@@ -26389,6 +26697,44 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /enterprises/{enterprise}/overrides/{override_id}/end (the `EndEmergencyOverride` operationId).
 	EndEmergencyOverride(ctx context.Context, enterprise EnterpriseParam, overrideId OverrideIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListPasskeyEnrolment List the admins and their passkeys
+	//
+	// The enterprise's owners and its orgs' owners, and how many passkeys each has.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/passkey-enrolment (the `ListPasskeyEnrolment` operationId).
+	ListPasskeyEnrolment(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPasskeyPolicy Get the enterprise's passkey policy
+	//
+	// Whether admins (enterprise and org owners) must have a passkey, how
+	// long they have to add one, and whether the riskiest operations need a
+	// second admin (docs/design/passkey-admin-approval.md §4).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/passkey-policy (the `GetPasskeyPolicy` operationId).
+	GetPasskeyPolicy(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdatePasskeyPolicyWithBody Change the enterprise's passkey policy
+	//
+	// The grace counts from when `mode` became `required`. The two-person
+	// rule needs `required`. While passkeys are required, tokens can't make
+	// the operations that ask for one.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/passkey-policy (the `UpdatePasskeyPolicy` operationId).
+	UpdatePasskeyPolicyWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdatePasskeyPolicy Change the enterprise's passkey policy
+	//
+	// The grace counts from when `mode` became `required`. The two-person
+	// rule needs `required`. While passkeys are required, tokens can't make
+	// the operations that ask for one.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/passkey-policy (the `UpdatePasskeyPolicy` operationId).
+	UpdatePasskeyPolicy(ctx context.Context, enterprise EnterpriseParam, body UpdatePasskeyPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListPropertyDefinitions List the enterprise's custom repository properties
 	//
@@ -34854,6 +35200,155 @@ type ClientInterface interface {
 	// Corresponds with GET /user/orgs (the `ListAuthenticatedUserOrgs` operationId).
 	ListAuthenticatedUserOrgs(ctx context.Context, params *ListAuthenticatedUserOrgsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListPasskeyApprovals List requests waiting on your approval
+	//
+	// Other admins' requests that need a second admin's passkey (the
+	// enterprise's two-person rule), on what you could do yourself: the org's
+	// or the enterprise's permission the operation needs.
+	//
+	// Corresponds with GET /user/passkey-approvals (the `ListPasskeyApprovals` operationId).
+	ListPasskeyApprovals(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ApprovePasskeyApprovalWithBody Approve another admin's request
+	//
+	// With your own passkey (this operation's check is bound to the
+	// request you approve). Not your own request. The requester then has 15
+	// minutes to repeat it.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /user/passkey-approvals/{check_id}/approve (the `ApprovePasskeyApproval` operationId).
+	ApprovePasskeyApprovalWithBody(ctx context.Context, checkId PasskeyCheckIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ApprovePasskeyApproval Approve another admin's request
+	//
+	// With your own passkey (this operation's check is bound to the
+	// request you approve). Not your own request. The requester then has 15
+	// minutes to repeat it.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /user/passkey-approvals/{check_id}/approve (the `ApprovePasskeyApproval` operationId).
+	ApprovePasskeyApproval(ctx context.Context, checkId PasskeyCheckIDParam, body ApprovePasskeyApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RejectPasskeyApprovalWithBody Reject another admin's request
+	//
+	// The requester is told, with your reason.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /user/passkey-approvals/{check_id}/reject (the `RejectPasskeyApproval` operationId).
+	RejectPasskeyApprovalWithBody(ctx context.Context, checkId PasskeyCheckIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RejectPasskeyApproval Reject another admin's request
+	//
+	// The requester is told, with your reason.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /user/passkey-approvals/{check_id}/reject (the `RejectPasskeyApproval` operationId).
+	RejectPasskeyApproval(ctx context.Context, checkId PasskeyCheckIDParam, body RejectPasskeyApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPasskeyCheck Get one of your passkey checks
+	//
+	// Where it is, for a request waiting on a second admin.
+	//
+	// Corresponds with GET /user/passkey-checks/{check_id} (the `GetPasskeyCheck` operationId).
+	GetPasskeyCheck(ctx context.Context, checkId PasskeyCheckIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AnswerPasskeyCheckWithBody Answer a passkey check
+	//
+	// With the assertion navigator.credentials.get made from the check's
+	// options, which must be verified by the user (PIN or biometric). Then
+	// repeat the refused request, unchanged, with `Passkey-Check: <id>`,
+	// within 5 minutes; or, when the check is two-person, once a second admin
+	// has approved it. A wrong answer is audited, and the check stays open
+	// until it expires.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /user/passkey-checks/{check_id} (the `AnswerPasskeyCheck` operationId).
+	AnswerPasskeyCheckWithBody(ctx context.Context, checkId PasskeyCheckIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AnswerPasskeyCheck Answer a passkey check
+	//
+	// With the assertion navigator.credentials.get made from the check's
+	// options, which must be verified by the user (PIN or biometric). Then
+	// repeat the refused request, unchanged, with `Passkey-Check: <id>`,
+	// within 5 minutes; or, when the check is two-person, once a second admin
+	// has approved it. A wrong answer is audited, and the check stays open
+	// until it expires.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /user/passkey-checks/{check_id} (the `AnswerPasskeyCheck` operationId).
+	AnswerPasskeyCheck(ctx context.Context, checkId PasskeyCheckIDParam, body AnswerPasskeyCheckJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartPasskeyRegistration Start adding a passkey
+	//
+	// The options for navigator.credentials.create: a challenge for this
+	// session, good for 5 minutes, and your passkeys to exclude.
+	//
+	// Corresponds with POST /user/passkey-registrations (the `StartPasskeyRegistration` operationId).
+	StartPasskeyRegistration(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListUserPasskeys List your passkeys
+	//
+	// The passkeys you registered in Hagane, a second factor beside your
+	// identity provider's sign-in (docs/design/passkey-admin-approval.md),
+	// and whether the enterprise requires one of you.
+	//
+	// Corresponds with GET /user/passkeys (the `ListUserPasskeys` operationId).
+	ListUserPasskeys(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateUserPasskeyWithBody Add a passkey
+	//
+	// Finishes a registration (startPasskeyRegistration) with the credential
+	// the browser made. At most 10. Adding one when you have one already
+	// needs a passkey check, so a stolen session can't add its own. You're
+	// told by email.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /user/passkeys (the `CreateUserPasskey` operationId).
+	CreateUserPasskeyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateUserPasskey Add a passkey
+	//
+	// Finishes a registration (startPasskeyRegistration) with the credential
+	// the browser made. At most 10. Adding one when you have one already
+	// needs a passkey check, so a stolen session can't add its own. You're
+	// told by email.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /user/passkeys (the `CreateUserPasskey` operationId).
+	CreateUserPasskey(ctx context.Context, body CreateUserPasskeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteUserPasskey Remove a passkey
+	//
+	// Needs a passkey check, or a sign-in at your identity provider in the
+	// last 15 minutes, for a passkey you lost. You can't remove your last one
+	// while the enterprise requires one of you: an owner resets you instead.
+	// You're told by email.
+	//
+	// Corresponds with DELETE /user/passkeys/{passkey_id} (the `DeleteUserPasskey` operationId).
+	DeleteUserPasskey(ctx context.Context, passkeyId PasskeyIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateUserPasskeyWithBody Rename a passkey
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /user/passkeys/{passkey_id} (the `UpdateUserPasskey` operationId).
+	UpdateUserPasskeyWithBody(ctx context.Context, passkeyId PasskeyIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateUserPasskey Rename a passkey
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /user/passkeys/{passkey_id} (the `UpdateUserPasskey` operationId).
+	UpdateUserPasskey(ctx context.Context, passkeyId PasskeyIDParam, body UpdateUserPasskeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CreateUserProjectWithBody Make a project of your own
 	//
 	// Yours, in your personal org, which this makes if you have none yet. Only
@@ -38260,6 +38755,41 @@ func (c *Client) FreezeEnterpriseMember(ctx context.Context, enterprise Enterpri
 	return c.Client.Do(req)
 }
 
+// ResetMemberPasskeys Reset a member's passkeys
+//
+// For someone who lost theirs: removes them all, and tells them by
+// email. Needs your own passkey; not for yourself.
+//
+// Corresponds with DELETE /enterprises/{enterprise}/members/{login}/passkeys (the `ResetMemberPasskeys` operationId).
+func (c *Client) ResetMemberPasskeys(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewResetMemberPasskeysRequest(c.Server, enterprise, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListMemberPasskeys List a member's passkeys
+//
+// Their names and dates, never their keys.
+//
+// Corresponds with GET /enterprises/{enterprise}/members/{login}/passkeys (the `ListMemberPasskeys` operationId).
+func (c *Client) ListMemberPasskeys(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListMemberPasskeysRequest(c.Server, enterprise, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // UnfreezeEnterpriseMemberWithBody Unfreeze a member
 //
 // Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed. Lifting a member in the enterprise lifts their org freezes too.
@@ -38481,6 +39011,84 @@ func (c *Client) StartEmergencyOverride(ctx context.Context, enterprise Enterpri
 // Corresponds with POST /enterprises/{enterprise}/overrides/{override_id}/end (the `EndEmergencyOverride` operationId).
 func (c *Client) EndEmergencyOverride(ctx context.Context, enterprise EnterpriseParam, overrideId OverrideIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewEndEmergencyOverrideRequest(c.Server, enterprise, overrideId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListPasskeyEnrolment List the admins and their passkeys
+//
+// The enterprise's owners and its orgs' owners, and how many passkeys each has.
+//
+// Corresponds with GET /enterprises/{enterprise}/passkey-enrolment (the `ListPasskeyEnrolment` operationId).
+func (c *Client) ListPasskeyEnrolment(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListPasskeyEnrolmentRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPasskeyPolicy Get the enterprise's passkey policy
+//
+// Whether admins (enterprise and org owners) must have a passkey, how
+// long they have to add one, and whether the riskiest operations need a
+// second admin (docs/design/passkey-admin-approval.md §4).
+//
+// Corresponds with GET /enterprises/{enterprise}/passkey-policy (the `GetPasskeyPolicy` operationId).
+func (c *Client) GetPasskeyPolicy(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPasskeyPolicyRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdatePasskeyPolicyWithBody Change the enterprise's passkey policy
+//
+// The grace counts from when `mode` became `required`. The two-person
+// rule needs `required`. While passkeys are required, tokens can't make
+// the operations that ask for one.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/passkey-policy (the `UpdatePasskeyPolicy` operationId).
+func (c *Client) UpdatePasskeyPolicyWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdatePasskeyPolicyRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdatePasskeyPolicy Change the enterprise's passkey policy
+//
+// The grace counts from when `mode` became `required`. The two-person
+// rule needs `required`. While passkeys are required, tokens can't make
+// the operations that ask for one.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/passkey-policy (the `UpdatePasskeyPolicy` operationId).
+func (c *Client) UpdatePasskeyPolicy(ctx context.Context, enterprise EnterpriseParam, body UpdatePasskeyPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdatePasskeyPolicyRequest(c.Server, enterprise, body)
 	if err != nil {
 		return nil, err
 	}
@@ -56365,6 +56973,305 @@ func (c *Client) ListAuthenticatedUserOrgs(ctx context.Context, params *ListAuth
 	return c.Client.Do(req)
 }
 
+// ListPasskeyApprovals List requests waiting on your approval
+//
+// Other admins' requests that need a second admin's passkey (the
+// enterprise's two-person rule), on what you could do yourself: the org's
+// or the enterprise's permission the operation needs.
+//
+// Corresponds with GET /user/passkey-approvals (the `ListPasskeyApprovals` operationId).
+func (c *Client) ListPasskeyApprovals(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListPasskeyApprovalsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ApprovePasskeyApprovalWithBody Approve another admin's request
+//
+// With your own passkey (this operation's check is bound to the
+// request you approve). Not your own request. The requester then has 15
+// minutes to repeat it.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /user/passkey-approvals/{check_id}/approve (the `ApprovePasskeyApproval` operationId).
+func (c *Client) ApprovePasskeyApprovalWithBody(ctx context.Context, checkId PasskeyCheckIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApprovePasskeyApprovalRequestWithBody(c.Server, checkId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ApprovePasskeyApproval Approve another admin's request
+//
+// With your own passkey (this operation's check is bound to the
+// request you approve). Not your own request. The requester then has 15
+// minutes to repeat it.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /user/passkey-approvals/{check_id}/approve (the `ApprovePasskeyApproval` operationId).
+func (c *Client) ApprovePasskeyApproval(ctx context.Context, checkId PasskeyCheckIDParam, body ApprovePasskeyApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApprovePasskeyApprovalRequest(c.Server, checkId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RejectPasskeyApprovalWithBody Reject another admin's request
+//
+// The requester is told, with your reason.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /user/passkey-approvals/{check_id}/reject (the `RejectPasskeyApproval` operationId).
+func (c *Client) RejectPasskeyApprovalWithBody(ctx context.Context, checkId PasskeyCheckIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRejectPasskeyApprovalRequestWithBody(c.Server, checkId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RejectPasskeyApproval Reject another admin's request
+//
+// The requester is told, with your reason.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /user/passkey-approvals/{check_id}/reject (the `RejectPasskeyApproval` operationId).
+func (c *Client) RejectPasskeyApproval(ctx context.Context, checkId PasskeyCheckIDParam, body RejectPasskeyApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRejectPasskeyApprovalRequest(c.Server, checkId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPasskeyCheck Get one of your passkey checks
+//
+// Where it is, for a request waiting on a second admin.
+//
+// Corresponds with GET /user/passkey-checks/{check_id} (the `GetPasskeyCheck` operationId).
+func (c *Client) GetPasskeyCheck(ctx context.Context, checkId PasskeyCheckIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPasskeyCheckRequest(c.Server, checkId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AnswerPasskeyCheckWithBody Answer a passkey check
+//
+// With the assertion navigator.credentials.get made from the check's
+// options, which must be verified by the user (PIN or biometric). Then
+// repeat the refused request, unchanged, with `Passkey-Check: <id>`,
+// within 5 minutes; or, when the check is two-person, once a second admin
+// has approved it. A wrong answer is audited, and the check stays open
+// until it expires.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /user/passkey-checks/{check_id} (the `AnswerPasskeyCheck` operationId).
+func (c *Client) AnswerPasskeyCheckWithBody(ctx context.Context, checkId PasskeyCheckIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAnswerPasskeyCheckRequestWithBody(c.Server, checkId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AnswerPasskeyCheck Answer a passkey check
+//
+// With the assertion navigator.credentials.get made from the check's
+// options, which must be verified by the user (PIN or biometric). Then
+// repeat the refused request, unchanged, with `Passkey-Check: <id>`,
+// within 5 minutes; or, when the check is two-person, once a second admin
+// has approved it. A wrong answer is audited, and the check stays open
+// until it expires.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /user/passkey-checks/{check_id} (the `AnswerPasskeyCheck` operationId).
+func (c *Client) AnswerPasskeyCheck(ctx context.Context, checkId PasskeyCheckIDParam, body AnswerPasskeyCheckJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAnswerPasskeyCheckRequest(c.Server, checkId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartPasskeyRegistration Start adding a passkey
+//
+// The options for navigator.credentials.create: a challenge for this
+// session, good for 5 minutes, and your passkeys to exclude.
+//
+// Corresponds with POST /user/passkey-registrations (the `StartPasskeyRegistration` operationId).
+func (c *Client) StartPasskeyRegistration(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartPasskeyRegistrationRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListUserPasskeys List your passkeys
+//
+// The passkeys you registered in Hagane, a second factor beside your
+// identity provider's sign-in (docs/design/passkey-admin-approval.md),
+// and whether the enterprise requires one of you.
+//
+// Corresponds with GET /user/passkeys (the `ListUserPasskeys` operationId).
+func (c *Client) ListUserPasskeys(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListUserPasskeysRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateUserPasskeyWithBody Add a passkey
+//
+// Finishes a registration (startPasskeyRegistration) with the credential
+// the browser made. At most 10. Adding one when you have one already
+// needs a passkey check, so a stolen session can't add its own. You're
+// told by email.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /user/passkeys (the `CreateUserPasskey` operationId).
+func (c *Client) CreateUserPasskeyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateUserPasskeyRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateUserPasskey Add a passkey
+//
+// Finishes a registration (startPasskeyRegistration) with the credential
+// the browser made. At most 10. Adding one when you have one already
+// needs a passkey check, so a stolen session can't add its own. You're
+// told by email.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /user/passkeys (the `CreateUserPasskey` operationId).
+func (c *Client) CreateUserPasskey(ctx context.Context, body CreateUserPasskeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateUserPasskeyRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteUserPasskey Remove a passkey
+//
+// Needs a passkey check, or a sign-in at your identity provider in the
+// last 15 minutes, for a passkey you lost. You can't remove your last one
+// while the enterprise requires one of you: an owner resets you instead.
+// You're told by email.
+//
+// Corresponds with DELETE /user/passkeys/{passkey_id} (the `DeleteUserPasskey` operationId).
+func (c *Client) DeleteUserPasskey(ctx context.Context, passkeyId PasskeyIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteUserPasskeyRequest(c.Server, passkeyId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateUserPasskeyWithBody Rename a passkey
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /user/passkeys/{passkey_id} (the `UpdateUserPasskey` operationId).
+func (c *Client) UpdateUserPasskeyWithBody(ctx context.Context, passkeyId PasskeyIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateUserPasskeyRequestWithBody(c.Server, passkeyId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateUserPasskey Rename a passkey
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /user/passkeys/{passkey_id} (the `UpdateUserPasskey` operationId).
+func (c *Client) UpdateUserPasskey(ctx context.Context, passkeyId PasskeyIDParam, body UpdateUserPasskeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateUserPasskeyRequest(c.Server, passkeyId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // CreateUserProjectWithBody Make a project of your own
 //
 // Yours, in your personal org, which this makes if you have none yet. Only
@@ -62623,6 +63530,88 @@ func NewFreezeEnterpriseMemberRequestWithBody(server string, enterprise Enterpri
 	return req, nil
 }
 
+// NewResetMemberPasskeysRequest constructs an http.Request for the ResetMemberPasskeys method
+func NewResetMemberPasskeysRequest(server string, enterprise EnterpriseParam, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/members/" + pathParam1 + "/passkeys"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListMemberPasskeysRequest constructs an http.Request for the ListMemberPasskeys method
+func NewListMemberPasskeysRequest(server string, enterprise EnterpriseParam, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/members/" + pathParam1 + "/passkeys"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewUnfreezeEnterpriseMemberRequest calls the generic UnfreezeEnterpriseMember builder with application/json body
 func NewUnfreezeEnterpriseMemberRequest(server string, enterprise EnterpriseParam, login LoginParam, body UnfreezeEnterpriseMemberJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -62988,6 +63977,121 @@ func NewEndEmergencyOverrideRequest(server string, enterprise EnterpriseParam, o
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewListPasskeyEnrolmentRequest constructs an http.Request for the ListPasskeyEnrolment method
+func NewListPasskeyEnrolmentRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/passkey-enrolment"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetPasskeyPolicyRequest constructs an http.Request for the GetPasskeyPolicy method
+func NewGetPasskeyPolicyRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/passkey-policy"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdatePasskeyPolicyRequest calls the generic UpdatePasskeyPolicy builder with application/json body
+func NewUpdatePasskeyPolicyRequest(server string, enterprise EnterpriseParam, body UpdatePasskeyPolicyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdatePasskeyPolicyRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewUpdatePasskeyPolicyRequestWithBody constructs an http.Request for the UpdatePasskeyPolicy method, with any body, and a specified content type
+func NewUpdatePasskeyPolicyRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/passkey-policy"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -105668,6 +106772,383 @@ func NewListAuthenticatedUserOrgsRequest(server string, params *ListAuthenticate
 	return req, nil
 }
 
+// NewListPasskeyApprovalsRequest constructs an http.Request for the ListPasskeyApprovals method
+func NewListPasskeyApprovalsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/passkey-approvals"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewApprovePasskeyApprovalRequest calls the generic ApprovePasskeyApproval builder with application/json body
+func NewApprovePasskeyApprovalRequest(server string, checkId PasskeyCheckIDParam, body ApprovePasskeyApprovalJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewApprovePasskeyApprovalRequestWithBody(server, checkId, "application/json", bodyReader)
+}
+
+// NewApprovePasskeyApprovalRequestWithBody constructs an http.Request for the ApprovePasskeyApproval method, with any body, and a specified content type
+func NewApprovePasskeyApprovalRequestWithBody(server string, checkId PasskeyCheckIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "check_id", checkId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/passkey-approvals/" + pathParam0 + "/approve"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRejectPasskeyApprovalRequest calls the generic RejectPasskeyApproval builder with application/json body
+func NewRejectPasskeyApprovalRequest(server string, checkId PasskeyCheckIDParam, body RejectPasskeyApprovalJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRejectPasskeyApprovalRequestWithBody(server, checkId, "application/json", bodyReader)
+}
+
+// NewRejectPasskeyApprovalRequestWithBody constructs an http.Request for the RejectPasskeyApproval method, with any body, and a specified content type
+func NewRejectPasskeyApprovalRequestWithBody(server string, checkId PasskeyCheckIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "check_id", checkId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/passkey-approvals/" + pathParam0 + "/reject"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetPasskeyCheckRequest constructs an http.Request for the GetPasskeyCheck method
+func NewGetPasskeyCheckRequest(server string, checkId PasskeyCheckIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "check_id", checkId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/passkey-checks/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAnswerPasskeyCheckRequest calls the generic AnswerPasskeyCheck builder with application/json body
+func NewAnswerPasskeyCheckRequest(server string, checkId PasskeyCheckIDParam, body AnswerPasskeyCheckJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAnswerPasskeyCheckRequestWithBody(server, checkId, "application/json", bodyReader)
+}
+
+// NewAnswerPasskeyCheckRequestWithBody constructs an http.Request for the AnswerPasskeyCheck method, with any body, and a specified content type
+func NewAnswerPasskeyCheckRequestWithBody(server string, checkId PasskeyCheckIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "check_id", checkId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/passkey-checks/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewStartPasskeyRegistrationRequest constructs an http.Request for the StartPasskeyRegistration method
+func NewStartPasskeyRegistrationRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/passkey-registrations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListUserPasskeysRequest constructs an http.Request for the ListUserPasskeys method
+func NewListUserPasskeysRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/passkeys"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateUserPasskeyRequest calls the generic CreateUserPasskey builder with application/json body
+func NewCreateUserPasskeyRequest(server string, body CreateUserPasskeyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateUserPasskeyRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateUserPasskeyRequestWithBody constructs an http.Request for the CreateUserPasskey method, with any body, and a specified content type
+func NewCreateUserPasskeyRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/passkeys"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteUserPasskeyRequest constructs an http.Request for the DeleteUserPasskey method
+func NewDeleteUserPasskeyRequest(server string, passkeyId PasskeyIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "passkey_id", passkeyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/passkeys/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateUserPasskeyRequest calls the generic UpdateUserPasskey builder with application/json body
+func NewUpdateUserPasskeyRequest(server string, passkeyId PasskeyIDParam, body UpdateUserPasskeyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateUserPasskeyRequestWithBody(server, passkeyId, "application/json", bodyReader)
+}
+
+// NewUpdateUserPasskeyRequestWithBody constructs an http.Request for the UpdateUserPasskey method, with any body, and a specified content type
+func NewUpdateUserPasskeyRequestWithBody(server string, passkeyId PasskeyIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "passkey_id", passkeyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/passkeys/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewCreateUserProjectRequest calls the generic CreateUserProject builder with application/json body
 func NewCreateUserProjectRequest(server string, body CreateUserProjectJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -108837,6 +110318,25 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /enterprises/{enterprise}/members/{login}/freeze (the `FreezeEnterpriseMember` operationId).
 	FreezeEnterpriseMemberWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, body FreezeEnterpriseMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*FreezeEnterpriseMemberResponse, error)
 
+	// ResetMemberPasskeysWithResponse Reset a member's passkeys
+	//
+	// For someone who lost theirs: removes them all, and tells them by
+	// email. Needs your own passkey; not for yourself.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/members/{login}/passkeys (the `ResetMemberPasskeys` operationId).
+	ResetMemberPasskeysWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*ResetMemberPasskeysResponse, error)
+
+	// ListMemberPasskeysWithResponse List a member's passkeys
+	//
+	// Their names and dates, never their keys.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/members/{login}/passkeys (the `ListMemberPasskeys` operationId).
+	ListMemberPasskeysWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*ListMemberPasskeysResponse, error)
+
 	// UnfreezeEnterpriseMemberWithBodyWithResponse Unfreeze a member
 	//
 	// Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed. Lifting a member in the enterprise lifts their org freezes too.
@@ -108963,6 +110463,48 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /enterprises/{enterprise}/overrides/{override_id}/end (the `EndEmergencyOverride` operationId).
 	EndEmergencyOverrideWithResponse(ctx context.Context, enterprise EnterpriseParam, overrideId OverrideIDParam, reqEditors ...RequestEditorFn) (*EndEmergencyOverrideResponse, error)
+
+	// ListPasskeyEnrolmentWithResponse List the admins and their passkeys
+	//
+	// The enterprise's owners and its orgs' owners, and how many passkeys each has.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/passkey-enrolment (the `ListPasskeyEnrolment` operationId).
+	ListPasskeyEnrolmentWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListPasskeyEnrolmentResponse, error)
+
+	// GetPasskeyPolicyWithResponse Get the enterprise's passkey policy
+	//
+	// Whether admins (enterprise and org owners) must have a passkey, how
+	// long they have to add one, and whether the riskiest operations need a
+	// second admin (docs/design/passkey-admin-approval.md §4).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/passkey-policy (the `GetPasskeyPolicy` operationId).
+	GetPasskeyPolicyWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetPasskeyPolicyResponse, error)
+
+	// UpdatePasskeyPolicyWithBodyWithResponse Change the enterprise's passkey policy
+	//
+	// The grace counts from when `mode` became `required`. The two-person
+	// rule needs `required`. While passkeys are required, tokens can't make
+	// the operations that ask for one.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/passkey-policy (the `UpdatePasskeyPolicy` operationId).
+	UpdatePasskeyPolicyWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePasskeyPolicyResponse, error)
+
+	// UpdatePasskeyPolicyWithResponse Change the enterprise's passkey policy
+	//
+	// The grace counts from when `mode` became `required`. The two-person
+	// rule needs `required`. While passkeys are required, tokens can't make
+	// the operations that ask for one.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/passkey-policy (the `UpdatePasskeyPolicy` operationId).
+	UpdatePasskeyPolicyWithResponse(ctx context.Context, enterprise EnterpriseParam, body UpdatePasskeyPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePasskeyPolicyResponse, error)
 
 	// ListPropertyDefinitionsWithResponse List the enterprise's custom repository properties
 	//
@@ -118362,6 +119904,165 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /user/orgs (the `ListAuthenticatedUserOrgs` operationId).
 	ListAuthenticatedUserOrgsWithResponse(ctx context.Context, params *ListAuthenticatedUserOrgsParams, reqEditors ...RequestEditorFn) (*ListAuthenticatedUserOrgsResponse, error)
 
+	// ListPasskeyApprovalsWithResponse List requests waiting on your approval
+	//
+	// Other admins' requests that need a second admin's passkey (the
+	// enterprise's two-person rule), on what you could do yourself: the org's
+	// or the enterprise's permission the operation needs.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/passkey-approvals (the `ListPasskeyApprovals` operationId).
+	ListPasskeyApprovalsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListPasskeyApprovalsResponse, error)
+
+	// ApprovePasskeyApprovalWithBodyWithResponse Approve another admin's request
+	//
+	// With your own passkey (this operation's check is bound to the
+	// request you approve). Not your own request. The requester then has 15
+	// minutes to repeat it.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/passkey-approvals/{check_id}/approve (the `ApprovePasskeyApproval` operationId).
+	ApprovePasskeyApprovalWithBodyWithResponse(ctx context.Context, checkId PasskeyCheckIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApprovePasskeyApprovalResponse, error)
+
+	// ApprovePasskeyApprovalWithResponse Approve another admin's request
+	//
+	// With your own passkey (this operation's check is bound to the
+	// request you approve). Not your own request. The requester then has 15
+	// minutes to repeat it.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/passkey-approvals/{check_id}/approve (the `ApprovePasskeyApproval` operationId).
+	ApprovePasskeyApprovalWithResponse(ctx context.Context, checkId PasskeyCheckIDParam, body ApprovePasskeyApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*ApprovePasskeyApprovalResponse, error)
+
+	// RejectPasskeyApprovalWithBodyWithResponse Reject another admin's request
+	//
+	// The requester is told, with your reason.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/passkey-approvals/{check_id}/reject (the `RejectPasskeyApproval` operationId).
+	RejectPasskeyApprovalWithBodyWithResponse(ctx context.Context, checkId PasskeyCheckIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RejectPasskeyApprovalResponse, error)
+
+	// RejectPasskeyApprovalWithResponse Reject another admin's request
+	//
+	// The requester is told, with your reason.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/passkey-approvals/{check_id}/reject (the `RejectPasskeyApproval` operationId).
+	RejectPasskeyApprovalWithResponse(ctx context.Context, checkId PasskeyCheckIDParam, body RejectPasskeyApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*RejectPasskeyApprovalResponse, error)
+
+	// GetPasskeyCheckWithResponse Get one of your passkey checks
+	//
+	// Where it is, for a request waiting on a second admin.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/passkey-checks/{check_id} (the `GetPasskeyCheck` operationId).
+	GetPasskeyCheckWithResponse(ctx context.Context, checkId PasskeyCheckIDParam, reqEditors ...RequestEditorFn) (*GetPasskeyCheckResponse, error)
+
+	// AnswerPasskeyCheckWithBodyWithResponse Answer a passkey check
+	//
+	// With the assertion navigator.credentials.get made from the check's
+	// options, which must be verified by the user (PIN or biometric). Then
+	// repeat the refused request, unchanged, with `Passkey-Check: <id>`,
+	// within 5 minutes; or, when the check is two-person, once a second admin
+	// has approved it. A wrong answer is audited, and the check stays open
+	// until it expires.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/passkey-checks/{check_id} (the `AnswerPasskeyCheck` operationId).
+	AnswerPasskeyCheckWithBodyWithResponse(ctx context.Context, checkId PasskeyCheckIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AnswerPasskeyCheckResponse, error)
+
+	// AnswerPasskeyCheckWithResponse Answer a passkey check
+	//
+	// With the assertion navigator.credentials.get made from the check's
+	// options, which must be verified by the user (PIN or biometric). Then
+	// repeat the refused request, unchanged, with `Passkey-Check: <id>`,
+	// within 5 minutes; or, when the check is two-person, once a second admin
+	// has approved it. A wrong answer is audited, and the check stays open
+	// until it expires.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/passkey-checks/{check_id} (the `AnswerPasskeyCheck` operationId).
+	AnswerPasskeyCheckWithResponse(ctx context.Context, checkId PasskeyCheckIDParam, body AnswerPasskeyCheckJSONRequestBody, reqEditors ...RequestEditorFn) (*AnswerPasskeyCheckResponse, error)
+
+	// StartPasskeyRegistrationWithResponse Start adding a passkey
+	//
+	// The options for navigator.credentials.create: a challenge for this
+	// session, good for 5 minutes, and your passkeys to exclude.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/passkey-registrations (the `StartPasskeyRegistration` operationId).
+	StartPasskeyRegistrationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*StartPasskeyRegistrationResponse, error)
+
+	// ListUserPasskeysWithResponse List your passkeys
+	//
+	// The passkeys you registered in Hagane, a second factor beside your
+	// identity provider's sign-in (docs/design/passkey-admin-approval.md),
+	// and whether the enterprise requires one of you.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/passkeys (the `ListUserPasskeys` operationId).
+	ListUserPasskeysWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListUserPasskeysResponse, error)
+
+	// CreateUserPasskeyWithBodyWithResponse Add a passkey
+	//
+	// Finishes a registration (startPasskeyRegistration) with the credential
+	// the browser made. At most 10. Adding one when you have one already
+	// needs a passkey check, so a stolen session can't add its own. You're
+	// told by email.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/passkeys (the `CreateUserPasskey` operationId).
+	CreateUserPasskeyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateUserPasskeyResponse, error)
+
+	// CreateUserPasskeyWithResponse Add a passkey
+	//
+	// Finishes a registration (startPasskeyRegistration) with the credential
+	// the browser made. At most 10. Adding one when you have one already
+	// needs a passkey check, so a stolen session can't add its own. You're
+	// told by email.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/passkeys (the `CreateUserPasskey` operationId).
+	CreateUserPasskeyWithResponse(ctx context.Context, body CreateUserPasskeyJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateUserPasskeyResponse, error)
+
+	// DeleteUserPasskeyWithResponse Remove a passkey
+	//
+	// Needs a passkey check, or a sign-in at your identity provider in the
+	// last 15 minutes, for a passkey you lost. You can't remove your last one
+	// while the enterprise requires one of you: an owner resets you instead.
+	// You're told by email.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /user/passkeys/{passkey_id} (the `DeleteUserPasskey` operationId).
+	DeleteUserPasskeyWithResponse(ctx context.Context, passkeyId PasskeyIDParam, reqEditors ...RequestEditorFn) (*DeleteUserPasskeyResponse, error)
+
+	// UpdateUserPasskeyWithBodyWithResponse Rename a passkey
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /user/passkeys/{passkey_id} (the `UpdateUserPasskey` operationId).
+	UpdateUserPasskeyWithBodyWithResponse(ctx context.Context, passkeyId PasskeyIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateUserPasskeyResponse, error)
+
+	// UpdateUserPasskeyWithResponse Rename a passkey
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /user/passkeys/{passkey_id} (the `UpdateUserPasskey` operationId).
+	UpdateUserPasskeyWithResponse(ctx context.Context, passkeyId PasskeyIDParam, body UpdateUserPasskeyJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateUserPasskeyResponse, error)
+
 	// CreateUserProjectWithBodyWithResponse Make a project of your own
 	//
 	// Yours, in your personal org, which this makes if you have none yet. Only
@@ -125542,6 +127243,123 @@ func (r FreezeEnterpriseMemberResponse) ContentType() string {
 	return ""
 }
 
+type ResetMemberPasskeysResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PasskeyReset
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ResetMemberPasskeysResponse) GetJSON200() *PasskeyReset {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ResetMemberPasskeysResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ResetMemberPasskeysResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ResetMemberPasskeysResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ResetMemberPasskeysResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ResetMemberPasskeysResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ResetMemberPasskeysResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ResetMemberPasskeysResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListMemberPasskeysResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PasskeyList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListMemberPasskeysResponse) GetJSON200() *PasskeyList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListMemberPasskeysResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListMemberPasskeysResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListMemberPasskeysResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMemberPasskeysResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMemberPasskeysResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMemberPasskeysResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type UnfreezeEnterpriseMemberResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -125963,6 +127781,178 @@ func (r EndEmergencyOverrideResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r EndEmergencyOverrideResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListPasskeyEnrolmentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PasskeyEnrolmentPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListPasskeyEnrolmentResponse) GetJSON200() *PasskeyEnrolmentPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListPasskeyEnrolmentResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListPasskeyEnrolmentResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListPasskeyEnrolmentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListPasskeyEnrolmentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListPasskeyEnrolmentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListPasskeyEnrolmentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPasskeyPolicyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PasskeyPolicy
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPasskeyPolicyResponse) GetJSON200() *PasskeyPolicy {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPasskeyPolicyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetPasskeyPolicyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPasskeyPolicyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPasskeyPolicyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPasskeyPolicyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPasskeyPolicyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdatePasskeyPolicyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PasskeyPolicy
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdatePasskeyPolicyResponse) GetJSON200() *PasskeyPolicy {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdatePasskeyPolicyResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdatePasskeyPolicyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdatePasskeyPolicyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdatePasskeyPolicyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdatePasskeyPolicyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdatePasskeyPolicyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdatePasskeyPolicyResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -169356,6 +171346,654 @@ func (r ListAuthenticatedUserOrgsResponse) ContentType() string {
 	return ""
 }
 
+type ListPasskeyApprovalsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PasskeyApprovalPage
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListPasskeyApprovalsResponse) GetJSON200() *PasskeyApprovalPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListPasskeyApprovalsResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListPasskeyApprovalsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListPasskeyApprovalsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListPasskeyApprovalsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListPasskeyApprovalsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListPasskeyApprovalsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListPasskeyApprovalsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ApprovePasskeyApprovalResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ApprovePasskeyApprovalResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ApprovePasskeyApprovalResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ApprovePasskeyApprovalResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ApprovePasskeyApprovalResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ApprovePasskeyApprovalResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ApprovePasskeyApprovalResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ApprovePasskeyApprovalResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RejectPasskeyApprovalResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r RejectPasskeyApprovalResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RejectPasskeyApprovalResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RejectPasskeyApprovalResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RejectPasskeyApprovalResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RejectPasskeyApprovalResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RejectPasskeyApprovalResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RejectPasskeyApprovalResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPasskeyCheckResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PasskeyCheck
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPasskeyCheckResponse) GetJSON200() *PasskeyCheck {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetPasskeyCheckResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPasskeyCheckResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetPasskeyCheckResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPasskeyCheckResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPasskeyCheckResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPasskeyCheckResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPasskeyCheckResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AnswerPasskeyCheckResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PasskeyCheck
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AnswerPasskeyCheckResponse) GetJSON200() *PasskeyCheck {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AnswerPasskeyCheckResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r AnswerPasskeyCheckResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AnswerPasskeyCheckResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AnswerPasskeyCheckResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AnswerPasskeyCheckResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AnswerPasskeyCheckResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AnswerPasskeyCheckResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AnswerPasskeyCheckResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AnswerPasskeyCheckResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StartPasskeyRegistrationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *PasskeyRegistration
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r StartPasskeyRegistrationResponse) GetJSON201() *PasskeyRegistration {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r StartPasskeyRegistrationResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r StartPasskeyRegistrationResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r StartPasskeyRegistrationResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StartPasskeyRegistrationResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StartPasskeyRegistrationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StartPasskeyRegistrationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartPasskeyRegistrationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StartPasskeyRegistrationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListUserPasskeysResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PasskeyList
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListUserPasskeysResponse) GetJSON200() *PasskeyList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListUserPasskeysResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListUserPasskeysResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListUserPasskeysResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListUserPasskeysResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListUserPasskeysResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListUserPasskeysResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListUserPasskeysResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateUserPasskeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Passkey
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateUserPasskeyResponse) GetJSON201() *Passkey {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateUserPasskeyResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r CreateUserPasskeyResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateUserPasskeyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateUserPasskeyResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateUserPasskeyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateUserPasskeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateUserPasskeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateUserPasskeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateUserPasskeyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteUserPasskeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r DeleteUserPasskeyResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteUserPasskeyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeleteUserPasskeyResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteUserPasskeyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteUserPasskeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteUserPasskeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteUserPasskeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteUserPasskeyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateUserPasskeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Passkey
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateUserPasskeyResponse) GetJSON200() *Passkey {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateUserPasskeyResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r UpdateUserPasskeyResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateUserPasskeyResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateUserPasskeyResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateUserPasskeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateUserPasskeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateUserPasskeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateUserPasskeyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type CreateUserProjectResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -173851,6 +176489,37 @@ func (c *ClientWithResponses) FreezeEnterpriseMemberWithResponse(ctx context.Con
 	return ParseFreezeEnterpriseMemberResponse(rsp)
 }
 
+// ResetMemberPasskeysWithResponse Reset a member's passkeys
+//
+// For someone who lost theirs: removes them all, and tells them by
+// email. Needs your own passkey; not for yourself.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /enterprises/{enterprise}/members/{login}/passkeys (the `ResetMemberPasskeys` operationId).
+func (c *ClientWithResponses) ResetMemberPasskeysWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*ResetMemberPasskeysResponse, error) {
+	rsp, err := c.ResetMemberPasskeys(ctx, enterprise, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseResetMemberPasskeysResponse(rsp)
+}
+
+// ListMemberPasskeysWithResponse List a member's passkeys
+//
+// Their names and dates, never their keys.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/members/{login}/passkeys (the `ListMemberPasskeys` operationId).
+func (c *ClientWithResponses) ListMemberPasskeysWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*ListMemberPasskeysResponse, error) {
+	rsp, err := c.ListMemberPasskeys(ctx, enterprise, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListMemberPasskeysResponse(rsp)
+}
+
 // UnfreezeEnterpriseMemberWithBodyWithResponse Unfreeze a member
 //
 // Lifts the freeze, and moves the finding that made it, if one did, to resolved or dismissed. Lifting a member in the enterprise lifts their org freezes too.
@@ -174042,6 +176711,72 @@ func (c *ClientWithResponses) EndEmergencyOverrideWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParseEndEmergencyOverrideResponse(rsp)
+}
+
+// ListPasskeyEnrolmentWithResponse List the admins and their passkeys
+//
+// The enterprise's owners and its orgs' owners, and how many passkeys each has.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/passkey-enrolment (the `ListPasskeyEnrolment` operationId).
+func (c *ClientWithResponses) ListPasskeyEnrolmentWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListPasskeyEnrolmentResponse, error) {
+	rsp, err := c.ListPasskeyEnrolment(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListPasskeyEnrolmentResponse(rsp)
+}
+
+// GetPasskeyPolicyWithResponse Get the enterprise's passkey policy
+//
+// Whether admins (enterprise and org owners) must have a passkey, how
+// long they have to add one, and whether the riskiest operations need a
+// second admin (docs/design/passkey-admin-approval.md §4).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/passkey-policy (the `GetPasskeyPolicy` operationId).
+func (c *ClientWithResponses) GetPasskeyPolicyWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetPasskeyPolicyResponse, error) {
+	rsp, err := c.GetPasskeyPolicy(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPasskeyPolicyResponse(rsp)
+}
+
+// UpdatePasskeyPolicyWithBodyWithResponse Change the enterprise's passkey policy
+//
+// The grace counts from when `mode` became `required`. The two-person
+// rule needs `required`. While passkeys are required, tokens can't make
+// the operations that ask for one.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/passkey-policy (the `UpdatePasskeyPolicy` operationId).
+func (c *ClientWithResponses) UpdatePasskeyPolicyWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePasskeyPolicyResponse, error) {
+	rsp, err := c.UpdatePasskeyPolicyWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdatePasskeyPolicyResponse(rsp)
+}
+
+// UpdatePasskeyPolicyWithResponse Change the enterprise's passkey policy
+//
+// The grace counts from when `mode` became `required`. The two-person
+// rule needs `required`. While passkeys are required, tokens can't make
+// the operations that ask for one.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/passkey-policy (the `UpdatePasskeyPolicy` operationId).
+func (c *ClientWithResponses) UpdatePasskeyPolicyWithResponse(ctx context.Context, enterprise EnterpriseParam, body UpdatePasskeyPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePasskeyPolicyResponse, error) {
+	rsp, err := c.UpdatePasskeyPolicy(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdatePasskeyPolicyResponse(rsp)
 }
 
 // ListPropertyDefinitionsWithResponse List the enterprise's custom repository properties
@@ -189088,6 +191823,255 @@ func (c *ClientWithResponses) ListAuthenticatedUserOrgsWithResponse(ctx context.
 	return ParseListAuthenticatedUserOrgsResponse(rsp)
 }
 
+// ListPasskeyApprovalsWithResponse List requests waiting on your approval
+//
+// Other admins' requests that need a second admin's passkey (the
+// enterprise's two-person rule), on what you could do yourself: the org's
+// or the enterprise's permission the operation needs.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/passkey-approvals (the `ListPasskeyApprovals` operationId).
+func (c *ClientWithResponses) ListPasskeyApprovalsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListPasskeyApprovalsResponse, error) {
+	rsp, err := c.ListPasskeyApprovals(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListPasskeyApprovalsResponse(rsp)
+}
+
+// ApprovePasskeyApprovalWithBodyWithResponse Approve another admin's request
+//
+// With your own passkey (this operation's check is bound to the
+// request you approve). Not your own request. The requester then has 15
+// minutes to repeat it.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/passkey-approvals/{check_id}/approve (the `ApprovePasskeyApproval` operationId).
+func (c *ClientWithResponses) ApprovePasskeyApprovalWithBodyWithResponse(ctx context.Context, checkId PasskeyCheckIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApprovePasskeyApprovalResponse, error) {
+	rsp, err := c.ApprovePasskeyApprovalWithBody(ctx, checkId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApprovePasskeyApprovalResponse(rsp)
+}
+
+// ApprovePasskeyApprovalWithResponse Approve another admin's request
+//
+// With your own passkey (this operation's check is bound to the
+// request you approve). Not your own request. The requester then has 15
+// minutes to repeat it.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/passkey-approvals/{check_id}/approve (the `ApprovePasskeyApproval` operationId).
+func (c *ClientWithResponses) ApprovePasskeyApprovalWithResponse(ctx context.Context, checkId PasskeyCheckIDParam, body ApprovePasskeyApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*ApprovePasskeyApprovalResponse, error) {
+	rsp, err := c.ApprovePasskeyApproval(ctx, checkId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApprovePasskeyApprovalResponse(rsp)
+}
+
+// RejectPasskeyApprovalWithBodyWithResponse Reject another admin's request
+//
+// The requester is told, with your reason.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/passkey-approvals/{check_id}/reject (the `RejectPasskeyApproval` operationId).
+func (c *ClientWithResponses) RejectPasskeyApprovalWithBodyWithResponse(ctx context.Context, checkId PasskeyCheckIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RejectPasskeyApprovalResponse, error) {
+	rsp, err := c.RejectPasskeyApprovalWithBody(ctx, checkId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRejectPasskeyApprovalResponse(rsp)
+}
+
+// RejectPasskeyApprovalWithResponse Reject another admin's request
+//
+// The requester is told, with your reason.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/passkey-approvals/{check_id}/reject (the `RejectPasskeyApproval` operationId).
+func (c *ClientWithResponses) RejectPasskeyApprovalWithResponse(ctx context.Context, checkId PasskeyCheckIDParam, body RejectPasskeyApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*RejectPasskeyApprovalResponse, error) {
+	rsp, err := c.RejectPasskeyApproval(ctx, checkId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRejectPasskeyApprovalResponse(rsp)
+}
+
+// GetPasskeyCheckWithResponse Get one of your passkey checks
+//
+// Where it is, for a request waiting on a second admin.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/passkey-checks/{check_id} (the `GetPasskeyCheck` operationId).
+func (c *ClientWithResponses) GetPasskeyCheckWithResponse(ctx context.Context, checkId PasskeyCheckIDParam, reqEditors ...RequestEditorFn) (*GetPasskeyCheckResponse, error) {
+	rsp, err := c.GetPasskeyCheck(ctx, checkId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPasskeyCheckResponse(rsp)
+}
+
+// AnswerPasskeyCheckWithBodyWithResponse Answer a passkey check
+//
+// With the assertion navigator.credentials.get made from the check's
+// options, which must be verified by the user (PIN or biometric). Then
+// repeat the refused request, unchanged, with `Passkey-Check: <id>`,
+// within 5 minutes; or, when the check is two-person, once a second admin
+// has approved it. A wrong answer is audited, and the check stays open
+// until it expires.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/passkey-checks/{check_id} (the `AnswerPasskeyCheck` operationId).
+func (c *ClientWithResponses) AnswerPasskeyCheckWithBodyWithResponse(ctx context.Context, checkId PasskeyCheckIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AnswerPasskeyCheckResponse, error) {
+	rsp, err := c.AnswerPasskeyCheckWithBody(ctx, checkId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAnswerPasskeyCheckResponse(rsp)
+}
+
+// AnswerPasskeyCheckWithResponse Answer a passkey check
+//
+// With the assertion navigator.credentials.get made from the check's
+// options, which must be verified by the user (PIN or biometric). Then
+// repeat the refused request, unchanged, with `Passkey-Check: <id>`,
+// within 5 minutes; or, when the check is two-person, once a second admin
+// has approved it. A wrong answer is audited, and the check stays open
+// until it expires.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/passkey-checks/{check_id} (the `AnswerPasskeyCheck` operationId).
+func (c *ClientWithResponses) AnswerPasskeyCheckWithResponse(ctx context.Context, checkId PasskeyCheckIDParam, body AnswerPasskeyCheckJSONRequestBody, reqEditors ...RequestEditorFn) (*AnswerPasskeyCheckResponse, error) {
+	rsp, err := c.AnswerPasskeyCheck(ctx, checkId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAnswerPasskeyCheckResponse(rsp)
+}
+
+// StartPasskeyRegistrationWithResponse Start adding a passkey
+//
+// The options for navigator.credentials.create: a challenge for this
+// session, good for 5 minutes, and your passkeys to exclude.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/passkey-registrations (the `StartPasskeyRegistration` operationId).
+func (c *ClientWithResponses) StartPasskeyRegistrationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*StartPasskeyRegistrationResponse, error) {
+	rsp, err := c.StartPasskeyRegistration(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartPasskeyRegistrationResponse(rsp)
+}
+
+// ListUserPasskeysWithResponse List your passkeys
+//
+// The passkeys you registered in Hagane, a second factor beside your
+// identity provider's sign-in (docs/design/passkey-admin-approval.md),
+// and whether the enterprise requires one of you.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/passkeys (the `ListUserPasskeys` operationId).
+func (c *ClientWithResponses) ListUserPasskeysWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListUserPasskeysResponse, error) {
+	rsp, err := c.ListUserPasskeys(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListUserPasskeysResponse(rsp)
+}
+
+// CreateUserPasskeyWithBodyWithResponse Add a passkey
+//
+// Finishes a registration (startPasskeyRegistration) with the credential
+// the browser made. At most 10. Adding one when you have one already
+// needs a passkey check, so a stolen session can't add its own. You're
+// told by email.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/passkeys (the `CreateUserPasskey` operationId).
+func (c *ClientWithResponses) CreateUserPasskeyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateUserPasskeyResponse, error) {
+	rsp, err := c.CreateUserPasskeyWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateUserPasskeyResponse(rsp)
+}
+
+// CreateUserPasskeyWithResponse Add a passkey
+//
+// Finishes a registration (startPasskeyRegistration) with the credential
+// the browser made. At most 10. Adding one when you have one already
+// needs a passkey check, so a stolen session can't add its own. You're
+// told by email.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/passkeys (the `CreateUserPasskey` operationId).
+func (c *ClientWithResponses) CreateUserPasskeyWithResponse(ctx context.Context, body CreateUserPasskeyJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateUserPasskeyResponse, error) {
+	rsp, err := c.CreateUserPasskey(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateUserPasskeyResponse(rsp)
+}
+
+// DeleteUserPasskeyWithResponse Remove a passkey
+//
+// Needs a passkey check, or a sign-in at your identity provider in the
+// last 15 minutes, for a passkey you lost. You can't remove your last one
+// while the enterprise requires one of you: an owner resets you instead.
+// You're told by email.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /user/passkeys/{passkey_id} (the `DeleteUserPasskey` operationId).
+func (c *ClientWithResponses) DeleteUserPasskeyWithResponse(ctx context.Context, passkeyId PasskeyIDParam, reqEditors ...RequestEditorFn) (*DeleteUserPasskeyResponse, error) {
+	rsp, err := c.DeleteUserPasskey(ctx, passkeyId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteUserPasskeyResponse(rsp)
+}
+
+// UpdateUserPasskeyWithBodyWithResponse Rename a passkey
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /user/passkeys/{passkey_id} (the `UpdateUserPasskey` operationId).
+func (c *ClientWithResponses) UpdateUserPasskeyWithBodyWithResponse(ctx context.Context, passkeyId PasskeyIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateUserPasskeyResponse, error) {
+	rsp, err := c.UpdateUserPasskeyWithBody(ctx, passkeyId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateUserPasskeyResponse(rsp)
+}
+
+// UpdateUserPasskeyWithResponse Rename a passkey
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /user/passkeys/{passkey_id} (the `UpdateUserPasskey` operationId).
+func (c *ClientWithResponses) UpdateUserPasskeyWithResponse(ctx context.Context, passkeyId PasskeyIDParam, body UpdateUserPasskeyJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateUserPasskeyResponse, error) {
+	rsp, err := c.UpdateUserPasskey(ctx, passkeyId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateUserPasskeyResponse(rsp)
+}
+
 // CreateUserProjectWithBodyWithResponse Make a project of your own
 //
 // Yours, in your personal org, which this makes if you have none yet. Only
@@ -194962,6 +197946,93 @@ func ParseFreezeEnterpriseMemberResponse(rsp *http.Response) (*FreezeEnterpriseM
 	return response, nil
 }
 
+// ParseResetMemberPasskeysResponse parses an HTTP response from a ResetMemberPasskeysWithResponse call
+func ParseResetMemberPasskeysResponse(rsp *http.Response) (*ResetMemberPasskeysResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ResetMemberPasskeysResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PasskeyReset
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListMemberPasskeysResponse parses an HTTP response from a ListMemberPasskeysWithResponse call
+func ParseListMemberPasskeysResponse(rsp *http.Response) (*ListMemberPasskeysResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListMemberPasskeysResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PasskeyList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseUnfreezeEnterpriseMemberResponse parses an HTTP response from a UnfreezeEnterpriseMemberWithResponse call
 func ParseUnfreezeEnterpriseMemberResponse(rsp *http.Response) (*UnfreezeEnterpriseMemberResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -195264,6 +198335,133 @@ func ParseEndEmergencyOverrideResponse(rsp *http.Response) (*EndEmergencyOverrid
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListPasskeyEnrolmentResponse parses an HTTP response from a ListPasskeyEnrolmentWithResponse call
+func ParseListPasskeyEnrolmentResponse(rsp *http.Response) (*ListPasskeyEnrolmentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListPasskeyEnrolmentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PasskeyEnrolmentPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPasskeyPolicyResponse parses an HTTP response from a GetPasskeyPolicyWithResponse call
+func ParseGetPasskeyPolicyResponse(rsp *http.Response) (*GetPasskeyPolicyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPasskeyPolicyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PasskeyPolicy
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdatePasskeyPolicyResponse parses an HTTP response from a UpdatePasskeyPolicyWithResponse call
+func ParseUpdatePasskeyPolicyResponse(rsp *http.Response) (*UpdatePasskeyPolicyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdatePasskeyPolicyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PasskeyPolicy
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse
@@ -229463,6 +232661,513 @@ func ParseListAuthenticatedUserOrgsResponse(rsp *http.Response) (*ListAuthentica
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListPasskeyApprovalsResponse parses an HTTP response from a ListPasskeyApprovalsWithResponse call
+func ParseListPasskeyApprovalsResponse(rsp *http.Response) (*ListPasskeyApprovalsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListPasskeyApprovalsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PasskeyApprovalPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseApprovePasskeyApprovalResponse parses an HTTP response from a ApprovePasskeyApprovalWithResponse call
+func ParseApprovePasskeyApprovalResponse(rsp *http.Response) (*ApprovePasskeyApprovalResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ApprovePasskeyApprovalResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRejectPasskeyApprovalResponse parses an HTTP response from a RejectPasskeyApprovalWithResponse call
+func ParseRejectPasskeyApprovalResponse(rsp *http.Response) (*RejectPasskeyApprovalResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RejectPasskeyApprovalResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPasskeyCheckResponse parses an HTTP response from a GetPasskeyCheckWithResponse call
+func ParseGetPasskeyCheckResponse(rsp *http.Response) (*GetPasskeyCheckResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPasskeyCheckResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PasskeyCheck
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAnswerPasskeyCheckResponse parses an HTTP response from a AnswerPasskeyCheckWithResponse call
+func ParseAnswerPasskeyCheckResponse(rsp *http.Response) (*AnswerPasskeyCheckResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AnswerPasskeyCheckResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PasskeyCheck
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStartPasskeyRegistrationResponse parses an HTTP response from a StartPasskeyRegistrationWithResponse call
+func ParseStartPasskeyRegistrationResponse(rsp *http.Response) (*StartPasskeyRegistrationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartPasskeyRegistrationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest PasskeyRegistration
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListUserPasskeysResponse parses an HTTP response from a ListUserPasskeysWithResponse call
+func ParseListUserPasskeysResponse(rsp *http.Response) (*ListUserPasskeysResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListUserPasskeysResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PasskeyList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateUserPasskeyResponse parses an HTTP response from a CreateUserPasskeyWithResponse call
+func ParseCreateUserPasskeyResponse(rsp *http.Response) (*CreateUserPasskeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateUserPasskeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Passkey
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteUserPasskeyResponse parses an HTTP response from a DeleteUserPasskeyWithResponse call
+func ParseDeleteUserPasskeyResponse(rsp *http.Response) (*DeleteUserPasskeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteUserPasskeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateUserPasskeyResponse parses an HTTP response from a UpdateUserPasskeyWithResponse call
+func ParseUpdateUserPasskeyResponse(rsp *http.Response) (*UpdateUserPasskeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateUserPasskeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Passkey
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

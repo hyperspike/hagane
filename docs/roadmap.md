@@ -134,6 +134,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Audit log as Iceberg tables | M | Done (00521): the customer's S3 bucket, static keys or web identity; signals not yet ([design](design/audit-iceberg-and-shred.md)) |
 | Crypto-shred of a user's audit trail | S | Done (00520): a key per person, refused under legal hold; copies, streams and the lake follow ([design](design/audit-iceberg-and-shred.md)) |
 | Customers' own keys (AWS, GCP, Azure KMS) | M | Built on ent-kms (00530–00531, [design](design/customer-kms.md)): an enterprise's KEK in AWS KMS, Cloud KMS, Key Vault or OpenBao wraps per-org DEKs for sealed fields and blobs; fails closed. Only AWS (LocalStack) and OpenBao were run; GCP and Azure only against fakes. Left: SSH lock, registry blobs, gitdb, UI |
+| Second factor for admins: passkeys, the two-person rule | M | Built on ent-passkeys (00540); design in design/passkey-admin-approval.md |
 | FIPS builds, residency cells, usage metering | L | Later, for government, SaaS and billing |
 | Local accounts with passkeys, for installs without an IdP | M | Later |
 | Read replicas in other regions | L | Later; gitdb replicates with a quorum |

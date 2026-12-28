@@ -1,0 +1,45 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/PasskeyIDParam'
+patch:
+  operationId: updateUserPasskey
+  summary: Rename a passkey
+  tags: [passkeys]
+  x-permission: user.passkeys.write
+  x-surface: ui
+  x-agent: deny
+  x-audit: {event: passkey.renamed}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdatePasskey'}
+  responses:
+    '200':
+      description: The passkey.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Passkey'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteUserPasskey
+  summary: Remove a passkey
+  description: |
+    Needs a passkey check, or a sign-in at your identity provider in the
+    last 15 minutes, for a passkey you lost. You can't remove your last one
+    while the enterprise requires one of you: an owner resets you instead.
+    You're told by email.
+  tags: [passkeys]
+  x-permission: user.passkeys.write
+  x-surface: ui
+  x-agent: deny
+  x-passkey: or-step-up
+  x-audit: {event: passkey.removed}
+  responses:
+    '204': {description: Removed.}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
