@@ -54,6 +54,11 @@ export const branchesLink = (r: RepoRef): RouteLocationRaw => ({ name: "branches
 export const releasesLink = (r: RepoRef): RouteLocationRaw => ({ name: "releases", params: { owner: r.owner, repo: r.repo } });
 export const newReleaseLink = (r: RepoRef): RouteLocationRaw => ({ name: "new-release", params: { owner: r.owner, repo: r.repo } });
 export const releaseLink = (r: RepoRef, tag: string): RouteLocationRaw => ({ name: "release", params: { owner: r.owner, repo: r.repo, tag } });
+/** The repo's security advisories, and one of them by its HGSA id. */
+export const advisoriesLink = (r: RepoRef): RouteLocationRaw => ({ name: "advisories", params: { owner: r.owner, repo: r.repo } });
+/** A new draft advisory, or (report) a private vulnerability report. */
+export const newAdvisoryLink = (r: RepoRef, report = false): RouteLocationRaw => ({ name: "new-advisory", params: { owner: r.owner, repo: r.repo }, query: report ? { report: "1" } : {} });
+export const advisoryLink = (r: RepoRef, id: string): RouteLocationRaw => ({ name: "advisory", params: { owner: r.owner, repo: r.repo, id } });
 export const editReleaseLink = (r: RepoRef, tag: string): RouteLocationRaw => ({ name: "edit-release", params: { owner: r.owner, repo: r.repo, tag } });
 export const packagesLink = (r: RepoRef): RouteLocationRaw => ({ name: "packages", params: { owner: r.owner, repo: r.repo } });
 /** A package's versions; image is its name below the repo's, "" for the repo's own. */

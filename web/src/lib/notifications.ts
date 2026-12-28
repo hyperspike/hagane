@@ -4,7 +4,7 @@ import { api } from "@/api/client";
 import type { components } from "@/api/schema";
 import type { IconName } from "@/icons.gen";
 import type { RouteLocationRaw } from "vue-router";
-import { issueLink, orgAgentLink, orgTeamLink, ownerLink, pullLink, releaseLink, repoLink } from "./links";
+import { advisoryLink, issueLink, orgAgentLink, orgTeamLink, ownerLink, pullLink, releaseLink, repoLink } from "./links";
 import { call } from "./load";
 import { splitName } from "./refs";
 import { session } from "./session";
@@ -40,6 +40,7 @@ const REASONS: Record<Notification["reason"], string> = {
   participating: "you took part",
   subscribed: "you subscribed",
   watching: "you watch the repository",
+  security: "you manage its security advisories",
 };
 export const reason = (n: Notification) => REASONS[n.reason];
 
@@ -66,6 +67,13 @@ const EVENTS: Record<string, string> = {
   "access.token.denied": "denied your token",
   "access.token.revoked": "revoked your token's approval",
   "release.published": "published a release",
+  "advisory.reported": "reported a vulnerability",
+  "advisory.accepted": "accepted the report",
+  "advisory.published": "published it",
+  "advisory.closed": "closed it",
+  "advisory.reopened": "reopened it",
+  "advisory.commented": "commented",
+  "advisory.collaborator_added": "added a collaborator",
 };
 export const what = (n: Notification) => EVENTS[n.event] ?? "edited it";
 
@@ -75,6 +83,8 @@ export const isConversation = (n: Notification) => n.subject === "conversation";
 export const isAccess = (n: Notification) => n.subject === "access";
 /** A release of a repo you watch (D6). */
 export const isRelease = (n: Notification) => n.subject === "release";
+/** A security advisory or private vulnerability report you're an insider of. */
+export const isAdvisory = (n: Notification) => n.subject === "advisory";
 
 const ACCESS: Record<string, string> = { org: "Organization", team: "Team", repo: "Repository", agent: "Agent", token: "Token" };
 
@@ -94,6 +104,7 @@ export function subjectTitle(n: Notification) {
 export function where(n: Notification) {
   if (isAccess(n)) return n.access_kind === "token" ? "Token approval" : `${ACCESS[n.access_kind ?? ""] ?? "Access"} access`;
   if (isRelease(n)) return `${n.repository} release`;
+  if (isAdvisory(n)) return `${n.repository} ${n.advisory_ghsa_id ?? ""}`;
   if (!isConversation(n)) return `${n.repository}#${n.number}`;
   return n.conversation_kind === "channel" ? (n.org ?? "") : "Direct";
 }
@@ -110,6 +121,7 @@ export function link(n: Notification): RouteLocationRaw {
   }
   if (isConversation(n)) return { name: "chat-conversation", params: { id: n.id } };
   if (isRelease(n)) return releaseLink(splitName(n.repository), n.release_tag ?? "");
+  if (isAdvisory(n)) return advisoryLink(splitName(n.repository), n.advisory_ghsa_id ?? "");
   const r = splitName(n.repository);
   const hash = n.comment_id ? `#comment-${n.comment_id}` : n.review_id ? `#review-${n.review_id}` : n.review_comment_id ? `#rc-${n.review_comment_id}` : "";
   return n.pull_request ? pullLink(r, n.number, "", hash) : issueLink(r, n.number, hash);
@@ -122,6 +134,7 @@ export function icon(n: Notification): { name: IconName; cls: string; label: str
     return { name: n.access_kind === "repo" ? "repo" : n.access_kind === "team" ? "people" : "organization", cls: "muted", label: where(n) };
   }
   if (isRelease(n)) return { name: "tag", cls: "muted", label: "Release" };
+  if (isAdvisory(n)) return { name: "shield", cls: n.advisory_state === "published" ? "text-danger" : "text-attention", label: "Security advisory" };
   if (isConversation(n)) {
     return n.conversation_kind === "channel"
       ? { name: "comment-discussion", cls: "muted", label: "Channel" }

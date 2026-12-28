@@ -10,6 +10,7 @@ export const SCOPE_GROUPS: { label: string; scopes: { scope: string; help: strin
       { scope: "repo:status", help: "Set commit statuses, as CI does, and read the code they are about." },
       { scope: "repo:admin", help: "Administer repositories." },
       { scope: "repo:webhooks", help: "See and manage repositories' webhooks." },
+      { scope: "repo:advisories", help: "Read and decide private vulnerability reports and security advisories, and read your own reports." },
     ],
   },
   {
