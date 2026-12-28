@@ -42,12 +42,15 @@ var impersonationNever = []string{
 	"user.keys.", "user.tokens.", "user.git.token", "approvals.", "repo.secrets.write", "org.secrets.write",
 	"repo.deploykeys.", "repo.webhooks.", "org.webhooks.", "repo.runners.write", "org.runners.write", "repo.secretalerts.",
 	"org.security.", "org.tokenpolicy.", "org.tokenapprovals.", "org.ipallowlist.", "org.imports.", "org.integrations.write",
+	// Their passkeys: adding, removing, answering checks, approving others'.
+	"user.passkeys.",
 }
 
 // impersonationNeverPaths are the operations refused while impersonating
 // by their path, as some need only user.read.
 var impersonationNeverPaths = []string{
 	"/user/security", "/user/sessions", "/user/tokens", "/user/ssh-keys", "/user/signing-keys", "/user/git-tokens", "/user/slack-links",
+	"/user/passkeys", "/user/passkey-registrations", "/user/passkey-checks", "/user/passkey-approvals",
 }
 
 // impersonationPerms is what a mode's credential may hold: the catalogue

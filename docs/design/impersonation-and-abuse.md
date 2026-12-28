@@ -69,11 +69,16 @@ the admin ends it or signs out, or when another admin ends it.
      `org.secrets.write`, `repo.deploykeys.*`, `repo.webhooks.*`,
      `org.webhooks.*`, `repo.runners.write`, `org.runners.write`,
      `repo.secretalerts.*`, `org.security.*`, `org.tokenpolicy.*`,
-     `org.tokenapprovals.*`, `org.ipallowlist.*`, `org.imports.*` and
-     `org.integrations.write`;
+     `org.tokenapprovals.*`, `org.ipallowlist.*`, `org.imports.*`,
+     `org.integrations.write` and (on `ent-all`) `user.passkeys.*`; the
+     enterprise's passkey policy, its own key, shreds, the audit lake and
+     storage limits are `enterprise.*` beyond a member's
+     (`TestImpersonationNeverReaches`);
    - by path, every operation under `/user/security`, `/user/sessions`,
      `/user/tokens`, `/user/ssh-keys`, `/user/signing-keys`,
-     `/user/git-tokens` and `/user/slack-links` is refused (`403
+     `/user/git-tokens`, `/user/slack-links`, and the passkeys'
+     `/user/passkeys`, `/user/passkey-registrations`,
+     `/user/passkey-checks` and `/user/passkey-approvals` is refused (`403
      impersonating`), as some of them need only `user.read`;
    - the sync socket (`/api/ui/sync`, chat's live updates) is refused, so
      the person's chat is read by page loads only, each of them a
