@@ -185,6 +185,9 @@ func (s *Server) ListCheckRunReports(ctx context.Context, req api.ListCheckRunRe
 	} else if err != nil {
 		return nil, internalError(err)
 	}
+	if err := s.checkHidden(ctx, req.CheckRunId); err != nil {
+		return nil, err
+	}
 	rows, err := q(ctx).ListCheckReports(ctx, req.CheckRunId)
 	if err != nil {
 		return nil, internalError(err)

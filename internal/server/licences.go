@@ -15,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/hyperspike/hagane/internal/agenthide"
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/licences"
 	"github.com/hyperspike/hagane/internal/rules"
@@ -491,6 +492,9 @@ type licenceTarget struct {
 	headSha          string
 	headRepo         *uuid.UUID // a fork's, for a cross-repo pull request
 	crossRepo        bool
+	// hid, for an agent's read, leaves out the dependencies only files
+	// hidden from it declare (hideSBOM); merge blockers read without it.
+	hid *agenthide.Matcher
 }
 
 func isNoGraph(err error) bool {
@@ -515,11 +519,13 @@ func (s *Server) pullLicences(ctx context.Context, sc scope, t licenceTarget) (o
 		return out, err
 	}
 	out.Policies = refs
+	denied := -1 // every dependency's, when an agent's answer leaves some out
 	defer func() {
 		// Nothing can be denied without a policy, so then nothing waits.
 		pending := out.State != api.PullLicencesChecked && len(pol) > 0
+		d := max(out.Summary.Denied, denied)
 		for _, r := range lrules {
-			out.Blocking = out.Blocking || (!r.Evaluate && !r.Bypassed && (pending || out.Summary.Denied > 0))
+			out.Blocking = out.Blocking || (!r.Evaluate && !r.Bypassed && (pending || d > 0))
 		}
 	}()
 	if s.graph == nil {
@@ -578,6 +584,15 @@ func (s *Server) pullLicences(ctx context.Context, sc scope, t licenceTarget) (o
 		return out, nil
 	}
 	out.State = api.PullLicencesChecked
+	if t.hid != nil {
+		for _, c := range licenceChanges(decideDeps(base, pol), decideDeps(head, pol)) {
+			if c.Dependency.Decision.Action == api.LicenceDeny {
+				denied = max(denied, 0) + 1
+			}
+		}
+		hideSBOM(t.hid, &base)
+		hideSBOM(t.hid, &head)
+	}
 	out.Changes = licenceChanges(decideDeps(base, pol), decideDeps(head, pol))
 	for _, c := range out.Changes {
 		if c.Change == api.LicenceAdded {
@@ -674,7 +689,11 @@ func (s *Server) GetPullLicences(ctx context.Context, req api.GetPullLicencesReq
 	if err != nil {
 		return nil, internalError(err)
 	}
-	out, err := s.pullLicences(ctx, sc, s.pullLicenceTarget(ctx, sc, i, p, repoRulesets(rows)))
+	t := s.pullLicenceTarget(ctx, sc, i, p, repoRulesets(rows))
+	if t.hid, err = s.hiddenFor(ctx, sc.repo.ID); err != nil {
+		return nil, err
+	}
+	out, err := s.pullLicences(ctx, sc, t)
 	if err != nil {
 		return nil, err
 	}

@@ -747,3 +747,38 @@ func (s *Server) ciHidden(ctx context.Context, run, job, artifact *int64) error 
 	}
 	return nil
 }
+
+// checksHidden are the check runs, of ids, whose output (title, summary,
+// text, annotations' messages, reports) an agent is refused
+// (hagane_agent_checks_hidden): CI output, as a run's logs are, so only
+// of check runs from its own runs, or that it posted itself. None for
+// anyone else.
+func (s *Server) checksHidden(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
+	p := principalFrom(ctx)
+	if p == nil || p.Kind == "user" || len(ids) == 0 {
+		return nil, nil
+	}
+	got, err := q(ctx).AgentChecksHidden(ctx, db.AgentChecksHiddenParams{Repo: s.repoUUID(ctx), Ids: ids})
+	if err != nil {
+		return nil, internalError(err)
+	}
+	out := map[uuid.UUID]bool{}
+	for _, id := range got {
+		out[id] = true
+	}
+	return out, nil
+}
+
+// checkHidden refuses an agent a check run's annotations or reports when
+// its output is hidden from it.
+func (s *Server) checkHidden(ctx context.Context, id uuid.UUID) error {
+	hid, err := s.checksHidden(ctx, []uuid.UUID{id})
+	if err != nil {
+		return err
+	}
+	if hid[id] {
+		return problem(http.StatusForbidden, "hidden_from_agents",
+			"This repository hides files from agents, and this check run isn't from your run: its output can show them. Ask a person.")
+	}
+	return nil
+}

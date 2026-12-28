@@ -548,6 +548,7 @@ type CheckRun struct {
 	JobID       *int64
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	CreatedRun  *int64
 }
 
 type CheckRunAnnotation struct {

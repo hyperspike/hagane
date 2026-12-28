@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/google/uuid"
@@ -430,12 +431,26 @@ func (s *Server) GetGraphUpgradeImpact(ctx context.Context, req api.GetGraphUpgr
 // ListGraphAdvisories is the listGraphAdvisories operation.
 func (s *Server) ListGraphAdvisories(ctx context.Context, req api.ListGraphAdvisoriesRequestObject) (api.ListGraphAdvisoriesResponseObject, error) {
 	p := req.Params
+	hid, err := s.hidden(ctx)
+	if err != nil {
+		return nil, err
+	}
 	body, etag, same, err := graphRead(s, ctx, &p.Ref, "graph-advisories", p.IfNoneMatch, func(repo GraphRepo) (api.GraphAdvisories, error) {
 		b, err := s.graph.Advisories(ctx, repo, p)
 		if asked := pendingAsked(b); err == nil && len(asked) > 0 {
 			requested(ctx, asked)
 		}
-		return b, err
+		if err != nil || hid == nil {
+			return b, err
+		}
+		// An agent's: the SBOM's rule (hideSBOM) says which dependencies.
+		d, err := s.graph.SBOM(ctx, repo, p.Ref)
+		if err != nil {
+			return b, err
+		}
+		kept := hideSBOM(hid, &d)
+		b.Matches = slices.DeleteFunc(slices.Clone(b.Matches), func(m api.GraphAdvisoryMatch) bool { return !kept[m.Dependency] })
+		return b, nil
 	})
 	if err != nil || same {
 		return api.ListGraphAdvisories304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err

@@ -6,6 +6,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/api"
@@ -411,6 +414,13 @@ func TestAgentHiddenLFS(t *testing.T) {
 	if st, _, _ := l.do(agent, "GET", w, "objects/"+oidOf(file), nil); st != http.StatusForbidden {
 		t.Errorf("the agent's GET of the object: %d", st)
 	}
+	if r, err := h.as(agent).GetLfsObjectWithResponse(ctx, "acme", "widgets", oidOf(file), nil); err != nil ||
+		r.StatusCode() != http.StatusForbidden || code(t, r.Body) != "hidden_from_agents" {
+		t.Errorf("the agent's API object: %v %d", err, status(r, err))
+	}
+	if r, err := h.as(bob).GetLfsObjectWithResponse(ctx, "acme", "widgets", oidOf(file), nil); err != nil || r.StatusCode() != 200 {
+		t.Errorf("bob's API object: %v %d", err, status(r, err))
+	}
 	if r, err := h.as(agent).DownloadLfsObjectWithResponse(ctx, "acme", "widgets", oidOf(file), nil); err != nil ||
 		r.StatusCode() != http.StatusForbidden || code(t, r.Body) != "hidden_from_agents" {
 		t.Errorf("the agent's API download: %v %d", err, status(r, err))
@@ -486,5 +496,201 @@ func TestAgentHiddenQueueRun(t *testing.T) {
 	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT count(*) FROM merge_queue_entries e JOIN issues i ON i.id = e.issue_id
 		WHERE i.repo_id = $1 AND i.number = 1 AND e.reason = 'hidden_from_agents'`, fixture.RepoWidgets).Scan(&n); err != nil || n != 1 {
 		t.Errorf("bob's entry was dropped as an agent's: %d %v", n, err)
+	}
+}
+
+// The small reads closed in 00481: advisories, a pull request's licences,
+// an LFS object's metadata (in TestAgentHiddenLFS) and check runs' output.
+
+// hiddenDeps puts a graph at main whose SBOM has one dependency only a
+// hidden manifest declares (example.com/secretdep), with an advisory for
+// it and one for a visible dependency.
+func hiddenDeps(t *testing.T, h *harness, branch, commit string, deps ...sbom.Dep) {
+	t.Helper()
+	g := server.SampleGraph(branch, commit, fixture.Now)
+	g.SBOM = sbom.Doc{Commit: commit, Created: fixture.Now, Deps: deps}
+	g.Advisories = api.GraphAdvisories{Ref: branch, CommitId: commit, AdvisoriesImported: map[string]time.Time{"go": fixture.Now},
+		DependenciesChecked: len(deps), Matches: []api.GraphAdvisoryMatch{
+			{Advisory: "GO-2026-0001", Url: "https://osv.dev/vulnerability/GO-2026-0001", Dependency: "go:example.com/seen", Version: "v1.0.0", Level: api.AdvisoryPinned},
+			{Advisory: "GO-2026-0002", Url: "https://osv.dev/vulnerability/GO-2026-0002", Dependency: "go:example.com/secretdep", Version: "v1.0.0", Level: api.AdvisoryPinned},
+		}}
+	h.srv.Graph.Put(fixture.RepoWidgets, branch, g)
+}
+
+func goDep(name, licence string, manifests ...string) sbom.Dep {
+	return sbom.Dep{Key: "dep:go:" + name, Ecosystem: "go", Name: name, Direct: true, Versions: []string{"v1.0.0"},
+		Licences: map[string]string{"v1.0.0": licence}, Manifests: manifests}
+}
+
+// TestAgentHiddenAdvisories: an agent's advisories leave out those of
+// dependencies only hidden files declare, by the SBOM's rule.
+func TestAgentHiddenAdvisories(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	bob, agent := h.as(fixture.TokenBob), h.as(fixture.TokenAgentBob)
+	hiddenDeps(t, h, "main", h.srv.Git.Tip(fixture.RepoWidgets, "main"),
+		goDep("example.com/seen", "MIT", "go.mod"), goDep("example.com/secretdep", "MIT", "secret/go.mod"))
+	read := func(c *client.ClientWithResponses, who string) []byte {
+		t.Helper()
+		r, err := c.ListGraphAdvisoriesWithResponse(ctx, "acme", "widgets", nil)
+		want(t, who+"'s advisories", r, err, 200)
+		return r.Body
+	}
+	if b := read(agent, "the agent"); !bytes.Contains(b, []byte("GO-2026-0002")) {
+		t.Errorf("nothing hidden, the agent's: %s", b)
+	}
+	hideSecret(t, h, true)
+	if b := read(agent, "the agent"); bytes.Contains(b, []byte("GO-2026-0002")) || bytes.Contains(b, []byte("secretdep")) ||
+		!bytes.Contains(b, []byte("GO-2026-0001")) {
+		t.Errorf("the agent's: %s", b)
+	}
+	if b := read(bob, "bob"); !bytes.Contains(b, []byte("GO-2026-0002")) {
+		t.Errorf("bob's: %s", b)
+	}
+}
+
+// TestAgentHiddenPullLicences: a pull request's licence changes, for an
+// agent, leave out dependencies only hidden files declare, at base or
+// head.
+func TestAgentHiddenPullLicences(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	bob, agent := h.as(fixture.TokenBob), h.as(fixture.TokenAgentBob)
+	hiddenDeps(t, h, "main", h.srv.Git.Tip(fixture.RepoWidgets, "main"), goDep("example.com/seen", "MIT", "go.mod"))
+	br, err := bob.CreateBranchWithResponse(ctx, "acme", "widgets", client.CreateBranch{Name: "deps", From: "main"})
+	want(t, "branch", br, err, 201)
+	head := h.srv.Git.Push(fixture.RepoWidgets, "deps", "deps", map[string]string{"go.mod": "module widgets\n"})
+	cr, err := bob.CreatePullWithResponse(ctx, "acme", "widgets", client.CreatePull{Title: "deps", Head: "deps", Base: "main"})
+	want(t, "open", cr, err, 201)
+	hiddenDeps(t, h, "deps", head, goDep("example.com/seen", "MIT", "go.mod"), goDep("example.com/new", "MIT", "go.mod"),
+		goDep("example.com/secretdep", "GPL-3.0-only", "secret/go.mod"))
+	hideSecret(t, h, true)
+	read := func(c *client.ClientWithResponses, who string) client.PullLicences {
+		t.Helper()
+		r, err := c.GetPullLicencesWithResponse(ctx, "acme", "widgets", cr.JSON201.Number)
+		want(t, who+"'s pull licences", r, err, 200)
+		if bytes.Contains(r.Body, []byte("secretdep")) != (who == "bob") {
+			t.Errorf("%s's: %s", who, r.Body)
+		}
+		return *r.JSON200
+	}
+	if a := read(agent, "the agent"); a.State != client.PullLicencesChecked || len(a.Changes) != 1 || a.Changes[0].Dependency.Name != "example.com/new" ||
+		a.Summary.Added != 1 {
+		t.Errorf("the agent's: %+v", a)
+	}
+	if b := read(bob, "bob"); len(b.Changes) != 2 || b.Summary.Added != 2 {
+		t.Errorf("bob's: %+v", b)
+	}
+}
+
+// TestAgentHiddenChecks: on a repo with patterns, an agent reads a check
+// run's output (title, summary, text), its annotations' messages and its
+// reports only of check runs from its own run: an Actions job's of the
+// run, or one posted with the run's job token and written by no one else
+// since. A person's, an app's or another run's are blanked or refused;
+// bob reads them all.
+func TestAgentHiddenChecks(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	bob, agent := h.as(fixture.TokenBob), h.as(fixture.TokenAgentBob)
+	jobs, sha := jobTokens(t, h, "on: push\njobs:\n  build:\n    runs-on: linux\n    permissions: {checks: write, contents: read}\n    steps: [{run: echo}]\n", 1)
+	job := h.as(jobs["build"])
+	su := h.srv.DB.Super
+	if _, err := su.Exec(ctx, `UPDATE workflow_runs SET trust = 'agent' WHERE repo_id = $1`, fixture.RepoWidgets); err != nil {
+		t.Fatal(err)
+	}
+	success := client.ConclusionSuccess
+	post := func(c *client.ClientWithResponses, name string) uuid.UUID {
+		t.Helper()
+		r, err := c.CreateCheckRunWithResponse(ctx, "acme", "widgets", client.CreateCheckRun{Name: name, HeadSha: sha, Conclusion: &success,
+			Output: &client.CheckOutput{Title: ptr("title of " + name), Summary: ptr("summary of " + name), Text: ptr("text of " + name),
+				Annotations: &[]client.NewCheckAnnotation{{Path: "src/a.go", StartLine: 1, EndLine: 1, AnnotationLevel: client.AnnotationLevel("warning"),
+					Message: "message of " + name}}}})
+		want(t, name, r, err, 201)
+		return r.JSON201.Id
+	}
+	byJob, byBob, rewritten := post(job, "by-job"), post(bob, "by-bob"), post(job, "rewritten")
+	// Only its creator, the Actions bot, may update a job token's check run
+	// through the API, so another run's token could; any write by a caller
+	// that isn't its run clears the run it came from, as this one does.
+	var after *int64
+	if err := su.QueryRow(ctx, `UPDATE check_runs SET summary = 'summary of rewritten, by another' WHERE id = $1 RETURNING created_run`,
+		rewritten).Scan(&after); err != nil || after != nil {
+		t.Fatalf("the rewrite: %v, created_run %v", err, after)
+	}
+	var before *int64
+	if err := su.QueryRow(ctx, `SELECT created_run FROM check_runs WHERE id = $1`, byJob).Scan(&before); err != nil || before == nil {
+		t.Fatalf("the job's check run's run: %v %v", err, before)
+	}
+	// The agent's task's run, with an Actions job's check run.
+	var taskJob int64
+	if err := su.QueryRow(ctx, `
+		WITH r AS (INSERT INTO workflow_runs (enterprise_id, repo_id, number, workflow, name, event, ref, sha, source_sha, trust, status, created_at, finished_at)
+			VALUES ($1, $2, 902, '.hagane/workflows/ci.yml', 'CI', 'push', 'refs/heads/main', $3, $3, 'agent', 'success', $4, $4) RETURNING id),
+		j AS (INSERT INTO workflow_jobs (run_id, enterprise_id, repo_id, job_key, name, payload, runs_on, class, status, created_at)
+			SELECT r.id, $1, $2, 'test', 'test', '{}', '{ubuntu}', 'standard', 'success', $4 FROM r RETURNING id, run_id),
+		a AS (INSERT INTO agent_tasks (enterprise_id, repo_id, number, agent_id, source, base, branch, max_cost, state, runner, run_id, created_at)
+			SELECT $1, $2, 900, $5, 'api', 'main', 'agent/agent-bob/900', 100, 'running', 'actions', r.id, $4 FROM r)
+		SELECT j.id FROM j`, fixture.EnterpriseAcme, fixture.RepoWidgets, sha, fixture.Now, fixture.AgentBob).Scan(&taskJob); err != nil {
+		t.Fatal(err)
+	}
+	var byTask uuid.UUID
+	if err := su.QueryRow(ctx, `WITH c AS (INSERT INTO check_runs (repo_id, head_sha, name, status, conclusion, title, summary, text, job_id, created_at, updated_at)
+			VALUES ($1, $2, 'by-task', 'completed', 'success', 'title of by-task', 'summary of by-task', 'text of by-task', $3, $4, $4) RETURNING id),
+		a AS (INSERT INTO check_run_annotations (check_run_id, repo_id, path, start_line, end_line, level, message)
+			SELECT c.id, $1, 'src/a.go', 1, 1, 'warning', 'message of by-task' FROM c)
+		SELECT id FROM c`, fixture.RepoWidgets, sha, taskJob, fixture.Now).Scan(&byTask); err != nil {
+		t.Fatal(err)
+	}
+	all := map[string]uuid.UUID{"by-job": byJob, "by-bob": byBob, "rewritten": rewritten, "by-task": byTask}
+
+	// seen says which check runs' output c reads, by every read.
+	seen := func(c *client.ClientWithResponses, who string) map[string]bool {
+		t.Helper()
+		out := map[string]bool{}
+		list, err := c.ListCommitCheckRunsWithResponse(ctx, "acme", "widgets", sha)
+		want(t, who+"'s check runs", list, err, 200)
+		notes, err := c.ListCommitCheckAnnotationsWithResponse(ctx, "acme", "widgets", sha)
+		want(t, who+"'s annotations", notes, err, 200)
+		for name, id := range all {
+			one, err := c.GetCheckRunWithResponse(ctx, "acme", "widgets", id, &client.GetCheckRunParams{Render: ptr(client.GetCheckRunParamsRenderRenderHTML)})
+			want(t, who+"'s "+name, one, err, 200)
+			reads := map[string]bool{
+				"get":      strings.Contains(string(one.Body), "summary of "+name) && strings.Contains(string(one.Body), "title of "+name),
+				"list":     bytes.Contains(list.Body, []byte("text of "+name)),
+				"commit":   bytes.Contains(notes.Body, []byte("message of "+name)),
+				"notes":    status(c.ListCheckRunAnnotationsWithResponse(ctx, "acme", "widgets", id, nil)) == 200,
+				"reports":  status(c.ListCheckRunReportsWithResponse(ctx, "acme", "widgets", id)) == 200,
+				"get html": one.JSON200 != nil && val(one.JSON200.SummaryHtml) != "",
+			}
+			if name == "rewritten" { // another's summary, the job's text and annotation
+				reads["get"] = strings.Contains(string(one.Body), "summary of rewritten")
+				reads["list"] = bytes.Contains(list.Body, []byte("text of rewritten"))
+			}
+			for what, ok := range reads {
+				if ok != reads["get"] {
+					t.Errorf("%s's %s of %s: %v, but its get: %v", who, what, name, ok, reads["get"])
+				}
+			}
+			out[name] = reads["get"]
+		}
+		return out
+	}
+	hideSecret(t, h, true)
+	for who, c := range map[string]*client.ClientWithResponses{"bob": bob, "the job token": job, "the agent": agent} {
+		got := seen(c, who)
+		for name := range all {
+			mine := who == "bob" || who == "the job token" && name == "by-job" || who == "the agent" && name == "by-task"
+			if got[name] != mine {
+				t.Errorf("%s reads %s's output: %v, want %v", who, name, got[name], mine)
+			}
+		}
+	}
+	if r, _ := agent.ListCheckRunAnnotationsWithResponse(ctx, "acme", "widgets", byBob, nil); r == nil || code(t, r.Body) != "hidden_from_agents" {
+		t.Errorf("the refusal: %v", r)
+	}
+	hideSecret(t, h, false)
+	if got := seen(agent, "the agent, nothing hidden"); !got["by-bob"] {
+		t.Errorf("nothing hidden, the agent's: %v", got)
 	}
 }

@@ -1005,6 +1005,9 @@ func (s *Server) lfsFor(ctx context.Context, oid string) (db.LFSFindRow, error) 
 }
 
 func (s *Server) GetLfsObject(ctx context.Context, req api.GetLfsObjectRequestObject) (api.GetLfsObjectResponseObject, error) {
+	if err := s.lfsAPIHidden(ctx); err != nil {
+		return nil, err
+	}
 	o, err := s.lfsFor(ctx, req.Oid)
 	if err != nil {
 		return nil, err
@@ -1022,15 +1025,27 @@ func (s *Server) GetLfsObject(ctx context.Context, req api.GetLfsObjectRequestOb
 	return api.GetLfsObject200JSONResponse(out), nil
 }
 
+// lfsAPIHidden refuses an agent the REST API's Git LFS reads (an object,
+// its download) on a repo that hides files from agents, as lfsHidden does
+// git-lfs's.
+func (s *Server) lfsAPIHidden(ctx context.Context) error {
+	hid, err := s.hidden(ctx)
+	if err != nil {
+		return err
+	}
+	if hid != nil {
+		return problem(http.StatusForbidden, "hidden_from_agents",
+			"This repository hides files from agents, so an agent can't read its Git LFS files.")
+	}
+	return nil
+}
+
 func (s *Server) DownloadLfsObject(ctx context.Context, req api.DownloadLfsObjectRequestObject) (api.DownloadLfsObjectResponseObject, error) {
 	if s.blobs == nil {
 		return nil, notFound()
 	}
-	if hid, err := s.hidden(ctx); err != nil {
+	if err := s.lfsAPIHidden(ctx); err != nil {
 		return nil, err
-	} else if hid != nil {
-		return nil, problem(http.StatusForbidden, "hidden_from_agents",
-			"This repository hides files from agents, so an agent can't download its Git LFS files.")
 	}
 	o, err := s.lfsFor(ctx, req.Oid)
 	if err != nil {

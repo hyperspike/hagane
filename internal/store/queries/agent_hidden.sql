@@ -33,3 +33,7 @@ FROM hagane_queue_entry_agent_hidden(sqlc.arg(entry)::uuid) h;
 -- (00480): the run by id, or by one of its jobs or artifacts.
 SELECT hagane_agent_ci_hidden(sqlc.arg(repo)::uuid, sqlc.narg(run)::bigint, sqlc.narg(job)::bigint,
   sqlc.narg(artifact)::bigint)::boolean AS hidden;
+
+-- name: AgentChecksHidden :one
+-- Of check runs, those whose output an agent is refused (00481).
+SELECT hagane_agent_checks_hidden(sqlc.arg(repo)::uuid, sqlc.arg(ids)::uuid[])::uuid[] AS ids;

@@ -54,6 +54,23 @@ func (q *Queries) AgentCIHidden(ctx context.Context, arg AgentCIHiddenParams) (b
 	return hidden, err
 }
 
+const agentChecksHidden = `-- name: AgentChecksHidden :one
+SELECT hagane_agent_checks_hidden($1::uuid, $2::uuid[])::uuid[] AS ids
+`
+
+type AgentChecksHiddenParams struct {
+	Repo uuid.UUID
+	Ids  []uuid.UUID
+}
+
+// Of check runs, those whose output an agent is refused (00481).
+func (q *Queries) AgentChecksHidden(ctx context.Context, arg AgentChecksHiddenParams) ([]uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, agentChecksHidden, arg.Repo, arg.Ids)
+	var ids []uuid.UUID
+	err := row.Scan(&ids)
+	return ids, err
+}
+
 const agentHiddenPaths = `-- name: AgentHiddenPaths :one
 
 SELECT h.org_patterns::text[] AS org_patterns, h.repo_patterns::text[] AS repo_patterns

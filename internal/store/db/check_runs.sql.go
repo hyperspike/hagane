@@ -305,7 +305,7 @@ INSERT INTO check_runs (repo_id, head_sha, name, status, conclusion, title, summ
 VALUES ($1, $2, $3, $4, $5, $6,
   $7, $8, $9, $10, $11, $12,
   $13, $14, $15, $15)
-RETURNING id, seq, repo_id, head_sha, name, status, conclusion, title, summary, text, details_url, external_id, started_at, completed_at, creator_id, on_behalf_of, job_id, created_at, updated_at
+RETURNING id, seq, repo_id, head_sha, name, status, conclusion, title, summary, text, details_url, external_id, started_at, completed_at, creator_id, on_behalf_of, job_id, created_at, updated_at, created_run
 `
 
 type CreateCheckRunParams struct {
@@ -365,6 +365,7 @@ func (q *Queries) CreateCheckRun(ctx context.Context, arg CreateCheckRunParams) 
 		&i.JobID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CreatedRun,
 	)
 	return i, err
 }
@@ -422,7 +423,7 @@ func (q *Queries) CreateRunStatus(ctx context.Context, arg CreateRunStatusParams
 }
 
 const getCheckRun = `-- name: GetCheckRun :one
-SELECT id, seq, repo_id, head_sha, name, status, conclusion, title, summary, text, details_url, external_id, started_at, completed_at, creator_id, on_behalf_of, job_id, created_at, updated_at FROM check_runs WHERE id = $1 AND repo_id = $2
+SELECT id, seq, repo_id, head_sha, name, status, conclusion, title, summary, text, details_url, external_id, started_at, completed_at, creator_id, on_behalf_of, job_id, created_at, updated_at, created_run FROM check_runs WHERE id = $1 AND repo_id = $2
 `
 
 type GetCheckRunParams struct {
@@ -453,12 +454,13 @@ func (q *Queries) GetCheckRun(ctx context.Context, arg GetCheckRunParams) (Check
 		&i.JobID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CreatedRun,
 	)
 	return i, err
 }
 
 const latestCheckRuns = `-- name: LatestCheckRuns :many
-SELECT DISTINCT ON (name) id, seq, repo_id, head_sha, name, status, conclusion, title, summary, text, details_url, external_id, started_at, completed_at, creator_id, on_behalf_of, job_id, created_at, updated_at FROM check_runs
+SELECT DISTINCT ON (name) id, seq, repo_id, head_sha, name, status, conclusion, title, summary, text, details_url, external_id, started_at, completed_at, creator_id, on_behalf_of, job_id, created_at, updated_at, created_run FROM check_runs
 WHERE repo_id = $1 AND head_sha = $2
 ORDER BY name, seq DESC
 `
@@ -498,6 +500,7 @@ func (q *Queries) LatestCheckRuns(ctx context.Context, arg LatestCheckRunsParams
 			&i.JobID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CreatedRun,
 		); err != nil {
 			return nil, err
 		}
@@ -639,7 +642,7 @@ UPDATE check_runs SET status = $1, conclusion = $2, title = $3,
   summary = $4, text = $5, details_url = $6, external_id = $7,
   started_at = $8, completed_at = $9, updated_at = $10
 WHERE id = $11 AND repo_id = $12
-RETURNING id, seq, repo_id, head_sha, name, status, conclusion, title, summary, text, details_url, external_id, started_at, completed_at, creator_id, on_behalf_of, job_id, created_at, updated_at
+RETURNING id, seq, repo_id, head_sha, name, status, conclusion, title, summary, text, details_url, external_id, started_at, completed_at, creator_id, on_behalf_of, job_id, created_at, updated_at, created_run
 `
 
 type UpdateCheckRunParams struct {
@@ -693,6 +696,7 @@ func (q *Queries) UpdateCheckRun(ctx context.Context, arg UpdateCheckRunParams) 
 		&i.JobID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CreatedRun,
 	)
 	return i, err
 }

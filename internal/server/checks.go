@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -426,14 +427,14 @@ func (s *Server) GetCheckRun(ctx context.Context, req api.GetCheckRunRequestObje
 	if err != nil {
 		return nil, err
 	}
-	if req.Params.Render == api.GetCheckRunParamsRenderRenderHTML {
+	if req.Params.Render == api.GetCheckRunParamsRenderRenderHTML && (out.Summary != "" || out.Text != "") {
 		repo := s.repoFrom(ctx)
 		base := markup.Base{Owner: repo.Owner, Repo: repo.Name, Ref: row.HeadSha,
 			Raw: mountFrom(ctx) + "/repos/" + url.PathEscape(repo.Owner) + "/" + url.PathEscape(repo.Name) + "/raw"}
 		for _, x := range []struct {
 			src  string
 			into *string
-		}{{row.Summary, &out.SummaryHtml}, {row.Text, &out.TextHtml}} {
+		}{{out.Summary, &out.SummaryHtml}, {out.Text, &out.TextHtml}} {
 			if x.src == "" {
 				continue
 			}
@@ -475,6 +476,9 @@ func (s *Server) ListCheckRunAnnotations(ctx context.Context, req api.ListCheckR
 		return nil, notFound()
 	} else if err != nil {
 		return nil, internalError(err)
+	}
+	if err := s.checkHidden(ctx, req.CheckRunId); err != nil {
+		return nil, err
 	}
 	c, err := cursorOr(req.Params.Cursor)
 	if err != nil {
@@ -543,8 +547,15 @@ func (s *Server) checkRunsAPI(ctx context.Context, rows []db.CheckRun) ([]api.Ch
 			n[c.CheckRunID].Failure = int(c.N)
 		}
 	}
+	hidden, err := s.checksHidden(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]api.CheckRun, 0, len(rows))
 	for _, r := range rows {
+		if hidden[r.ID] { // an agent's view of another's CI output
+			r.Title, r.Summary, r.Text = "", "", ""
+		}
 		c := api.CheckRun{Id: r.ID, Name: r.Name, HeadSha: r.HeadSha, Status: api.CheckRunStatus(r.Status), Title: r.Title,
 			Summary: r.Summary, Text: r.Text, DetailsUrl: r.DetailsUrl, ExternalId: r.ExternalID, Annotations: *n[r.ID],
 			CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
@@ -593,9 +604,22 @@ func (s *Server) ListCommitCheckAnnotations(ctx context.Context, req api.ListCom
 		}
 	}
 	out := api.CommitCheckAnnotations{Sha: req.Sha, Items: []api.CommitCheckAnnotation{}, Truncated: len(rows) > maxCommitAnnotations}
+	var runs []uuid.UUID
+	for _, r := range rows {
+		if !slices.Contains(runs, r.CheckRunID) {
+			runs = append(runs, r.CheckRunID)
+		}
+	}
+	hidden, err := s.checksHidden(ctx, runs)
+	if err != nil {
+		return nil, err
+	}
 	for i, r := range rows {
 		if i == maxCommitAnnotations {
 			break
+		}
+		if hidden[r.CheckRunID] { // where it is, not what it says
+			r.Title, r.Message, r.RawDetails = "", "", ""
 		}
 		out.Items = append(out.Items, api.CommitCheckAnnotation{Id: r.ID, CheckRunId: r.CheckRunID, CheckRunName: r.RunName, Path: r.Path,
 			StartLine: int(r.StartLine), EndLine: int(r.EndLine), StartColumn: int(r.StartColumn), EndColumn: int(r.EndColumn),
