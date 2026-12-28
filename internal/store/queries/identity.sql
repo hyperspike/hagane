@@ -10,7 +10,12 @@ SELECT credential_id::uuid AS credential_id, credential_kind::text AS credential
   frozen::text AS frozen, frozen_reason::text AS frozen_reason,
   coalesce(valid_until, 'epoch')::timestamptz AS valid_until,
   authenticated_at::timestamptz AS authenticated_at, step_up_pending::boolean AS step_up_pending,
-  provider_slug::text AS provider_slug, step_up_max_age::int AS step_up_max_age
+  provider_slug::text AS provider_slug, step_up_max_age::int AS step_up_max_age,
+  dbsc_enabled::boolean AS dbsc_enabled, dbsc_bound::boolean AS dbsc_bound,
+  coalesce(dbsc_cookie_hash, '')::bytea AS dbsc_cookie_hash,
+  coalesce(dbsc_cookie_expires, 'epoch')::timestamptz AS dbsc_cookie_expires,
+  coalesce(dbsc_prev_hash, '')::bytea AS dbsc_prev_hash,
+  coalesce(dbsc_prev_expires, 'epoch')::timestamptz AS dbsc_prev_expires
 FROM hagane_authenticate(sqlc.arg(secret_hash)::bytea, sqlc.arg(at)::timestamptz);
 
 -- name: TouchCredential :exec

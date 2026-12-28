@@ -64,6 +64,8 @@ type Credential struct {
 	Provider        string
 	StepUpPending   bool
 	StepUpMaxAge    time.Duration
+	// DBSC is a session's device binding (dbsc.go).
+	DBSC dbscBinding
 }
 
 // dbIDs are the credential's id and window provider as the request's

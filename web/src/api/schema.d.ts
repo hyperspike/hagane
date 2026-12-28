@@ -1674,8 +1674,9 @@ export interface paths {
         };
         /**
          * Get the enterprise's session settings
-         * @description How recent a sign-in a risky operation needs (step-up,
-         *     docs/design/step-up-ssf-dbsc.md §1).
+         * @description How recent a sign-in a risky operation needs (step-up), and whether
+         *     sessions are bound to the browser's device (DBSC):
+         *     docs/design/step-up-ssf-dbsc.md §1 and §3.
          */
         get: operations["getSessionSettings"];
         put?: never;
@@ -1687,7 +1688,9 @@ export interface paths {
          * Change the enterprise's session settings
          * @description A change applies to every session at once: a shorter step-up max age
          *     asks sessions that signed in earlier to sign in again before their next
-         *     risky operation.
+         *     risky operation. Turning device-bound sessions on offers binding to
+         *     sessions as the web app next loads; turning it off unbinds none, but stops
+         *     requiring the bound cookie.
          */
         patch: operations["updateSessionSettings"];
         trace?: never;
@@ -22818,6 +22821,8 @@ export interface components {
         SessionSettings: {
             /** @description Seconds since a session last signed in at its identity provider within which it may make a risky operation (x-step-up); past it, the operation answers 403 step_up_required and the person signs in again there. */
             step_up_max_age: number;
+            /** @description Offer browsers that support Device Bound Session Credentials (DBSC) to bind their sessions to a key the device holds, such as in its TPM. A bound session works only with a short-lived cookie the browser renews by signing with that key, so its session cookie alone, copied off the device, is no use. Browsers without DBSC are unaffected. */
+            device_bound_sessions: boolean;
         };
         SSFReceiver: {
             /** @description The transmitter's issuer: each SET's iss. */
@@ -22853,6 +22858,7 @@ export interface components {
         };
         UpdateSessionSettings: {
             step_up_max_age?: number;
+            device_bound_sessions?: boolean;
         };
         UpdateSignalSettings: {
             retention_days?: number;

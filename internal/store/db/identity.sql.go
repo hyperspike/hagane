@@ -22,7 +22,12 @@ SELECT credential_id::uuid AS credential_id, credential_kind::text AS credential
   frozen::text AS frozen, frozen_reason::text AS frozen_reason,
   coalesce(valid_until, 'epoch')::timestamptz AS valid_until,
   authenticated_at::timestamptz AS authenticated_at, step_up_pending::boolean AS step_up_pending,
-  provider_slug::text AS provider_slug, step_up_max_age::int AS step_up_max_age
+  provider_slug::text AS provider_slug, step_up_max_age::int AS step_up_max_age,
+  dbsc_enabled::boolean AS dbsc_enabled, dbsc_bound::boolean AS dbsc_bound,
+  coalesce(dbsc_cookie_hash, '')::bytea AS dbsc_cookie_hash,
+  coalesce(dbsc_cookie_expires, 'epoch')::timestamptz AS dbsc_cookie_expires,
+  coalesce(dbsc_prev_hash, '')::bytea AS dbsc_prev_hash,
+  coalesce(dbsc_prev_expires, 'epoch')::timestamptz AS dbsc_prev_expires
 FROM hagane_authenticate($1::bytea, $2::timestamptz)
 `
 
@@ -32,25 +37,31 @@ type AuthenticateParams struct {
 }
 
 type AuthenticateRow struct {
-	CredentialID    uuid.UUID
-	CredentialKind  string
-	Permissions     []string
-	RepoIds         []uuid.UUID
-	PrincipalID     uuid.UUID
-	Login           string
-	Kind            string
-	EnterpriseID    uuid.UUID
-	OnBehalfOf      uuid.UUID
-	OnBehalfLogin   string
-	LastUsedAt      time.Time
-	GitdbUser       string
-	Frozen          string
-	FrozenReason    string
-	ValidUntil      time.Time
-	AuthenticatedAt time.Time
-	StepUpPending   bool
-	ProviderSlug    string
-	StepUpMaxAge    int32
+	CredentialID      uuid.UUID
+	CredentialKind    string
+	Permissions       []string
+	RepoIds           []uuid.UUID
+	PrincipalID       uuid.UUID
+	Login             string
+	Kind              string
+	EnterpriseID      uuid.UUID
+	OnBehalfOf        uuid.UUID
+	OnBehalfLogin     string
+	LastUsedAt        time.Time
+	GitdbUser         string
+	Frozen            string
+	FrozenReason      string
+	ValidUntil        time.Time
+	AuthenticatedAt   time.Time
+	StepUpPending     bool
+	ProviderSlug      string
+	StepUpMaxAge      int32
+	DbscEnabled       bool
+	DbscBound         bool
+	DbscCookieHash    []byte
+	DbscCookieExpires time.Time
+	DbscPrevHash      []byte
+	DbscPrevExpires   time.Time
 }
 
 // Runs before the request transaction (no principal yet): the function is
@@ -78,6 +89,12 @@ func (q *Queries) Authenticate(ctx context.Context, arg AuthenticateParams) (Aut
 		&i.StepUpPending,
 		&i.ProviderSlug,
 		&i.StepUpMaxAge,
+		&i.DbscEnabled,
+		&i.DbscBound,
+		&i.DbscCookieHash,
+		&i.DbscCookieExpires,
+		&i.DbscPrevHash,
+		&i.DbscPrevExpires,
 	)
 	return i, err
 }

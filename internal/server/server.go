@@ -454,7 +454,9 @@ func (s *Server) lookup(ctx context.Context, secret string) (*Principal, *Creden
 	}
 	c := &Credential{ID: row.CredentialID.String(), Kind: row.CredentialKind, Principal: p.ID, Perms: row.Permissions,
 		AuthenticatedAt: row.AuthenticatedAt, Provider: row.ProviderSlug, StepUpPending: row.StepUpPending,
-		StepUpMaxAge: time.Duration(row.StepUpMaxAge) * time.Second}
+		StepUpMaxAge: time.Duration(row.StepUpMaxAge) * time.Second,
+		DBSC: dbscBinding{Enabled: row.DbscEnabled, Bound: row.DbscBound, Cookie: row.DbscCookieHash,
+			Expires: row.DbscCookieExpires, Prev: row.DbscPrevHash, PrevExpires: row.DbscPrevExpires}}
 	// Use keeps a session from going idle and tells admins a token is
 	// live; the function writes at most once a minute.
 	// Not while read-only: a session may then go idle sooner by as long
@@ -514,6 +516,9 @@ func (s *Server) sessionAuth(next http.Handler) http.Handler {
 			// Sessions are for humans: an agent credential is never a session,
 			// so x-agent approval (202) can't happen on /api/ui.
 			if p != nil && c.Kind == "session" && p.Kind != "agent" {
+				if !s.dbscBound(w, r, ck.Value, c) {
+					return
+				}
 				s.sight(r, p, c)
 				ctx := context.WithValue(r.Context(), principalKey, p)
 				r = r.WithContext(context.WithValue(ctx, credentialKey, c))

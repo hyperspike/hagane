@@ -6,6 +6,7 @@ import { api } from "@/api/client";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
+import SessionSettings from "@/components/security/SessionSettings.vue";
 import { useEnterprise } from "@/lib/enterprise";
 import { call, useLoad } from "@/lib/load";
 import { failure } from "@/lib/mutate";
@@ -110,6 +111,7 @@ const kinds: Record<string, string> = { oidc: "OIDC", entra: "Entra ID", saml: "
         <p v-if="sso.error" class="text-danger" role="alert">{{ sso.error }}</p>
       </div>
     </section>
+    <SessionSettings :enterprise="slug" :write="write" />
   </div>
 </template>
 

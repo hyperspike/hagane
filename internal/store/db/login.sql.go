@@ -44,6 +44,87 @@ func (q *Queries) AuditAuth(ctx context.Context, arg AuditAuthParams) error {
 	return err
 }
 
+const dBSCBind = `-- name: DBSCBind :one
+SELECT hagane_dbsc_bind($1::uuid, $2::text, $3::jsonb,
+  $4::bytea, $5::timestamptz)::boolean AS ok
+`
+
+type DBSCBindParams struct {
+	CredentialID uuid.UUID
+	SessionID    string
+	PublicKey    []byte
+	CookieHash   []byte
+	ExpiresAt    time.Time
+}
+
+func (q *Queries) DBSCBind(ctx context.Context, arg DBSCBindParams) (bool, error) {
+	row := q.db.QueryRow(ctx, dBSCBind,
+		arg.CredentialID,
+		arg.SessionID,
+		arg.PublicKey,
+		arg.CookieHash,
+		arg.ExpiresAt,
+	)
+	var ok bool
+	err := row.Scan(&ok)
+	return ok, err
+}
+
+const dBSCRefresh = `-- name: DBSCRefresh :exec
+SELECT hagane_dbsc_refresh($1::uuid, $2::bytea,
+  $3::timestamptz, $4::timestamptz)
+`
+
+type DBSCRefreshParams struct {
+	CredentialID uuid.UUID
+	CookieHash   []byte
+	ExpiresAt    time.Time
+	At           time.Time
+}
+
+func (q *Queries) DBSCRefresh(ctx context.Context, arg DBSCRefreshParams) error {
+	_, err := q.db.Exec(ctx, dBSCRefresh,
+		arg.CredentialID,
+		arg.CookieHash,
+		arg.ExpiresAt,
+		arg.At,
+	)
+	return err
+}
+
+const dBSCSession = `-- name: DBSCSession :one
+SELECT credential_id::uuid AS credential_id, enabled::boolean AS enabled, bound::boolean AS bound,
+       session_id::text AS session_id, public_key::jsonb AS public_key
+FROM hagane_dbsc_session($1::bytea, $2::timestamptz)
+`
+
+type DBSCSessionParams struct {
+	SecretHash []byte
+	At         time.Time
+}
+
+type DBSCSessionRow struct {
+	CredentialID uuid.UUID
+	Enabled      bool
+	Bound        bool
+	SessionID    string
+	PublicKey    []byte
+}
+
+// The live session a cookie names, for DBSC's endpoints (00366).
+func (q *Queries) DBSCSession(ctx context.Context, arg DBSCSessionParams) (DBSCSessionRow, error) {
+	row := q.db.QueryRow(ctx, dBSCSession, arg.SecretHash, arg.At)
+	var i DBSCSessionRow
+	err := row.Scan(
+		&i.CredentialID,
+		&i.Enabled,
+		&i.Bound,
+		&i.SessionID,
+		&i.PublicKey,
+	)
+	return i, err
+}
+
 const identityProvider = `-- name: IdentityProvider :one
 
 SELECT id::uuid AS id, enterprise_id::uuid AS enterprise_id, issuer::text AS issuer,

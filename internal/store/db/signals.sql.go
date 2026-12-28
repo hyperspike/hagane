@@ -43,15 +43,20 @@ func (q *Queries) AuditRefusedIP(ctx context.Context, arg AuditRefusedIPParams) 
 }
 
 const getSessionSettings = `-- name: GetSessionSettings :one
-SELECT e.step_up_max_age FROM enterprises e WHERE e.id = $1
+SELECT e.step_up_max_age, e.device_bound_sessions FROM enterprises e WHERE e.id = $1
 `
 
+type GetSessionSettingsRow struct {
+	StepUpMaxAge        int32
+	DeviceBoundSessions bool
+}
+
 // The request's enterprise's session settings (00364).
-func (q *Queries) GetSessionSettings(ctx context.Context, id uuid.UUID) (int32, error) {
+func (q *Queries) GetSessionSettings(ctx context.Context, id uuid.UUID) (GetSessionSettingsRow, error) {
 	row := q.db.QueryRow(ctx, getSessionSettings, id)
-	var step_up_max_age int32
-	err := row.Scan(&step_up_max_age)
-	return step_up_max_age, err
+	var i GetSessionSettingsRow
+	err := row.Scan(&i.StepUpMaxAge, &i.DeviceBoundSessions)
+	return i, err
 }
 
 const getSignalSettings = `-- name: GetSignalSettings :one
@@ -80,16 +85,17 @@ func (q *Queries) GetSignalSettings(ctx context.Context, id uuid.UUID) (GetSigna
 }
 
 const setSessionSettings = `-- name: SetSessionSettings :one
-SELECT hagane_set_session_settings($1::uuid, $2::int)::boolean AS ok
+SELECT hagane_set_session_settings($1::uuid, $2::int, $3::boolean)::boolean AS ok
 `
 
 type SetSessionSettingsParams struct {
 	EnterpriseID uuid.UUID
 	MaxAge       *int32
+	Dbsc         *bool
 }
 
 func (q *Queries) SetSessionSettings(ctx context.Context, arg SetSessionSettingsParams) (bool, error) {
-	row := q.db.QueryRow(ctx, setSessionSettings, arg.EnterpriseID, arg.MaxAge)
+	row := q.db.QueryRow(ctx, setSessionSettings, arg.EnterpriseID, arg.MaxAge, arg.Dbsc)
 	var ok bool
 	err := row.Scan(&ok)
 	return ok, err

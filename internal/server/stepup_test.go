@@ -70,13 +70,18 @@ func TestSessionSettings(t *testing.T) {
 	alice := h.as(fixture.TokenAlice)
 	g, err := alice.GetSessionSettingsWithResponse(ctx, "acme")
 	want(t, "get", g, err, 200)
-	if g.JSON200.StepUpMaxAge != 900 {
-		t.Fatalf("default max age %d", g.JSON200.StepUpMaxAge)
+	if g.JSON200.StepUpMaxAge != 900 || g.JSON200.DeviceBoundSessions {
+		t.Fatalf("defaults %+v", g.JSON200)
 	}
 	u, err := alice.UpdateSessionSettingsWithResponse(ctx, "acme", client.UpdateSessionSettings{StepUpMaxAge: ptr(7200)})
 	want(t, "update", u, err, 200)
 	if u.JSON200.StepUpMaxAge != 7200 {
 		t.Fatalf("max age %d", u.JSON200.StepUpMaxAge)
+	}
+	u, err = alice.UpdateSessionSettingsWithResponse(ctx, "acme", client.UpdateSessionSettings{DeviceBoundSessions: ptr(true)})
+	want(t, "dbsc on", u, err, 200)
+	if !u.JSON200.DeviceBoundSessions || u.JSON200.StepUpMaxAge != 7200 {
+		t.Fatalf("dbsc on: %+v", u.JSON200)
 	}
 	// An hour-old sign-in is now recent enough.
 	h.idpSession("sess-hour", time.Hour)

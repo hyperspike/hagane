@@ -635,34 +635,40 @@ type ConversationMember struct {
 }
 
 type Credential struct {
-	ID               uuid.UUID
-	PrincipalID      uuid.UUID
-	Kind             string
-	SecretHash       []byte
-	Permissions      []string
-	RepoIds          []uuid.UUID
-	CreatedAt        time.Time
-	ExpiresAt        *time.Time
-	RevokedAt        *time.Time
-	ProviderID       *uuid.UUID
-	IdleTimeout      pgtype.Interval
-	LastUsedAt       *time.Time
-	Amr              []string
-	Acr              *string
-	Name             string
-	CreatedBy        *uuid.UUID
-	Run              string
-	TaskID           *int64
-	SourceIp         string
-	UserAgent        string
-	FrozenAt         *time.Time
-	FrozenBy         *uuid.UUID
-	FrozenFinding    *uuid.UUID
-	FrozenReason     string
-	SamlNameID       *string
-	SamlSessionIndex *string
-	AuthenticatedAt  *time.Time
-	StepUpAfter      *time.Time
+	ID                uuid.UUID
+	PrincipalID       uuid.UUID
+	Kind              string
+	SecretHash        []byte
+	Permissions       []string
+	RepoIds           []uuid.UUID
+	CreatedAt         time.Time
+	ExpiresAt         *time.Time
+	RevokedAt         *time.Time
+	ProviderID        *uuid.UUID
+	IdleTimeout       pgtype.Interval
+	LastUsedAt        *time.Time
+	Amr               []string
+	Acr               *string
+	Name              string
+	CreatedBy         *uuid.UUID
+	Run               string
+	TaskID            *int64
+	SourceIp          string
+	UserAgent         string
+	FrozenAt          *time.Time
+	FrozenBy          *uuid.UUID
+	FrozenFinding     *uuid.UUID
+	FrozenReason      string
+	SamlNameID        *string
+	SamlSessionIndex  *string
+	AuthenticatedAt   *time.Time
+	StepUpAfter       *time.Time
+	DbscSessionID     *string
+	DbscKey           []byte
+	DbscCookieHash    []byte
+	DbscCookieExpires *time.Time
+	DbscPrevHash      []byte
+	DbscPrevExpires   *time.Time
 }
 
 type DeletedBranch struct {
@@ -805,6 +811,7 @@ type Enterprise struct {
 	SignalsPerPersonViews   bool
 	ChatRetentionDirectDays *int32
 	StepUpMaxAge            int32
+	DeviceBoundSessions     bool
 }
 
 type EnterpriseMember struct {

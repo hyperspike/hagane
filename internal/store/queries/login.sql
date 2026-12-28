@@ -127,3 +127,17 @@ SELECT outcome::text AS outcome, login::text AS login
 FROM hagane_ssf_apply(sqlc.arg(provider_id)::uuid, sqlc.arg(jti_hash)::bytea, sqlc.arg(event)::text,
   sqlc.arg(subject_kind)::text, sqlc.arg(subject)::text, sqlc.arg(action)::text, sqlc.arg(detail)::jsonb,
   sqlc.arg(at)::timestamptz);
+
+-- name: DBSCSession :one
+-- The live session a cookie names, for DBSC's endpoints (00366).
+SELECT credential_id::uuid AS credential_id, enabled::boolean AS enabled, bound::boolean AS bound,
+       session_id::text AS session_id, public_key::jsonb AS public_key
+FROM hagane_dbsc_session(sqlc.arg(secret_hash)::bytea, sqlc.arg(at)::timestamptz);
+
+-- name: DBSCBind :one
+SELECT hagane_dbsc_bind(sqlc.arg(credential_id)::uuid, sqlc.arg(session_id)::text, sqlc.arg(public_key)::jsonb,
+  sqlc.arg(cookie_hash)::bytea, sqlc.arg(expires_at)::timestamptz)::boolean AS ok;
+
+-- name: DBSCRefresh :exec
+SELECT hagane_dbsc_refresh(sqlc.arg(credential_id)::uuid, sqlc.arg(cookie_hash)::bytea,
+  sqlc.arg(expires_at)::timestamptz, sqlc.arg(at)::timestamptz);

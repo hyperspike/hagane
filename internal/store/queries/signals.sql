@@ -68,7 +68,7 @@ SELECT hagane_audit_refused_ip(sqlc.arg(principal)::uuid, sqlc.narg(credential):
 
 -- name: GetSessionSettings :one
 -- The request's enterprise's session settings (00364).
-SELECT e.step_up_max_age FROM enterprises e WHERE e.id = sqlc.arg(id);
+SELECT e.step_up_max_age, e.device_bound_sessions FROM enterprises e WHERE e.id = sqlc.arg(id);
 
 -- name: SetSessionSettings :one
-SELECT hagane_set_session_settings(sqlc.arg(enterprise_id)::uuid, sqlc.narg(max_age)::int)::boolean AS ok;
+SELECT hagane_set_session_settings(sqlc.arg(enterprise_id)::uuid, sqlc.narg(max_age)::int, sqlc.narg(dbsc)::boolean)::boolean AS ok;

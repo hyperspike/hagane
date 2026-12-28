@@ -159,16 +159,20 @@ IPAllowlistEntry:
     created_at: {type: string, format: date-time, readOnly: true}
 SessionSettings:
   type: object
-  required: [step_up_max_age]
+  required: [step_up_max_age, device_bound_sessions]
   properties:
     step_up_max_age:
       type: integer
       description: 'Seconds since a session last signed in at its identity provider within which it may make a risky operation (x-step-up); past it, the operation answers 403 step_up_required and the person signs in again there.'
+    device_bound_sessions:
+      type: boolean
+      description: 'Offer browsers that support Device Bound Session Credentials (DBSC) to bind their sessions to a key the device holds, such as in its TPM. A bound session works only with a short-lived cookie the browser renews by signing with that key, so its session cookie alone, copied off the device, is no use. Browsers without DBSC are unaffected.'
 UpdateSessionSettings:
   type: object
   minProperties: 1
   properties:
     step_up_max_age: {type: integer, minimum: 60, maximum: 86400, x-go-type-skip-optional-pointer: false}
+    device_bound_sessions: {type: boolean, x-go-type-skip-optional-pointer: false}
 SSFReceiver:
   type: object
   required: [issuer, jwks_uri, audience, push_url, delivery_method, created_at, updated_at]

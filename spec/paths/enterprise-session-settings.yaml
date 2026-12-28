@@ -4,8 +4,9 @@ get:
   operationId: getSessionSettings
   summary: Get the enterprise's session settings
   description: |
-    How recent a sign-in a risky operation needs (step-up,
-    docs/design/step-up-ssf-dbsc.md §1).
+    How recent a sign-in a risky operation needs (step-up), and whether
+    sessions are bound to the browser's device (DBSC):
+    docs/design/step-up-ssf-dbsc.md §1 and §3.
   tags: [users]
   x-permission: enterprise.idps.read
   x-surface: both
@@ -24,7 +25,9 @@ patch:
   description: |
     A change applies to every session at once: a shorter step-up max age
     asks sessions that signed in earlier to sign in again before their next
-    risky operation.
+    risky operation. Turning device-bound sessions on offers binding to
+    sessions as the web app next loads; turning it off unbinds none, but stops
+    requiring the bound cookie.
   tags: [users]
   x-permission: enterprise.idps.write
   x-surface: both

@@ -16757,6 +16757,9 @@ type SecurityRuleTestResult struct {
 
 // SessionSettings defines model for SessionSettings.
 type SessionSettings struct {
+	// DeviceBoundSessions Offer browsers that support Device Bound Session Credentials (DBSC) to bind their sessions to a key the device holds, such as in its TPM. A bound session works only with a short-lived cookie the browser renews by signing with that key, so its session cookie alone, copied off the device, is no use. Browsers without DBSC are unaffected.
+	DeviceBoundSessions bool `json:"device_bound_sessions"`
+
 	// StepUpMaxAge Seconds since a session last signed in at its identity provider within which it may make a risky operation (x-step-up); past it, the operation answers 403 step_up_required and the person signs in again there.
 	StepUpMaxAge int `json:"step_up_max_age"`
 }
@@ -18291,7 +18294,8 @@ type UpdateSecurityRule struct {
 
 // UpdateSessionSettings defines model for UpdateSessionSettings.
 type UpdateSessionSettings struct {
-	StepUpMaxAge *int `json:"step_up_max_age,omitempty"`
+	DeviceBoundSessions *bool `json:"device_bound_sessions,omitempty"`
+	StepUpMaxAge        *int  `json:"step_up_max_age,omitempty"`
 }
 
 // UpdateSignalSettings defines model for UpdateSignalSettings.
@@ -24878,8 +24882,9 @@ type ClientInterface interface {
 
 	// GetSessionSettings Get the enterprise's session settings
 	//
-	// How recent a sign-in a risky operation needs (step-up,
-	// docs/design/step-up-ssf-dbsc.md §1).
+	// How recent a sign-in a risky operation needs (step-up), and whether
+	// sessions are bound to the browser's device (DBSC):
+	// docs/design/step-up-ssf-dbsc.md §1 and §3.
 	//
 	// Corresponds with GET /enterprises/{enterprise}/session-settings (the `GetSessionSettings` operationId).
 	GetSessionSettings(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -24888,7 +24893,9 @@ type ClientInterface interface {
 	//
 	// A change applies to every session at once: a shorter step-up max age
 	// asks sessions that signed in earlier to sign in again before their next
-	// risky operation.
+	// risky operation. Turning device-bound sessions on offers binding to
+	// sessions as the web app next loads; turning it off unbinds none, but stops
+	// requiring the bound cookie.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -24899,7 +24906,9 @@ type ClientInterface interface {
 	//
 	// A change applies to every session at once: a shorter step-up max age
 	// asks sessions that signed in earlier to sign in again before their next
-	// risky operation.
+	// risky operation. Turning device-bound sessions on offers binding to
+	// sessions as the web app next loads; turning it off unbinds none, but stops
+	// requiring the bound cookie.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -36559,8 +36568,9 @@ func (c *Client) GetEnterpriseVulnerabilitySummary(ctx context.Context, enterpri
 
 // GetSessionSettings Get the enterprise's session settings
 //
-// How recent a sign-in a risky operation needs (step-up,
-// docs/design/step-up-ssf-dbsc.md §1).
+// How recent a sign-in a risky operation needs (step-up), and whether
+// sessions are bound to the browser's device (DBSC):
+// docs/design/step-up-ssf-dbsc.md §1 and §3.
 //
 // Corresponds with GET /enterprises/{enterprise}/session-settings (the `GetSessionSettings` operationId).
 func (c *Client) GetSessionSettings(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -36579,7 +36589,9 @@ func (c *Client) GetSessionSettings(ctx context.Context, enterprise EnterprisePa
 //
 // A change applies to every session at once: a shorter step-up max age
 // asks sessions that signed in earlier to sign in again before their next
-// risky operation.
+// risky operation. Turning device-bound sessions on offers binding to
+// sessions as the web app next loads; turning it off unbinds none, but stops
+// requiring the bound cookie.
 //
 // Takes any type of body and a specified content type.
 //
@@ -36600,7 +36612,9 @@ func (c *Client) UpdateSessionSettingsWithBody(ctx context.Context, enterprise E
 //
 // A change applies to every session at once: a shorter step-up max age
 // asks sessions that signed in earlier to sign in again before their next
-// risky operation.
+// risky operation. Turning device-bound sessions on offers binding to
+// sessions as the web app next loads; turning it off unbinds none, but stops
+// requiring the bound cookie.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -103129,8 +103143,9 @@ type ClientWithResponsesInterface interface {
 
 	// GetSessionSettingsWithResponse Get the enterprise's session settings
 	//
-	// How recent a sign-in a risky operation needs (step-up,
-	// docs/design/step-up-ssf-dbsc.md §1).
+	// How recent a sign-in a risky operation needs (step-up), and whether
+	// sessions are bound to the browser's device (DBSC):
+	// docs/design/step-up-ssf-dbsc.md §1 and §3.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -103141,7 +103156,9 @@ type ClientWithResponsesInterface interface {
 	//
 	// A change applies to every session at once: a shorter step-up max age
 	// asks sessions that signed in earlier to sign in again before their next
-	// risky operation.
+	// risky operation. Turning device-bound sessions on offers binding to
+	// sessions as the web app next loads; turning it off unbinds none, but stops
+	// requiring the bound cookie.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -103152,7 +103169,9 @@ type ClientWithResponsesInterface interface {
 	//
 	// A change applies to every session at once: a shorter step-up max age
 	// asks sessions that signed in earlier to sign in again before their next
-	// risky operation.
+	// risky operation. Turning device-bound sessions on offers binding to
+	// sessions as the web app next loads; turning it off unbinds none, but stops
+	// requiring the bound cookie.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -164791,8 +164810,9 @@ func (c *ClientWithResponses) GetEnterpriseVulnerabilitySummaryWithResponse(ctx 
 
 // GetSessionSettingsWithResponse Get the enterprise's session settings
 //
-// How recent a sign-in a risky operation needs (step-up,
-// docs/design/step-up-ssf-dbsc.md §1).
+// How recent a sign-in a risky operation needs (step-up), and whether
+// sessions are bound to the browser's device (DBSC):
+// docs/design/step-up-ssf-dbsc.md §1 and §3.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -164809,7 +164829,9 @@ func (c *ClientWithResponses) GetSessionSettingsWithResponse(ctx context.Context
 //
 // A change applies to every session at once: a shorter step-up max age
 // asks sessions that signed in earlier to sign in again before their next
-// risky operation.
+// risky operation. Turning device-bound sessions on offers binding to
+// sessions as the web app next loads; turning it off unbinds none, but stops
+// requiring the bound cookie.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -164826,7 +164848,9 @@ func (c *ClientWithResponses) UpdateSessionSettingsWithBodyWithResponse(ctx cont
 //
 // A change applies to every session at once: a shorter step-up max age
 // asks sessions that signed in earlier to sign in again before their next
-// risky operation.
+// risky operation. Turning device-bound sessions on offers binding to
+// sessions as the web app next loads; turning it off unbinds none, but stops
+// requiring the bound cookie.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

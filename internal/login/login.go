@@ -41,6 +41,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/licence"
 	"github.com/hyperspike/hagane/internal/secrets"
+	"github.com/hyperspike/hagane/internal/dbsc"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 	"github.com/hyperspike/hagane/internal/window"
@@ -104,6 +105,10 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	// Signing in again for a risky action (stepup.go): it writes to the
 	// session, so not during a maintenance window.
 	mux.HandleFunc("GET /login/{idp}/step-up", h.refusing(h.stepUpBegin))
+	// Device-bound sessions (dbsc.go): the browser's own requests, proved
+	// by its key's signature rather than by their origin.
+	mux.HandleFunc("POST "+dbsc.StartPath, h.refusing(h.dbscStart))
+	mux.HandleFunc("POST "+dbsc.RefreshPath, h.dbscRefresh)
 	// SAML's answer is a cross-site form post by design: no
 	// cross-origin protection here; the state cookie and the signed,
 	// once-only assertion are what make it safe.

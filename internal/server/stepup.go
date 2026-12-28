@@ -88,11 +88,11 @@ func (s *Server) GetSessionSettings(ctx context.Context, req api.GetSessionSetti
 	if err != nil {
 		return nil, err
 	}
-	age, err := q(ctx).GetSessionSettings(ctx, eid)
+	st, err := q(ctx).GetSessionSettings(ctx, eid)
 	if err != nil {
 		return nil, internalError(err)
 	}
-	return api.GetSessionSettings200JSONResponse(api.SessionSettings{StepUpMaxAge: int(age)}), nil
+	return api.GetSessionSettings200JSONResponse(sessionSettings(st)), nil
 }
 
 func (s *Server) UpdateSessionSettings(ctx context.Context, req api.UpdateSessionSettingsRequestObject) (api.UpdateSessionSettingsResponseObject, error) {
@@ -107,6 +107,10 @@ func (s *Server) UpdateSessionSettings(ctx context.Context, req api.UpdateSessio
 		arg.MaxAge = &v
 		detail["step_up_max_age"] = *b
 	}
+	if b := req.Body.DeviceBoundSessions; b != nil {
+		arg.Dbsc = b
+		detail["device_bound_sessions"] = *b
+	}
 	ok, err := q(ctx).SetSessionSettings(ctx, arg)
 	if err != nil {
 		return nil, internalError(err)
@@ -116,9 +120,13 @@ func (s *Server) UpdateSessionSettings(ctx context.Context, req api.UpdateSessio
 	}
 	st := stateFrom(ctx)
 	st.resource, st.detail = "enterprise:"+eid.String(), detail
-	age, err := q(ctx).GetSessionSettings(ctx, eid)
+	set, err := q(ctx).GetSessionSettings(ctx, eid)
 	if err != nil {
 		return nil, internalError(err)
 	}
-	return api.UpdateSessionSettings200JSONResponse(api.SessionSettings{StepUpMaxAge: int(age)}), nil
+	return api.UpdateSessionSettings200JSONResponse(sessionSettings(set)), nil
+}
+
+func sessionSettings(r db.GetSessionSettingsRow) api.SessionSettings {
+	return api.SessionSettings{StepUpMaxAge: int(r.StepUpMaxAge), DeviceBoundSessions: r.DeviceBoundSessions}
 }
