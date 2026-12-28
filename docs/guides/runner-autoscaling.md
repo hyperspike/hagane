@@ -79,23 +79,66 @@ Without `label`, every job is counted. `class=agent` asks about agent
 runners. The repo's demand is at
 `/repos/{owner}/{repo}/actions/runners/demand`.
 
-### Scale sets whose labels overlap
+### Registering a scale set
 
-If you run several scale sets that could fit the same job, name yours and
-the others, so each job is counted for one of them:
+If more than one scale set could fit the same job, whether you run them
+all or another team, operator or cluster runs some, register each with
+Hagane, so each job is counted for one of them:
+
+```sh
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  https://hagane.example.com/api/v1/orgs/acme/actions/runner-scale-sets \
+  -d '{"name": "ci/gpu", "labels": ["linux", "gpu"], "lease_seconds": 120}'
+```
+
+The answer (201, or 200 when it was registered already) has its `id` and
+when its lease runs out. While the scaler runs, renew the lease well
+before then, every third of it or more often:
+
+```sh
+curl -X POST -H "Authorization: Bearer $TOKEN" \
+  https://hagane.example.com/api/v1/orgs/acme/actions/runner-scale-sets/7/heartbeat
+```
+
+Then ask for the scale set's share of the demand by its name:
 
 ```sh
 curl -H "Authorization: Bearer $TOKEN" \
-  "https://hagane.example.com/api/v1/orgs/acme/actions/runners/demand?label=linux&label=gpu&scale_set=ci/gpu&peer=ci/linux%7C%7Clinux&peer=ci/widgets%7Cwidgets%7Clinux,big"
+  "https://hagane.example.com/api/v1/orgs/acme/actions/runners/demand?scale_set=ci/gpu"
 ```
 
-A `peer` is `name|repository|label,label`, with the repository empty for
-the org's own runners. Each job goes to the scale set that fits it most
-specifically: a repository's before the org's, then the one with the
-fewest labels, then the lowest name. The jobs given to a peer aren't in
-`queued`; they're in `ceded`. Every scale set must name the same peers
-for the counts to add up, which a scaler running all of them does. A
-runner still takes any job its labels fit.
+Each job goes to the live scale set that fits it most specifically: a
+repository's before the org's, then the one with the fewest labels, then
+the lowest name. The jobs given to another aren't in `queued`; they're in
+`ceded`. A runner still takes any job its labels fit.
+
+- The name is unique in the org (or the repository). Another token
+  registering a name whose lease is live gets 409 `taken`; register under
+  another name, and don't scale while refused, or you'd count the other's
+  jobs. A token rotated from the one that registered it manages it too.
+- Only the token that manages a scale set may ask for its share (409
+  `not_manager`).
+- If the lease runs out, the scale set isn't counted: its jobs go to the
+  others, and asking for itself it gets nothing (all `ceded`). Its runners
+  are left to finish. A heartbeat brings it back, and another token may
+  take its name over. It is removed a week after.
+- In maintenance, heartbeats go on. While Hagane is read-only the answer
+  says `lease_frozen`, and every lease holds until a lease after writes
+  resume. Registering waits until maintenance ends.
+- Remove a scale set when you're done with it, so its jobs go to the
+  others at once:
+
+  ```sh
+  curl -X DELETE -H "Authorization: Bearer $TOKEN" \
+    https://hagane.example.com/api/v1/orgs/acme/actions/runner-scale-sets/7
+  ```
+
+  Admins see the scale sets, and remove those whose scaler is gone, in
+  the org's (or repository's) settings › Runners.
+
+All of these are audited: `runner.scaleset.registered` (not for a
+renewal), `runner.scaleset.resumed` (a lease that had run out) and
+`runner.scaleset.deleted`.
 
 Poll it every 15 seconds or so. An org webhook with `workflow_job` events
 tells you as soon as a job is queued (`workflow_job.queued`, with its

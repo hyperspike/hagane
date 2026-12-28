@@ -14,7 +14,6 @@ get:
     - {$ref: '../openapi.yaml#/components/parameters/RunnerClassParam'}
     - {$ref: '../openapi.yaml#/components/parameters/RunnerLabelParam'}
     - {$ref: '../openapi.yaml#/components/parameters/RunnerScaleSetParam'}
-    - {$ref: '../openapi.yaml#/components/parameters/RunnerPeerParam'}
   responses:
     '200':
       description: The demand, as of now.
@@ -23,4 +22,5 @@ get:
           schema: {$ref: '../openapi.yaml#/components/schemas/RunnerDemand'}
     '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
     '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
     default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

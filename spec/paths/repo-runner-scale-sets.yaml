@@ -1,0 +1,52 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+get:
+  operationId: listRepoRunnerScaleSets
+  summary: List the scale sets registered for the repo's runners
+  description: |
+    As `listOrgRunnerScaleSets`, for the repo's own scale sets.
+  tags: [actions]
+  x-permission: repo.runners.write
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The scale sets.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RunnerScaleSetList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: registerRepoRunnerScaleSet
+  summary: Register a scale set of the repo's runners, or update it
+  description: |
+    As `registerOrgRunnerScaleSet`, for a scale set of the repo's own
+    runners, by a name unique in the repo. For a job of the repo, its scale
+    sets rank before the org's.
+  tags: [actions]
+  x-permission: repo.runners.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: runner.scaleset.registered}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/RegisterRunnerScaleSet'}
+  responses:
+    '200':
+      description: Updated, or renewed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RunnerScaleSet'}
+    '201':
+      description: Registered.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RunnerScaleSet'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

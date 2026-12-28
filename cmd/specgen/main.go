@@ -68,7 +68,7 @@ type op struct {
 	ID, Method, Path, Summary            string
 	Permission, Resource, Surface, Agent string
 	AuditEvent, Taint                    string
-	Maintenance                          string // x-maintenance: licence, window, or empty
+	Maintenance                          string // x-maintenance: licence, window, lease, or empty
 	StepUp                               bool   // x-step-up: a session must have signed in recently
 	Passkey                              string // x-passkey: required, two-person, or-step-up, or empty
 	op                                   *openapi3.Operation
@@ -319,10 +319,13 @@ func collect(doc *openapi3.T, cat catalogue, bad func(string, ...any)) []op {
 			// write still allowed while the only thing keeping the cell
 			// read-only is an expired licence (licence); or that, and in
 			// any read-only state through the maintenance window (window:
-			// revoking, which mustn't wait).
+			// revoking, which mustn't wait); or in every mode, answered
+			// without writing while the database can't be written (lease:
+			// a scale set's heartbeat, whose lease mustn't run out because
+			// of the window).
 			x.Maintenance = str("x-maintenance")
-			if !slices.Contains([]string{"", "licence", "window"}, x.Maintenance) {
-				bad("%s: x-maintenance %q is licence, window or nothing", where, x.Maintenance)
+			if !slices.Contains([]string{"", "licence", "window", "lease"}, x.Maintenance) {
+				bad("%s: x-maintenance %q is licence, window, lease or nothing", where, x.Maintenance)
 			}
 			if x.Maintenance != "" && x.AuditEvent == "" {
 				bad("%s: x-maintenance is for writes (audited operations)", where)
@@ -427,7 +430,7 @@ type Operation struct {
 	AuditEvent       string // empty for reads
 	Agent            string // allow, approve or deny
 	Taint            string // x-agent-taint: untrusted, none or empty
-	Maintenance      string // x-maintenance: licence, window, or empty
+	Maintenance      string // x-maintenance: licence, window, lease, or empty
 	StepUp           bool   // x-step-up: a session must have signed in recently
 	Passkey          string // x-passkey: required, two-person, or-step-up, or empty
 	Scopes           []string // OAuth scopes that grant Permission

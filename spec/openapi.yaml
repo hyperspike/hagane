@@ -804,6 +804,12 @@ paths:
     $ref: paths/repo-scaler-token-previous.yaml
   /repos/{owner}/{repo}/actions/runners/{runner_id}:
     $ref: paths/repo-runner.yaml
+  /repos/{owner}/{repo}/actions/runner-scale-sets:
+    $ref: paths/repo-runner-scale-sets.yaml
+  /repos/{owner}/{repo}/actions/runner-scale-sets/{scale_set_id}:
+    $ref: paths/repo-runner-scale-set.yaml
+  /repos/{owner}/{repo}/actions/runner-scale-sets/{scale_set_id}/heartbeat:
+    $ref: paths/repo-runner-scale-set-heartbeat.yaml
   /orgs/{org}/actions/runners:
     $ref: paths/org-runners.yaml
   /repos/{owner}/{repo}/actions/workflows:
@@ -920,6 +926,12 @@ paths:
     $ref: paths/org-scaler-token-previous.yaml
   /orgs/{org}/actions/runners/{runner_id}:
     $ref: paths/org-runner.yaml
+  /orgs/{org}/actions/runner-scale-sets:
+    $ref: paths/org-runner-scale-sets.yaml
+  /orgs/{org}/actions/runner-scale-sets/{scale_set_id}:
+    $ref: paths/org-runner-scale-set.yaml
+  /orgs/{org}/actions/runner-scale-sets/{scale_set_id}/heartbeat:
+    $ref: paths/org-runner-scale-set-heartbeat.yaml
   /orgs/{org}/hooks:
     $ref: paths/org-hooks.yaml
   /orgs/{org}/hooks/{hook_id}:
@@ -2112,23 +2124,20 @@ components:
     RunnerScaleSetParam:
       name: scale_set
       in: query
-      description: 'The scale set asking, by a name its scaler gives it, such as namespace/name. Needed with peer: ties between equally specific scale sets go to the lowest name.'
-      schema: {type: string, minLength: 1, maxLength: 253, pattern: '^[^|]+$'}
-    RunnerPeerParam:
-      name: peer
-      in: query
-      style: form
-      explode: true
       description: |
-        Another scale set whose labels may fit the same jobs, as
-        name|repository|label,label (repository empty for the org's own
-        runners). Each job is counted for one scale set only: a repo's
-        before an org's, then the one with the fewest labels, then the
-        lowest name, byte by byte. Repeat it for several.
-      schema:
-        type: array
-        maxItems: 50
-        items: {type: string, minLength: 3, maxLength: 4096, pattern: '^[^|]+\|[^|]*\|[^|]+$'}
+        The registered scale set asking (registerOrgRunnerScaleSet), by its
+        name in this scope. Each job is then counted for one live
+        registered scale set only: a repo's before an org's, then the one
+        with the fewest labels, then the lowest name, byte by byte. The
+        rest are ceded. label and class default to the scale set's, and
+        must be its if given. Only the credential that manages it may ask
+        (409 not_manager), so two scalers can't both count its share.
+      schema: {type: string, minLength: 1, maxLength: 253}
+    ScaleSetIDParam:
+      name: scale_set_id
+      in: path
+      required: true
+      schema: {type: integer, format: int64}
     IfIdleParam:
       name: if_idle
       in: query
@@ -2522,6 +2531,14 @@ components:
       $ref: components/actions.yaml#/JitRunner
     RotateScalerToken:
       $ref: components/actions.yaml#/RotateScalerToken
+    RunnerScaleSet:
+      $ref: components/actions.yaml#/RunnerScaleSet
+    RunnerScaleSetList:
+      $ref: components/actions.yaml#/RunnerScaleSetList
+    RegisterRunnerScaleSet:
+      $ref: components/actions.yaml#/RegisterRunnerScaleSet
+    RunnerScaleSetHeartbeat:
+      $ref: components/actions.yaml#/RunnerScaleSetHeartbeat
     RotatedScalerToken:
       $ref: components/actions.yaml#/RotatedScalerToken
     WorkflowRun:

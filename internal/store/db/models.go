@@ -2808,6 +2808,23 @@ type Runner struct {
 	StartBy      *time.Time
 }
 
+type RunnerScaleSet struct {
+	ID             int64
+	EnterpriseID   uuid.UUID
+	OrgID          *uuid.UUID
+	RepoID         *uuid.UUID
+	Name           string
+	Class          string
+	Labels         []string
+	CredentialID   *uuid.UUID
+	PrincipalID    *uuid.UUID
+	LeaseSeconds   int32
+	LeaseExpiresAt time.Time
+	HeartbeatAt    time.Time
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
 type RunnerToken struct {
 	ID           uuid.UUID
 	EnterpriseID uuid.UUID

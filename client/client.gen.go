@@ -4275,6 +4275,24 @@ func (e RunnerClass) Valid() bool {
 	}
 }
 
+// Defines values for RunnerScaleSetScope.
+const (
+	ScaleSetScopeOrg  RunnerScaleSetScope = "org"
+	ScaleSetScopeRepo RunnerScaleSetScope = "repo"
+)
+
+// Valid indicates whether the value is a known member of the RunnerScaleSetScope enum.
+func (e RunnerScaleSetScope) Valid() bool {
+	switch e {
+	case ScaleSetScopeOrg:
+		return true
+	case ScaleSetScopeRepo:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SecretFindingCategory.
 const (
 	FindingCredential   SecretFindingCategory = "credential"
@@ -16993,6 +17011,21 @@ type RefRules struct {
 	Rules []AppliedRule `json:"rules"`
 }
 
+// RegisterRunnerScaleSet defines model for RegisterRunnerScaleSet.
+type RegisterRunnerScaleSet struct {
+	// Class standard runners take people's runs; agent runners take only bots' and agents' (the trusted-workflow policy).
+	Class *RunnerClass `json:"class,omitempty"`
+
+	// Labels The labels its runners carry, as a runner declares them (name, or name:scheme://image); only names count.
+	Labels []string `json:"labels"`
+
+	// LeaseSeconds How long the lease holds without a heartbeat; two minutes by default.
+	LeaseSeconds *int `json:"lease_seconds,omitempty"`
+
+	// Name Unique in the scope, such as namespace/name. Ties between equally specific scale sets go to the lowest name.
+	Name string `json:"name"`
+}
+
 // RelatedIssue An issue linked to another: a parent, a sub-issue, one that blocks or is
 // blocked, or a related one. It is always of the same owner, in this repo or
 // another, and only one you can read is ever listed.
@@ -17715,7 +17748,7 @@ type RunnerClass string
 
 // RunnerDemand defines model for RunnerDemand.
 type RunnerDemand struct {
-	// Ceded Jobs queued that these labels fit, but that a peer (peer) fits more specifically, so they are counted for it instead.
+	// Ceded Jobs queued that these labels fit, but that another live registered scale set fits more specifically, so they are counted for it instead; all of them while the asking scale set's lease has run out.
 	Ceded int64 `json:"ceded"`
 
 	// Class standard runners take people's runs; agent runners take only bots' and agents' (the trusted-workflow policy).
@@ -17737,13 +17770,16 @@ type RunnerDemand struct {
 	Runners RunnerSupply `json:"runners"`
 	Running int64        `json:"running"`
 
+	// ScaleSet A scale set a scaler registered (registerOrgRunnerScaleSet), which demand is split across while its lease is live.
+	ScaleSet *RunnerScaleSet `json:"scale_set,omitempty"`
+
 	// Sets By runs-on label set, the most queued first; at most 100.
 	Sets []RunnerDemandSet `json:"sets"`
 }
 
 // RunnerDemandSet defines model for RunnerDemandSet.
 type RunnerDemandSet struct {
-	// Ceded Queued, and counted for a peer instead.
+	// Ceded Queued, and counted for another scale set instead.
 	Ceded          int64      `json:"ceded"`
 	Held           int64      `json:"held"`
 	OldestQueuedAt *time.Time `json:"oldest_queued_at,omitempty"`
@@ -17756,6 +17792,61 @@ type RunnerDemandSet struct {
 type RunnerPage struct {
 	Items      []Runner `json:"items"`
 	NextCursor *string  `json:"next_cursor,omitempty"`
+}
+
+// RunnerScaleSet A scale set a scaler registered (registerOrgRunnerScaleSet), which demand is split across while its lease is live.
+type RunnerScaleSet struct {
+	// Class standard runners take people's runs; agent runners take only bots' and agents' (the trusted-workflow policy).
+	Class     RunnerClass `json:"class"`
+	CreatedAt time.Time   `json:"created_at"`
+
+	// CredentialName The name of the token that manages it.
+	CredentialName string    `json:"credential_name"`
+	HeartbeatAt    time.Time `json:"heartbeat_at"`
+	Id             int64     `json:"id"`
+
+	// Labels Its labels' names, sorted.
+	Labels []string `json:"labels"`
+
+	// LeaseExpiresAt When the lease runs out without another heartbeat.
+	LeaseExpiresAt time.Time `json:"lease_expires_at"`
+
+	// LeaseFrozen The cell is read-only, so heartbeats aren't written: leases live when writes stopped hold until a full lease after they resume.
+	LeaseFrozen bool `json:"lease_frozen"`
+
+	// LeaseSeconds How long a heartbeat holds the lease.
+	LeaseSeconds int `json:"lease_seconds"`
+
+	// Live The lease holds, so it is counted in demand. A scale set whose lease ran out isn't: its jobs go to the others, and its runners are left alone.
+	Live bool `json:"live"`
+
+	// ManagedByYou The caller's credential manages it: the one that registered it, or a token rotated from that one.
+	ManagedByYou bool `json:"managed_by_you"`
+
+	// Manager The login of the principal whose credential manages it, usually a bot; empty once gone.
+	Manager string `json:"manager"`
+
+	// Name Unique in its scope, such as a Kubernetes namespace/name.
+	Name  string              `json:"name"`
+	Scope RunnerScaleSetScope `json:"scope"`
+
+	// UpdatedAt When its class, labels or manager last changed.
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// RunnerScaleSetScope defines model for RunnerScaleSet.Scope.
+type RunnerScaleSetScope string
+
+// RunnerScaleSetHeartbeat defines model for RunnerScaleSetHeartbeat.
+type RunnerScaleSetHeartbeat struct {
+	// LeaseSeconds How long the lease holds from now; as before by default.
+	LeaseSeconds *int `json:"lease_seconds,omitempty"`
+}
+
+// RunnerScaleSetList defines model for RunnerScaleSetList.
+type RunnerScaleSetList struct {
+	// Items By name, byte by byte.
+	Items []RunnerScaleSet `json:"items"`
 }
 
 // RunnerSupply The scope's own runners of the class that carry the labels.
@@ -21107,11 +21198,11 @@ type RunnerIDParam = int64
 // RunnerLabelParam defines model for RunnerLabelParam.
 type RunnerLabelParam = []string
 
-// RunnerPeerParam defines model for RunnerPeerParam.
-type RunnerPeerParam = []string
-
 // RunnerScaleSetParam defines model for RunnerScaleSetParam.
 type RunnerScaleSetParam = string
+
+// ScaleSetIDParam defines model for ScaleSetIDParam.
+type ScaleSetIDParam = int64
 
 // SearchQueryParam defines model for SearchQueryParam.
 type SearchQueryParam = string
@@ -21577,15 +21668,14 @@ type GetOrgRunnerDemandParams struct {
 	// Label A label a runner carries (its name, before any colon). Repeat it for several.
 	Label *RunnerLabelParam `form:"label,omitempty" json:"label,omitempty"`
 
-	// ScaleSet The scale set asking, by a name its scaler gives it, such as namespace/name. Needed with peer: ties between equally specific scale sets go to the lowest name.
+	// ScaleSet The registered scale set asking (registerOrgRunnerScaleSet), by its
+	// name in this scope. Each job is then counted for one live
+	// registered scale set only: a repo's before an org's, then the one
+	// with the fewest labels, then the lowest name, byte by byte. The
+	// rest are ceded. label and class default to the scale set's, and
+	// must be its if given. Only the credential that manages it may ask
+	// (409 not_manager), so two scalers can't both count its share.
 	ScaleSet *RunnerScaleSetParam `form:"scale_set,omitempty" json:"scale_set,omitempty"`
-
-	// Peer Another scale set whose labels may fit the same jobs, as
-	// name|repository|label,label (repository empty for the org's own
-	// runners). Each job is counted for one scale set only: a repo's
-	// before an org's, then the one with the fewest labels, then the
-	// lowest name, byte by byte. Repeat it for several.
-	Peer *RunnerPeerParam `form:"peer,omitempty" json:"peer,omitempty"`
 }
 
 // DeleteOrgRunnerParams defines parameters for DeleteOrgRunner.
@@ -22083,15 +22173,14 @@ type GetRepoRunnerDemandParams struct {
 	// Label A label a runner carries (its name, before any colon). Repeat it for several.
 	Label *RunnerLabelParam `form:"label,omitempty" json:"label,omitempty"`
 
-	// ScaleSet The scale set asking, by a name its scaler gives it, such as namespace/name. Needed with peer: ties between equally specific scale sets go to the lowest name.
+	// ScaleSet The registered scale set asking (registerOrgRunnerScaleSet), by its
+	// name in this scope. Each job is then counted for one live
+	// registered scale set only: a repo's before an org's, then the one
+	// with the fewest labels, then the lowest name, byte by byte. The
+	// rest are ceded. label and class default to the scale set's, and
+	// must be its if given. Only the credential that manages it may ask
+	// (409 not_manager), so two scalers can't both count its share.
 	ScaleSet *RunnerScaleSetParam `form:"scale_set,omitempty" json:"scale_set,omitempty"`
-
-	// Peer Another scale set whose labels may fit the same jobs, as
-	// name|repository|label,label (repository empty for the org's own
-	// runners). Each job is counted for one scale set only: a repo's
-	// before an org's, then the one with the fewest labels, then the
-	// lowest name, byte by byte. Repeat it for several.
-	Peer *RunnerPeerParam `form:"peer,omitempty" json:"peer,omitempty"`
 }
 
 // DeleteRepoRunnerParams defines parameters for DeleteRepoRunner.
@@ -24190,6 +24279,12 @@ type UpdateOrganizationJSONRequestBody = UpdateOrganization
 // SetOrgActionsPolicyJSONRequestBody defines body for SetOrgActionsPolicy for application/json ContentType.
 type SetOrgActionsPolicyJSONRequestBody = SetActionsPolicy
 
+// RegisterOrgRunnerScaleSetJSONRequestBody defines body for RegisterOrgRunnerScaleSet for application/json ContentType.
+type RegisterOrgRunnerScaleSetJSONRequestBody = RegisterRunnerScaleSet
+
+// HeartbeatOrgRunnerScaleSetJSONRequestBody defines body for HeartbeatOrgRunnerScaleSet for application/json ContentType.
+type HeartbeatOrgRunnerScaleSetJSONRequestBody = RunnerScaleSetHeartbeat
+
 // CreateOrgJitRunnerJSONRequestBody defines body for CreateOrgJitRunner for application/json ContentType.
 type CreateOrgJitRunnerJSONRequestBody = CreateJitRunner
 
@@ -24456,6 +24551,12 @@ type DecideRepoAbuseReportJSONRequestBody = DecideAbuseReport
 
 // LintWorkflowJSONRequestBody defines body for LintWorkflow for application/json ContentType.
 type LintWorkflowJSONRequestBody = LintWorkflow
+
+// RegisterRepoRunnerScaleSetJSONRequestBody defines body for RegisterRepoRunnerScaleSet for application/json ContentType.
+type RegisterRepoRunnerScaleSetJSONRequestBody = RegisterRunnerScaleSet
+
+// HeartbeatRepoRunnerScaleSetJSONRequestBody defines body for HeartbeatRepoRunnerScaleSet for application/json ContentType.
+type HeartbeatRepoRunnerScaleSetJSONRequestBody = RunnerScaleSetHeartbeat
 
 // CreateRepoJitRunnerJSONRequestBody defines body for CreateRepoJitRunner for application/json ContentType.
 type CreateRepoJitRunnerJSONRequestBody = CreateJitRunner
@@ -27542,6 +27643,99 @@ type ClientInterface interface {
 	// Corresponds with PUT /orgs/{org}/actions/policy (the `SetOrgActionsPolicy` operationId).
 	SetOrgActionsPolicy(ctx context.Context, org OrgParam, body SetOrgActionsPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListOrgRunnerScaleSets List the scale sets registered for the org's runners
+	//
+	// The org's own scale sets, by name, with their lease: `live` while its
+	// scaler renews it. A scale set whose lease ran out isn't counted in
+	// anyone's demand; a week later it is removed.
+	//
+	// Corresponds with GET /orgs/{org}/actions/runner-scale-sets (the `ListOrgRunnerScaleSets` operationId).
+	ListOrgRunnerScaleSets(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RegisterOrgRunnerScaleSetWithBody Register a scale set of the org's runners, or update it
+	//
+	// A scaler (forge-operator's `HaganeRunnerScaleSet`) registers the scale
+	// set it runs, by a name unique in the org, with its class and labels.
+	// Hagane then splits demand across every live registered scale set of
+	// the org and its repos (`getOrgRunnerDemand` with `scale_set`), whoever
+	// runs them. The registration holds a lease of `lease_seconds`, which
+	// the scaler renews (`heartbeatOrgRunnerScaleSet`).
+	//
+	// Registering a name again with the credential that manages it (the one
+	// that registered it, or a token rotated from that one) updates it and
+	// renews its lease. Another credential gets 409 `taken` while the lease
+	// is live, and takes the name over once it has run out.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/actions/runner-scale-sets (the `RegisterOrgRunnerScaleSet` operationId).
+	RegisterOrgRunnerScaleSetWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RegisterOrgRunnerScaleSet Register a scale set of the org's runners, or update it
+	//
+	// A scaler (forge-operator's `HaganeRunnerScaleSet`) registers the scale
+	// set it runs, by a name unique in the org, with its class and labels.
+	// Hagane then splits demand across every live registered scale set of
+	// the org and its repos (`getOrgRunnerDemand` with `scale_set`), whoever
+	// runs them. The registration holds a lease of `lease_seconds`, which
+	// the scaler renews (`heartbeatOrgRunnerScaleSet`).
+	//
+	// Registering a name again with the credential that manages it (the one
+	// that registered it, or a token rotated from that one) updates it and
+	// renews its lease. Another credential gets 409 `taken` while the lease
+	// is live, and takes the name over once it has run out.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/actions/runner-scale-sets (the `RegisterOrgRunnerScaleSet` operationId).
+	RegisterOrgRunnerScaleSet(ctx context.Context, org OrgParam, body RegisterOrgRunnerScaleSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteOrgRunnerScaleSet Remove a registered scale set of the org
+	//
+	// Its scaler deregisters it when the scale set is deleted, or an admin
+	// removes one whose scaler is gone. Its jobs go to the other scale sets
+	// at once. Its runners are left alone. A scaler still running registers
+	// it again; to stop one, stop it or revoke its token.
+	//
+	// Corresponds with DELETE /orgs/{org}/actions/runner-scale-sets/{scale_set_id} (the `DeleteOrgRunnerScaleSet` operationId).
+	DeleteOrgRunnerScaleSet(ctx context.Context, org OrgParam, scaleSetId ScaleSetIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// HeartbeatOrgRunnerScaleSetWithBody Renew a registered scale set's lease
+	//
+	// The scaler calls it while it runs, well within the lease (a third of
+	// it), with the credential that manages the scale set (409
+	// `not_manager` with another). `lease_seconds` changes the lease's
+	// length. A lease that had run out is resumed, and audited; a renewal
+	// isn't.
+	//
+	// Heartbeats go on in maintenance. While the cell is read-only they
+	// can't be written: the answer says `lease_frozen`, and every lease
+	// that was live when writes stopped holds until a full lease after they
+	// resume, so none runs out because of the window.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/actions/runner-scale-sets/{scale_set_id}/heartbeat (the `HeartbeatOrgRunnerScaleSet` operationId).
+	HeartbeatOrgRunnerScaleSetWithBody(ctx context.Context, org OrgParam, scaleSetId ScaleSetIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// HeartbeatOrgRunnerScaleSet Renew a registered scale set's lease
+	//
+	// The scaler calls it while it runs, well within the lease (a third of
+	// it), with the credential that manages the scale set (409
+	// `not_manager` with another). `lease_seconds` changes the lease's
+	// length. A lease that had run out is resumed, and audited; a renewal
+	// isn't.
+	//
+	// Heartbeats go on in maintenance. While the cell is read-only they
+	// can't be written: the answer says `lease_frozen`, and every lease
+	// that was live when writes stopped holds until a full lease after they
+	// resume, so none runs out because of the window.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/actions/runner-scale-sets/{scale_set_id}/heartbeat (the `HeartbeatOrgRunnerScaleSet` operationId).
+	HeartbeatOrgRunnerScaleSet(ctx context.Context, org OrgParam, scaleSetId ScaleSetIDParam, body HeartbeatOrgRunnerScaleSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListOrgRunners List the org (for every repo in it)'s Actions runners
 	//
 	// Corresponds with GET /orgs/{org}/actions/runners (the `ListOrgRunners` operationId).
@@ -27557,10 +27751,11 @@ type ClientInterface interface {
 	// `workflow_job` webhook events, to scale one-job runners
 	// (`createOrgJitRunner`).
 	//
-	// Scale sets whose labels overlap split the demand: name yours
-	// (`scale_set`) and the others (`peer`), and each job is counted for the
-	// one that fits it most specifically. The jobs given to a peer are
-	// `ceded`.
+	// Scale sets whose labels overlap split the demand: register yours
+	// (`registerOrgRunnerScaleSet`) and name it (`scale_set`), and each job
+	// is counted for the one live registered scale set that fits it most
+	// specifically, whoever runs it. The jobs given to another are `ceded`;
+	// a scale set whose lease has run out cedes them all.
 	//
 	// Corresponds with GET /orgs/{org}/actions/runners/demand (the `GetOrgRunnerDemand` operationId).
 	GetOrgRunnerDemand(ctx context.Context, org OrgParam, params *GetOrgRunnerDemandParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -30451,6 +30646,60 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/actions/lint (the `LintWorkflow` operationId).
 	LintWorkflow(ctx context.Context, owner OwnerParam, repo RepoParam, body LintWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRepoRunnerScaleSets List the scale sets registered for the repo's runners
+	//
+	// As `listOrgRunnerScaleSets`, for the repo's own scale sets.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/runner-scale-sets (the `ListRepoRunnerScaleSets` operationId).
+	ListRepoRunnerScaleSets(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RegisterRepoRunnerScaleSetWithBody Register a scale set of the repo's runners, or update it
+	//
+	// As `registerOrgRunnerScaleSet`, for a scale set of the repo's own
+	// runners, by a name unique in the repo. For a job of the repo, its scale
+	// sets rank before the org's.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runner-scale-sets (the `RegisterRepoRunnerScaleSet` operationId).
+	RegisterRepoRunnerScaleSetWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RegisterRepoRunnerScaleSet Register a scale set of the repo's runners, or update it
+	//
+	// As `registerOrgRunnerScaleSet`, for a scale set of the repo's own
+	// runners, by a name unique in the repo. For a job of the repo, its scale
+	// sets rank before the org's.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runner-scale-sets (the `RegisterRepoRunnerScaleSet` operationId).
+	RegisterRepoRunnerScaleSet(ctx context.Context, owner OwnerParam, repo RepoParam, body RegisterRepoRunnerScaleSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteRepoRunnerScaleSet Remove a registered scale set of the repo
+	//
+	// As `deleteOrgRunnerScaleSet`, for one of the repo's.
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/actions/runner-scale-sets/{scale_set_id} (the `DeleteRepoRunnerScaleSet` operationId).
+	DeleteRepoRunnerScaleSet(ctx context.Context, owner OwnerParam, repo RepoParam, scaleSetId ScaleSetIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// HeartbeatRepoRunnerScaleSetWithBody Renew a registered scale set's lease, for a repo
+	//
+	// As `heartbeatOrgRunnerScaleSet`, for one of the repo's.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runner-scale-sets/{scale_set_id}/heartbeat (the `HeartbeatRepoRunnerScaleSet` operationId).
+	HeartbeatRepoRunnerScaleSetWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, scaleSetId ScaleSetIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// HeartbeatRepoRunnerScaleSet Renew a registered scale set's lease, for a repo
+	//
+	// As `heartbeatOrgRunnerScaleSet`, for one of the repo's.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runner-scale-sets/{scale_set_id}/heartbeat (the `HeartbeatRepoRunnerScaleSet` operationId).
+	HeartbeatRepoRunnerScaleSet(ctx context.Context, owner OwnerParam, repo RepoParam, scaleSetId ScaleSetIDParam, body HeartbeatRepoRunnerScaleSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListRepoRunners List the repo's Actions runners
 	//
@@ -40805,6 +41054,159 @@ func (c *Client) SetOrgActionsPolicy(ctx context.Context, org OrgParam, body Set
 	return c.Client.Do(req)
 }
 
+// ListOrgRunnerScaleSets List the scale sets registered for the org's runners
+//
+// The org's own scale sets, by name, with their lease: `live` while its
+// scaler renews it. A scale set whose lease ran out isn't counted in
+// anyone's demand; a week later it is removed.
+//
+// Corresponds with GET /orgs/{org}/actions/runner-scale-sets (the `ListOrgRunnerScaleSets` operationId).
+func (c *Client) ListOrgRunnerScaleSets(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgRunnerScaleSetsRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RegisterOrgRunnerScaleSetWithBody Register a scale set of the org's runners, or update it
+//
+// A scaler (forge-operator's `HaganeRunnerScaleSet`) registers the scale
+// set it runs, by a name unique in the org, with its class and labels.
+// Hagane then splits demand across every live registered scale set of
+// the org and its repos (`getOrgRunnerDemand` with `scale_set`), whoever
+// runs them. The registration holds a lease of `lease_seconds`, which
+// the scaler renews (`heartbeatOrgRunnerScaleSet`).
+//
+// Registering a name again with the credential that manages it (the one
+// that registered it, or a token rotated from that one) updates it and
+// renews its lease. Another credential gets 409 `taken` while the lease
+// is live, and takes the name over once it has run out.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/actions/runner-scale-sets (the `RegisterOrgRunnerScaleSet` operationId).
+func (c *Client) RegisterOrgRunnerScaleSetWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRegisterOrgRunnerScaleSetRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RegisterOrgRunnerScaleSet Register a scale set of the org's runners, or update it
+//
+// A scaler (forge-operator's `HaganeRunnerScaleSet`) registers the scale
+// set it runs, by a name unique in the org, with its class and labels.
+// Hagane then splits demand across every live registered scale set of
+// the org and its repos (`getOrgRunnerDemand` with `scale_set`), whoever
+// runs them. The registration holds a lease of `lease_seconds`, which
+// the scaler renews (`heartbeatOrgRunnerScaleSet`).
+//
+// Registering a name again with the credential that manages it (the one
+// that registered it, or a token rotated from that one) updates it and
+// renews its lease. Another credential gets 409 `taken` while the lease
+// is live, and takes the name over once it has run out.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/actions/runner-scale-sets (the `RegisterOrgRunnerScaleSet` operationId).
+func (c *Client) RegisterOrgRunnerScaleSet(ctx context.Context, org OrgParam, body RegisterOrgRunnerScaleSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRegisterOrgRunnerScaleSetRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteOrgRunnerScaleSet Remove a registered scale set of the org
+//
+// Its scaler deregisters it when the scale set is deleted, or an admin
+// removes one whose scaler is gone. Its jobs go to the other scale sets
+// at once. Its runners are left alone. A scaler still running registers
+// it again; to stop one, stop it or revoke its token.
+//
+// Corresponds with DELETE /orgs/{org}/actions/runner-scale-sets/{scale_set_id} (the `DeleteOrgRunnerScaleSet` operationId).
+func (c *Client) DeleteOrgRunnerScaleSet(ctx context.Context, org OrgParam, scaleSetId ScaleSetIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOrgRunnerScaleSetRequest(c.Server, org, scaleSetId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// HeartbeatOrgRunnerScaleSetWithBody Renew a registered scale set's lease
+//
+// The scaler calls it while it runs, well within the lease (a third of
+// it), with the credential that manages the scale set (409
+// `not_manager` with another). `lease_seconds` changes the lease's
+// length. A lease that had run out is resumed, and audited; a renewal
+// isn't.
+//
+// Heartbeats go on in maintenance. While the cell is read-only they
+// can't be written: the answer says `lease_frozen`, and every lease
+// that was live when writes stopped holds until a full lease after they
+// resume, so none runs out because of the window.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/actions/runner-scale-sets/{scale_set_id}/heartbeat (the `HeartbeatOrgRunnerScaleSet` operationId).
+func (c *Client) HeartbeatOrgRunnerScaleSetWithBody(ctx context.Context, org OrgParam, scaleSetId ScaleSetIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewHeartbeatOrgRunnerScaleSetRequestWithBody(c.Server, org, scaleSetId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// HeartbeatOrgRunnerScaleSet Renew a registered scale set's lease
+//
+// The scaler calls it while it runs, well within the lease (a third of
+// it), with the credential that manages the scale set (409
+// `not_manager` with another). `lease_seconds` changes the lease's
+// length. A lease that had run out is resumed, and audited; a renewal
+// isn't.
+//
+// Heartbeats go on in maintenance. While the cell is read-only they
+// can't be written: the answer says `lease_frozen`, and every lease
+// that was live when writes stopped holds until a full lease after they
+// resume, so none runs out because of the window.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/actions/runner-scale-sets/{scale_set_id}/heartbeat (the `HeartbeatOrgRunnerScaleSet` operationId).
+func (c *Client) HeartbeatOrgRunnerScaleSet(ctx context.Context, org OrgParam, scaleSetId ScaleSetIDParam, body HeartbeatOrgRunnerScaleSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewHeartbeatOrgRunnerScaleSetRequest(c.Server, org, scaleSetId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListOrgRunners List the org (for every repo in it)'s Actions runners
 //
 // Corresponds with GET /orgs/{org}/actions/runners (the `ListOrgRunners` operationId).
@@ -40830,10 +41232,11 @@ func (c *Client) ListOrgRunners(ctx context.Context, org OrgParam, params *ListO
 // `workflow_job` webhook events, to scale one-job runners
 // (`createOrgJitRunner`).
 //
-// Scale sets whose labels overlap split the demand: name yours
-// (`scale_set`) and the others (`peer`), and each job is counted for the
-// one that fits it most specifically. The jobs given to a peer are
-// `ceded`.
+// Scale sets whose labels overlap split the demand: register yours
+// (`registerOrgRunnerScaleSet`) and name it (`scale_set`), and each job
+// is counted for the one live registered scale set that fits it most
+// specifically, whoever runs it. The jobs given to another are `ceded`;
+// a scale set whose lease has run out cedes them all.
 //
 // Corresponds with GET /orgs/{org}/actions/runners/demand (the `GetOrgRunnerDemand` operationId).
 func (c *Client) GetOrgRunnerDemand(ctx context.Context, org OrgParam, params *GetOrgRunnerDemandParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -47005,6 +47408,120 @@ func (c *Client) LintWorkflowWithBody(ctx context.Context, owner OwnerParam, rep
 // Corresponds with POST /repos/{owner}/{repo}/actions/lint (the `LintWorkflow` operationId).
 func (c *Client) LintWorkflow(ctx context.Context, owner OwnerParam, repo RepoParam, body LintWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewLintWorkflowRequest(c.Server, owner, repo, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRepoRunnerScaleSets List the scale sets registered for the repo's runners
+//
+// As `listOrgRunnerScaleSets`, for the repo's own scale sets.
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/runner-scale-sets (the `ListRepoRunnerScaleSets` operationId).
+func (c *Client) ListRepoRunnerScaleSets(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRepoRunnerScaleSetsRequest(c.Server, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RegisterRepoRunnerScaleSetWithBody Register a scale set of the repo's runners, or update it
+//
+// As `registerOrgRunnerScaleSet`, for a scale set of the repo's own
+// runners, by a name unique in the repo. For a job of the repo, its scale
+// sets rank before the org's.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runner-scale-sets (the `RegisterRepoRunnerScaleSet` operationId).
+func (c *Client) RegisterRepoRunnerScaleSetWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRegisterRepoRunnerScaleSetRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RegisterRepoRunnerScaleSet Register a scale set of the repo's runners, or update it
+//
+// As `registerOrgRunnerScaleSet`, for a scale set of the repo's own
+// runners, by a name unique in the repo. For a job of the repo, its scale
+// sets rank before the org's.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runner-scale-sets (the `RegisterRepoRunnerScaleSet` operationId).
+func (c *Client) RegisterRepoRunnerScaleSet(ctx context.Context, owner OwnerParam, repo RepoParam, body RegisterRepoRunnerScaleSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRegisterRepoRunnerScaleSetRequest(c.Server, owner, repo, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteRepoRunnerScaleSet Remove a registered scale set of the repo
+//
+// As `deleteOrgRunnerScaleSet`, for one of the repo's.
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/actions/runner-scale-sets/{scale_set_id} (the `DeleteRepoRunnerScaleSet` operationId).
+func (c *Client) DeleteRepoRunnerScaleSet(ctx context.Context, owner OwnerParam, repo RepoParam, scaleSetId ScaleSetIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteRepoRunnerScaleSetRequest(c.Server, owner, repo, scaleSetId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// HeartbeatRepoRunnerScaleSetWithBody Renew a registered scale set's lease, for a repo
+//
+// As `heartbeatOrgRunnerScaleSet`, for one of the repo's.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runner-scale-sets/{scale_set_id}/heartbeat (the `HeartbeatRepoRunnerScaleSet` operationId).
+func (c *Client) HeartbeatRepoRunnerScaleSetWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, scaleSetId ScaleSetIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewHeartbeatRepoRunnerScaleSetRequestWithBody(c.Server, owner, repo, scaleSetId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// HeartbeatRepoRunnerScaleSet Renew a registered scale set's lease, for a repo
+//
+// As `heartbeatOrgRunnerScaleSet`, for one of the repo's.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runner-scale-sets/{scale_set_id}/heartbeat (the `HeartbeatRepoRunnerScaleSet` operationId).
+func (c *Client) HeartbeatRepoRunnerScaleSet(ctx context.Context, owner OwnerParam, repo RepoParam, scaleSetId ScaleSetIDParam, body HeartbeatRepoRunnerScaleSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewHeartbeatRepoRunnerScaleSetRequest(c.Server, owner, repo, scaleSetId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -67504,6 +68021,182 @@ func NewSetOrgActionsPolicyRequestWithBody(server string, org OrgParam, contentT
 	return req, nil
 }
 
+// NewListOrgRunnerScaleSetsRequest constructs an http.Request for the ListOrgRunnerScaleSets method
+func NewListOrgRunnerScaleSetsRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/actions/runner-scale-sets"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRegisterOrgRunnerScaleSetRequest calls the generic RegisterOrgRunnerScaleSet builder with application/json body
+func NewRegisterOrgRunnerScaleSetRequest(server string, org OrgParam, body RegisterOrgRunnerScaleSetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRegisterOrgRunnerScaleSetRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewRegisterOrgRunnerScaleSetRequestWithBody constructs an http.Request for the RegisterOrgRunnerScaleSet method, with any body, and a specified content type
+func NewRegisterOrgRunnerScaleSetRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/actions/runner-scale-sets"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteOrgRunnerScaleSetRequest constructs an http.Request for the DeleteOrgRunnerScaleSet method
+func NewDeleteOrgRunnerScaleSetRequest(server string, org OrgParam, scaleSetId ScaleSetIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "scale_set_id", scaleSetId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/actions/runner-scale-sets/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewHeartbeatOrgRunnerScaleSetRequest calls the generic HeartbeatOrgRunnerScaleSet builder with application/json body
+func NewHeartbeatOrgRunnerScaleSetRequest(server string, org OrgParam, scaleSetId ScaleSetIDParam, body HeartbeatOrgRunnerScaleSetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewHeartbeatOrgRunnerScaleSetRequestWithBody(server, org, scaleSetId, "application/json", bodyReader)
+}
+
+// NewHeartbeatOrgRunnerScaleSetRequestWithBody constructs an http.Request for the HeartbeatOrgRunnerScaleSet method, with any body, and a specified content type
+func NewHeartbeatOrgRunnerScaleSetRequestWithBody(server string, org OrgParam, scaleSetId ScaleSetIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "scale_set_id", scaleSetId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/actions/runner-scale-sets/" + pathParam1 + "/heartbeat"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListOrgRunnersRequest constructs an http.Request for the ListOrgRunners method
 func NewListOrgRunnersRequest(server string, org OrgParam, params *ListOrgRunnersParams) (*http.Request, error) {
 	var err error
@@ -67639,18 +68332,6 @@ func NewGetOrgRunnerDemandRequest(server string, org OrgParam, params *GetOrgRun
 		if params.ScaleSet != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "scale_set", *params.ScaleSet, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
-				return nil, err
-			} else {
-				for _, qp := range strings.Split(queryFrag, "&") {
-					rawQueryFragments = append(rawQueryFragments, qp)
-				}
-			}
-
-		}
-
-		if params.Peer != nil {
-
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "peer", *params.Peer, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -80441,6 +81122,210 @@ func NewLintWorkflowRequestWithBody(server string, owner OwnerParam, repo RepoPa
 	return req, nil
 }
 
+// NewListRepoRunnerScaleSetsRequest constructs an http.Request for the ListRepoRunnerScaleSets method
+func NewListRepoRunnerScaleSetsRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/runner-scale-sets"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRegisterRepoRunnerScaleSetRequest calls the generic RegisterRepoRunnerScaleSet builder with application/json body
+func NewRegisterRepoRunnerScaleSetRequest(server string, owner OwnerParam, repo RepoParam, body RegisterRepoRunnerScaleSetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRegisterRepoRunnerScaleSetRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewRegisterRepoRunnerScaleSetRequestWithBody constructs an http.Request for the RegisterRepoRunnerScaleSet method, with any body, and a specified content type
+func NewRegisterRepoRunnerScaleSetRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/runner-scale-sets"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteRepoRunnerScaleSetRequest constructs an http.Request for the DeleteRepoRunnerScaleSet method
+func NewDeleteRepoRunnerScaleSetRequest(server string, owner OwnerParam, repo RepoParam, scaleSetId ScaleSetIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "scale_set_id", scaleSetId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/runner-scale-sets/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewHeartbeatRepoRunnerScaleSetRequest calls the generic HeartbeatRepoRunnerScaleSet builder with application/json body
+func NewHeartbeatRepoRunnerScaleSetRequest(server string, owner OwnerParam, repo RepoParam, scaleSetId ScaleSetIDParam, body HeartbeatRepoRunnerScaleSetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewHeartbeatRepoRunnerScaleSetRequestWithBody(server, owner, repo, scaleSetId, "application/json", bodyReader)
+}
+
+// NewHeartbeatRepoRunnerScaleSetRequestWithBody constructs an http.Request for the HeartbeatRepoRunnerScaleSet method, with any body, and a specified content type
+func NewHeartbeatRepoRunnerScaleSetRequestWithBody(server string, owner OwnerParam, repo RepoParam, scaleSetId ScaleSetIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "scale_set_id", scaleSetId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/runner-scale-sets/" + pathParam2 + "/heartbeat"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListRepoRunnersRequest constructs an http.Request for the ListRepoRunners method
 func NewListRepoRunnersRequest(server string, owner OwnerParam, repo RepoParam, params *ListRepoRunnersParams) (*http.Request, error) {
 	var err error
@@ -80590,18 +81475,6 @@ func NewGetRepoRunnerDemandRequest(server string, owner OwnerParam, repo RepoPar
 		if params.ScaleSet != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "scale_set", *params.ScaleSet, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
-				return nil, err
-			} else {
-				for _, qp := range strings.Split(queryFrag, "&") {
-					rawQueryFragments = append(rawQueryFragments, qp)
-				}
-			}
-
-		}
-
-		if params.Peer != nil {
-
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "peer", *params.Peer, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -111388,6 +112261,103 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /orgs/{org}/actions/policy (the `SetOrgActionsPolicy` operationId).
 	SetOrgActionsPolicyWithResponse(ctx context.Context, org OrgParam, body SetOrgActionsPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgActionsPolicyResponse, error)
 
+	// ListOrgRunnerScaleSetsWithResponse List the scale sets registered for the org's runners
+	//
+	// The org's own scale sets, by name, with their lease: `live` while its
+	// scaler renews it. A scale set whose lease ran out isn't counted in
+	// anyone's demand; a week later it is removed.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/actions/runner-scale-sets (the `ListOrgRunnerScaleSets` operationId).
+	ListOrgRunnerScaleSetsWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListOrgRunnerScaleSetsResponse, error)
+
+	// RegisterOrgRunnerScaleSetWithBodyWithResponse Register a scale set of the org's runners, or update it
+	//
+	// A scaler (forge-operator's `HaganeRunnerScaleSet`) registers the scale
+	// set it runs, by a name unique in the org, with its class and labels.
+	// Hagane then splits demand across every live registered scale set of
+	// the org and its repos (`getOrgRunnerDemand` with `scale_set`), whoever
+	// runs them. The registration holds a lease of `lease_seconds`, which
+	// the scaler renews (`heartbeatOrgRunnerScaleSet`).
+	//
+	// Registering a name again with the credential that manages it (the one
+	// that registered it, or a token rotated from that one) updates it and
+	// renews its lease. Another credential gets 409 `taken` while the lease
+	// is live, and takes the name over once it has run out.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/actions/runner-scale-sets (the `RegisterOrgRunnerScaleSet` operationId).
+	RegisterOrgRunnerScaleSetWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RegisterOrgRunnerScaleSetResponse, error)
+
+	// RegisterOrgRunnerScaleSetWithResponse Register a scale set of the org's runners, or update it
+	//
+	// A scaler (forge-operator's `HaganeRunnerScaleSet`) registers the scale
+	// set it runs, by a name unique in the org, with its class and labels.
+	// Hagane then splits demand across every live registered scale set of
+	// the org and its repos (`getOrgRunnerDemand` with `scale_set`), whoever
+	// runs them. The registration holds a lease of `lease_seconds`, which
+	// the scaler renews (`heartbeatOrgRunnerScaleSet`).
+	//
+	// Registering a name again with the credential that manages it (the one
+	// that registered it, or a token rotated from that one) updates it and
+	// renews its lease. Another credential gets 409 `taken` while the lease
+	// is live, and takes the name over once it has run out.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/actions/runner-scale-sets (the `RegisterOrgRunnerScaleSet` operationId).
+	RegisterOrgRunnerScaleSetWithResponse(ctx context.Context, org OrgParam, body RegisterOrgRunnerScaleSetJSONRequestBody, reqEditors ...RequestEditorFn) (*RegisterOrgRunnerScaleSetResponse, error)
+
+	// DeleteOrgRunnerScaleSetWithResponse Remove a registered scale set of the org
+	//
+	// Its scaler deregisters it when the scale set is deleted, or an admin
+	// removes one whose scaler is gone. Its jobs go to the other scale sets
+	// at once. Its runners are left alone. A scaler still running registers
+	// it again; to stop one, stop it or revoke its token.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/actions/runner-scale-sets/{scale_set_id} (the `DeleteOrgRunnerScaleSet` operationId).
+	DeleteOrgRunnerScaleSetWithResponse(ctx context.Context, org OrgParam, scaleSetId ScaleSetIDParam, reqEditors ...RequestEditorFn) (*DeleteOrgRunnerScaleSetResponse, error)
+
+	// HeartbeatOrgRunnerScaleSetWithBodyWithResponse Renew a registered scale set's lease
+	//
+	// The scaler calls it while it runs, well within the lease (a third of
+	// it), with the credential that manages the scale set (409
+	// `not_manager` with another). `lease_seconds` changes the lease's
+	// length. A lease that had run out is resumed, and audited; a renewal
+	// isn't.
+	//
+	// Heartbeats go on in maintenance. While the cell is read-only they
+	// can't be written: the answer says `lease_frozen`, and every lease
+	// that was live when writes stopped holds until a full lease after they
+	// resume, so none runs out because of the window.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/actions/runner-scale-sets/{scale_set_id}/heartbeat (the `HeartbeatOrgRunnerScaleSet` operationId).
+	HeartbeatOrgRunnerScaleSetWithBodyWithResponse(ctx context.Context, org OrgParam, scaleSetId ScaleSetIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*HeartbeatOrgRunnerScaleSetResponse, error)
+
+	// HeartbeatOrgRunnerScaleSetWithResponse Renew a registered scale set's lease
+	//
+	// The scaler calls it while it runs, well within the lease (a third of
+	// it), with the credential that manages the scale set (409
+	// `not_manager` with another). `lease_seconds` changes the lease's
+	// length. A lease that had run out is resumed, and audited; a renewal
+	// isn't.
+	//
+	// Heartbeats go on in maintenance. While the cell is read-only they
+	// can't be written: the answer says `lease_frozen`, and every lease
+	// that was live when writes stopped holds until a full lease after they
+	// resume, so none runs out because of the window.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/actions/runner-scale-sets/{scale_set_id}/heartbeat (the `HeartbeatOrgRunnerScaleSet` operationId).
+	HeartbeatOrgRunnerScaleSetWithResponse(ctx context.Context, org OrgParam, scaleSetId ScaleSetIDParam, body HeartbeatOrgRunnerScaleSetJSONRequestBody, reqEditors ...RequestEditorFn) (*HeartbeatOrgRunnerScaleSetResponse, error)
+
 	// ListOrgRunnersWithResponse List the org (for every repo in it)'s Actions runners
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -111405,10 +112375,11 @@ type ClientWithResponsesInterface interface {
 	// `workflow_job` webhook events, to scale one-job runners
 	// (`createOrgJitRunner`).
 	//
-	// Scale sets whose labels overlap split the demand: name yours
-	// (`scale_set`) and the others (`peer`), and each job is counted for the
-	// one that fits it most specifically. The jobs given to a peer are
-	// `ceded`.
+	// Scale sets whose labels overlap split the demand: register yours
+	// (`registerOrgRunnerScaleSet`) and name it (`scale_set`), and each job
+	// is counted for the one live registered scale set that fits it most
+	// specifically, whoever runs it. The jobs given to another are `ceded`;
+	// a scale set whose lease has run out cedes them all.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -114597,6 +115568,64 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/actions/lint (the `LintWorkflow` operationId).
 	LintWorkflowWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body LintWorkflowJSONRequestBody, reqEditors ...RequestEditorFn) (*LintWorkflowResponse, error)
+
+	// ListRepoRunnerScaleSetsWithResponse List the scale sets registered for the repo's runners
+	//
+	// As `listOrgRunnerScaleSets`, for the repo's own scale sets.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/runner-scale-sets (the `ListRepoRunnerScaleSets` operationId).
+	ListRepoRunnerScaleSetsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListRepoRunnerScaleSetsResponse, error)
+
+	// RegisterRepoRunnerScaleSetWithBodyWithResponse Register a scale set of the repo's runners, or update it
+	//
+	// As `registerOrgRunnerScaleSet`, for a scale set of the repo's own
+	// runners, by a name unique in the repo. For a job of the repo, its scale
+	// sets rank before the org's.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runner-scale-sets (the `RegisterRepoRunnerScaleSet` operationId).
+	RegisterRepoRunnerScaleSetWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RegisterRepoRunnerScaleSetResponse, error)
+
+	// RegisterRepoRunnerScaleSetWithResponse Register a scale set of the repo's runners, or update it
+	//
+	// As `registerOrgRunnerScaleSet`, for a scale set of the repo's own
+	// runners, by a name unique in the repo. For a job of the repo, its scale
+	// sets rank before the org's.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runner-scale-sets (the `RegisterRepoRunnerScaleSet` operationId).
+	RegisterRepoRunnerScaleSetWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body RegisterRepoRunnerScaleSetJSONRequestBody, reqEditors ...RequestEditorFn) (*RegisterRepoRunnerScaleSetResponse, error)
+
+	// DeleteRepoRunnerScaleSetWithResponse Remove a registered scale set of the repo
+	//
+	// As `deleteOrgRunnerScaleSet`, for one of the repo's.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/actions/runner-scale-sets/{scale_set_id} (the `DeleteRepoRunnerScaleSet` operationId).
+	DeleteRepoRunnerScaleSetWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, scaleSetId ScaleSetIDParam, reqEditors ...RequestEditorFn) (*DeleteRepoRunnerScaleSetResponse, error)
+
+	// HeartbeatRepoRunnerScaleSetWithBodyWithResponse Renew a registered scale set's lease, for a repo
+	//
+	// As `heartbeatOrgRunnerScaleSet`, for one of the repo's.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runner-scale-sets/{scale_set_id}/heartbeat (the `HeartbeatRepoRunnerScaleSet` operationId).
+	HeartbeatRepoRunnerScaleSetWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, scaleSetId ScaleSetIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*HeartbeatRepoRunnerScaleSetResponse, error)
+
+	// HeartbeatRepoRunnerScaleSetWithResponse Renew a registered scale set's lease, for a repo
+	//
+	// As `heartbeatOrgRunnerScaleSet`, for one of the repo's.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/actions/runner-scale-sets/{scale_set_id}/heartbeat (the `HeartbeatRepoRunnerScaleSet` operationId).
+	HeartbeatRepoRunnerScaleSetWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, scaleSetId ScaleSetIDParam, body HeartbeatRepoRunnerScaleSetJSONRequestBody, reqEditors ...RequestEditorFn) (*HeartbeatRepoRunnerScaleSetResponse, error)
 
 	// ListRepoRunnersWithResponse List the repo's Actions runners
 	//
@@ -131832,6 +132861,254 @@ func (r SetOrgActionsPolicyResponse) ContentType() string {
 	return ""
 }
 
+type ListOrgRunnerScaleSetsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RunnerScaleSetList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgRunnerScaleSetsResponse) GetJSON200() *RunnerScaleSetList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgRunnerScaleSetsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgRunnerScaleSetsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgRunnerScaleSetsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgRunnerScaleSetsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgRunnerScaleSetsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgRunnerScaleSetsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RegisterOrgRunnerScaleSetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RunnerScaleSet
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *RunnerScaleSet
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RegisterOrgRunnerScaleSetResponse) GetJSON200() *RunnerScaleSet {
+	return r.JSON200
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r RegisterOrgRunnerScaleSetResponse) GetJSON201() *RunnerScaleSet {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r RegisterOrgRunnerScaleSetResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RegisterOrgRunnerScaleSetResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RegisterOrgRunnerScaleSetResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RegisterOrgRunnerScaleSetResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RegisterOrgRunnerScaleSetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RegisterOrgRunnerScaleSetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RegisterOrgRunnerScaleSetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RegisterOrgRunnerScaleSetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteOrgRunnerScaleSetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteOrgRunnerScaleSetResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteOrgRunnerScaleSetResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteOrgRunnerScaleSetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteOrgRunnerScaleSetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteOrgRunnerScaleSetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteOrgRunnerScaleSetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type HeartbeatOrgRunnerScaleSetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RunnerScaleSet
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r HeartbeatOrgRunnerScaleSetResponse) GetJSON200() *RunnerScaleSet {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r HeartbeatOrgRunnerScaleSetResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r HeartbeatOrgRunnerScaleSetResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r HeartbeatOrgRunnerScaleSetResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r HeartbeatOrgRunnerScaleSetResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r HeartbeatOrgRunnerScaleSetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r HeartbeatOrgRunnerScaleSetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r HeartbeatOrgRunnerScaleSetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r HeartbeatOrgRunnerScaleSetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListOrgRunnersResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -131896,6 +133173,8 @@ type GetOrgRunnerDemandResponse struct {
 	ApplicationproblemJSON400 *BadRequestResponse
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *ErrorResponse
 }
@@ -131913,6 +133192,11 @@ func (r GetOrgRunnerDemandResponse) GetApplicationproblemJSON400() *BadRequestRe
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r GetOrgRunnerDemandResponse) GetApplicationproblemJSON404() *NotFoundResponse {
 	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r GetOrgRunnerDemandResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
@@ -146181,6 +147465,254 @@ func (r LintWorkflowResponse) ContentType() string {
 	return ""
 }
 
+type ListRepoRunnerScaleSetsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RunnerScaleSetList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRepoRunnerScaleSetsResponse) GetJSON200() *RunnerScaleSetList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRepoRunnerScaleSetsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRepoRunnerScaleSetsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRepoRunnerScaleSetsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRepoRunnerScaleSetsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRepoRunnerScaleSetsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRepoRunnerScaleSetsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RegisterRepoRunnerScaleSetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RunnerScaleSet
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *RunnerScaleSet
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RegisterRepoRunnerScaleSetResponse) GetJSON200() *RunnerScaleSet {
+	return r.JSON200
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r RegisterRepoRunnerScaleSetResponse) GetJSON201() *RunnerScaleSet {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r RegisterRepoRunnerScaleSetResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RegisterRepoRunnerScaleSetResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RegisterRepoRunnerScaleSetResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RegisterRepoRunnerScaleSetResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RegisterRepoRunnerScaleSetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RegisterRepoRunnerScaleSetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RegisterRepoRunnerScaleSetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RegisterRepoRunnerScaleSetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteRepoRunnerScaleSetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteRepoRunnerScaleSetResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteRepoRunnerScaleSetResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteRepoRunnerScaleSetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteRepoRunnerScaleSetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteRepoRunnerScaleSetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteRepoRunnerScaleSetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type HeartbeatRepoRunnerScaleSetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RunnerScaleSet
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r HeartbeatRepoRunnerScaleSetResponse) GetJSON200() *RunnerScaleSet {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r HeartbeatRepoRunnerScaleSetResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r HeartbeatRepoRunnerScaleSetResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r HeartbeatRepoRunnerScaleSetResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r HeartbeatRepoRunnerScaleSetResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r HeartbeatRepoRunnerScaleSetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r HeartbeatRepoRunnerScaleSetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r HeartbeatRepoRunnerScaleSetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r HeartbeatRepoRunnerScaleSetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListRepoRunnersResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -146245,6 +147777,8 @@ type GetRepoRunnerDemandResponse struct {
 	ApplicationproblemJSON400 *BadRequestResponse
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *ErrorResponse
 }
@@ -146262,6 +147796,11 @@ func (r GetRepoRunnerDemandResponse) GetApplicationproblemJSON400() *BadRequestR
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r GetRepoRunnerDemandResponse) GetApplicationproblemJSON404() *NotFoundResponse {
 	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r GetRepoRunnerDemandResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
@@ -178201,6 +179740,139 @@ func (c *ClientWithResponses) SetOrgActionsPolicyWithResponse(ctx context.Contex
 	return ParseSetOrgActionsPolicyResponse(rsp)
 }
 
+// ListOrgRunnerScaleSetsWithResponse List the scale sets registered for the org's runners
+//
+// The org's own scale sets, by name, with their lease: `live` while its
+// scaler renews it. A scale set whose lease ran out isn't counted in
+// anyone's demand; a week later it is removed.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/actions/runner-scale-sets (the `ListOrgRunnerScaleSets` operationId).
+func (c *ClientWithResponses) ListOrgRunnerScaleSetsWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListOrgRunnerScaleSetsResponse, error) {
+	rsp, err := c.ListOrgRunnerScaleSets(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgRunnerScaleSetsResponse(rsp)
+}
+
+// RegisterOrgRunnerScaleSetWithBodyWithResponse Register a scale set of the org's runners, or update it
+//
+// A scaler (forge-operator's `HaganeRunnerScaleSet`) registers the scale
+// set it runs, by a name unique in the org, with its class and labels.
+// Hagane then splits demand across every live registered scale set of
+// the org and its repos (`getOrgRunnerDemand` with `scale_set`), whoever
+// runs them. The registration holds a lease of `lease_seconds`, which
+// the scaler renews (`heartbeatOrgRunnerScaleSet`).
+//
+// Registering a name again with the credential that manages it (the one
+// that registered it, or a token rotated from that one) updates it and
+// renews its lease. Another credential gets 409 `taken` while the lease
+// is live, and takes the name over once it has run out.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/actions/runner-scale-sets (the `RegisterOrgRunnerScaleSet` operationId).
+func (c *ClientWithResponses) RegisterOrgRunnerScaleSetWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RegisterOrgRunnerScaleSetResponse, error) {
+	rsp, err := c.RegisterOrgRunnerScaleSetWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRegisterOrgRunnerScaleSetResponse(rsp)
+}
+
+// RegisterOrgRunnerScaleSetWithResponse Register a scale set of the org's runners, or update it
+//
+// A scaler (forge-operator's `HaganeRunnerScaleSet`) registers the scale
+// set it runs, by a name unique in the org, with its class and labels.
+// Hagane then splits demand across every live registered scale set of
+// the org and its repos (`getOrgRunnerDemand` with `scale_set`), whoever
+// runs them. The registration holds a lease of `lease_seconds`, which
+// the scaler renews (`heartbeatOrgRunnerScaleSet`).
+//
+// Registering a name again with the credential that manages it (the one
+// that registered it, or a token rotated from that one) updates it and
+// renews its lease. Another credential gets 409 `taken` while the lease
+// is live, and takes the name over once it has run out.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/actions/runner-scale-sets (the `RegisterOrgRunnerScaleSet` operationId).
+func (c *ClientWithResponses) RegisterOrgRunnerScaleSetWithResponse(ctx context.Context, org OrgParam, body RegisterOrgRunnerScaleSetJSONRequestBody, reqEditors ...RequestEditorFn) (*RegisterOrgRunnerScaleSetResponse, error) {
+	rsp, err := c.RegisterOrgRunnerScaleSet(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRegisterOrgRunnerScaleSetResponse(rsp)
+}
+
+// DeleteOrgRunnerScaleSetWithResponse Remove a registered scale set of the org
+//
+// Its scaler deregisters it when the scale set is deleted, or an admin
+// removes one whose scaler is gone. Its jobs go to the other scale sets
+// at once. Its runners are left alone. A scaler still running registers
+// it again; to stop one, stop it or revoke its token.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/actions/runner-scale-sets/{scale_set_id} (the `DeleteOrgRunnerScaleSet` operationId).
+func (c *ClientWithResponses) DeleteOrgRunnerScaleSetWithResponse(ctx context.Context, org OrgParam, scaleSetId ScaleSetIDParam, reqEditors ...RequestEditorFn) (*DeleteOrgRunnerScaleSetResponse, error) {
+	rsp, err := c.DeleteOrgRunnerScaleSet(ctx, org, scaleSetId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteOrgRunnerScaleSetResponse(rsp)
+}
+
+// HeartbeatOrgRunnerScaleSetWithBodyWithResponse Renew a registered scale set's lease
+//
+// The scaler calls it while it runs, well within the lease (a third of
+// it), with the credential that manages the scale set (409
+// `not_manager` with another). `lease_seconds` changes the lease's
+// length. A lease that had run out is resumed, and audited; a renewal
+// isn't.
+//
+// Heartbeats go on in maintenance. While the cell is read-only they
+// can't be written: the answer says `lease_frozen`, and every lease
+// that was live when writes stopped holds until a full lease after they
+// resume, so none runs out because of the window.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/actions/runner-scale-sets/{scale_set_id}/heartbeat (the `HeartbeatOrgRunnerScaleSet` operationId).
+func (c *ClientWithResponses) HeartbeatOrgRunnerScaleSetWithBodyWithResponse(ctx context.Context, org OrgParam, scaleSetId ScaleSetIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*HeartbeatOrgRunnerScaleSetResponse, error) {
+	rsp, err := c.HeartbeatOrgRunnerScaleSetWithBody(ctx, org, scaleSetId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseHeartbeatOrgRunnerScaleSetResponse(rsp)
+}
+
+// HeartbeatOrgRunnerScaleSetWithResponse Renew a registered scale set's lease
+//
+// The scaler calls it while it runs, well within the lease (a third of
+// it), with the credential that manages the scale set (409
+// `not_manager` with another). `lease_seconds` changes the lease's
+// length. A lease that had run out is resumed, and audited; a renewal
+// isn't.
+//
+// Heartbeats go on in maintenance. While the cell is read-only they
+// can't be written: the answer says `lease_frozen`, and every lease
+// that was live when writes stopped holds until a full lease after they
+// resume, so none runs out because of the window.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/actions/runner-scale-sets/{scale_set_id}/heartbeat (the `HeartbeatOrgRunnerScaleSet` operationId).
+func (c *ClientWithResponses) HeartbeatOrgRunnerScaleSetWithResponse(ctx context.Context, org OrgParam, scaleSetId ScaleSetIDParam, body HeartbeatOrgRunnerScaleSetJSONRequestBody, reqEditors ...RequestEditorFn) (*HeartbeatOrgRunnerScaleSetResponse, error) {
+	rsp, err := c.HeartbeatOrgRunnerScaleSet(ctx, org, scaleSetId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseHeartbeatOrgRunnerScaleSetResponse(rsp)
+}
+
 // ListOrgRunnersWithResponse List the org (for every repo in it)'s Actions runners
 //
 // Returns a wrapper object for the known response body format(s).
@@ -178224,10 +179896,11 @@ func (c *ClientWithResponses) ListOrgRunnersWithResponse(ctx context.Context, or
 // `workflow_job` webhook events, to scale one-job runners
 // (`createOrgJitRunner`).
 //
-// Scale sets whose labels overlap split the demand: name yours
-// (`scale_set`) and the others (`peer`), and each job is counted for the
-// one that fits it most specifically. The jobs given to a peer are
-// `ceded`.
+// Scale sets whose labels overlap split the demand: register yours
+// (`registerOrgRunnerScaleSet`) and name it (`scale_set`), and each job
+// is counted for the one live registered scale set that fits it most
+// specifically, whoever runs it. The jobs given to another are `ceded`;
+// a scale set whose lease has run out cedes them all.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -183389,6 +185062,100 @@ func (c *ClientWithResponses) LintWorkflowWithResponse(ctx context.Context, owne
 		return nil, err
 	}
 	return ParseLintWorkflowResponse(rsp)
+}
+
+// ListRepoRunnerScaleSetsWithResponse List the scale sets registered for the repo's runners
+//
+// As `listOrgRunnerScaleSets`, for the repo's own scale sets.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/runner-scale-sets (the `ListRepoRunnerScaleSets` operationId).
+func (c *ClientWithResponses) ListRepoRunnerScaleSetsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*ListRepoRunnerScaleSetsResponse, error) {
+	rsp, err := c.ListRepoRunnerScaleSets(ctx, owner, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRepoRunnerScaleSetsResponse(rsp)
+}
+
+// RegisterRepoRunnerScaleSetWithBodyWithResponse Register a scale set of the repo's runners, or update it
+//
+// As `registerOrgRunnerScaleSet`, for a scale set of the repo's own
+// runners, by a name unique in the repo. For a job of the repo, its scale
+// sets rank before the org's.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runner-scale-sets (the `RegisterRepoRunnerScaleSet` operationId).
+func (c *ClientWithResponses) RegisterRepoRunnerScaleSetWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RegisterRepoRunnerScaleSetResponse, error) {
+	rsp, err := c.RegisterRepoRunnerScaleSetWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRegisterRepoRunnerScaleSetResponse(rsp)
+}
+
+// RegisterRepoRunnerScaleSetWithResponse Register a scale set of the repo's runners, or update it
+//
+// As `registerOrgRunnerScaleSet`, for a scale set of the repo's own
+// runners, by a name unique in the repo. For a job of the repo, its scale
+// sets rank before the org's.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runner-scale-sets (the `RegisterRepoRunnerScaleSet` operationId).
+func (c *ClientWithResponses) RegisterRepoRunnerScaleSetWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body RegisterRepoRunnerScaleSetJSONRequestBody, reqEditors ...RequestEditorFn) (*RegisterRepoRunnerScaleSetResponse, error) {
+	rsp, err := c.RegisterRepoRunnerScaleSet(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRegisterRepoRunnerScaleSetResponse(rsp)
+}
+
+// DeleteRepoRunnerScaleSetWithResponse Remove a registered scale set of the repo
+//
+// As `deleteOrgRunnerScaleSet`, for one of the repo's.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/actions/runner-scale-sets/{scale_set_id} (the `DeleteRepoRunnerScaleSet` operationId).
+func (c *ClientWithResponses) DeleteRepoRunnerScaleSetWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, scaleSetId ScaleSetIDParam, reqEditors ...RequestEditorFn) (*DeleteRepoRunnerScaleSetResponse, error) {
+	rsp, err := c.DeleteRepoRunnerScaleSet(ctx, owner, repo, scaleSetId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteRepoRunnerScaleSetResponse(rsp)
+}
+
+// HeartbeatRepoRunnerScaleSetWithBodyWithResponse Renew a registered scale set's lease, for a repo
+//
+// As `heartbeatOrgRunnerScaleSet`, for one of the repo's.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runner-scale-sets/{scale_set_id}/heartbeat (the `HeartbeatRepoRunnerScaleSet` operationId).
+func (c *ClientWithResponses) HeartbeatRepoRunnerScaleSetWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, scaleSetId ScaleSetIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*HeartbeatRepoRunnerScaleSetResponse, error) {
+	rsp, err := c.HeartbeatRepoRunnerScaleSetWithBody(ctx, owner, repo, scaleSetId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseHeartbeatRepoRunnerScaleSetResponse(rsp)
+}
+
+// HeartbeatRepoRunnerScaleSetWithResponse Renew a registered scale set's lease, for a repo
+//
+// As `heartbeatOrgRunnerScaleSet`, for one of the repo's.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/actions/runner-scale-sets/{scale_set_id}/heartbeat (the `HeartbeatRepoRunnerScaleSet` operationId).
+func (c *ClientWithResponses) HeartbeatRepoRunnerScaleSetWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, scaleSetId ScaleSetIDParam, body HeartbeatRepoRunnerScaleSetJSONRequestBody, reqEditors ...RequestEditorFn) (*HeartbeatRepoRunnerScaleSetResponse, error) {
+	rsp, err := c.HeartbeatRepoRunnerScaleSet(ctx, owner, repo, scaleSetId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseHeartbeatRepoRunnerScaleSetResponse(rsp)
 }
 
 // ListRepoRunnersWithResponse List the repo's Actions runners
@@ -201443,6 +203210,197 @@ func ParseSetOrgActionsPolicyResponse(rsp *http.Response) (*SetOrgActionsPolicyR
 	return response, nil
 }
 
+// ParseListOrgRunnerScaleSetsResponse parses an HTTP response from a ListOrgRunnerScaleSetsWithResponse call
+func ParseListOrgRunnerScaleSetsResponse(rsp *http.Response) (*ListOrgRunnerScaleSetsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgRunnerScaleSetsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RunnerScaleSetList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRegisterOrgRunnerScaleSetResponse parses an HTTP response from a RegisterOrgRunnerScaleSetWithResponse call
+func ParseRegisterOrgRunnerScaleSetResponse(rsp *http.Response) (*RegisterOrgRunnerScaleSetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RegisterOrgRunnerScaleSetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RunnerScaleSet
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest RunnerScaleSet
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteOrgRunnerScaleSetResponse parses an HTTP response from a DeleteOrgRunnerScaleSetWithResponse call
+func ParseDeleteOrgRunnerScaleSetResponse(rsp *http.Response) (*DeleteOrgRunnerScaleSetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteOrgRunnerScaleSetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseHeartbeatOrgRunnerScaleSetResponse parses an HTTP response from a HeartbeatOrgRunnerScaleSetWithResponse call
+func ParseHeartbeatOrgRunnerScaleSetResponse(rsp *http.Response) (*HeartbeatOrgRunnerScaleSetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &HeartbeatOrgRunnerScaleSetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RunnerScaleSet
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListOrgRunnersResponse parses an HTTP response from a ListOrgRunnersWithResponse call
 func ParseListOrgRunnersResponse(rsp *http.Response) (*ListOrgRunnersResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -201517,6 +203475,13 @@ func ParseGetOrgRunnerDemandResponse(rsp *http.Response) (*GetOrgRunnerDemandRes
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
@@ -212423,6 +214388,197 @@ func ParseLintWorkflowResponse(rsp *http.Response) (*LintWorkflowResponse, error
 	return response, nil
 }
 
+// ParseListRepoRunnerScaleSetsResponse parses an HTTP response from a ListRepoRunnerScaleSetsWithResponse call
+func ParseListRepoRunnerScaleSetsResponse(rsp *http.Response) (*ListRepoRunnerScaleSetsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRepoRunnerScaleSetsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RunnerScaleSetList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRegisterRepoRunnerScaleSetResponse parses an HTTP response from a RegisterRepoRunnerScaleSetWithResponse call
+func ParseRegisterRepoRunnerScaleSetResponse(rsp *http.Response) (*RegisterRepoRunnerScaleSetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RegisterRepoRunnerScaleSetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RunnerScaleSet
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest RunnerScaleSet
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteRepoRunnerScaleSetResponse parses an HTTP response from a DeleteRepoRunnerScaleSetWithResponse call
+func ParseDeleteRepoRunnerScaleSetResponse(rsp *http.Response) (*DeleteRepoRunnerScaleSetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteRepoRunnerScaleSetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseHeartbeatRepoRunnerScaleSetResponse parses an HTTP response from a HeartbeatRepoRunnerScaleSetWithResponse call
+func ParseHeartbeatRepoRunnerScaleSetResponse(rsp *http.Response) (*HeartbeatRepoRunnerScaleSetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &HeartbeatRepoRunnerScaleSetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RunnerScaleSet
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListRepoRunnersResponse parses an HTTP response from a ListRepoRunnersWithResponse call
 func ParseListRepoRunnersResponse(rsp *http.Response) (*ListRepoRunnersResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -212497,6 +214653,13 @@ func ParseGetRepoRunnerDemandResponse(rsp *http.Response) (*GetRepoRunnerDemandR
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

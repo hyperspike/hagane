@@ -12,10 +12,11 @@ get:
     `workflow_job` webhook events, to scale one-job runners
     (`createOrgJitRunner`).
 
-    Scale sets whose labels overlap split the demand: name yours
-    (`scale_set`) and the others (`peer`), and each job is counted for the
-    one that fits it most specifically. The jobs given to a peer are
-    `ceded`.
+    Scale sets whose labels overlap split the demand: register yours
+    (`registerOrgRunnerScaleSet`) and name it (`scale_set`), and each job
+    is counted for the one live registered scale set that fits it most
+    specifically, whoever runs it. The jobs given to another are `ceded`;
+    a scale set whose lease has run out cedes them all.
   tags: [actions]
   x-permission: org.runners.write
   x-surface: both
@@ -24,7 +25,6 @@ get:
     - {$ref: '../openapi.yaml#/components/parameters/RunnerClassParam'}
     - {$ref: '../openapi.yaml#/components/parameters/RunnerLabelParam'}
     - {$ref: '../openapi.yaml#/components/parameters/RunnerScaleSetParam'}
-    - {$ref: '../openapi.yaml#/components/parameters/RunnerPeerParam'}
   responses:
     '200':
       description: The demand, as of now.
@@ -33,4 +33,5 @@ get:
           schema: {$ref: '../openapi.yaml#/components/schemas/RunnerDemand'}
     '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
     '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
     default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

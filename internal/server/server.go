@@ -65,6 +65,9 @@ type Server struct {
 	store *store.Store
 	// maint is the maintenance mode (maintenance.go); nil is always off.
 	maint *maintenance.Watcher
+	// leases is the last read-only window as scale sets' leases see it
+	// (runner_scale_sets.go).
+	leases leaseWindow
 	// win keeps what the window must while the database can't be written
 	// (window.go); nil without Valkey.
 	win *window.Window
@@ -656,6 +659,11 @@ func (s *Server) txMiddleware(f StrictHandlerFunc, operationID string) StrictHan
 			// window (window.go).
 			readOnly = true
 			ctx = context.WithValue(ctx, windowKey, true)
+		} else if !readOnly && exempt == "lease" && s.maintenanceState().LeaseFrozen() {
+			// A heartbeat while nothing can be written: it reads, and the
+			// lease holds through the window (runner_scale_sets.go).
+			readOnly = true
+			ctx = context.WithValue(ctx, leaseFrozenKey, true)
 		} else if !readOnly {
 			if p := s.refuseInMaintenance(exempt); p != nil {
 				return nil, p

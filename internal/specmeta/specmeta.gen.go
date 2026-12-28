@@ -13,7 +13,7 @@ type Operation struct {
 	AuditEvent       string   // empty for reads
 	Agent            string   // allow, approve or deny
 	Taint            string   // x-agent-taint: untrusted, none or empty
-	Maintenance      string   // x-maintenance: licence, window, or empty
+	Maintenance      string   // x-maintenance: licence, window, lease, or empty
 	StepUp           bool     // x-step-up: a session must have signed in recently
 	Passkey          string   // x-passkey: required, two-person, or-step-up, or empty
 	Scopes           []string // OAuth scopes that grant Permission
@@ -200,6 +200,7 @@ var Operations = map[string]Operation{
 	"deleteOrgLicencePolicy":                  {ID: "deleteOrgLicencePolicy", Method: "DELETE", Path: "/orgs/{org}/licence-policy", Permission: "org.rulesets.write", Resource: "org", Surface: "both", AuditEvent: "licence.policy.deleted", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"org:rulesets"}},
 	"deleteOrgRuleset":                        {ID: "deleteOrgRuleset", Method: "DELETE", Path: "/orgs/{org}/rulesets/{ruleset_id}", Permission: "org.rulesets.write", Resource: "org", Surface: "both", AuditEvent: "ruleset.deleted", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"org:rulesets"}},
 	"deleteOrgRunner":                         {ID: "deleteOrgRunner", Method: "DELETE", Path: "/orgs/{org}/actions/runners/{runner_id}", Permission: "org.runners.write", Resource: "org", Surface: "both", AuditEvent: "runner.deleted", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"org:runners"}},
+	"deleteOrgRunnerScaleSet":                 {ID: "deleteOrgRunnerScaleSet", Method: "DELETE", Path: "/orgs/{org}/actions/runner-scale-sets/{scale_set_id}", Permission: "org.runners.write", Resource: "org", Surface: "both", AuditEvent: "runner.scaleset.deleted", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"org:runners"}},
 	"deleteOrgSecret":                         {ID: "deleteOrgSecret", Method: "DELETE", Path: "/orgs/{org}/actions/secrets/{name}", Permission: "org.secrets.write", Resource: "org", Surface: "both", AuditEvent: "actions.secret.deleted", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"org:secrets"}},
 	"deleteOrgSecurityRule":                   {ID: "deleteOrgSecurityRule", Method: "DELETE", Path: "/orgs/{org}/security/rules/{rule_id}", Permission: "org.security.write", Resource: "org", Surface: "both", AuditEvent: "security.rule.deleted", Agent: "approve", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"org:security"}},
 	"deleteOrgStorageQuota":                   {ID: "deleteOrgStorageQuota", Method: "DELETE", Path: "/enterprises/{enterprise}/storage/orgs/{org}", Permission: "enterprise.storage.write", Resource: "enterprise", Surface: "both", AuditEvent: "org.storage.quota.removed", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "required", Scopes: []string{"enterprise:storage"}},
@@ -228,6 +229,7 @@ var Operations = map[string]Operation{
 	"deleteRepoMirror":                        {ID: "deleteRepoMirror", Method: "DELETE", Path: "/repos/{owner}/{repo}/mirrors/{id}", Permission: "repo.settings.write", Resource: "repo", Surface: "both", AuditEvent: "repo.mirror.deleted", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"repo:admin"}},
 	"deleteRepoRuleset":                       {ID: "deleteRepoRuleset", Method: "DELETE", Path: "/repos/{owner}/{repo}/rulesets/{ruleset_id}", Permission: "repo.rulesets.write", Resource: "repo", Surface: "both", AuditEvent: "ruleset.deleted", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"repo:admin"}},
 	"deleteRepoRunner":                        {ID: "deleteRepoRunner", Method: "DELETE", Path: "/repos/{owner}/{repo}/actions/runners/{runner_id}", Permission: "repo.runners.write", Resource: "repo", Surface: "both", AuditEvent: "runner.deleted", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"repo:runners"}},
+	"deleteRepoRunnerScaleSet":                {ID: "deleteRepoRunnerScaleSet", Method: "DELETE", Path: "/repos/{owner}/{repo}/actions/runner-scale-sets/{scale_set_id}", Permission: "repo.runners.write", Resource: "repo", Surface: "both", AuditEvent: "runner.scaleset.deleted", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"repo:runners"}},
 	"deleteRepoSecret":                        {ID: "deleteRepoSecret", Method: "DELETE", Path: "/repos/{owner}/{repo}/actions/secrets/{name}", Permission: "repo.secrets.write", Resource: "repo", Surface: "both", AuditEvent: "actions.secret.deleted", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"repo:secrets"}},
 	"deleteRepoVariable":                      {ID: "deleteRepoVariable", Method: "DELETE", Path: "/repos/{owner}/{repo}/actions/variables/{name}", Permission: "repo.secrets.write", Resource: "repo", Surface: "both", AuditEvent: "actions.variable.deleted", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"repo:secrets"}},
 	"deleteRepoWebhook":                       {ID: "deleteRepoWebhook", Method: "DELETE", Path: "/repos/{owner}/{repo}/hooks/{hook_id}", Permission: "repo.webhooks.write", Resource: "repo", Surface: "both", AuditEvent: "webhook.deleted", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"repo:webhooks"}},
@@ -442,6 +444,8 @@ var Operations = map[string]Operation{
 	"getWikiPage":                             {ID: "getWikiPage", Method: "GET", Path: "/repos/{owner}/{repo}/wiki/page", Permission: "repo.contents.read", Resource: "repo", Surface: "both", AuditEvent: "", Agent: "allow", Taint: "untrusted", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"repo:admin", "repo:deployments", "repo:findings", "repo:read", "repo:status", "repo:write"}},
 	"getWikiRaw":                              {ID: "getWikiRaw", Method: "GET", Path: "/repos/{owner}/{repo}/wiki/raw", Permission: "repo.contents.read", Resource: "repo", Surface: "both", AuditEvent: "", Agent: "allow", Taint: "untrusted", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"repo:admin", "repo:deployments", "repo:findings", "repo:read", "repo:status", "repo:write"}},
 	"getWorkflowRun":                          {ID: "getWorkflowRun", Method: "GET", Path: "/repos/{owner}/{repo}/actions/runs/{run_number}", Permission: "repo.actions.read", Resource: "repo", Surface: "both", AuditEvent: "", Agent: "allow", Taint: "untrusted", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"actions:read", "actions:write", "repo:deployments"}},
+	"heartbeatOrgRunnerScaleSet":              {ID: "heartbeatOrgRunnerScaleSet", Method: "POST", Path: "/orgs/{org}/actions/runner-scale-sets/{scale_set_id}/heartbeat", Permission: "org.runners.write", Resource: "org", Surface: "both", AuditEvent: "runner.scaleset.resumed", Agent: "deny", Taint: "", Maintenance: "lease", StepUp: false, Passkey: "", Scopes: []string{"org:runners"}},
+	"heartbeatRepoRunnerScaleSet":             {ID: "heartbeatRepoRunnerScaleSet", Method: "POST", Path: "/repos/{owner}/{repo}/actions/runner-scale-sets/{scale_set_id}/heartbeat", Permission: "repo.runners.write", Resource: "repo", Surface: "both", AuditEvent: "runner.scaleset.resumed", Agent: "deny", Taint: "", Maintenance: "lease", StepUp: false, Passkey: "", Scopes: []string{"repo:runners"}},
 	"hideIssueComment":                        {ID: "hideIssueComment", Method: "PUT", Path: "/repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden", Permission: "repo.issues.triage", Resource: "repo", Surface: "both", AuditEvent: "issue.comment.hidden", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"issues:write", "pulls:write"}},
 	"importEnterpriseSecurityRuleSigma":       {ID: "importEnterpriseSecurityRuleSigma", Method: "POST", Path: "/enterprises/{enterprise}/security/rules/sigma", Permission: "enterprise.security.write", Resource: "enterprise", Surface: "both", AuditEvent: "security.rule.created", Agent: "approve", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"enterprise:security"}},
 	"importOrgSecurityRuleSigma":              {ID: "importOrgSecurityRuleSigma", Method: "POST", Path: "/orgs/{org}/security/rules/sigma", Permission: "org.security.write", Resource: "org", Surface: "both", AuditEvent: "security.rule.created", Agent: "approve", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"org:security"}},
@@ -561,6 +565,7 @@ var Operations = map[string]Operation{
 	"listOrgProjects":                         {ID: "listOrgProjects", Method: "GET", Path: "/orgs/{org}/projects", Permission: "org.read", Resource: "org", Surface: "both", AuditEvent: "", Agent: "allow", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"org:repos", "repo:admin", "repo:read", "repo:write"}},
 	"listOrgRepositories":                     {ID: "listOrgRepositories", Method: "GET", Path: "/orgs/{org}/repos", Permission: "org.repos.list", Resource: "org", Surface: "both", AuditEvent: "", Agent: "allow", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"org:repos", "repo:admin", "repo:read", "repo:write"}},
 	"listOrgRulesets":                         {ID: "listOrgRulesets", Method: "GET", Path: "/orgs/{org}/rulesets", Permission: "org.rulesets.read", Resource: "org", Surface: "both", AuditEvent: "", Agent: "allow", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"org:rulesets"}},
+	"listOrgRunnerScaleSets":                  {ID: "listOrgRunnerScaleSets", Method: "GET", Path: "/orgs/{org}/actions/runner-scale-sets", Permission: "org.runners.write", Resource: "org", Surface: "both", AuditEvent: "", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"org:runners"}},
 	"listOrgRunners":                          {ID: "listOrgRunners", Method: "GET", Path: "/orgs/{org}/actions/runners", Permission: "org.runners.write", Resource: "org", Surface: "both", AuditEvent: "", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"org:runners"}},
 	"listOrgSecrets":                          {ID: "listOrgSecrets", Method: "GET", Path: "/orgs/{org}/actions/secrets", Permission: "org.secrets.write", Resource: "org", Surface: "both", AuditEvent: "", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"org:secrets"}},
 	"listOrgSecurityFindings":                 {ID: "listOrgSecurityFindings", Method: "GET", Path: "/orgs/{org}/security/findings", Permission: "org.security.read", Resource: "org", Surface: "both", AuditEvent: "", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"org:security"}},
@@ -610,6 +615,7 @@ var Operations = map[string]Operation{
 	"listRepoMirrors":                         {ID: "listRepoMirrors", Method: "GET", Path: "/repos/{owner}/{repo}/mirrors", Permission: "repo.settings.write", Resource: "repo", Surface: "both", AuditEvent: "", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"repo:admin"}},
 	"listRepoProjects":                        {ID: "listRepoProjects", Method: "GET", Path: "/repos/{owner}/{repo}/projects", Permission: "repo.metadata.read", Resource: "repo", Surface: "both", AuditEvent: "", Agent: "allow", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"actions:read", "actions:write", "attestations:write", "issues:confidential", "issues:read", "issues:write", "packages:delete", "packages:read", "packages:write", "pulls:read", "pulls:write", "repo:admin", "repo:advisories", "repo:deployments", "repo:findings", "repo:read", "repo:status", "repo:write", "tasks:read", "tasks:write"}},
 	"listRepoRulesets":                        {ID: "listRepoRulesets", Method: "GET", Path: "/repos/{owner}/{repo}/rulesets", Permission: "repo.rulesets.read", Resource: "repo", Surface: "both", AuditEvent: "", Agent: "allow", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"repo:admin", "repo:write"}},
+	"listRepoRunnerScaleSets":                 {ID: "listRepoRunnerScaleSets", Method: "GET", Path: "/repos/{owner}/{repo}/actions/runner-scale-sets", Permission: "repo.runners.write", Resource: "repo", Surface: "both", AuditEvent: "", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"repo:runners"}},
 	"listRepoRunners":                         {ID: "listRepoRunners", Method: "GET", Path: "/repos/{owner}/{repo}/actions/runners", Permission: "repo.runners.write", Resource: "repo", Surface: "both", AuditEvent: "", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"repo:runners"}},
 	"listRepoSecrets":                         {ID: "listRepoSecrets", Method: "GET", Path: "/repos/{owner}/{repo}/actions/secrets", Permission: "repo.secrets.write", Resource: "repo", Surface: "both", AuditEvent: "", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"repo:secrets"}},
 	"listRepoVariables":                       {ID: "listRepoVariables", Method: "GET", Path: "/repos/{owner}/{repo}/actions/variables", Permission: "repo.secrets.write", Resource: "repo", Surface: "both", AuditEvent: "", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"repo:secrets"}},
@@ -671,6 +677,8 @@ var Operations = map[string]Operation{
 	"queryGraph":                              {ID: "queryGraph", Method: "GET", Path: "/repos/{owner}/{repo}/graph/query", Permission: "repo.contents.read", Resource: "repo", Surface: "both", AuditEvent: "", Agent: "allow", Taint: "untrusted", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"repo:admin", "repo:deployments", "repo:findings", "repo:read", "repo:status", "repo:write"}},
 	"redeliverOrgWebhookDelivery":             {ID: "redeliverOrgWebhookDelivery", Method: "POST", Path: "/orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver", Permission: "org.webhooks.write", Resource: "org", Surface: "both", AuditEvent: "webhook.redelivered", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"org:webhooks"}},
 	"redeliverRepoWebhookDelivery":            {ID: "redeliverRepoWebhookDelivery", Method: "POST", Path: "/repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}/redeliver", Permission: "repo.webhooks.write", Resource: "repo", Surface: "both", AuditEvent: "webhook.redelivered", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"repo:webhooks"}},
+	"registerOrgRunnerScaleSet":               {ID: "registerOrgRunnerScaleSet", Method: "POST", Path: "/orgs/{org}/actions/runner-scale-sets", Permission: "org.runners.write", Resource: "org", Surface: "both", AuditEvent: "runner.scaleset.registered", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"org:runners"}},
+	"registerRepoRunnerScaleSet":              {ID: "registerRepoRunnerScaleSet", Method: "POST", Path: "/repos/{owner}/{repo}/actions/runner-scale-sets", Permission: "repo.runners.write", Resource: "repo", Surface: "both", AuditEvent: "runner.scaleset.registered", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"repo:runners"}},
 	"rejectApproval":                          {ID: "rejectApproval", Method: "POST", Path: "/approvals/{approval_id}/reject", Permission: "approvals.decide", Resource: "self", Surface: "both", AuditEvent: "approval.rejected", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"approvals"}},
 	"rejectPasskeyApproval":                   {ID: "rejectPasskeyApproval", Method: "POST", Path: "/user/passkey-approvals/{check_id}/reject", Permission: "user.passkeys.write", Resource: "self", Surface: "ui", AuditEvent: "passkey.approval.rejected", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"user:passkeys"}},
 	"rejectRepositoryTransfer":                {ID: "rejectRepositoryTransfer", Method: "POST", Path: "/orgs/{org}/transfers/{transfer_id}/reject", Permission: "org.transfers.respond", Resource: "org", Surface: "both", AuditEvent: "repo.transfer.rejected", Agent: "deny", Taint: "", Maintenance: "", StepUp: false, Passkey: "", Scopes: []string{"org:repos"}},
@@ -1076,6 +1084,7 @@ var ByHandler = map[string]Operation{
 	"DeleteOrgLicencePolicy":                  Operations["deleteOrgLicencePolicy"],
 	"DeleteOrgRuleset":                        Operations["deleteOrgRuleset"],
 	"DeleteOrgRunner":                         Operations["deleteOrgRunner"],
+	"DeleteOrgRunnerScaleSet":                 Operations["deleteOrgRunnerScaleSet"],
 	"DeleteOrgSecret":                         Operations["deleteOrgSecret"],
 	"DeleteOrgSecurityRule":                   Operations["deleteOrgSecurityRule"],
 	"DeleteOrgStorageQuota":                   Operations["deleteOrgStorageQuota"],
@@ -1104,6 +1113,7 @@ var ByHandler = map[string]Operation{
 	"DeleteRepoMirror":                        Operations["deleteRepoMirror"],
 	"DeleteRepoRuleset":                       Operations["deleteRepoRuleset"],
 	"DeleteRepoRunner":                        Operations["deleteRepoRunner"],
+	"DeleteRepoRunnerScaleSet":                Operations["deleteRepoRunnerScaleSet"],
 	"DeleteRepoSecret":                        Operations["deleteRepoSecret"],
 	"DeleteRepoVariable":                      Operations["deleteRepoVariable"],
 	"DeleteRepoWebhook":                       Operations["deleteRepoWebhook"],
@@ -1318,6 +1328,8 @@ var ByHandler = map[string]Operation{
 	"GetWikiPage":                             Operations["getWikiPage"],
 	"GetWikiRaw":                              Operations["getWikiRaw"],
 	"GetWorkflowRun":                          Operations["getWorkflowRun"],
+	"HeartbeatOrgRunnerScaleSet":              Operations["heartbeatOrgRunnerScaleSet"],
+	"HeartbeatRepoRunnerScaleSet":             Operations["heartbeatRepoRunnerScaleSet"],
 	"HideIssueComment":                        Operations["hideIssueComment"],
 	"ImportEnterpriseSecurityRuleSigma":       Operations["importEnterpriseSecurityRuleSigma"],
 	"ImportOrgSecurityRuleSigma":              Operations["importOrgSecurityRuleSigma"],
@@ -1437,6 +1449,7 @@ var ByHandler = map[string]Operation{
 	"ListOrgProjects":                         Operations["listOrgProjects"],
 	"ListOrgRepositories":                     Operations["listOrgRepositories"],
 	"ListOrgRulesets":                         Operations["listOrgRulesets"],
+	"ListOrgRunnerScaleSets":                  Operations["listOrgRunnerScaleSets"],
 	"ListOrgRunners":                          Operations["listOrgRunners"],
 	"ListOrgSecrets":                          Operations["listOrgSecrets"],
 	"ListOrgSecurityFindings":                 Operations["listOrgSecurityFindings"],
@@ -1486,6 +1499,7 @@ var ByHandler = map[string]Operation{
 	"ListRepoMirrors":                         Operations["listRepoMirrors"],
 	"ListRepoProjects":                        Operations["listRepoProjects"],
 	"ListRepoRulesets":                        Operations["listRepoRulesets"],
+	"ListRepoRunnerScaleSets":                 Operations["listRepoRunnerScaleSets"],
 	"ListRepoRunners":                         Operations["listRepoRunners"],
 	"ListRepoSecrets":                         Operations["listRepoSecrets"],
 	"ListRepoVariables":                       Operations["listRepoVariables"],
@@ -1547,6 +1561,8 @@ var ByHandler = map[string]Operation{
 	"QueryGraph":                              Operations["queryGraph"],
 	"RedeliverOrgWebhookDelivery":             Operations["redeliverOrgWebhookDelivery"],
 	"RedeliverRepoWebhookDelivery":            Operations["redeliverRepoWebhookDelivery"],
+	"RegisterOrgRunnerScaleSet":               Operations["registerOrgRunnerScaleSet"],
+	"RegisterRepoRunnerScaleSet":              Operations["registerRepoRunnerScaleSet"],
 	"RejectApproval":                          Operations["rejectApproval"],
 	"RejectPasskeyApproval":                   Operations["rejectPasskeyApproval"],
 	"RejectRepositoryTransfer":                Operations["rejectRepositoryTransfer"],

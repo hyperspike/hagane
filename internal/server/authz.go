@@ -97,12 +97,13 @@ const (
 	approvalKey
 	txKey
 	asServiceKey
-	viewerKey // the caller's effective permissions on the request's repo or org
-	mountKey  // the API's path prefix: /api/v1 or /api/ui
-	authKey   // the secret RateLimit looked up (authResult)
-	windowKey // the request writes through the maintenance window (window.go)
-	rateKey   // the request's take from its rate limit (rateInfo)
-	orgIDKey  // an org operation's org id (uuid.UUID)
+	viewerKey      // the caller's effective permissions on the request's repo or org
+	mountKey       // the API's path prefix: /api/v1 or /api/ui
+	authKey        // the secret RateLimit looked up (authResult)
+	windowKey      // the request writes through the maintenance window (window.go)
+	leaseFrozenKey // a lease's heartbeat answered without writing, the database being read-only (runner_scale_sets.go)
+	rateKey        // the request's take from its rate limit (rateInfo)
+	orgIDKey       // an org operation's org id (uuid.UUID)
 )
 
 // mountFrom is the prefix the request came in under, for URLs a response

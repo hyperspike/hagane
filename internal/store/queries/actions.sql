@@ -469,7 +469,35 @@ SELECT runs_on::text[] AS runs_on, queued::bigint AS queued, held::bigint AS hel
   coalesce(oldest_queued_at, 'epoch')::timestamptz AS oldest_queued_at, -- epoch when none is queued
   ceded::bigint AS ceded
 FROM hagane_runner_demand(sqlc.narg(org)::uuid, sqlc.narg(repo)::uuid, sqlc.arg(class)::text, sqlc.narg(labels)::text[],
-  sqlc.arg(scale_set)::text, sqlc.arg(peer_names)::text[], sqlc.arg(peer_repos)::text[], sqlc.arg(peer_labels)::text[]);
+  sqlc.narg(scale_set)::bigint, sqlc.arg(at)::timestamptz, sqlc.narg(frozen_at)::timestamptz, sqlc.narg(resumed_at)::timestamptz);
+
+-- name: RunnerScaleSets :many
+-- A scope's registered scale sets (00550), by its runners permission.
+SELECT id::bigint AS id, name::text AS name, class::text AS class, labels::text[] AS labels,
+  lease_seconds::int AS lease_seconds, lease_expires_at::timestamptz AS lease_expires_at,
+  heartbeat_at::timestamptz AS heartbeat_at, created_at::timestamptz AS created_at, updated_at::timestamptz AS updated_at,
+  live::boolean AS live, manager::text AS manager, credential_name::text AS credential_name,
+  managed_by_caller::boolean AS managed_by_caller
+FROM hagane_runner_scale_sets(sqlc.narg(org)::uuid, sqlc.narg(repo)::uuid, sqlc.arg(at)::timestamptz,
+  sqlc.narg(frozen_at)::timestamptz, sqlc.narg(resumed_at)::timestamptz);
+
+-- name: RegisterScaleSet :one
+SELECT outcome::text AS outcome, coalesce(id, 0)::bigint AS id,
+  coalesce(previous, '00000000-0000-0000-0000-000000000000')::uuid AS previous
+FROM hagane_register_scale_set(sqlc.narg(org)::uuid, sqlc.narg(repo)::uuid, sqlc.arg(name)::text, sqlc.arg(class)::text,
+  sqlc.arg(labels)::text[], sqlc.arg(lease)::int, sqlc.arg(at)::timestamptz, sqlc.narg(frozen_at)::timestamptz,
+  sqlc.narg(resumed_at)::timestamptz);
+
+-- name: ScaleSetCheck :one
+SELECT hagane_scale_set_check(sqlc.narg(org)::uuid, sqlc.narg(repo)::uuid, sqlc.arg(id)::bigint)::text AS outcome;
+
+-- name: ScaleSetHeartbeat :one
+SELECT hagane_scale_set_heartbeat(sqlc.narg(org)::uuid, sqlc.narg(repo)::uuid, sqlc.arg(id)::bigint, sqlc.narg(lease)::int,
+  sqlc.arg(at)::timestamptz, sqlc.narg(frozen_at)::timestamptz, sqlc.narg(resumed_at)::timestamptz)::text AS outcome;
+
+-- name: DeleteScaleSet :many
+SELECT name::text AS name, managed::boolean AS managed
+FROM hagane_delete_scale_set(sqlc.narg(org)::uuid, sqlc.narg(repo)::uuid, sqlc.arg(id)::bigint);
 
 -- name: RunnerSupply :one
 SELECT busy::bigint AS busy, idle::bigint AS idle, offline::bigint AS offline, unstarted::bigint AS unstarted

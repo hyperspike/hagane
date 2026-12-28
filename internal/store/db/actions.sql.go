@@ -2220,6 +2220,42 @@ func (q *Queries) DeleteRunner(ctx context.Context, arg DeleteRunnerParams) (boo
 	return ok, err
 }
 
+const deleteScaleSet = `-- name: DeleteScaleSet :many
+SELECT name::text AS name, managed::boolean AS managed
+FROM hagane_delete_scale_set($1::uuid, $2::uuid, $3::bigint)
+`
+
+type DeleteScaleSetParams struct {
+	Org  *uuid.UUID
+	Repo *uuid.UUID
+	ID   int64
+}
+
+type DeleteScaleSetRow struct {
+	Name    string
+	Managed bool
+}
+
+func (q *Queries) DeleteScaleSet(ctx context.Context, arg DeleteScaleSetParams) ([]DeleteScaleSetRow, error) {
+	rows, err := q.db.Query(ctx, deleteScaleSet, arg.Org, arg.Repo, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DeleteScaleSetRow{}
+	for rows.Next() {
+		var i DeleteScaleSetRow
+		if err := rows.Scan(&i.Name, &i.Managed); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getWorkflowRun = `-- name: GetWorkflowRun :one
 SELECT id, number, workflow, name, event, ref, sha, source_sha, actor_id, trust, status, error, attempt, created_at, started_at, finished_at,
   approval, approval_by, approval_at
@@ -2932,6 +2968,49 @@ func (q *Queries) QueueRequired(ctx context.Context, arg QueueRequiredParams) ([
 	return items, nil
 }
 
+const registerScaleSet = `-- name: RegisterScaleSet :one
+SELECT outcome::text AS outcome, coalesce(id, 0)::bigint AS id,
+  coalesce(previous, '00000000-0000-0000-0000-000000000000')::uuid AS previous
+FROM hagane_register_scale_set($1::uuid, $2::uuid, $3::text, $4::text,
+  $5::text[], $6::int, $7::timestamptz, $8::timestamptz,
+  $9::timestamptz)
+`
+
+type RegisterScaleSetParams struct {
+	Org       *uuid.UUID
+	Repo      *uuid.UUID
+	Name      string
+	Class     string
+	Labels    []string
+	Lease     int32
+	At        time.Time
+	FrozenAt  *time.Time
+	ResumedAt *time.Time
+}
+
+type RegisterScaleSetRow struct {
+	Outcome  string
+	ID       int64
+	Previous uuid.UUID
+}
+
+func (q *Queries) RegisterScaleSet(ctx context.Context, arg RegisterScaleSetParams) (RegisterScaleSetRow, error) {
+	row := q.db.QueryRow(ctx, registerScaleSet,
+		arg.Org,
+		arg.Repo,
+		arg.Name,
+		arg.Class,
+		arg.Labels,
+		arg.Lease,
+		arg.At,
+		arg.FrozenAt,
+		arg.ResumedAt,
+	)
+	var i RegisterScaleSetRow
+	err := row.Scan(&i.Outcome, &i.ID, &i.Previous)
+	return i, err
+}
+
 const removeActionsCaches = `-- name: RemoveActionsCaches :many
 SELECT id::bigint AS id, key::text AS key, version::text AS version, ref::text AS ref, tier::text AS tier, size::bigint AS size,
   created_at::timestamptz AS created_at, used_at::timestamptz AS used_at
@@ -3274,18 +3353,18 @@ SELECT runs_on::text[] AS runs_on, queued::bigint AS queued, held::bigint AS hel
   coalesce(oldest_queued_at, 'epoch')::timestamptz AS oldest_queued_at, -- epoch when none is queued
   ceded::bigint AS ceded
 FROM hagane_runner_demand($1::uuid, $2::uuid, $3::text, $4::text[],
-  $5::text, $6::text[], $7::text[], $8::text[])
+  $5::bigint, $6::timestamptz, $7::timestamptz, $8::timestamptz)
 `
 
 type RunnerDemandParams struct {
-	Org        *uuid.UUID
-	Repo       *uuid.UUID
-	Class      string
-	Labels     []string
-	ScaleSet   string
-	PeerNames  []string
-	PeerRepos  []string
-	PeerLabels []string
+	Org       *uuid.UUID
+	Repo      *uuid.UUID
+	Class     string
+	Labels    []string
+	ScaleSet  *int64
+	At        time.Time
+	FrozenAt  *time.Time
+	ResumedAt *time.Time
 }
 
 type RunnerDemandRow struct {
@@ -3304,9 +3383,9 @@ func (q *Queries) RunnerDemand(ctx context.Context, arg RunnerDemandParams) ([]R
 		arg.Class,
 		arg.Labels,
 		arg.ScaleSet,
-		arg.PeerNames,
-		arg.PeerRepos,
-		arg.PeerLabels,
+		arg.At,
+		arg.FrozenAt,
+		arg.ResumedAt,
 	)
 	if err != nil {
 		return nil, err
@@ -3397,6 +3476,81 @@ func (q *Queries) RunnerRegister(ctx context.Context, arg RunnerRegisterParams) 
 	var i RunnerRegisterRow
 	err := row.Scan(&i.ID, &i.Uuid)
 	return i, err
+}
+
+const runnerScaleSets = `-- name: RunnerScaleSets :many
+SELECT id::bigint AS id, name::text AS name, class::text AS class, labels::text[] AS labels,
+  lease_seconds::int AS lease_seconds, lease_expires_at::timestamptz AS lease_expires_at,
+  heartbeat_at::timestamptz AS heartbeat_at, created_at::timestamptz AS created_at, updated_at::timestamptz AS updated_at,
+  live::boolean AS live, manager::text AS manager, credential_name::text AS credential_name,
+  managed_by_caller::boolean AS managed_by_caller
+FROM hagane_runner_scale_sets($1::uuid, $2::uuid, $3::timestamptz,
+  $4::timestamptz, $5::timestamptz)
+`
+
+type RunnerScaleSetsParams struct {
+	Org       *uuid.UUID
+	Repo      *uuid.UUID
+	At        time.Time
+	FrozenAt  *time.Time
+	ResumedAt *time.Time
+}
+
+type RunnerScaleSetsRow struct {
+	ID              int64
+	Name            string
+	Class           string
+	Labels          []string
+	LeaseSeconds    int32
+	LeaseExpiresAt  time.Time
+	HeartbeatAt     time.Time
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	Live            bool
+	Manager         string
+	CredentialName  string
+	ManagedByCaller bool
+}
+
+// A scope's registered scale sets (00550), by its runners permission.
+func (q *Queries) RunnerScaleSets(ctx context.Context, arg RunnerScaleSetsParams) ([]RunnerScaleSetsRow, error) {
+	rows, err := q.db.Query(ctx, runnerScaleSets,
+		arg.Org,
+		arg.Repo,
+		arg.At,
+		arg.FrozenAt,
+		arg.ResumedAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RunnerScaleSetsRow{}
+	for rows.Next() {
+		var i RunnerScaleSetsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Class,
+			&i.Labels,
+			&i.LeaseSeconds,
+			&i.LeaseExpiresAt,
+			&i.HeartbeatAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Live,
+			&i.Manager,
+			&i.CredentialName,
+			&i.ManagedByCaller,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const runnerSeen = `-- name: RunnerSeen :exec
@@ -3616,6 +3770,53 @@ func (q *Queries) RunnerUpdateTask(ctx context.Context, arg RunnerUpdateTaskPara
 	var status string
 	err := row.Scan(&status)
 	return status, err
+}
+
+const scaleSetCheck = `-- name: ScaleSetCheck :one
+SELECT hagane_scale_set_check($1::uuid, $2::uuid, $3::bigint)::text AS outcome
+`
+
+type ScaleSetCheckParams struct {
+	Org  *uuid.UUID
+	Repo *uuid.UUID
+	ID   int64
+}
+
+func (q *Queries) ScaleSetCheck(ctx context.Context, arg ScaleSetCheckParams) (string, error) {
+	row := q.db.QueryRow(ctx, scaleSetCheck, arg.Org, arg.Repo, arg.ID)
+	var outcome string
+	err := row.Scan(&outcome)
+	return outcome, err
+}
+
+const scaleSetHeartbeat = `-- name: ScaleSetHeartbeat :one
+SELECT hagane_scale_set_heartbeat($1::uuid, $2::uuid, $3::bigint, $4::int,
+  $5::timestamptz, $6::timestamptz, $7::timestamptz)::text AS outcome
+`
+
+type ScaleSetHeartbeatParams struct {
+	Org       *uuid.UUID
+	Repo      *uuid.UUID
+	ID        int64
+	Lease     *int32
+	At        time.Time
+	FrozenAt  *time.Time
+	ResumedAt *time.Time
+}
+
+func (q *Queries) ScaleSetHeartbeat(ctx context.Context, arg ScaleSetHeartbeatParams) (string, error) {
+	row := q.db.QueryRow(ctx, scaleSetHeartbeat,
+		arg.Org,
+		arg.Repo,
+		arg.ID,
+		arg.Lease,
+		arg.At,
+		arg.FrozenAt,
+		arg.ResumedAt,
+	)
+	var outcome string
+	err := row.Scan(&outcome)
+	return outcome, err
 }
 
 const scalerToken = `-- name: ScalerToken :one

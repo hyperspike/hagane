@@ -1,0 +1,20 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ScaleSetIDParam'}
+delete:
+  operationId: deleteOrgRunnerScaleSet
+  summary: Remove a registered scale set of the org
+  description: |
+    Its scaler deregisters it when the scale set is deleted, or an admin
+    removes one whose scaler is gone. Its jobs go to the other scale sets
+    at once. Its runners are left alone. A scaler still running registers
+    it again; to stop one, stop it or revoke its token.
+  tags: [actions]
+  x-permission: org.runners.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: runner.scaleset.deleted}
+  responses:
+    '204': {description: Removed.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

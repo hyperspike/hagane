@@ -1,0 +1,38 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ScaleSetIDParam'}
+post:
+  operationId: heartbeatOrgRunnerScaleSet
+  summary: Renew a registered scale set's lease
+  description: |
+    The scaler calls it while it runs, well within the lease (a third of
+    it), with the credential that manages the scale set (409
+    `not_manager` with another). `lease_seconds` changes the lease's
+    length. A lease that had run out is resumed, and audited; a renewal
+    isn't.
+
+    Heartbeats go on in maintenance. While the cell is read-only they
+    can't be written: the answer says `lease_frozen`, and every lease
+    that was live when writes stopped holds until a full lease after they
+    resume, so none runs out because of the window.
+  tags: [actions]
+  x-permission: org.runners.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: runner.scaleset.resumed}
+  x-maintenance: lease
+  requestBody:
+    required: false
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/RunnerScaleSetHeartbeat'}
+  responses:
+    '200':
+      description: The scale set, with its lease renewed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RunnerScaleSet'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

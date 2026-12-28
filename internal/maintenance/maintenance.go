@@ -95,12 +95,23 @@ type State struct {
 // this state: the only thing refusing writes is the source named tag. A
 // window operation is a licence one too (and, where the database can't be
 // written, goes through the maintenance window instead: internal/window).
+//
+// A lease operation (a scale set's heartbeat) writes whenever the database
+// can be: draining, or kept writable. Where it can't, it is answered
+// without writing (LeaseFrozen).
 func (s State) Exempts(tag string) bool {
+	if tag == "lease" {
+		return s.Mode == Draining || s.KeepDatabase
+	}
 	if tag == "window" {
 		tag = string(FromLicence)
 	}
 	return tag != "" && s.KeepDatabase && string(s.Source) == tag
 }
+
+// LeaseFrozen is whether leases can't be renewed: read-only, with the
+// database not kept writable.
+func (s State) LeaseFrozen() bool { return s.Mode == ReadOnly && !s.KeepDatabase }
 
 // MarshalJSON gives the mode by name.
 func (s State) MarshalJSON() ([]byte, error) {

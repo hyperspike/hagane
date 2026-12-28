@@ -171,7 +171,7 @@ func TestScalerTokenRotation(t *testing.T) {
 	want(t, "revoke the previous at a repo", rp, err, 204)
 }
 
-// TestRunnerDemandSplit: scale sets whose labels overlap split the demand,
+// TestRunnerDemandSplit: registered scale sets whose labels overlap split the demand,
 // each job counted once, for the most specific: a repo's before an org's,
 // then the fewest labels, then the lowest name. A just-in-time runner still
 // takes only jobs its labels fit.
@@ -208,26 +208,34 @@ func TestRunnerDemandSplit(t *testing.T) {
 		{"ns/c", "widgets", []string{"linux", "x64", "big"}},
 		{"ns/d", "", []string{"x64", "linux:docker://node:24"}},
 	}
+	// Each registers, as its own scaler would; none names the others.
+	for _, x := range sets {
+		body := client.RegisterRunnerScaleSet{Name: x.name, Labels: x.labels}
+		if x.repo != "" {
+			r, err := alice.RegisterRepoRunnerScaleSetWithResponse(ctx, "acme", x.repo, body)
+			want(t, "register "+x.name, r, err, 201)
+		} else {
+			r, err := alice.RegisterOrgRunnerScaleSetWithResponse(ctx, "acme", body)
+			want(t, "register "+x.name, r, err, 201)
+		}
+	}
 	demand := func(i int) client.RunnerDemand {
 		t.Helper()
 		self := sets[i]
-		peers := []string{}
-		for j, p := range sets {
-			if j != i {
-				peers = append(peers, p.name+"|"+p.repo+"|"+strings.Join(p.labels, ","))
-			}
-		}
 		var d client.RunnerDemand
 		if self.repo != "" {
 			r, err := alice.GetRepoRunnerDemandWithResponse(ctx, "acme", self.repo,
-				&client.GetRepoRunnerDemandParams{Label: &self.labels, ScaleSet: &self.name, Peer: &peers})
+				&client.GetRepoRunnerDemandParams{ScaleSet: &self.name})
 			want(t, "repo demand "+self.name, r, err, 200)
 			d = *r.JSON200
 		} else {
 			r, err := alice.GetOrgRunnerDemandWithResponse(ctx, "acme",
-				&client.GetOrgRunnerDemandParams{Label: &self.labels, ScaleSet: &self.name, Peer: &peers})
+				&client.GetOrgRunnerDemandParams{Label: &self.labels, ScaleSet: &self.name})
 			want(t, "org demand "+self.name, r, err, 200)
 			d = *r.JSON200
+		}
+		if d.ScaleSet == nil || d.ScaleSet.Name != self.name || !d.ScaleSet.Live {
+			t.Fatalf("%s: the demand's scale set %+v", self.name, d.ScaleSet)
 		}
 		return d
 	}
@@ -246,25 +254,24 @@ func TestRunnerDemandSplit(t *testing.T) {
 	if total != 4 {
 		t.Fatalf("the four jobs were counted %d times", total)
 	}
-	// Without peers, every job a's labels fit.
+	// Without a scale set, every job a's labels fit.
 	r, err := alice.GetOrgRunnerDemandWithResponse(ctx, "acme", &client.GetOrgRunnerDemandParams{Label: &sets[0].labels})
-	want(t, "demand without peers", r, err, 200)
-	if r.JSON200.Queued != 3 || r.JSON200.Ceded != 0 {
-		t.Fatalf("without peers %+v", r.JSON200)
+	want(t, "demand without a scale set", r, err, 200)
+	if r.JSON200.Queued != 3 || r.JSON200.Ceded != 0 || r.JSON200.ScaleSet != nil {
+		t.Fatalf("without a scale set %+v", r.JSON200)
 	}
-	// Peers need the scale set's name, and their form.
-	r, err = alice.GetOrgRunnerDemandWithResponse(ctx, "acme", &client.GetOrgRunnerDemandParams{Peer: &[]string{"x||linux"}})
-	want(t, "peers without a scale set", r, err, 400)
+	// A scale set must be registered, and asked about by its own labels
+	// and class.
+	r, err = alice.GetOrgRunnerDemandWithResponse(ctx, "acme", &client.GetOrgRunnerDemandParams{ScaleSet: ptr("ns/z")})
+	if err != nil || r.StatusCode() != 409 || code(t, r.Body) != "not_registered" {
+		t.Fatalf("an unregistered scale set: %v %d %s", err, r.StatusCode(), r.Body)
+	}
 	r, err = alice.GetOrgRunnerDemandWithResponse(ctx, "acme", &client.GetOrgRunnerDemandParams{ScaleSet: ptr("ns/a"),
-		Peer: &[]string{"ns/b||"}})
-	want(t, "a peer without labels", r, err, 400)
-	// A peer in a repo the org hasn't fits nothing.
-	r, err = alice.GetOrgRunnerDemandWithResponse(ctx, "acme", &client.GetOrgRunnerDemandParams{Label: &sets[0].labels,
-		ScaleSet: ptr("ns/z"), Peer: &[]string{"ns/a|nowhere|linux,x64"}})
-	want(t, "a peer in no repo", r, err, 200)
-	if r.JSON200.Queued != 3 {
-		t.Fatalf("a peer in no repo took %+v", r.JSON200)
-	}
+		Label: &[]string{"linux"}})
+	want(t, "other labels than the scale set's", r, err, 400)
+	r, err = alice.GetOrgRunnerDemandWithResponse(ctx, "acme", &client.GetOrgRunnerDemandParams{ScaleSet: ptr("ns/a"),
+		Class: ptr(client.RunnerClassParam(client.RunnerAgent))})
+	want(t, "another class than the scale set's", r, err, 400)
 
 	// d's just-in-time runner still takes only what its labels fit: not
 	// the older gpu job, but widgets' linux one.

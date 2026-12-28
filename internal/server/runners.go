@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -251,51 +252,52 @@ func demandLabels(in []string) []string {
 	return out
 }
 
-// demandPeers parses a demand query's peers, name|repository|label,...,
-// into the arrays hagane_runner_demand takes: names, repos (empty for the
-// org's own runners) and comma-joined label names.
-func demandPeers(self string, peers []string) (names, repos, labels []string, err error) {
-	names, repos, labels = []string{}, []string{}, []string{}
-	if len(peers) == 0 {
-		return names, repos, labels, nil
-	}
-	if strings.TrimSpace(self) == "" {
-		return nil, nil, nil, invalid("scale_set", "name the scale set asking when it names peers")
-	}
-	if len(peers) > 50 {
-		return nil, nil, nil, invalid("peer", "at most 50 peers")
-	}
-	for _, p := range peers {
-		parts := strings.Split(p, "|")
-		if len(parts) != 3 || strings.TrimSpace(parts[0]) == "" {
-			return nil, nil, nil, invalid("peer", "a peer is name|repository|label,label: "+p)
+// runnerDemand is the scope's demand for runners of class with labels; for
+// the registered scale set named scaleSet, by its own class and labels,
+// split across the live registered scale sets (runner_scale_sets.go).
+func (s *Server) runnerDemand(ctx context.Context, l layer, class api.RunnerClass, labels []string,
+	scaleSet string) (api.RunnerDemand, error) {
+	names := demandLabels(labels)
+	var self *api.RunnerScaleSet
+	if scaleSet = strings.TrimSpace(scaleSet); scaleSet != "" {
+		x, ok, err := s.scaleSet(ctx, l, 0, scaleSet)
+		if err != nil {
+			return api.RunnerDemand{}, err
 		}
-		ls := demandLabels(strings.Split(parts[2], ","))
-		if len(ls) == 0 || len(ls) > 64 {
-			return nil, nil, nil, invalid("peer", "a peer has 1 to 64 labels: "+p)
+		if !ok {
+			return api.RunnerDemand{}, problem(http.StatusConflict, "not_registered",
+				"No scale set of that name is registered here; register it first (registerOrgRunnerScaleSet).")
 		}
-		names = append(names, strings.TrimSpace(parts[0]))
-		repos = append(repos, strings.TrimSpace(parts[1]))
-		labels = append(labels, strings.Join(ls, ","))
+		if !x.ManagedByYou {
+			// Its share is its scaler's: another reading it would scale
+			// for the same jobs.
+			return api.RunnerDemand{}, problem(http.StatusConflict, "not_manager",
+				"Another credential manages that scale set; ask for the one this scaler registered.")
+		}
+		if class != "" && class != x.Class {
+			return api.RunnerDemand{}, invalid("class", "the scale set's class is "+string(x.Class))
+		}
+		if names != nil {
+			given := slices.Clone(names)
+			slices.Sort(given)
+			if !slices.Equal(given, x.Labels) {
+				return api.RunnerDemand{}, invalid("label", "the scale set's labels are "+strings.Join(x.Labels, ", ")+
+					"; register it again to change them")
+			}
+		}
+		class, names, self = x.Class, x.Labels, &x
 	}
-	return names, repos, labels, nil
-}
-
-func (s *Server) runnerDemand(ctx context.Context, l layer, class api.RunnerClass, labels []string, scaleSet string,
-	peers []string) (api.RunnerDemand, error) {
 	if class == "" {
 		class = api.RunnerStandard
 	}
 	if !class.Valid() {
 		return api.RunnerDemand{}, invalid("class", "standard or agent")
 	}
-	names := demandLabels(labels)
-	pn, pr, pl, err := demandPeers(scaleSet, peers)
-	if err != nil {
-		return api.RunnerDemand{}, err
+	frozenAt, resumedAt := s.leaseFreeze()
+	dp := db.RunnerDemandParams{Class: string(class), Labels: names, At: s.now(), FrozenAt: frozenAt, ResumedAt: resumedAt}
+	if self != nil {
+		dp.ScaleSet = &self.Id
 	}
-	dp := db.RunnerDemandParams{Class: string(class), Labels: names, ScaleSet: strings.TrimSpace(scaleSet),
-		PeerNames: pn, PeerRepos: pr, PeerLabels: pl}
 	sp := db.RunnerSupplyParams{Class: string(class), Labels: names, OnlineSince: s.now().Add(-runnerOnline)}
 	if l.rid != nil {
 		dp.Repo, sp.Repo = l.rid, l.rid
@@ -312,6 +314,9 @@ func (s *Server) runnerDemand(ctx context.Context, l layer, class api.RunnerClas
 	}
 	out := api.RunnerDemand{Class: class, Labels: names, Sets: []api.RunnerDemandSet{},
 		Runners: api.RunnerSupply{Active: sup.Busy, Idle: sup.Idle, Offline: sup.Offline, Unstarted: sup.Unstarted}}
+	if self != nil {
+		out.ScaleSet = *self
+	}
 	if out.Labels == nil {
 		out.Labels = []string{}
 	}
@@ -403,7 +408,7 @@ func (s *Server) GetOrgRunnerDemand(ctx context.Context, req api.GetOrgRunnerDem
 	if err != nil {
 		return nil, err
 	}
-	d, err := s.runnerDemand(ctx, l, req.Params.Class, req.Params.Label, req.Params.ScaleSet, req.Params.Peer)
+	d, err := s.runnerDemand(ctx, l, req.Params.Class, req.Params.Label, req.Params.ScaleSet)
 	if err != nil {
 		return nil, err
 	}
@@ -411,7 +416,7 @@ func (s *Server) GetOrgRunnerDemand(ctx context.Context, req api.GetOrgRunnerDem
 }
 
 func (s *Server) GetRepoRunnerDemand(ctx context.Context, req api.GetRepoRunnerDemandRequestObject) (api.GetRepoRunnerDemandResponseObject, error) {
-	d, err := s.runnerDemand(ctx, s.repoLayer(ctx), req.Params.Class, req.Params.Label, req.Params.ScaleSet, req.Params.Peer)
+	d, err := s.runnerDemand(ctx, s.repoLayer(ctx), req.Params.Class, req.Params.Label, req.Params.ScaleSet)
 	if err != nil {
 		return nil, err
 	}

@@ -8133,6 +8133,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/actions/runner-scale-sets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the scale sets registered for the repo's runners
+         * @description As `listOrgRunnerScaleSets`, for the repo's own scale sets.
+         */
+        get: operations["listRepoRunnerScaleSets"];
+        put?: never;
+        /**
+         * Register a scale set of the repo's runners, or update it
+         * @description As `registerOrgRunnerScaleSet`, for a scale set of the repo's own
+         *     runners, by a name unique in the repo. For a job of the repo, its scale
+         *     sets rank before the org's.
+         */
+        post: operations["registerRepoRunnerScaleSet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/actions/runner-scale-sets/{scale_set_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                scale_set_id: components["parameters"]["ScaleSetIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a registered scale set of the repo
+         * @description As `deleteOrgRunnerScaleSet`, for one of the repo's.
+         */
+        delete: operations["deleteRepoRunnerScaleSet"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/actions/runner-scale-sets/{scale_set_id}/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                scale_set_id: components["parameters"]["ScaleSetIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Renew a registered scale set's lease, for a repo
+         * @description As `heartbeatOrgRunnerScaleSet`, for one of the repo's.
+         */
+        post: operations["heartbeatRepoRunnerScaleSet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/actions/runners": {
         parameters: {
             query?: never;
@@ -9521,10 +9601,11 @@ export interface paths {
          *     `workflow_job` webhook events, to scale one-job runners
          *     (`createOrgJitRunner`).
          *
-         *     Scale sets whose labels overlap split the demand: name yours
-         *     (`scale_set`) and the others (`peer`), and each job is counted for the
-         *     one that fits it most specifically. The jobs given to a peer are
-         *     `ceded`.
+         *     Scale sets whose labels overlap split the demand: register yours
+         *     (`registerOrgRunnerScaleSet`) and name it (`scale_set`), and each job
+         *     is counted for the one live registered scale set that fits it most
+         *     specifically, whoever runs it. The jobs given to another are `ceded`;
+         *     a scale set whose lease has run out cedes them all.
          */
         get: operations["getOrgRunnerDemand"];
         put?: never;
@@ -9641,6 +9722,102 @@ export interface paths {
          *     as a scaler removes a runner it no longer needs.
          */
         delete: operations["deleteOrgRunner"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/actions/runner-scale-sets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the scale sets registered for the org's runners
+         * @description The org's own scale sets, by name, with their lease: `live` while its
+         *     scaler renews it. A scale set whose lease ran out isn't counted in
+         *     anyone's demand; a week later it is removed.
+         */
+        get: operations["listOrgRunnerScaleSets"];
+        put?: never;
+        /**
+         * Register a scale set of the org's runners, or update it
+         * @description A scaler (forge-operator's `HaganeRunnerScaleSet`) registers the scale
+         *     set it runs, by a name unique in the org, with its class and labels.
+         *     Hagane then splits demand across every live registered scale set of
+         *     the org and its repos (`getOrgRunnerDemand` with `scale_set`), whoever
+         *     runs them. The registration holds a lease of `lease_seconds`, which
+         *     the scaler renews (`heartbeatOrgRunnerScaleSet`).
+         *
+         *     Registering a name again with the credential that manages it (the one
+         *     that registered it, or a token rotated from that one) updates it and
+         *     renews its lease. Another credential gets 409 `taken` while the lease
+         *     is live, and takes the name over once it has run out.
+         */
+        post: operations["registerOrgRunnerScaleSet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/actions/runner-scale-sets/{scale_set_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                scale_set_id: components["parameters"]["ScaleSetIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a registered scale set of the org
+         * @description Its scaler deregisters it when the scale set is deleted, or an admin
+         *     removes one whose scaler is gone. Its jobs go to the other scale sets
+         *     at once. Its runners are left alone. A scaler still running registers
+         *     it again; to stop one, stop it or revoke its token.
+         */
+        delete: operations["deleteOrgRunnerScaleSet"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/actions/runner-scale-sets/{scale_set_id}/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                scale_set_id: components["parameters"]["ScaleSetIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Renew a registered scale set's lease
+         * @description The scaler calls it while it runs, well within the lease (a third of
+         *     it), with the credential that manages the scale set (409
+         *     `not_manager` with another). `lease_seconds` changes the lease's
+         *     length. A lease that had run out is resumed, and audited; a renewal
+         *     isn't.
+         *
+         *     Heartbeats go on in maintenance. While the cell is read-only they
+         *     can't be written: the answer says `lease_frozen`, and every lease
+         *     that was live when writes stopped holds until a full lease after they
+         *     resume, so none runs out because of the window.
+         */
+        post: operations["heartbeatOrgRunnerScaleSet"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -17573,7 +17750,7 @@ export interface components {
             running: number;
             /**
              * Format: int64
-             * @description Jobs queued that these labels fit, but that a peer (peer) fits more specifically, so they are counted for it instead.
+             * @description Jobs queued that these labels fit, but that another live registered scale set fits more specifically, so they are counted for it instead; all of them while the asking scale set's lease has run out.
              */
             ceded: number;
             /**
@@ -17584,6 +17761,7 @@ export interface components {
             runners: components["schemas"]["RunnerSupply"];
             /** @description By runs-on label set, the most queued first; at most 100. */
             sets: components["schemas"]["RunnerDemandSet"][];
+            scale_set?: components["schemas"]["RunnerScaleSet"];
         };
         RunnerDemandSet: {
             runs_on: string[];
@@ -17595,7 +17773,7 @@ export interface components {
             running: number;
             /**
              * Format: int64
-             * @description Queued, and counted for a peer instead.
+             * @description Queued, and counted for another scale set instead.
              */
             ceded: number;
             /** Format: date-time */
@@ -17650,6 +17828,61 @@ export interface components {
         RotateScalerToken: {
             /** @description Seconds the new token lives: the old one's lifetime by default, cut to the most a bot's token (30 days) and the token policies allow. */
             expires_in?: number;
+        };
+        /** @description A scale set a scaler registered (registerOrgRunnerScaleSet), which demand is split across while its lease is live. */
+        RunnerScaleSet: {
+            /** Format: int64 */
+            id: number;
+            /** @description Unique in its scope, such as a Kubernetes namespace/name. */
+            name: string;
+            /** @enum {string} */
+            scope: "repo" | "org";
+            class: components["schemas"]["RunnerClass"];
+            /** @description Its labels' names, sorted. */
+            labels: string[];
+            /** @description How long a heartbeat holds the lease. */
+            lease_seconds: number;
+            /**
+             * Format: date-time
+             * @description When the lease runs out without another heartbeat.
+             */
+            lease_expires_at: string;
+            /** @description The lease holds, so it is counted in demand. A scale set whose lease ran out isn't: its jobs go to the others, and its runners are left alone. */
+            live: boolean;
+            /** @description The cell is read-only, so heartbeats aren't written: leases live when writes stopped hold until a full lease after they resume. */
+            lease_frozen: boolean;
+            /** Format: date-time */
+            heartbeat_at: string;
+            /** @description The login of the principal whose credential manages it, usually a bot; empty once gone. */
+            manager: string;
+            /** @description The name of the token that manages it. */
+            credential_name: string;
+            /** @description The caller's credential manages it: the one that registered it, or a token rotated from that one. */
+            managed_by_you: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When its class, labels or manager last changed.
+             */
+            updated_at: string;
+        };
+        RunnerScaleSetList: {
+            /** @description By name, byte by byte. */
+            items: components["schemas"]["RunnerScaleSet"][];
+        };
+        RegisterRunnerScaleSet: {
+            /** @description Unique in the scope, such as namespace/name. Ties between equally specific scale sets go to the lowest name. */
+            name: string;
+            /** @description The labels its runners carry, as a runner declares them (name, or name:scheme://image); only names count. */
+            labels: string[];
+            class?: components["schemas"]["RunnerClass"];
+            /** @description How long the lease holds without a heartbeat; two minutes by default. */
+            lease_seconds?: number;
+        };
+        RunnerScaleSetHeartbeat: {
+            /** @description How long the lease holds from now; as before by default. */
+            lease_seconds?: number;
         };
         RotatedScalerToken: {
             /** Format: uuid */
@@ -27294,16 +27527,17 @@ export interface components {
         RunnerClassParam: components["schemas"]["RunnerClass"];
         /** @description A label a runner carries (its name, before any colon). Repeat it for several. */
         RunnerLabelParam: string[];
-        /** @description The scale set asking, by a name its scaler gives it, such as namespace/name. Needed with peer: ties between equally specific scale sets go to the lowest name. */
-        RunnerScaleSetParam: string;
         /**
-         * @description Another scale set whose labels may fit the same jobs, as
-         *     name|repository|label,label (repository empty for the org's own
-         *     runners). Each job is counted for one scale set only: a repo's
-         *     before an org's, then the one with the fewest labels, then the
-         *     lowest name, byte by byte. Repeat it for several.
+         * @description The registered scale set asking (registerOrgRunnerScaleSet), by its
+         *     name in this scope. Each job is then counted for one live
+         *     registered scale set only: a repo's before an org's, then the one
+         *     with the fewest labels, then the lowest name, byte by byte. The
+         *     rest are ceded. label and class default to the scale set's, and
+         *     must be its if given. Only the credential that manages it may ask
+         *     (409 not_manager), so two scalers can't both count its share.
          */
-        RunnerPeerParam: string[];
+        RunnerScaleSetParam: string;
+        ScaleSetIDParam: number;
         /** @description Only if it isn't running a task. */
         IfIdleParam: boolean;
         /** @description The run's number in the repo. */
@@ -40886,16 +41120,16 @@ export interface operations {
                 class?: components["parameters"]["RunnerClassParam"];
                 /** @description A label a runner carries (its name, before any colon). Repeat it for several. */
                 label?: components["parameters"]["RunnerLabelParam"];
-                /** @description The scale set asking, by a name its scaler gives it, such as namespace/name. Needed with peer: ties between equally specific scale sets go to the lowest name. */
-                scale_set?: components["parameters"]["RunnerScaleSetParam"];
                 /**
-                 * @description Another scale set whose labels may fit the same jobs, as
-                 *     name|repository|label,label (repository empty for the org's own
-                 *     runners). Each job is counted for one scale set only: a repo's
-                 *     before an org's, then the one with the fewest labels, then the
-                 *     lowest name, byte by byte. Repeat it for several.
+                 * @description The registered scale set asking (registerOrgRunnerScaleSet), by its
+                 *     name in this scope. Each job is then counted for one live
+                 *     registered scale set only: a repo's before an org's, then the one
+                 *     with the fewest labels, then the lowest name, byte by byte. The
+                 *     rest are ceded. label and class default to the scale set's, and
+                 *     must be its if given. Only the credential that manages it may ask
+                 *     (409 not_manager), so two scalers can't both count its share.
                  */
-                peer?: components["parameters"]["RunnerPeerParam"];
+                scale_set?: components["parameters"]["RunnerScaleSetParam"];
             };
             header?: never;
             path: {
@@ -40918,6 +41152,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };
@@ -41033,6 +41268,131 @@ export interface operations {
                 };
                 content?: never;
             };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listRepoRunnerScaleSets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The scale sets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerScaleSetList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    registerRepoRunnerScaleSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterRunnerScaleSet"];
+            };
+        };
+        responses: {
+            /** @description Updated, or renewed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerScaleSet"];
+                };
+            };
+            /** @description Registered. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerScaleSet"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteRepoRunnerScaleSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                scale_set_id: components["parameters"]["ScaleSetIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    heartbeatRepoRunnerScaleSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                scale_set_id: components["parameters"]["ScaleSetIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RunnerScaleSetHeartbeat"];
+            };
+        };
+        responses: {
+            /** @description The scale set, with its lease renewed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerScaleSet"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
@@ -43062,16 +43422,16 @@ export interface operations {
                 class?: components["parameters"]["RunnerClassParam"];
                 /** @description A label a runner carries (its name, before any colon). Repeat it for several. */
                 label?: components["parameters"]["RunnerLabelParam"];
-                /** @description The scale set asking, by a name its scaler gives it, such as namespace/name. Needed with peer: ties between equally specific scale sets go to the lowest name. */
-                scale_set?: components["parameters"]["RunnerScaleSetParam"];
                 /**
-                 * @description Another scale set whose labels may fit the same jobs, as
-                 *     name|repository|label,label (repository empty for the org's own
-                 *     runners). Each job is counted for one scale set only: a repo's
-                 *     before an org's, then the one with the fewest labels, then the
-                 *     lowest name, byte by byte. Repeat it for several.
+                 * @description The registered scale set asking (registerOrgRunnerScaleSet), by its
+                 *     name in this scope. Each job is then counted for one live
+                 *     registered scale set only: a repo's before an org's, then the one
+                 *     with the fewest labels, then the lowest name, byte by byte. The
+                 *     rest are ceded. label and class default to the scale set's, and
+                 *     must be its if given. Only the credential that manages it may ask
+                 *     (409 not_manager), so two scalers can't both count its share.
                  */
-                peer?: components["parameters"]["RunnerPeerParam"];
+                scale_set?: components["parameters"]["RunnerScaleSetParam"];
             };
             header?: never;
             path: {
@@ -43092,6 +43452,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };
@@ -43199,6 +43560,123 @@ export interface operations {
                 };
                 content?: never;
             };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listOrgRunnerScaleSets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The scale sets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerScaleSetList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    registerOrgRunnerScaleSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterRunnerScaleSet"];
+            };
+        };
+        responses: {
+            /** @description Updated, or renewed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerScaleSet"];
+                };
+            };
+            /** @description Registered. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerScaleSet"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteOrgRunnerScaleSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                scale_set_id: components["parameters"]["ScaleSetIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    heartbeatOrgRunnerScaleSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                scale_set_id: components["parameters"]["ScaleSetIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RunnerScaleSetHeartbeat"];
+            };
+        };
+        responses: {
+            /** @description The scale set, with its lease renewed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunnerScaleSet"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];

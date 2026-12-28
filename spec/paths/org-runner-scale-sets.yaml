@@ -1,0 +1,61 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+get:
+  operationId: listOrgRunnerScaleSets
+  summary: List the scale sets registered for the org's runners
+  description: |
+    The org's own scale sets, by name, with their lease: `live` while its
+    scaler renews it. A scale set whose lease ran out isn't counted in
+    anyone's demand; a week later it is removed.
+  tags: [actions]
+  x-permission: org.runners.write
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The scale sets.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RunnerScaleSetList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: registerOrgRunnerScaleSet
+  summary: Register a scale set of the org's runners, or update it
+  description: |
+    A scaler (forge-operator's `HaganeRunnerScaleSet`) registers the scale
+    set it runs, by a name unique in the org, with its class and labels.
+    Hagane then splits demand across every live registered scale set of
+    the org and its repos (`getOrgRunnerDemand` with `scale_set`), whoever
+    runs them. The registration holds a lease of `lease_seconds`, which
+    the scaler renews (`heartbeatOrgRunnerScaleSet`).
+
+    Registering a name again with the credential that manages it (the one
+    that registered it, or a token rotated from that one) updates it and
+    renews its lease. Another credential gets 409 `taken` while the lease
+    is live, and takes the name over once it has run out.
+  tags: [actions]
+  x-permission: org.runners.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: runner.scaleset.registered}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/RegisterRunnerScaleSet'}
+  responses:
+    '200':
+      description: Updated, or renewed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RunnerScaleSet'}
+    '201':
+      description: Registered.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/RunnerScaleSet'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

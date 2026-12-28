@@ -211,6 +211,7 @@ While the database can't be written (read-only and not kept, so not while draini
 - `hagane_login_lookup` reads who the identity is and the provider's lifetimes, and provisions nobody;
 - the session gets its credential id at once, and the flush writes it under that id (`hagane_window_session`, a worker's function);
 - logout and the six operations marked `x-maintenance: window` put credentials on the deny list. They read in a read-only transaction and queue their audit record. `window` implies `licence`.
+- the operations marked `x-maintenance: lease`, a runner scale set's heartbeat ([runner-autoscaling.md](runner-autoscaling.md), decision 9), are written while draining or with the database kept, and answered from a read-only transaction while it can't be written: leases live when writes stopped hold until a lease after they resume, so the window ends no scaler's share.
 
 A window session has no `credentials` row until the flush. The request says its provider in `hagane.session_provider`. Then `hagane_window_credential(c)` lets the four permission functions that refuse an unknown credential (repo, project, projects and enterprise perms) take it as a session, and `hagane_sso_satisfied` checks the provider in place of the row's.
 
