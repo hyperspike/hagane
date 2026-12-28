@@ -40,6 +40,7 @@
 //	                 backup window (docs/design/backup-restore.md); fails
 //	                 unless every database can be restored
 //	hagane audit verify <dir>
+//	hagane audit shred --enterprise <slug> --subject <login> --reason <why>
 //	                 checks the audit log of an org export unpacked in dir,
 //	                 without Hagane (docs/reference/export-format.md)
 //	hagane restore save-tail --cut <name> [--out <file>]
@@ -387,6 +388,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 
+	"github.com/hyperspike/hagane/internal/auditlake"
 	"github.com/hyperspike/hagane/internal/auditlog"
 	"github.com/hyperspike/hagane/internal/authz"
 	"github.com/hyperspike/hagane/internal/backup"
@@ -1309,7 +1311,7 @@ func serve(ctx context.Context, args []string) error {
 			return err
 		}
 	}
-	worker, err := auditWorker(pool, seal, sigs, anchors)
+	worker, err := auditWorker(pool, seal, sigs, anchors, oidc)
 	if err != nil {
 		return err
 	}
@@ -1384,7 +1386,7 @@ func serve(ctx context.Context, args []string) error {
 	go srv.RunAttachments(ctx, 10*time.Minute)
 	// Org exports (#12): written to the blob store in parts, kept 7 days.
 	if bundles, ok := git.(export.Bundles); ok && blobs != nil {
-		go export.New(export.Options{Pool: pool, Blobs: blobs, Bundles: bundles, Packages: srv, Host: strings.TrimSuffix(os.Getenv("HAGANE_BASE_URL"), "/"), TempDir: os.Getenv("HAGANE_EXPORT_DIR")}).Run(ctx, 5*time.Second)
+		go export.New(export.Options{Pool: pool, Keys: auditKeys(seal), Blobs: blobs, Bundles: bundles, Packages: srv, Host: strings.TrimSuffix(os.Getenv("HAGANE_BASE_URL"), "/"), TempDir: os.Getenv("HAGANE_EXPORT_DIR")}).Run(ctx, 5*time.Second)
 	}
 	// Exports brought into an empty org (E3): gitdb must take bundles.
 	if repos := srv.ExportRepos(); repos != nil && blobs != nil {
@@ -1528,8 +1530,14 @@ func anchorStore(ctx context.Context) (*auditlog.S3, error) {
 // auditWorker is the audit log's background worker: anchors (into
 // anchors, if any), SIEM streams (with sigs' signals, if any) and
 // retention.
-func auditWorker(pool *pgxpool.Pool, seal secrets.Sealer, sigs *signals.Store, anchors *auditlog.S3) (*auditlog.Worker, error) {
+func auditWorker(pool *pgxpool.Pool, seal secrets.Sealer, sigs *signals.Store, anchors *auditlog.S3, oidc auditlake.Signer) (*auditlog.Worker, error) {
 	opt := auditlog.Options{AllowPrivate: os.Getenv("HAGANE_AUDIT_STREAM_ALLOW_PRIVATE") == "1", Secrets: seal, Signals: sigs}
+	// People in audit records are sealed under a key each, so a shred can
+	// destroy them (00520); without a secret store they stay as written.
+	if opt.Keys = auditKeys(seal); opt.Keys == nil {
+		slog.Warn("audit: no secret store, so people in audit records aren't sealed and a shred only blanks them (HAGANE_BAO_ADDR)")
+	}
+	opt.Lake = lakeRun{auditlake.New(pool, auditlake.Options{Secrets: seal, Keys: opt.Keys, Tokens: oidc})}
 	if anchors != nil {
 		opt.Anchors = anchors
 	}
@@ -1542,6 +1550,19 @@ func auditWorker(pool *pgxpool.Pool, seal secrets.Sealer, sigs *signals.Store, a
 	}
 	return auditlog.New(pool, opt), nil
 }
+
+// auditKeys opens audit records' people, or nil without a secret store.
+func auditKeys(seal secrets.Sealer) *auditlog.Keys {
+	if w := auditlog.SealerWrapper(seal); auditlog.CanSeal(w) {
+		return auditlog.NewKeys(w)
+	}
+	return nil
+}
+
+// lakeRun is the Iceberg export as one of the audit worker's steps.
+type lakeRun struct{ x *auditlake.Exporter }
+
+func (l lakeRun) Run(ctx context.Context) error { _, err := l.x.Run(ctx); return err }
 
 // fakePurge purges nothing from the fake gitdb: its repos live in memory.
 type fakePurge struct{}

@@ -452,7 +452,7 @@ func (q *Queries) ListApprovals(ctx context.Context, arg ListApprovalsParams) ([
 }
 
 const listAudit = `-- name: ListAudit :many
-SELECT id, enterprise_id, at, event, operation, actor_id, actor_login, actor_kind, on_behalf_of, on_behalf_login, credential_id, resource, approval_id, approved_by, approved_by_login, source_ip, user_agent, detail, org_id, seq, prev_hash, hash, run FROM audit_log WHERE id > $1 ORDER BY id LIMIT $2
+SELECT id, enterprise_id, at, event, operation, actor_id, actor_login, actor_kind, on_behalf_of, on_behalf_login, credential_id, resource, approval_id, approved_by, approved_by_login, source_ip, user_agent, detail, org_id, seq, prev_hash, hash, run, pii_version, pii_subjects, pii_salts, pii_commits, pii_shredded FROM audit_log WHERE id > $1 ORDER BY id LIMIT $2
 `
 
 type ListAuditParams struct {
@@ -493,6 +493,11 @@ func (q *Queries) ListAudit(ctx context.Context, arg ListAuditParams) ([]AuditLo
 			&i.PrevHash,
 			&i.Hash,
 			&i.Run,
+			&i.PiiVersion,
+			&i.PiiSubjects,
+			&i.PiiSalts,
+			&i.PiiCommits,
+			&i.PiiShredded,
 		); err != nil {
 			return nil, err
 		}

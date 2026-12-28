@@ -376,7 +376,10 @@ permissions:
     description: Trust an agent platform's issuer, so its orgs may bind outside agents, or stop trusting one.
   enterprise.audit.write:
     resource: enterprise
-    description: Stream the enterprise's audit log to its SIEM, and set how long records are kept.
+    description: Stream the enterprise's audit log to its SIEM, export it as Iceberg tables to its own bucket, and set how long records are kept.
+  enterprise.audit.shred:
+    resource: enterprise
+    description: Crypto-shred a person's audit trail, for an erasure request; refused while a legal hold covers them.
   enterprise.orgs.create:
     resource: enterprise
     description: Create orgs in the enterprise, owning them.
@@ -686,7 +689,7 @@ scopes:
     permissions: [enterprise.audit.read, org.audit.read]
   audit:admin:
     extends: audit:read
-    permissions: [enterprise.audit.write]
+    permissions: [enterprise.audit.write, enterprise.audit.shred]
   org:profile:
     permissions: [org.profile.write]
   org:email:
@@ -776,7 +779,7 @@ roles:
     owner:
       extends: member
       permissions: [enterprise.roles.write, enterprise.rulesets.read, enterprise.rulesets.write, enterprise.audit.read,
-                    enterprise.audit.write, enterprise.spiffe.read, enterprise.spiffe.write, enterprise.agentissuers.read,
+                    enterprise.audit.write, enterprise.audit.shred, enterprise.spiffe.read, enterprise.spiffe.write, enterprise.agentissuers.read,
                     enterprise.agentissuers.write, enterprise.holds.read,
                     enterprise.holds.write, enterprise.retention.read, enterprise.retention.write, enterprise.orgs.restore,
                     enterprise.orgs.create, enterprise.properties.write, enterprise.bots.write, enterprise.idps.read, enterprise.idps.write,

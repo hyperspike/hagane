@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/hyperspike/hagane/internal/auditlog"
 	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/cache"
 	"github.com/hyperspike/hagane/internal/egress"
@@ -212,10 +213,17 @@ func (f *Fixture) Audit(t testing.TB) []server.AuditRecord {
 	if err != nil {
 		t.Fatalf("servertest: audit: %v", err)
 	}
+	// People sealed under their keys (00520) are read back with them.
+	keys := auditlog.NewKeys(auditlog.SealerWrapper(f.Secrets))
 	out := make([]server.AuditRecord, len(rows))
 	for i, r := range rows {
-		out[i] = server.AuditRecord{Event: r.Event, Operation: r.Operation, Actor: r.ActorLogin, ActorKind: r.ActorKind,
-			OnBehalfOf: r.OnBehalfLogin, Resource: r.Resource, ApprovedBy: r.ApprovedByLogin}
+		x := []auditlog.Row{{Seq: r.Seq, ActorLogin: r.ActorLogin, OnBehalfLogin: r.OnBehalfLogin, ApprovedByLogin: r.ApprovedByLogin,
+			PiiVersion: r.PiiVersion, PiiShredded: r.PiiShredded, PiiSalts: r.PiiSalts, PiiCommits: r.PiiCommits}}
+		if _, err := keys.Reveal(context.Background(), db.New(f.DB.Super), r.EnterpriseID, x); err != nil {
+			t.Fatalf("servertest: audit people: %v", err)
+		}
+		out[i] = server.AuditRecord{Event: r.Event, Operation: r.Operation, Actor: x[0].ActorLogin, ActorKind: r.ActorKind,
+			OnBehalfOf: x[0].OnBehalfLogin, Resource: r.Resource, ApprovedBy: x[0].ApprovedByLogin}
 		if r.ApprovalID != nil {
 			out[i].ApprovalID = r.ApprovalID.String()
 		}

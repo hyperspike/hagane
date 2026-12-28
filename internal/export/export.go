@@ -35,7 +35,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/hyperspike/hagane/internal/auditlog"
 	"github.com/hyperspike/hagane/internal/blobstore"
+	"github.com/hyperspike/hagane/internal/store/db"
 )
 
 // Format and Version are the manifest's: a reader checks both.
@@ -81,7 +83,10 @@ type Options struct {
 	Keep time.Duration
 	// TempDir holds the part being written and the files it spools.
 	TempDir string
-	Now     func() time.Time
+	// Keys opens audit records' people, sealed under their keys (00520);
+	// nil writes sealed roles as stored, empty.
+	Keys *auditlog.Keys
+	Now  func() time.Time
 }
 
 // Worker writes exports.
@@ -1072,9 +1077,119 @@ func (j *job) securityUnit(ctx context.Context, tx pgx.Tx) error {
 	return j.lines(ctx, tx, "security/freezes.jsonl", "freezes", "freezes", j.oid)
 }
 
+// auditLines writes audit/records.jsonl: hagane_export_audit's records,
+// their people opened where they were sealed, and the roles shredded.
+func (j *job) auditLines(ctx context.Context, tx pgx.Tx) error {
+	rows, err := tx.Query(ctx, `SELECT r FROM hagane_export_audit($1) r`, j.id)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	s, err := j.w.newSpool()
+	if err != nil {
+		return err
+	}
+	defer s.remove()
+	var batch []map[string]any
+	flush := func() error {
+		if len(batch) == 0 {
+			return nil
+		}
+		if err := j.revealAudit(ctx, db.New(tx), batch); err != nil {
+			return err
+		}
+		for _, r := range batch {
+			b, err := json.Marshal(r)
+			if err != nil {
+				return err
+			}
+			if err := s.line(b); err != nil {
+				return err
+			}
+			j.counts["audit"]++
+		}
+		batch = batch[:0]
+		return nil
+	}
+	for rows.Next() {
+		var b []byte
+		if err := rows.Scan(&b); err != nil {
+			return err
+		}
+		d := json.NewDecoder(bytes.NewReader(b))
+		d.UseNumber()
+		var r map[string]any
+		if err := d.Decode(&r); err != nil {
+			return err
+		}
+		if batch = append(batch, r); len(batch) == 500 {
+			if err := flush(); err != nil {
+				return err
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if err := flush(); err != nil {
+		return err
+	}
+	return j.add("audit/records.jsonl", s)
+}
+
+// revealAudit opens the sealed roles of recs, in place.
+func (j *job) revealAudit(ctx context.Context, q *db.Queries, recs []map[string]any) error {
+	str := func(r map[string]any, k string) string { v, _ := r[k].(string); return v }
+	num := func(r map[string]any, k string) int64 {
+		n, _ := r[k].(json.Number)
+		v, _ := n.Int64()
+		return v
+	}
+	rows := make([]auditlog.Row, len(recs))
+	for i, r := range recs {
+		rows[i] = auditlog.Row{Seq: num(r, "seq"), PiiVersion: int16(num(r, "pii_version")), PiiShredded: int16(num(r, "pii_shredded")),
+			ActorLogin: str(r, "actor"), OnBehalfLogin: str(r, "on_behalf_of"), ApprovedByLogin: str(r, "approved_by"),
+			SourceIp: str(r, "source_ip"), UserAgent: str(r, "user_agent"), PiiSalts: make([][]byte, 3)}
+		if ss, ok := r["salts"].([]any); ok { // salts not sealed yet
+			for k := range min(len(ss), 3) {
+				if h, ok := ss[k].(string); ok && h != "" {
+					rows[i].PiiSalts[k], _ = hex.DecodeString(h)
+				}
+			}
+		}
+	}
+	rv, err := auditlog.RevealOr(ctx, j.w.o.Keys, q, j.eid, rows)
+	if err != nil {
+		return err
+	}
+	for i, r := range recs {
+		x := rows[i]
+		for k, v := range map[string]string{"actor": x.ActorLogin, "on_behalf_of": x.OnBehalfLogin, "approved_by": x.ApprovedByLogin,
+			"source_ip": x.SourceIp, "user_agent": x.UserAgent} {
+			if v != "" {
+				r[k] = v
+			} else {
+				delete(r, k)
+			}
+		}
+		if x.PiiVersion == 1 {
+			salts := make([]string, 3)
+			for j, salt := range rv[i].Salts {
+				salts[j] = hex.EncodeToString(salt)
+			}
+			r["salts"] = salts
+		}
+		delete(r, "pii_shredded") // shredded says it by name
+		if len(rv[i].Shredded) > 0 {
+			r["shredded"] = rv[i].Shredded
+		}
+	}
+	return nil
+}
+
 // auditUnit writes the org's audit records, and what proves them.
 func (j *job) auditUnit(ctx context.Context, tx pgx.Tx) error {
-	if err := j.lines(ctx, tx, "audit/records.jsonl", "audit", "audit", j.id); err != nil {
+	if err := j.auditLines(ctx, tx); err != nil {
 		return err
 	}
 	var chain []byte

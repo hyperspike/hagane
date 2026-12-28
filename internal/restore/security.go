@@ -471,7 +471,7 @@ func init() {
 		"enterprise.agentissuer.deleted", "spiffe.domain.deleted", "actions.trust.removed", "enterprise.sshca.removed",
 		"agent.wag.unbound", "agent.wag.workspace.unbound", "user.sshkey.deleted", "repo.deploykey.deleted",
 		"user.key.deleted", "enterprise.ipallowlist.updated", "org.ipallowlist.updated", "user.block.added",
-		"override.ended", "principal.purged", "repo.purged", "org.purged"} {
+		"override.ended", "principal.purged", "repo.purged", "org.purged", "audit.subject.shredded"} {
 		security[e] = true
 	}
 }

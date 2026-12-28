@@ -3178,6 +3178,146 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/audit-log/shreds:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: listAuditShreds
+      summary: List the audit trails shredded
+      tags:
+        - audit
+      x-permission: enterprise.audit.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The shreds, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditShredPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: shredAuditSubject
+      summary: Crypto-shred a person's audit trail
+      description: |
+        For an erasure request. The person's keys are destroyed, so their
+        login, address and user agent in every audit record can't be read
+        again, in Hagane, in streams not yet delivered, in exports and Iceberg
+        tables, or after a restore. The records stay and the hash chain still
+        verifies. Refused with 409 legal_hold while a legal hold covers them:
+        on the enterprise, on the user, or on an org or repo their records are
+        about. Audited as audit.subject.shredded, with the reason.
+      tags:
+        - audit
+      x-permission: enterprise.audit.shred
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: audit.subject.shredded
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAuditShred'
+      responses:
+        '201':
+          description: Shredded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditShred'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/audit-log/lake:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: getAuditLake
+      summary: Get the audit log's Iceberg export
+      tags:
+        - audit
+      x-permission: enterprise.audit.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The export.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLake'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: updateAuditLake
+      summary: Export the audit log as an Iceberg table to the enterprise's bucket
+      description: |
+        Every few minutes Hagane appends the records since the last snapshot to
+        the Apache Iceberg table audit_events under warehouse (Parquet,
+        partitioned by day and enterprise), exactly once, so a warehouse or SIEM
+        reads it in place. Each row carries the chain's hash and canonical
+        text. A crypto-shred rewrites the rows that name the person, so the
+        exporter needs delete on the table's prefix. Changing warehouse starts
+        a new table.
+      tags:
+        - audit
+      x-permission: enterprise.audit.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: audit.lake.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetAuditLake'
+      responses:
+        '200':
+          description: The export.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLake'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteAuditLake
+      summary: Stop exporting the audit log to the bucket
+      description: The table stays in the bucket; Hagane stops writing it.
+      tags:
+        - audit
+      x-permission: enterprise.audit.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: audit.lake.deleted
+      responses:
+        '204':
+          description: Stopped.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/audit-log:
     parameters:
       - $ref: '#/components/parameters/OrgParam'
@@ -27266,7 +27406,7 @@ components:
             user:tokens: See and revoke your personal tokens.
             approvals: See and decide agent approval requests.
             audit:read: Read the audit logs you may.
-            audit:admin: Stream the enterprise's audit log and set its retention.
+            audit:admin: Stream the enterprise's audit log, export it to its bucket, set its retention, and shred a person's trail.
             org:profile: Set or remove the avatars of orgs you own.
             org:email: Choose what the notification emails of orgs you own say.
             org:chat: Turn the chat of orgs you own on or off, and manage their channels.
@@ -47229,6 +47369,19 @@ components:
         prev_hash:
           type: string
           description: The previous record's hash, hex; 64 zeros for the first.
+        shredded:
+          type: array
+          items:
+            type: string
+            enum:
+              - actor
+              - on_behalf
+              - approver
+          description: |
+            The roles whose person's audit trail was crypto-shredded
+            (shredAuditSubject): their login, and for the actor the address and
+            user agent, are empty and can't be read again. The hash still
+            verifies.
     AuditEventPage:
       type: object
       required:
@@ -47529,6 +47682,211 @@ components:
             $ref: '#/components/schemas/AuditStreamClass'
           x-go-type-skip-optional-pointer: false
           description: What to send. A class added now starts from now.
+    AuditShred:
+      type: object
+      required:
+        - id
+        - subject_id
+        - reason
+        - reference
+        - requested_by
+        - operator
+        - at
+        - keys
+        - envelopes
+        - records
+        - redacted
+        - seq
+      properties:
+        id:
+          type: string
+          format: uuid
+        subject_id:
+          type: string
+          format: uuid
+          description: Whose audit trail was shredded.
+        reason:
+          type: string
+        reference:
+          type: string
+          description: The erasure request's reference, if one was given.
+        requested_by:
+          type: string
+          description: Who shredded it, or empty for the operator.
+        operator:
+          type: string
+          description: The operator who ran hagane audit shred, or a restore that replayed the shred.
+        at:
+          type: string
+          format: date-time
+        keys:
+          type: integer
+          format: int64
+          description: Keys destroyed.
+        envelopes:
+          type: integer
+          format: int64
+          description: Sealed roles deleted with them.
+        records:
+          type: integer
+          format: int64
+          description: Records whose roles were blanked before they were sealed.
+        redacted:
+          type: integer
+          format: int64
+          description: Records written before crypto-shredding existed, redacted.
+        seq:
+          type: integer
+          format: int64
+          description: The audit.subject.shredded record's seq.
+    AuditShredPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditShred'
+    CreateAuditShred:
+      type: object
+      required:
+        - subject
+        - reason
+      properties:
+        subject:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: A user's login, or a principal's id.
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        reference:
+          type: string
+          maxLength: 200
+          description: The erasure request's reference, such as a ticket.
+    AuditLake:
+      type: object
+      required:
+        - enabled
+        - warehouse
+        - region
+        - endpoint
+        - path_style
+        - auth
+        - access_key_id
+        - role_arn
+        - audience
+        - sts_endpoint
+        - subject
+        - interval_minutes
+        - table_location
+        - through_seq
+        - last_error
+      properties:
+        enabled:
+          type: boolean
+        warehouse:
+          type: string
+          description: 's3://bucket/prefix: the table is warehouse/audit_events.'
+        region:
+          type: string
+        endpoint:
+          type: string
+          description: An S3-compatible endpoint (MinIO, Garage); empty for AWS.
+        path_style:
+          type: boolean
+        auth:
+          $ref: '#/components/schemas/AuditLakeAuth'
+        access_key_id:
+          type: string
+        role_arn:
+          type: string
+        audience:
+          type: string
+        sts_endpoint:
+          type: string
+          description: Where to exchange the token; empty for AWS STS.
+        subject:
+          type: string
+          description: The sub of the tokens Hagane signs for web_identity, for the trust policy.
+        interval_minutes:
+          type: integer
+          description: How often a snapshot is committed; sooner when 10,000 records are waiting.
+        table_location:
+          type: string
+          description: 'The table, for a reader: DuckDB''s iceberg_scan, Spark, Trino''s register_table.'
+        through_seq:
+          type: integer
+          format: int64
+          description: Records through this seq are in the table.
+        metadata_location:
+          type: string
+          nullable: true
+          description: The current metadata file.
+        last_error:
+          type: string
+        last_attempt_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_success_at:
+          type: string
+          format: date-time
+          nullable: true
+    SetAuditLake:
+      type: object
+      required:
+        - warehouse
+        - auth
+      properties:
+        enabled:
+          type: boolean
+          default: true
+          x-go-type-skip-optional-pointer: false
+        warehouse:
+          type: string
+          maxLength: 1024
+          pattern: ^s3://[a-z0-9][a-z0-9.-]{1,61}[a-z0-9](/.*)?$
+        region:
+          type: string
+          maxLength: 64
+          default: us-east-1
+        endpoint:
+          type: string
+          maxLength: 2048
+          pattern: ^(https?://.+)?$
+          description: Empty for AWS. http only when the operator allows private addresses.
+        path_style:
+          type: boolean
+          default: false
+        auth:
+          $ref: '#/components/schemas/AuditLakeAuth'
+        access_key_id:
+          type: string
+          maxLength: 256
+        secret_access_key:
+          type: string
+          maxLength: 512
+          description: For static. Sealed in the secret store, never shown again; omit to keep the one set.
+        role_arn:
+          type: string
+          maxLength: 2048
+        audience:
+          type: string
+          maxLength: 256
+          default: sts.amazonaws.com
+        sts_endpoint:
+          type: string
+          maxLength: 2048
+          pattern: ^(https?://.+)?$
+        interval_minutes:
+          type: integer
+          minimum: 1
+          maximum: 1440
+          default: 5
     Bot:
       type: object
       required:
@@ -50538,6 +50896,16 @@ components:
         reason:
           type: string
           maxLength: 1024
+    AuditLakeAuth:
+      type: string
+      enum:
+        - static
+        - web_identity
+      description: |
+        static: an access key and its secret. web_identity: Hagane signs a
+        token with its Actions OIDC issuer (sub enterprise:<slug>:audit-lake,
+        aud audience) and exchanges it with AssumeRoleWithWebIdentity at
+        sts_endpoint for role_arn; the role's trust policy pins sub and aud.
     ActivityTeam:
       type: object
       required:

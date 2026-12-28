@@ -288,6 +288,10 @@ paths:
     $ref: paths/enterprise-audit-streams.yaml
   /enterprises/{enterprise}/audit-log/streams/{stream_id}:
     $ref: paths/enterprise-audit-stream.yaml
+  /enterprises/{enterprise}/audit-log/shreds:
+    $ref: paths/enterprise-audit-shreds.yaml
+  /enterprises/{enterprise}/audit-log/lake:
+    $ref: paths/enterprise-audit-lake.yaml
   /orgs/{org}/audit-log:
     $ref: paths/org-audit-log.yaml
   /orgs/{org}/audit-log/export:
@@ -1364,7 +1368,7 @@ components:
             user:tokens: See and revoke your personal tokens.
             approvals: See and decide agent approval requests.
             audit:read: Read the audit logs you may.
-            audit:admin: Stream the enterprise's audit log and set its retention.
+            audit:admin: Stream the enterprise's audit log, export it to its bucket, set its retention, and shred a person's trail.
             org:profile: Set or remove the avatars of orgs you own.
             org:email: Choose what the notification emails of orgs you own say.
             org:chat: Turn the chat of orgs you own on or off, and manage their channels.
@@ -3674,6 +3678,16 @@ components:
       $ref: components/audit.yaml#/CreateAuditStream
     UpdateAuditStream:
       $ref: components/audit.yaml#/UpdateAuditStream
+    AuditShred:
+      $ref: components/audit.yaml#/AuditShred
+    AuditShredPage:
+      $ref: components/audit.yaml#/AuditShredPage
+    CreateAuditShred:
+      $ref: components/audit.yaml#/CreateAuditShred
+    AuditLake:
+      $ref: components/audit.yaml#/AuditLake
+    SetAuditLake:
+      $ref: components/audit.yaml#/SetAuditLake
     Bot:
       $ref: components/workloads.yaml#/Bot
     BotPage:

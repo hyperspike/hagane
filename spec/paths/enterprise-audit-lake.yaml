@@ -1,0 +1,61 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: getAuditLake
+  summary: Get the audit log's Iceberg export
+  tags: [audit]
+  x-permission: enterprise.audit.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The export.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AuditLake'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: updateAuditLake
+  summary: Export the audit log as an Iceberg table to the enterprise's bucket
+  description: |
+    Every few minutes Hagane appends the records since the last snapshot to
+    the Apache Iceberg table audit_events under warehouse (Parquet,
+    partitioned by day and enterprise), exactly once, so a warehouse or SIEM
+    reads it in place. Each row carries the chain's hash and canonical
+    text. A crypto-shred rewrites the rows that name the person, so the
+    exporter needs delete on the table's prefix. Changing warehouse starts
+    a new table.
+  tags: [audit]
+  x-permission: enterprise.audit.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: audit.lake.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SetAuditLake'}
+  responses:
+    '200':
+      description: The export.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AuditLake'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteAuditLake
+  summary: Stop exporting the audit log to the bucket
+  description: The table stays in the bucket; Hagane stops writing it.
+  tags: [audit]
+  x-permission: enterprise.audit.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: audit.lake.deleted}
+  responses:
+    '204': {description: Stopped.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

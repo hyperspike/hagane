@@ -131,8 +131,8 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | User blocking, abuse reports | S | Blocking done, for direct messages (00185); abuse reports later, needed for SaaS |
 | Storage quotas per org | S | Later; LFS, cache and packages have their own |
 | An admin health and stats page | S | Later |
-| Audit log as Iceberg tables | M | When a customer's SIEM pulls; streams already push |
-| Crypto-shred of a user's audit trail | S | Later |
+| Audit log as Iceberg tables | M | Done (00521): the customer's S3 bucket, static keys or web identity; signals not yet ([design](design/audit-iceberg-and-shred.md)) |
+| Crypto-shred of a user's audit trail | S | Done (00520): a key per person, refused under legal hold; copies, streams and the lake follow ([design](design/audit-iceberg-and-shred.md)) |
 | Customers' own keys (AWS, GCP, Azure KMS) | M | Built on ent-kms (00530–00531, [design](design/customer-kms.md)): an enterprise's KEK in AWS KMS, Cloud KMS, Key Vault or OpenBao wraps per-org DEKs for sealed fields and blobs; fails closed. Only AWS (LocalStack) and OpenBao were run; GCP and Azure only against fakes. Left: SSH lock, registry blobs, gitdb, UI |
 | FIPS builds, residency cells, usage metering | L | Later, for government, SaaS and billing |
 | Local accounts with passkeys, for installs without an IdP | M | Later |

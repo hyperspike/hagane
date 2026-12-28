@@ -997,6 +997,10 @@ The org's audit records, by sequence, up to `through_seq` of `audit/chain.json`.
 | `user_agent` |  |
 | `detail` |  |
 | `run` |  |
+| `pii_version` | `1` for a record whose people are in `canonical` by their commitments, `sha256(salt ‖ role ‖ 0x00 ‖ field ‖ 0x00 ‖ …)`, roles `actor` (`actor`, `source_ip`, `user_agent`), `on_behalf` and `approver`; absent for a record written before crypto-shredding, whose `canonical` holds the people themselves |
+| `salts` | for `pii_version` 1, each role's salt, hex, in that order: what checks the people against `canonical` |
+| `shredded` | the roles whose person's audit trail was shredded: their fields and salts are gone, and the commitments in `canonical` keep the chain whole |
+| `redacted_digest` | set on a record written before crypto-shredding that a shred redacted: SHA-256 of its `canonical` as the shred left it, hex. Its `hash` is of what it said before, so the copy checks its links and this digest |
 | `canonical` | the record as hashed: `hagane_audit_canonical`'s JSON array |
 | `prev_hash` | the hash of the enterprise's record before it, hex |
 | `hash` | SHA-256 of `prev_hash`'s bytes then `canonical`, hex |

@@ -1563,6 +1563,70 @@ export interface paths {
         patch: operations["updateAuditStream"];
         trace?: never;
     };
+    "/enterprises/{enterprise}/audit-log/shreds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /** List the audit trails shredded */
+        get: operations["listAuditShreds"];
+        put?: never;
+        /**
+         * Crypto-shred a person's audit trail
+         * @description For an erasure request. The person's keys are destroyed, so their
+         *     login, address and user agent in every audit record can't be read
+         *     again, in Hagane, in streams not yet delivered, in exports and Iceberg
+         *     tables, or after a restore. The records stay and the hash chain still
+         *     verifies. Refused with 409 legal_hold while a legal hold covers them:
+         *     on the enterprise, on the user, or on an org or repo their records are
+         *     about. Audited as audit.subject.shredded, with the reason.
+         */
+        post: operations["shredAuditSubject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/audit-log/lake": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /** Get the audit log's Iceberg export */
+        get: operations["getAuditLake"];
+        /**
+         * Export the audit log as an Iceberg table to the enterprise's bucket
+         * @description Every few minutes Hagane appends the records since the last snapshot to
+         *     the Apache Iceberg table audit_events under warehouse (Parquet,
+         *     partitioned by day and enterprise), exactly once, so a warehouse or SIEM
+         *     reads it in place. Each row carries the chain's hash and canonical
+         *     text. A crypto-shred rewrites the rows that name the person, so the
+         *     exporter needs delete on the table's prefix. Changing warehouse starts
+         *     a new table.
+         */
+        put: operations["updateAuditLake"];
+        post?: never;
+        /**
+         * Stop exporting the audit log to the bucket
+         * @description The table stays in the bucket; Hagane stops writing it.
+         */
+        delete: operations["deleteAuditLake"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/audit-log": {
         parameters: {
             query?: never;
@@ -23987,6 +24051,13 @@ export interface components {
             hash: string;
             /** @description The previous record's hash, hex; 64 zeros for the first. */
             prev_hash: string;
+            /**
+             * @description The roles whose person's audit trail was crypto-shredded
+             *     (shredAuditSubject): their login, and for the actor the address and
+             *     user agent, are empty and can't be read again. The hash still
+             *     verifies.
+             */
+            shredded?: ("actor" | "on_behalf" | "approver")[];
         };
         AuditEventPage: {
             items: components["schemas"]["AuditEvent"][];
@@ -24139,6 +24210,113 @@ export interface components {
             enabled?: boolean;
             /** @description What to send. A class added now starts from now. */
             classes?: components["schemas"]["AuditStreamClass"][];
+        };
+        AuditShred: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Whose audit trail was shredded.
+             */
+            subject_id: string;
+            reason: string;
+            /** @description The erasure request's reference, if one was given. */
+            reference: string;
+            /** @description Who shredded it, or empty for the operator. */
+            requested_by: string;
+            /** @description The operator who ran hagane audit shred, or a restore that replayed the shred. */
+            operator: string;
+            /** Format: date-time */
+            at: string;
+            /**
+             * Format: int64
+             * @description Keys destroyed.
+             */
+            keys: number;
+            /**
+             * Format: int64
+             * @description Sealed roles deleted with them.
+             */
+            envelopes: number;
+            /**
+             * Format: int64
+             * @description Records whose roles were blanked before they were sealed.
+             */
+            records: number;
+            /**
+             * Format: int64
+             * @description Records written before crypto-shredding existed, redacted.
+             */
+            redacted: number;
+            /**
+             * Format: int64
+             * @description The audit.subject.shredded record's seq.
+             */
+            seq: number;
+        };
+        AuditShredPage: {
+            items: components["schemas"]["AuditShred"][];
+        };
+        CreateAuditShred: {
+            /** @description A user's login, or a principal's id. */
+            subject: string;
+            reason: string;
+            /** @description The erasure request's reference, such as a ticket. */
+            reference?: string;
+        };
+        AuditLake: {
+            enabled: boolean;
+            /** @description s3://bucket/prefix: the table is warehouse/audit_events. */
+            warehouse: string;
+            region: string;
+            /** @description An S3-compatible endpoint (MinIO, Garage); empty for AWS. */
+            endpoint: string;
+            path_style: boolean;
+            auth: components["schemas"]["AuditLakeAuth"];
+            access_key_id: string;
+            role_arn: string;
+            audience: string;
+            /** @description Where to exchange the token; empty for AWS STS. */
+            sts_endpoint: string;
+            /** @description The sub of the tokens Hagane signs for web_identity, for the trust policy. */
+            subject: string;
+            /** @description How often a snapshot is committed; sooner when 10,000 records are waiting. */
+            interval_minutes: number;
+            /** @description The table, for a reader: DuckDB's iceberg_scan, Spark, Trino's register_table. */
+            table_location: string;
+            /**
+             * Format: int64
+             * @description Records through this seq are in the table.
+             */
+            through_seq: number;
+            /** @description The current metadata file. */
+            metadata_location?: string | null;
+            last_error: string;
+            /** Format: date-time */
+            last_attempt_at?: string | null;
+            /** Format: date-time */
+            last_success_at?: string | null;
+        };
+        SetAuditLake: {
+            /** @default true */
+            enabled: boolean;
+            warehouse: string;
+            /** @default us-east-1 */
+            region: string;
+            /** @description Empty for AWS. http only when the operator allows private addresses. */
+            endpoint?: string;
+            /** @default false */
+            path_style: boolean;
+            auth: components["schemas"]["AuditLakeAuth"];
+            access_key_id?: string;
+            /** @description For static. Sealed in the secret store, never shown again; omit to keep the one set. */
+            secret_access_key?: string;
+            role_arn?: string;
+            /** @default sts.amazonaws.com */
+            audience: string;
+            sts_endpoint?: string;
+            /** @default 5 */
+            interval_minutes: number;
         };
         Bot: {
             login: string;
@@ -25411,6 +25589,14 @@ export interface components {
         ApprovalDecision: {
             reason?: string;
         };
+        /**
+         * @description static: an access key and its secret. web_identity: Hagane signs a
+         *     token with its Actions OIDC issuer (sub enterprise:<slug>:audit-lake,
+         *     aud audience) and exchanges it with AssumeRoleWithWebIdentity at
+         *     sts_endpoint for role_arn; the role's trust policy pins sub and aud.
+         * @enum {string}
+         */
+        AuditLakeAuth: "static" | "web_identity";
         ActivityTeam: {
             slug: string;
             name: string;
@@ -28633,6 +28819,141 @@ export interface operations {
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
             503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listAuditShreds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The shreds, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditShredPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    shredAuditSubject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAuditShred"];
+            };
+        };
+        responses: {
+            /** @description Shredded. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditShred"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getAuditLake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The export. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditLake"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateAuditLake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetAuditLake"];
+            };
+        };
+        responses: {
+            /** @description The export. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditLake"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteAuditLake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stopped. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

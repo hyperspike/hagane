@@ -103,8 +103,8 @@ func TestAnchors(t *testing.T) {
 		t.Fatalf("verify %+v", v)
 	}
 
-	// Rewriting the chain from record 2 on keeps every link, so only the
-	// anchor shows it.
+	// Rewriting the chain from record 2 on keeps every link; the record's
+	// commitment to its actor (00520) shows it, and so would the anchor.
 	tx, err := d.Super.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -129,7 +129,7 @@ func TestAnchors(t *testing.T) {
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if v := verify(t, d.Super); v.broken != 3 {
+	if v := verify(t, d.Super); v.broken != 2 {
 		t.Fatalf("verify, rewritten %+v", v)
 	}
 	// Nor can the anchor be changed to match.

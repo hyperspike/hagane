@@ -12,6 +12,401 @@ import (
 	"github.com/google/uuid"
 )
 
+const auditLakeBatch = `-- name: AuditLakeBatch :many
+SELECT seq::bigint AS seq, at::timestamptz AS at, event::text AS event, operation::text AS operation,
+  actor_id::uuid AS actor_id, actor_login::text AS actor_login, actor_kind::text AS actor_kind,
+  on_behalf_of::uuid AS on_behalf_of, on_behalf_login::text AS on_behalf_login, credential_id::uuid AS credential_id,
+  resource::text AS resource, approval_id::uuid AS approval_id, approved_by::uuid AS approved_by,
+  approved_by_login::text AS approved_by_login, source_ip::text AS source_ip, user_agent::text AS user_agent,
+  detail::jsonb AS detail, org_id::uuid AS org_id, org_login::text AS org_login, run::text AS run, hash::bytea AS hash,
+  prev_hash::bytea AS prev_hash, pii_version::smallint AS pii_version, pii_shredded::smallint AS pii_shredded,
+  pii_salts::bytea[] AS pii_salts, pii_commits::bytea[] AS pii_commits, pii_subjects::uuid[] AS pii_subjects, canonical::text AS canonical
+FROM hagane_audit_lake_batch($1::uuid, $2::bigint, $3::int)
+`
+
+type AuditLakeBatchParams struct {
+	EnterpriseID uuid.UUID
+	AfterSeq     int64
+	Lim          int32
+}
+
+type AuditLakeBatchRow struct {
+	Seq             int64
+	At              time.Time
+	Event           string
+	Operation       string
+	ActorID         uuid.UUID
+	ActorLogin      string
+	ActorKind       string
+	OnBehalfOf      uuid.UUID
+	OnBehalfLogin   string
+	CredentialID    uuid.UUID
+	Resource        string
+	ApprovalID      uuid.UUID
+	ApprovedBy      uuid.UUID
+	ApprovedByLogin string
+	SourceIp        string
+	UserAgent       string
+	Detail          []byte
+	OrgID           uuid.UUID
+	OrgLogin        string
+	Run             string
+	Hash            []byte
+	PrevHash        []byte
+	PiiVersion      int16
+	PiiShredded     int16
+	PiiSalts        [][]byte
+	PiiCommits      [][]byte
+	PiiSubjects     []uuid.UUID
+	Canonical       string
+}
+
+func (q *Queries) AuditLakeBatch(ctx context.Context, arg AuditLakeBatchParams) ([]AuditLakeBatchRow, error) {
+	rows, err := q.db.Query(ctx, auditLakeBatch, arg.EnterpriseID, arg.AfterSeq, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AuditLakeBatchRow{}
+	for rows.Next() {
+		var i AuditLakeBatchRow
+		if err := rows.Scan(
+			&i.Seq,
+			&i.At,
+			&i.Event,
+			&i.Operation,
+			&i.ActorID,
+			&i.ActorLogin,
+			&i.ActorKind,
+			&i.OnBehalfOf,
+			&i.OnBehalfLogin,
+			&i.CredentialID,
+			&i.Resource,
+			&i.ApprovalID,
+			&i.ApprovedBy,
+			&i.ApprovedByLogin,
+			&i.SourceIp,
+			&i.UserAgent,
+			&i.Detail,
+			&i.OrgID,
+			&i.OrgLogin,
+			&i.Run,
+			&i.Hash,
+			&i.PrevHash,
+			&i.PiiVersion,
+			&i.PiiShredded,
+			&i.PiiSalts,
+			&i.PiiCommits,
+			&i.PiiSubjects,
+			&i.Canonical,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const auditLakeCommit = `-- name: AuditLakeCommit :one
+SELECT hagane_audit_lake_commit($1::uuid, $2::int, $3::text,
+  $4::text, $5::bigint, $6::timestamptz)::boolean AS ok
+`
+
+type AuditLakeCommitParams struct {
+	EnterpriseID uuid.UUID
+	Generation   int32
+	Old          string
+	New          string
+	Through      int64
+	At           time.Time
+}
+
+func (q *Queries) AuditLakeCommit(ctx context.Context, arg AuditLakeCommitParams) (bool, error) {
+	row := q.db.QueryRow(ctx, auditLakeCommit,
+		arg.EnterpriseID,
+		arg.Generation,
+		arg.Old,
+		arg.New,
+		arg.Through,
+		arg.At,
+	)
+	var ok bool
+	err := row.Scan(&ok)
+	return ok, err
+}
+
+const auditLakeResult = `-- name: AuditLakeResult :exec
+SELECT hagane_audit_lake_result($1::uuid, $2::int, $3::text,
+  $4::timestamptz)
+`
+
+type AuditLakeResultParams struct {
+	EnterpriseID uuid.UUID
+	Generation   int32
+	Err          string
+	At           time.Time
+}
+
+func (q *Queries) AuditLakeResult(ctx context.Context, arg AuditLakeResultParams) error {
+	_, err := q.db.Exec(ctx, auditLakeResult,
+		arg.EnterpriseID,
+		arg.Generation,
+		arg.Err,
+		arg.At,
+	)
+	return err
+}
+
+const auditLakeRewrites = `-- name: AuditLakeRewrites :many
+SELECT shred_id::uuid AS shred_id, subject_id::uuid AS subject_id
+FROM hagane_audit_lake_rewrites($1::uuid, $2::int)
+`
+
+type AuditLakeRewritesParams struct {
+	EnterpriseID uuid.UUID
+	Generation   int32
+}
+
+type AuditLakeRewritesRow struct {
+	ShredID   uuid.UUID
+	SubjectID uuid.UUID
+}
+
+func (q *Queries) AuditLakeRewrites(ctx context.Context, arg AuditLakeRewritesParams) ([]AuditLakeRewritesRow, error) {
+	rows, err := q.db.Query(ctx, auditLakeRewrites, arg.EnterpriseID, arg.Generation)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AuditLakeRewritesRow{}
+	for rows.Next() {
+		var i AuditLakeRewritesRow
+		if err := rows.Scan(&i.ShredID, &i.SubjectID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const auditLakeRewritten = `-- name: AuditLakeRewritten :exec
+SELECT hagane_audit_lake_rewritten($1::uuid, $2::uuid, $3::timestamptz)
+`
+
+type AuditLakeRewrittenParams struct {
+	EnterpriseID uuid.UUID
+	ShredID      uuid.UUID
+	At           time.Time
+}
+
+func (q *Queries) AuditLakeRewritten(ctx context.Context, arg AuditLakeRewrittenParams) error {
+	_, err := q.db.Exec(ctx, auditLakeRewritten, arg.EnterpriseID, arg.ShredID, arg.At)
+	return err
+}
+
+const auditLakesDue = `-- name: AuditLakesDue :many
+SELECT enterprise_id::uuid AS enterprise_id, slug::text AS slug, warehouse::text AS warehouse, region::text AS region,
+  endpoint::text AS endpoint, path_style::boolean AS path_style, auth::text AS auth, access_key_id::text AS access_key_id,
+  secret::text AS secret, role_arn::text AS role_arn, audience::text AS audience, sts_endpoint::text AS sts_endpoint,
+  generation::int AS generation, metadata_location::text AS metadata_location, through_seq::bigint AS through_seq
+FROM hagane_audit_lakes_due($1::timestamptz)
+`
+
+type AuditLakesDueRow struct {
+	EnterpriseID     uuid.UUID
+	Slug             string
+	Warehouse        string
+	Region           string
+	Endpoint         string
+	PathStyle        bool
+	Auth             string
+	AccessKeyID      string
+	Secret           string
+	RoleArn          string
+	Audience         string
+	StsEndpoint      string
+	Generation       int32
+	MetadataLocation string
+	ThroughSeq       int64
+}
+
+func (q *Queries) AuditLakesDue(ctx context.Context, at time.Time) ([]AuditLakesDueRow, error) {
+	rows, err := q.db.Query(ctx, auditLakesDue, at)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AuditLakesDueRow{}
+	for rows.Next() {
+		var i AuditLakesDueRow
+		if err := rows.Scan(
+			&i.EnterpriseID,
+			&i.Slug,
+			&i.Warehouse,
+			&i.Region,
+			&i.Endpoint,
+			&i.PathStyle,
+			&i.Auth,
+			&i.AccessKeyID,
+			&i.Secret,
+			&i.RoleArn,
+			&i.Audience,
+			&i.StsEndpoint,
+			&i.Generation,
+			&i.MetadataLocation,
+			&i.ThroughSeq,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const auditLiveKeys = `-- name: AuditLiveKeys :many
+SELECT id::uuid AS id, subject_id::uuid AS subject_id, wrapped::text AS wrapped
+FROM hagane_audit_live_keys($1::uuid, $2::uuid[])
+`
+
+type AuditLiveKeysParams struct {
+	EnterpriseID uuid.UUID
+	Subjects     []uuid.UUID
+}
+
+type AuditLiveKeysRow struct {
+	ID        uuid.UUID
+	SubjectID uuid.UUID
+	Wrapped   string
+}
+
+func (q *Queries) AuditLiveKeys(ctx context.Context, arg AuditLiveKeysParams) ([]AuditLiveKeysRow, error) {
+	rows, err := q.db.Query(ctx, auditLiveKeys, arg.EnterpriseID, arg.Subjects)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AuditLiveKeysRow{}
+	for rows.Next() {
+		var i AuditLiveKeysRow
+		if err := rows.Scan(&i.ID, &i.SubjectID, &i.Wrapped); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const auditPII = `-- name: AuditPII :many
+
+SELECT seq::bigint AS seq, role::smallint AS role, subject_id::uuid AS subject_id, key_id::uuid AS key_id,
+  sealed::bytea AS sealed, coalesce(wrapped, '')::text AS wrapped
+FROM hagane_audit_pii($1::uuid, $2::bigint[])
+`
+
+type AuditPIIParams struct {
+	EnterpriseID uuid.UUID
+	Seqs         []int64
+}
+
+type AuditPIIRow struct {
+	Seq       int64
+	Role      int16
+	SubjectID uuid.UUID
+	KeyID     uuid.UUID
+	Sealed    []byte
+	Wrapped   string
+}
+
+// ---- personal data (00520) ----
+// The envelopes of records' people, with their keys (NULL once shredded).
+func (q *Queries) AuditPII(ctx context.Context, arg AuditPIIParams) ([]AuditPIIRow, error) {
+	rows, err := q.db.Query(ctx, auditPII, arg.EnterpriseID, arg.Seqs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AuditPIIRow{}
+	for rows.Next() {
+		var i AuditPIIRow
+		if err := rows.Scan(
+			&i.Seq,
+			&i.Role,
+			&i.SubjectID,
+			&i.KeyID,
+			&i.Sealed,
+			&i.Wrapped,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const auditPutKey = `-- name: AuditPutKey :one
+SELECT id::uuid AS id, wrapped::text AS wrapped
+FROM hagane_audit_put_key($1::uuid, $2::uuid, $3::uuid, $4::text,
+  $5::timestamptz)
+`
+
+type AuditPutKeyParams struct {
+	EnterpriseID uuid.UUID
+	Subject      uuid.UUID
+	ID           uuid.UUID
+	Wrapped      string
+	At           time.Time
+}
+
+type AuditPutKeyRow struct {
+	ID      uuid.UUID
+	Wrapped string
+}
+
+func (q *Queries) AuditPutKey(ctx context.Context, arg AuditPutKeyParams) (AuditPutKeyRow, error) {
+	row := q.db.QueryRow(ctx, auditPutKey,
+		arg.EnterpriseID,
+		arg.Subject,
+		arg.ID,
+		arg.Wrapped,
+		arg.At,
+	)
+	var i AuditPutKeyRow
+	err := row.Scan(&i.ID, &i.Wrapped)
+	return i, err
+}
+
+const auditSeal = `-- name: AuditSeal :one
+SELECT hagane_audit_seal($1::uuid, $2::bigint, $3::jsonb)::int AS sealed
+`
+
+type AuditSealParams struct {
+	EnterpriseID uuid.UUID
+	Seq          int64
+	Envs         []byte
+}
+
+func (q *Queries) AuditSeal(ctx context.Context, arg AuditSealParams) (int32, error) {
+	row := q.db.QueryRow(ctx, auditSeal, arg.EnterpriseID, arg.Seq, arg.Envs)
+	var sealed int32
+	err := row.Scan(&sealed)
+	return sealed, err
+}
+
 const auditStatus = `-- name: AuditStatus :one
 SELECT coalesce(retention_days, 0)::int AS retention_days, head_seq::bigint AS head_seq, anchored_seq::bigint AS anchored_seq,
   coalesce(anchored_at, 'epoch')::timestamptz AS anchored_at, pruned_through::bigint AS pruned_through,
@@ -47,7 +442,7 @@ func (q *Queries) AuditStatus(ctx context.Context, enterpriseID uuid.UUID) (Audi
 const auditStreamBatch = `-- name: AuditStreamBatch :many
 SELECT a.seq, a.at, a.event, a.operation, a.actor_id, a.actor_login, a.actor_kind, a.on_behalf_login, a.credential_id,
   a.resource, a.approval_id, a.approved_by_login, a.source_ip, a.user_agent, a.detail, a.hash, a.prev_hash, a.run,
-  coalesce((SELECT login FROM orgs WHERE id = a.org_id), '')::text AS org_login
+  coalesce((SELECT login FROM orgs WHERE id = a.org_id), '')::text AS org_login, a.pii_version, a.pii_shredded, a.pii_salts, a.pii_commits
 FROM hagane_audit_stream_batch($1::uuid, $2::int) a
 `
 
@@ -76,6 +471,10 @@ type AuditStreamBatchRow struct {
 	PrevHash        []byte
 	Run             string
 	OrgLogin        string
+	PiiVersion      int16
+	PiiShredded     int16
+	PiiSalts        [][]byte
+	PiiCommits      [][]byte
 }
 
 func (q *Queries) AuditStreamBatch(ctx context.Context, arg AuditStreamBatchParams) ([]AuditStreamBatchRow, error) {
@@ -107,6 +506,10 @@ func (q *Queries) AuditStreamBatch(ctx context.Context, arg AuditStreamBatchPara
 			&i.PrevHash,
 			&i.Run,
 			&i.OrgLogin,
+			&i.PiiVersion,
+			&i.PiiShredded,
+			&i.PiiSalts,
+			&i.PiiCommits,
 		); err != nil {
 			return nil, err
 		}
@@ -306,6 +709,55 @@ func (q *Queries) AuditUnanchored(ctx context.Context) ([]AuditUnanchoredRow, er
 	return items, nil
 }
 
+const auditUnsealed = `-- name: AuditUnsealed :many
+SELECT enterprise_id::uuid AS enterprise_id, seq::bigint AS seq, subjects::uuid[] AS subjects, salts::bytea[] AS salts,
+  actor_login::text AS actor_login, source_ip::text AS source_ip, user_agent::text AS user_agent,
+  on_behalf_login::text AS on_behalf_login, approved_by_login::text AS approved_by_login
+FROM hagane_audit_unsealed($1::int)
+`
+
+type AuditUnsealedRow struct {
+	EnterpriseID    uuid.UUID
+	Seq             int64
+	Subjects        []uuid.UUID
+	Salts           [][]byte
+	ActorLogin      string
+	SourceIp        string
+	UserAgent       string
+	OnBehalfLogin   string
+	ApprovedByLogin string
+}
+
+func (q *Queries) AuditUnsealed(ctx context.Context, lim int32) ([]AuditUnsealedRow, error) {
+	rows, err := q.db.Query(ctx, auditUnsealed, lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AuditUnsealedRow{}
+	for rows.Next() {
+		var i AuditUnsealedRow
+		if err := rows.Scan(
+			&i.EnterpriseID,
+			&i.Seq,
+			&i.Subjects,
+			&i.Salts,
+			&i.ActorLogin,
+			&i.SourceIp,
+			&i.UserAgent,
+			&i.OnBehalfLogin,
+			&i.ApprovedByLogin,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createAuditStream = `-- name: CreateAuditStream :one
 INSERT INTO audit_streams (id, enterprise_id, name, kind, url, secret, enabled, delivered_seq, created_by, created_at, updated_at,
   classes, signals_at)
@@ -369,15 +821,35 @@ func (q *Queries) DeleteAuditStream(ctx context.Context, arg DeleteAuditStreamPa
 	return result.RowsAffected(), nil
 }
 
+const disableAuditLake = `-- name: DisableAuditLake :execrows
+UPDATE audit_lakes SET enabled = false, updated_at = $1
+WHERE enterprise_id = $2 AND enabled
+`
+
+type DisableAuditLakeParams struct {
+	At           time.Time
+	EnterpriseID uuid.UUID
+}
+
+func (q *Queries) DisableAuditLake(ctx context.Context, arg DisableAuditLakeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, disableAuditLake, arg.At, arg.EnterpriseID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const exportAuditLog = `-- name: ExportAuditLog :many
 SELECT a.seq, a.at, a.event, a.operation, a.actor_id, a.actor_login, a.actor_kind, a.on_behalf_login, a.credential_id,
   a.resource, a.approval_id, a.approved_by_login, a.source_ip, a.user_agent, a.detail, a.hash, a.prev_hash, a.run,
-  coalesce(o.login, '')::text AS org_login
+  coalesce(o.login, '')::text AS org_login, a.pii_version, a.pii_shredded, a.pii_salts, a.pii_commits
 FROM audit_log a LEFT JOIN orgs o ON o.id = a.org_id
 WHERE a.enterprise_id = $1
   AND ($2::uuid IS NULL OR a.org_id = $2::uuid)
   AND ($3::text = '' OR lower(o.login) = lower($3::text))
-  AND ($4::text = '' OR lower(a.actor_login) = lower($4::text))
+  AND ($4::text = '' OR lower(a.actor_login) = lower($4::text)
+    OR a.pii_subjects[1] IN (SELECT p.id FROM principals p WHERE p.enterprise_id = $1
+                             AND lower(p.login) = lower($4::text)))
   AND ($5::text = '' OR a.event = $5::text
     OR (right($5::text, 1) = '.' AND starts_with(a.event, $5::text)))
   AND ($6::text = '' OR a.resource = $6::text)
@@ -423,6 +895,10 @@ type ExportAuditLogRow struct {
 	PrevHash        []byte
 	Run             string
 	OrgLogin        string
+	PiiVersion      int16
+	PiiShredded     int16
+	PiiSalts        [][]byte
+	PiiCommits      [][]byte
 }
 
 // As ListAuditLog, oldest first from from_seq.
@@ -467,6 +943,79 @@ func (q *Queries) ExportAuditLog(ctx context.Context, arg ExportAuditLogParams) 
 			&i.PrevHash,
 			&i.Run,
 			&i.OrgLogin,
+			&i.PiiVersion,
+			&i.PiiShredded,
+			&i.PiiSalts,
+			&i.PiiCommits,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getAuditLake = `-- name: GetAuditLake :many
+
+SELECT l.enabled, l.warehouse, l.region, l.endpoint, l.path_style, l.auth, l.access_key_id, l.role_arn, l.audience,
+  l.sts_endpoint, l.interval_minutes, l.generation, l.metadata_location, l.through_seq, l.last_error, l.last_attempt_at,
+  l.last_success_at, e.slug
+FROM audit_lakes l JOIN enterprises e ON e.id = l.enterprise_id WHERE l.enterprise_id = $1
+`
+
+type GetAuditLakeRow struct {
+	Enabled          bool
+	Warehouse        string
+	Region           string
+	Endpoint         string
+	PathStyle        bool
+	Auth             string
+	AccessKeyID      string
+	RoleArn          string
+	Audience         string
+	StsEndpoint      string
+	IntervalMinutes  int32
+	Generation       int32
+	MetadataLocation *string
+	ThroughSeq       int64
+	LastError        string
+	LastAttemptAt    *time.Time
+	LastSuccessAt    *time.Time
+	Slug             string
+}
+
+// ---- the Iceberg export (00521) ----
+func (q *Queries) GetAuditLake(ctx context.Context, enterpriseID uuid.UUID) ([]GetAuditLakeRow, error) {
+	rows, err := q.db.Query(ctx, getAuditLake, enterpriseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetAuditLakeRow{}
+	for rows.Next() {
+		var i GetAuditLakeRow
+		if err := rows.Scan(
+			&i.Enabled,
+			&i.Warehouse,
+			&i.Region,
+			&i.Endpoint,
+			&i.PathStyle,
+			&i.Auth,
+			&i.AccessKeyID,
+			&i.RoleArn,
+			&i.Audience,
+			&i.StsEndpoint,
+			&i.IntervalMinutes,
+			&i.Generation,
+			&i.MetadataLocation,
+			&i.ThroughSeq,
+			&i.LastError,
+			&i.LastAttemptAt,
+			&i.LastSuccessAt,
+			&i.Slug,
 		); err != nil {
 			return nil, err
 		}
@@ -529,12 +1078,14 @@ const listAuditLog = `-- name: ListAuditLog :many
 
 SELECT a.seq, a.at, a.event, a.operation, a.actor_id, a.actor_login, a.actor_kind, a.on_behalf_login, a.credential_id,
   a.resource, a.approval_id, a.approved_by_login, a.source_ip, a.user_agent, a.detail, a.hash, a.prev_hash, a.run,
-  coalesce(o.login, '')::text AS org_login
+  coalesce(o.login, '')::text AS org_login, a.pii_version, a.pii_shredded, a.pii_salts, a.pii_commits
 FROM audit_log a LEFT JOIN orgs o ON o.id = a.org_id
 WHERE a.enterprise_id = $1
   AND ($2::uuid IS NULL OR a.org_id = $2::uuid)
   AND ($3::text = '' OR lower(o.login) = lower($3::text))
-  AND ($4::text = '' OR lower(a.actor_login) = lower($4::text))
+  AND ($4::text = '' OR lower(a.actor_login) = lower($4::text)
+    OR a.pii_subjects[1] IN (SELECT p.id FROM principals p WHERE p.enterprise_id = $1
+                             AND lower(p.login) = lower($4::text)))
   AND ($5::text = '' OR a.event = $5::text
     OR (right($5::text, 1) = '.' AND starts_with(a.event, $5::text)))
   AND ($6::text = '' OR a.resource = $6::text)
@@ -580,6 +1131,10 @@ type ListAuditLogRow struct {
 	PrevHash        []byte
 	Run             string
 	OrgLogin        string
+	PiiVersion      int16
+	PiiShredded     int16
+	PiiSalts        [][]byte
+	PiiCommits      [][]byte
 }
 
 // The audit log, under RLS (the tenant's records), newest first.
@@ -626,6 +1181,72 @@ func (q *Queries) ListAuditLog(ctx context.Context, arg ListAuditLogParams) ([]L
 			&i.PrevHash,
 			&i.Run,
 			&i.OrgLogin,
+			&i.PiiVersion,
+			&i.PiiShredded,
+			&i.PiiSalts,
+			&i.PiiCommits,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAuditShreds = `-- name: ListAuditShreds :many
+SELECT s.id, s.subject_id, s.reason, s.reference, coalesce(p.login, '')::text AS requested_by, s.operator, s.at, s.keys,
+  s.envelopes, s.unsealed, s.redacted, s.seq
+FROM audit_shreds s LEFT JOIN principals p ON p.id = s.requested_by
+WHERE s.enterprise_id = $1
+ORDER BY s.at DESC, s.id
+LIMIT $2
+`
+
+type ListAuditShredsParams struct {
+	EnterpriseID uuid.UUID
+	Lim          int32
+}
+
+type ListAuditShredsRow struct {
+	ID          uuid.UUID
+	SubjectID   uuid.UUID
+	Reason      string
+	Reference   string
+	RequestedBy string
+	Operator    string
+	At          time.Time
+	Keys        int64
+	Envelopes   int64
+	Unsealed    int64
+	Redacted    int64
+	Seq         int64
+}
+
+func (q *Queries) ListAuditShreds(ctx context.Context, arg ListAuditShredsParams) ([]ListAuditShredsRow, error) {
+	rows, err := q.db.Query(ctx, listAuditShreds, arg.EnterpriseID, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAuditShredsRow{}
+	for rows.Next() {
+		var i ListAuditShredsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SubjectID,
+			&i.Reason,
+			&i.Reference,
+			&i.RequestedBy,
+			&i.Operator,
+			&i.At,
+			&i.Keys,
+			&i.Envelopes,
+			&i.Unsealed,
+			&i.Redacted,
+			&i.Seq,
 		); err != nil {
 			return nil, err
 		}
@@ -818,6 +1439,62 @@ func (q *Queries) RecordAuditAnchor(ctx context.Context, arg RecordAuditAnchorPa
 	return ok, err
 }
 
+const setAuditLake = `-- name: SetAuditLake :exec
+INSERT INTO audit_lakes AS l (enterprise_id, enabled, warehouse, region, endpoint, path_style, auth, access_key_id, secret,
+  role_arn, audience, sts_endpoint, interval_minutes, created_by, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5,
+  $6, $7, $8, $9, $10, $11,
+  $12, $13, hagane_current_principal(), $14, $14)
+ON CONFLICT (enterprise_id) DO UPDATE SET enabled = EXCLUDED.enabled, warehouse = EXCLUDED.warehouse,
+  region = EXCLUDED.region, endpoint = EXCLUDED.endpoint, path_style = EXCLUDED.path_style, auth = EXCLUDED.auth,
+  access_key_id = EXCLUDED.access_key_id, secret = CASE WHEN EXCLUDED.secret = '' THEN l.secret ELSE EXCLUDED.secret END,
+  role_arn = EXCLUDED.role_arn, audience = EXCLUDED.audience, sts_endpoint = EXCLUDED.sts_endpoint,
+  interval_minutes = EXCLUDED.interval_minutes,
+  generation = CASE WHEN l.warehouse <> EXCLUDED.warehouse THEN l.generation + 1 ELSE l.generation END,
+  metadata_location = CASE WHEN l.warehouse <> EXCLUDED.warehouse THEN NULL ELSE l.metadata_location END,
+  through_seq = CASE WHEN l.warehouse <> EXCLUDED.warehouse THEN 0 ELSE l.through_seq END,
+  last_error = '', last_attempt_at = NULL, updated_at = EXCLUDED.updated_at
+`
+
+type SetAuditLakeParams struct {
+	EnterpriseID    uuid.UUID
+	Enabled         bool
+	Warehouse       string
+	Region          string
+	Endpoint        string
+	PathStyle       bool
+	Auth            string
+	AccessKeyID     string
+	Secret          string
+	RoleArn         string
+	Audience        string
+	StsEndpoint     string
+	IntervalMinutes int32
+	At              time.Time
+}
+
+// A new warehouse is a new table: the next generation, from the start.
+// An empty secret keeps the one set.
+func (q *Queries) SetAuditLake(ctx context.Context, arg SetAuditLakeParams) error {
+	_, err := q.db.Exec(ctx, setAuditLake,
+		arg.EnterpriseID,
+		arg.Enabled,
+		arg.Warehouse,
+		arg.Region,
+		arg.Endpoint,
+		arg.PathStyle,
+		arg.Auth,
+		arg.AccessKeyID,
+		arg.Secret,
+		arg.RoleArn,
+		arg.Audience,
+		arg.StsEndpoint,
+		arg.IntervalMinutes,
+		arg.At,
+	)
+	return err
+}
+
 const setAuditRetention = `-- name: SetAuditRetention :one
 SELECT hagane_set_audit_retention($1::uuid, $2::int)::boolean AS ok
 `
@@ -832,6 +1509,60 @@ func (q *Queries) SetAuditRetention(ctx context.Context, arg SetAuditRetentionPa
 	var ok bool
 	err := row.Scan(&ok)
 	return ok, err
+}
+
+const shredAuditSubject = `-- name: ShredAuditSubject :one
+SELECT status::text AS status, coalesce(shred_id, '00000000-0000-0000-0000-000000000000')::uuid AS shred_id,
+  keys::bigint AS keys, envelopes::bigint AS envelopes, unsealed::bigint AS unsealed, redacted::bigint AS redacted,
+  seq::bigint AS seq
+FROM hagane_audit_shred($1::uuid, $2::uuid, $3::text,
+  $4::text, $5::text, $6::text, $7::text,
+  $8::timestamptz)
+`
+
+type ShredAuditSubjectParams struct {
+	EnterpriseID uuid.UUID
+	Subject      uuid.UUID
+	Reason       string
+	Reference    string
+	Operator     string
+	SourceIp     string
+	UserAgent    string
+	At           time.Time
+}
+
+type ShredAuditSubjectRow struct {
+	Status    string
+	ShredID   uuid.UUID
+	Keys      int64
+	Envelopes int64
+	Unsealed  int64
+	Redacted  int64
+	Seq       int64
+}
+
+func (q *Queries) ShredAuditSubject(ctx context.Context, arg ShredAuditSubjectParams) (ShredAuditSubjectRow, error) {
+	row := q.db.QueryRow(ctx, shredAuditSubject,
+		arg.EnterpriseID,
+		arg.Subject,
+		arg.Reason,
+		arg.Reference,
+		arg.Operator,
+		arg.SourceIp,
+		arg.UserAgent,
+		arg.At,
+	)
+	var i ShredAuditSubjectRow
+	err := row.Scan(
+		&i.Status,
+		&i.ShredID,
+		&i.Keys,
+		&i.Envelopes,
+		&i.Unsealed,
+		&i.Redacted,
+		&i.Seq,
+	)
+	return i, err
 }
 
 const streamSignalNames = `-- name: StreamSignalNames :many

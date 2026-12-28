@@ -480,6 +480,45 @@ func (e AttestationKeySource) Valid() bool {
 	}
 }
 
+// Defines values for AuditEventShredded.
+const (
+	Actor    AuditEventShredded = "actor"
+	Approver AuditEventShredded = "approver"
+	OnBehalf AuditEventShredded = "on_behalf"
+)
+
+// Valid indicates whether the value is a known member of the AuditEventShredded enum.
+func (e AuditEventShredded) Valid() bool {
+	switch e {
+	case Actor:
+		return true
+	case Approver:
+		return true
+	case OnBehalf:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AuditLakeAuth.
+const (
+	Static      AuditLakeAuth = "static"
+	WebIdentity AuditLakeAuth = "web_identity"
+)
+
+// Valid indicates whether the value is a known member of the AuditLakeAuth enum.
+func (e AuditLakeAuth) Valid() bool {
+	switch e {
+	case Static:
+		return true
+	case WebIdentity:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AuditStreamClass.
 const (
 	ArchiveDownload       AuditStreamClass = "archive.download"
@@ -8039,16 +8078,74 @@ type AuditEvent struct {
 	Run *string `json:"run,omitempty"`
 
 	// Seq The record's place in its enterprise's hash chain, from 1.
-	Seq       int64  `json:"seq"`
-	SourceIp  string `json:"source_ip"`
-	UserAgent string `json:"user_agent"`
+	Seq int64 `json:"seq"`
+
+	// Shredded The roles whose person's audit trail was crypto-shredded
+	// (shredAuditSubject): their login, and for the actor the address and
+	// user agent, are empty and can't be read again. The hash still
+	// verifies.
+	Shredded  *[]AuditEventShredded `json:"shredded,omitempty"`
+	SourceIp  string                `json:"source_ip"`
+	UserAgent string                `json:"user_agent"`
 }
+
+// AuditEventShredded defines model for AuditEvent.Shredded.
+type AuditEventShredded string
 
 // AuditEventPage defines model for AuditEventPage.
 type AuditEventPage struct {
 	Items      []AuditEvent `json:"items"`
 	NextCursor *string      `json:"next_cursor"`
 }
+
+// AuditLake defines model for AuditLake.
+type AuditLake struct {
+	AccessKeyId string `json:"access_key_id"`
+	Audience    string `json:"audience"`
+
+	// Auth static: an access key and its secret. web_identity: Hagane signs a
+	// token with its Actions OIDC issuer (sub enterprise:<slug>:audit-lake,
+	// aud audience) and exchanges it with AssumeRoleWithWebIdentity at
+	// sts_endpoint for role_arn; the role's trust policy pins sub and aud.
+	Auth    AuditLakeAuth `json:"auth"`
+	Enabled bool          `json:"enabled"`
+
+	// Endpoint An S3-compatible endpoint (MinIO, Garage); empty for AWS.
+	Endpoint string `json:"endpoint"`
+
+	// IntervalMinutes How often a snapshot is committed; sooner when 10,000 records are waiting.
+	IntervalMinutes int        `json:"interval_minutes"`
+	LastAttemptAt   *time.Time `json:"last_attempt_at"`
+	LastError       string     `json:"last_error"`
+	LastSuccessAt   *time.Time `json:"last_success_at"`
+
+	// MetadataLocation The current metadata file.
+	MetadataLocation *string `json:"metadata_location"`
+	PathStyle        bool    `json:"path_style"`
+	Region           string  `json:"region"`
+	RoleArn          string  `json:"role_arn"`
+
+	// StsEndpoint Where to exchange the token; empty for AWS STS.
+	StsEndpoint string `json:"sts_endpoint"`
+
+	// Subject The sub of the tokens Hagane signs for web_identity, for the trust policy.
+	Subject string `json:"subject"`
+
+	// TableLocation The table, for a reader: DuckDB's iceberg_scan, Spark, Trino's register_table.
+	TableLocation string `json:"table_location"`
+
+	// ThroughSeq Records through this seq are in the table.
+	ThroughSeq int64 `json:"through_seq"`
+
+	// Warehouse s3://bucket/prefix: the table is warehouse/audit_events.
+	Warehouse string `json:"warehouse"`
+}
+
+// AuditLakeAuth static: an access key and its secret. web_identity: Hagane signs a
+// token with its Actions OIDC issuer (sub enterprise:<slug>:audit-lake,
+// aud audience) and exchanges it with AssumeRoleWithWebIdentity at
+// sts_endpoint for role_arn; the role's trust policy pins sub and aud.
+type AuditLakeAuth string
 
 // AuditSettings defines model for AuditSettings.
 type AuditSettings struct {
@@ -8063,6 +8160,45 @@ type AuditSettings struct {
 
 	// RetentionDays Records older than this are removed, once anchored and delivered to every enabled stream. Null keeps them.
 	RetentionDays *int `json:"retention_days"`
+}
+
+// AuditShred defines model for AuditShred.
+type AuditShred struct {
+	At time.Time `json:"at"`
+
+	// Envelopes Sealed roles deleted with them.
+	Envelopes int64              `json:"envelopes"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// Keys Keys destroyed.
+	Keys int64 `json:"keys"`
+
+	// Operator The operator who ran hagane audit shred, or a restore that replayed the shred.
+	Operator string `json:"operator"`
+	Reason   string `json:"reason"`
+
+	// Records Records whose roles were blanked before they were sealed.
+	Records int64 `json:"records"`
+
+	// Redacted Records written before crypto-shredding existed, redacted.
+	Redacted int64 `json:"redacted"`
+
+	// Reference The erasure request's reference, if one was given.
+	Reference string `json:"reference"`
+
+	// RequestedBy Who shredded it, or empty for the operator.
+	RequestedBy string `json:"requested_by"`
+
+	// Seq The audit.subject.shredded record's seq.
+	Seq int64 `json:"seq"`
+
+	// SubjectId Whose audit trail was shredded.
+	SubjectId openapi_types.UUID `json:"subject_id"`
+}
+
+// AuditShredPage defines model for AuditShredPage.
+type AuditShredPage struct {
+	Items []AuditShred `json:"items"`
 }
 
 // AuditStream defines model for AuditStream.
@@ -9299,6 +9435,17 @@ type CreateAttestation struct {
 
 	// SubjectName A name for what it's about: a file's name, or an image's reference.
 	SubjectName string `json:"subject_name"`
+}
+
+// CreateAuditShred defines model for CreateAuditShred.
+type CreateAuditShred struct {
+	Reason string `json:"reason"`
+
+	// Reference The erasure request's reference, such as a ticket.
+	Reference *string `json:"reference,omitempty"`
+
+	// Subject A user's login, or a principal's id.
+	Subject string `json:"subject"`
 }
 
 // CreateAuditStream defines model for CreateAuditStream.
@@ -17058,6 +17205,31 @@ type SetAgentTaskBudget struct {
 	MonthlyCost *int64 `json:"monthly_cost,omitempty"`
 }
 
+// SetAuditLake defines model for SetAuditLake.
+type SetAuditLake struct {
+	AccessKeyId *string `json:"access_key_id,omitempty"`
+	Audience    *string `json:"audience,omitempty"`
+
+	// Auth static: an access key and its secret. web_identity: Hagane signs a
+	// token with its Actions OIDC issuer (sub enterprise:<slug>:audit-lake,
+	// aud audience) and exchanges it with AssumeRoleWithWebIdentity at
+	// sts_endpoint for role_arn; the role's trust policy pins sub and aud.
+	Auth    AuditLakeAuth `json:"auth"`
+	Enabled *bool         `json:"enabled,omitempty"`
+
+	// Endpoint Empty for AWS. http only when the operator allows private addresses.
+	Endpoint        *string `json:"endpoint,omitempty"`
+	IntervalMinutes *int    `json:"interval_minutes,omitempty"`
+	PathStyle       *bool   `json:"path_style,omitempty"`
+	Region          *string `json:"region,omitempty"`
+	RoleArn         *string `json:"role_arn,omitempty"`
+
+	// SecretAccessKey For static. Sealed in the secret store, never shown again; omit to keep the one set.
+	SecretAccessKey *string `json:"secret_access_key,omitempty"`
+	StsEndpoint     *string `json:"sts_endpoint,omitempty"`
+	Warehouse       string  `json:"warehouse"`
+}
+
 // SetCollaborator defines model for SetCollaborator.
 type SetCollaborator struct {
 	// Role A repo role, built-in (read, write, maintain, admin) or the enterprise's own. You can give only a role whose permissions you hold.
@@ -22539,8 +22711,14 @@ type MarkConversationReadJSONRequestBody = ChatReadMarker
 // CreateAgentIssuerJSONRequestBody defines body for CreateAgentIssuer for application/json ContentType.
 type CreateAgentIssuerJSONRequestBody = CreateAgentIssuer
 
+// UpdateAuditLakeJSONRequestBody defines body for UpdateAuditLake for application/json ContentType.
+type UpdateAuditLakeJSONRequestBody = SetAuditLake
+
 // UpdateAuditSettingsJSONRequestBody defines body for UpdateAuditSettings for application/json ContentType.
 type UpdateAuditSettingsJSONRequestBody = UpdateAuditSettings
+
+// ShredAuditSubjectJSONRequestBody defines body for ShredAuditSubject for application/json ContentType.
+type ShredAuditSubjectJSONRequestBody = CreateAuditShred
 
 // CreateAuditStreamJSONRequestBody defines body for CreateAuditStream for application/json ContentType.
 type CreateAuditStreamJSONRequestBody = CreateAuditStream
@@ -23976,6 +24154,48 @@ type ClientInterface interface {
 	// Corresponds with GET /enterprises/{enterprise}/audit-log/export (the `ExportEnterpriseAuditLog` operationId).
 	ExportEnterpriseAuditLog(ctx context.Context, enterprise EnterpriseParam, params *ExportEnterpriseAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DeleteAuditLake Stop exporting the audit log to the bucket
+	//
+	// The table stays in the bucket; Hagane stops writing it.
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/audit-log/lake (the `DeleteAuditLake` operationId).
+	DeleteAuditLake(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetAuditLake Get the audit log's Iceberg export
+	//
+	// Corresponds with GET /enterprises/{enterprise}/audit-log/lake (the `GetAuditLake` operationId).
+	GetAuditLake(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateAuditLakeWithBody Export the audit log as an Iceberg table to the enterprise's bucket
+	//
+	// Every few minutes Hagane appends the records since the last snapshot to
+	// the Apache Iceberg table audit_events under warehouse (Parquet,
+	// partitioned by day and enterprise), exactly once, so a warehouse or SIEM
+	// reads it in place. Each row carries the chain's hash and canonical
+	// text. A crypto-shred rewrites the rows that name the person, so the
+	// exporter needs delete on the table's prefix. Changing warehouse starts
+	// a new table.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/audit-log/lake (the `UpdateAuditLake` operationId).
+	UpdateAuditLakeWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateAuditLake Export the audit log as an Iceberg table to the enterprise's bucket
+	//
+	// Every few minutes Hagane appends the records since the last snapshot to
+	// the Apache Iceberg table audit_events under warehouse (Parquet,
+	// partitioned by day and enterprise), exactly once, so a warehouse or SIEM
+	// reads it in place. Each row carries the chain's hash and canonical
+	// text. A crypto-shred rewrites the rows that name the person, so the
+	// exporter needs delete on the table's prefix. Changing warehouse starts
+	// a new table.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/audit-log/lake (the `UpdateAuditLake` operationId).
+	UpdateAuditLake(ctx context.Context, enterprise EnterpriseParam, body UpdateAuditLakeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetAuditSettings Get the audit log's retention and status
 	//
 	// Corresponds with GET /enterprises/{enterprise}/audit-log/settings (the `GetAuditSettings` operationId).
@@ -24002,6 +24222,41 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /enterprises/{enterprise}/audit-log/settings (the `UpdateAuditSettings` operationId).
 	UpdateAuditSettings(ctx context.Context, enterprise EnterpriseParam, body UpdateAuditSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListAuditShreds List the audit trails shredded
+	//
+	// Corresponds with GET /enterprises/{enterprise}/audit-log/shreds (the `ListAuditShreds` operationId).
+	ListAuditShreds(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ShredAuditSubjectWithBody Crypto-shred a person's audit trail
+	//
+	// For an erasure request. The person's keys are destroyed, so their
+	// login, address and user agent in every audit record can't be read
+	// again, in Hagane, in streams not yet delivered, in exports and Iceberg
+	// tables, or after a restore. The records stay and the hash chain still
+	// verifies. Refused with 409 legal_hold while a legal hold covers them:
+	// on the enterprise, on the user, or on an org or repo their records are
+	// about. Audited as audit.subject.shredded, with the reason.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/audit-log/shreds (the `ShredAuditSubject` operationId).
+	ShredAuditSubjectWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ShredAuditSubject Crypto-shred a person's audit trail
+	//
+	// For an erasure request. The person's keys are destroyed, so their
+	// login, address and user agent in every audit record can't be read
+	// again, in Hagane, in streams not yet delivered, in exports and Iceberg
+	// tables, or after a restore. The records stay and the hash chain still
+	// verifies. Refused with 409 legal_hold while a legal hold covers them:
+	// on the enterprise, on the user, or on an org or repo their records are
+	// about. Audited as audit.subject.shredded, with the reason.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/audit-log/shreds (the `ShredAuditSubject` operationId).
+	ShredAuditSubject(ctx context.Context, enterprise EnterpriseParam, body ShredAuditSubjectJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListAuditStreams List the audit log's streams
 	//
@@ -34490,6 +34745,88 @@ func (c *Client) ExportEnterpriseAuditLog(ctx context.Context, enterprise Enterp
 	return c.Client.Do(req)
 }
 
+// DeleteAuditLake Stop exporting the audit log to the bucket
+//
+// The table stays in the bucket; Hagane stops writing it.
+//
+// Corresponds with DELETE /enterprises/{enterprise}/audit-log/lake (the `DeleteAuditLake` operationId).
+func (c *Client) DeleteAuditLake(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteAuditLakeRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetAuditLake Get the audit log's Iceberg export
+//
+// Corresponds with GET /enterprises/{enterprise}/audit-log/lake (the `GetAuditLake` operationId).
+func (c *Client) GetAuditLake(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAuditLakeRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateAuditLakeWithBody Export the audit log as an Iceberg table to the enterprise's bucket
+//
+// Every few minutes Hagane appends the records since the last snapshot to
+// the Apache Iceberg table audit_events under warehouse (Parquet,
+// partitioned by day and enterprise), exactly once, so a warehouse or SIEM
+// reads it in place. Each row carries the chain's hash and canonical
+// text. A crypto-shred rewrites the rows that name the person, so the
+// exporter needs delete on the table's prefix. Changing warehouse starts
+// a new table.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/audit-log/lake (the `UpdateAuditLake` operationId).
+func (c *Client) UpdateAuditLakeWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateAuditLakeRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateAuditLake Export the audit log as an Iceberg table to the enterprise's bucket
+//
+// Every few minutes Hagane appends the records since the last snapshot to
+// the Apache Iceberg table audit_events under warehouse (Parquet,
+// partitioned by day and enterprise), exactly once, so a warehouse or SIEM
+// reads it in place. Each row carries the chain's hash and canonical
+// text. A crypto-shred rewrites the rows that name the person, so the
+// exporter needs delete on the table's prefix. Changing warehouse starts
+// a new table.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/audit-log/lake (the `UpdateAuditLake` operationId).
+func (c *Client) UpdateAuditLake(ctx context.Context, enterprise EnterpriseParam, body UpdateAuditLakeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateAuditLakeRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetAuditSettings Get the audit log's retention and status
 //
 // Corresponds with GET /enterprises/{enterprise}/audit-log/settings (the `GetAuditSettings` operationId).
@@ -34537,6 +34874,71 @@ func (c *Client) UpdateAuditSettingsWithBody(ctx context.Context, enterprise Ent
 // Corresponds with PUT /enterprises/{enterprise}/audit-log/settings (the `UpdateAuditSettings` operationId).
 func (c *Client) UpdateAuditSettings(ctx context.Context, enterprise EnterpriseParam, body UpdateAuditSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateAuditSettingsRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListAuditShreds List the audit trails shredded
+//
+// Corresponds with GET /enterprises/{enterprise}/audit-log/shreds (the `ListAuditShreds` operationId).
+func (c *Client) ListAuditShreds(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListAuditShredsRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ShredAuditSubjectWithBody Crypto-shred a person's audit trail
+//
+// For an erasure request. The person's keys are destroyed, so their
+// login, address and user agent in every audit record can't be read
+// again, in Hagane, in streams not yet delivered, in exports and Iceberg
+// tables, or after a restore. The records stay and the hash chain still
+// verifies. Refused with 409 legal_hold while a legal hold covers them:
+// on the enterprise, on the user, or on an org or repo their records are
+// about. Audited as audit.subject.shredded, with the reason.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/audit-log/shreds (the `ShredAuditSubject` operationId).
+func (c *Client) ShredAuditSubjectWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewShredAuditSubjectRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ShredAuditSubject Crypto-shred a person's audit trail
+//
+// For an erasure request. The person's keys are destroyed, so their
+// login, address and user agent in every audit record can't be read
+// again, in Hagane, in streams not yet delivered, in exports and Iceberg
+// tables, or after a restore. The records stay and the hash chain still
+// verifies. Refused with 409 legal_hold while a legal hold covers them:
+// on the enterprise, on the user, or on an org or repo their records are
+// about. Audited as audit.subject.shredded, with the reason.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/audit-log/shreds (the `ShredAuditSubject` operationId).
+func (c *Client) ShredAuditSubject(ctx context.Context, enterprise EnterpriseParam, body ShredAuditSubjectJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewShredAuditSubjectRequest(c.Server, enterprise, body)
 	if err != nil {
 		return nil, err
 	}
@@ -56625,6 +57027,121 @@ func NewExportEnterpriseAuditLogRequest(server string, enterprise EnterprisePara
 	return req, nil
 }
 
+// NewDeleteAuditLakeRequest constructs an http.Request for the DeleteAuditLake method
+func NewDeleteAuditLakeRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/audit-log/lake"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetAuditLakeRequest constructs an http.Request for the GetAuditLake method
+func NewGetAuditLakeRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/audit-log/lake"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateAuditLakeRequest calls the generic UpdateAuditLake builder with application/json body
+func NewUpdateAuditLakeRequest(server string, enterprise EnterpriseParam, body UpdateAuditLakeJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateAuditLakeRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewUpdateAuditLakeRequestWithBody constructs an http.Request for the UpdateAuditLake method, with any body, and a specified content type
+func NewUpdateAuditLakeRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/audit-log/lake"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetAuditSettingsRequest constructs an http.Request for the GetAuditSettings method
 func NewGetAuditSettingsRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
 	var err error
@@ -56697,6 +57214,87 @@ func NewUpdateAuditSettingsRequestWithBody(server string, enterprise EnterpriseP
 	}
 
 	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListAuditShredsRequest constructs an http.Request for the ListAuditShreds method
+func NewListAuditShredsRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/audit-log/shreds"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewShredAuditSubjectRequest calls the generic ShredAuditSubject builder with application/json body
+func NewShredAuditSubjectRequest(server string, enterprise EnterpriseParam, body ShredAuditSubjectJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewShredAuditSubjectRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewShredAuditSubjectRequestWithBody constructs an http.Request for the ShredAuditSubject method, with any body, and a specified content type
+func NewShredAuditSubjectRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/audit-log/shreds"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -103877,6 +104475,52 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /enterprises/{enterprise}/audit-log/export (the `ExportEnterpriseAuditLog` operationId).
 	ExportEnterpriseAuditLogWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ExportEnterpriseAuditLogParams, reqEditors ...RequestEditorFn) (*ExportEnterpriseAuditLogResponse, error)
 
+	// DeleteAuditLakeWithResponse Stop exporting the audit log to the bucket
+	//
+	// The table stays in the bucket; Hagane stops writing it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/audit-log/lake (the `DeleteAuditLake` operationId).
+	DeleteAuditLakeWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*DeleteAuditLakeResponse, error)
+
+	// GetAuditLakeWithResponse Get the audit log's Iceberg export
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/audit-log/lake (the `GetAuditLake` operationId).
+	GetAuditLakeWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetAuditLakeResponse, error)
+
+	// UpdateAuditLakeWithBodyWithResponse Export the audit log as an Iceberg table to the enterprise's bucket
+	//
+	// Every few minutes Hagane appends the records since the last snapshot to
+	// the Apache Iceberg table audit_events under warehouse (Parquet,
+	// partitioned by day and enterprise), exactly once, so a warehouse or SIEM
+	// reads it in place. Each row carries the chain's hash and canonical
+	// text. A crypto-shred rewrites the rows that name the person, so the
+	// exporter needs delete on the table's prefix. Changing warehouse starts
+	// a new table.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/audit-log/lake (the `UpdateAuditLake` operationId).
+	UpdateAuditLakeWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateAuditLakeResponse, error)
+
+	// UpdateAuditLakeWithResponse Export the audit log as an Iceberg table to the enterprise's bucket
+	//
+	// Every few minutes Hagane appends the records since the last snapshot to
+	// the Apache Iceberg table audit_events under warehouse (Parquet,
+	// partitioned by day and enterprise), exactly once, so a warehouse or SIEM
+	// reads it in place. Each row carries the chain's hash and canonical
+	// text. A crypto-shred rewrites the rows that name the person, so the
+	// exporter needs delete on the table's prefix. Changing warehouse starts
+	// a new table.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/audit-log/lake (the `UpdateAuditLake` operationId).
+	UpdateAuditLakeWithResponse(ctx context.Context, enterprise EnterpriseParam, body UpdateAuditLakeJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAuditLakeResponse, error)
+
 	// GetAuditSettingsWithResponse Get the audit log's retention and status
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -103905,6 +104549,43 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /enterprises/{enterprise}/audit-log/settings (the `UpdateAuditSettings` operationId).
 	UpdateAuditSettingsWithResponse(ctx context.Context, enterprise EnterpriseParam, body UpdateAuditSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAuditSettingsResponse, error)
+
+	// ListAuditShredsWithResponse List the audit trails shredded
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/audit-log/shreds (the `ListAuditShreds` operationId).
+	ListAuditShredsWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListAuditShredsResponse, error)
+
+	// ShredAuditSubjectWithBodyWithResponse Crypto-shred a person's audit trail
+	//
+	// For an erasure request. The person's keys are destroyed, so their
+	// login, address and user agent in every audit record can't be read
+	// again, in Hagane, in streams not yet delivered, in exports and Iceberg
+	// tables, or after a restore. The records stay and the hash chain still
+	// verifies. Refused with 409 legal_hold while a legal hold covers them:
+	// on the enterprise, on the user, or on an org or repo their records are
+	// about. Audited as audit.subject.shredded, with the reason.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/audit-log/shreds (the `ShredAuditSubject` operationId).
+	ShredAuditSubjectWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ShredAuditSubjectResponse, error)
+
+	// ShredAuditSubjectWithResponse Crypto-shred a person's audit trail
+	//
+	// For an erasure request. The person's keys are destroyed, so their
+	// login, address and user agent in every audit record can't be read
+	// again, in Hagane, in streams not yet delivered, in exports and Iceberg
+	// tables, or after a restore. The records stay and the hash chain still
+	// verifies. Refused with 409 legal_hold while a legal hold covers them:
+	// on the enterprise, on the user, or on an org or repo their records are
+	// about. Audited as audit.subject.shredded, with the reason.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/audit-log/shreds (the `ShredAuditSubject` operationId).
+	ShredAuditSubjectWithResponse(ctx context.Context, enterprise EnterpriseParam, body ShredAuditSubjectJSONRequestBody, reqEditors ...RequestEditorFn) (*ShredAuditSubjectResponse, error)
 
 	// ListAuditStreamsWithResponse List the audit log's streams
 	//
@@ -116651,6 +117332,178 @@ func (r ExportEnterpriseAuditLogResponse) ContentType() string {
 	return ""
 }
 
+type DeleteAuditLakeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteAuditLakeResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteAuditLakeResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteAuditLakeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteAuditLakeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteAuditLakeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteAuditLakeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetAuditLakeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AuditLake
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetAuditLakeResponse) GetJSON200() *AuditLake {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetAuditLakeResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetAuditLakeResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetAuditLakeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAuditLakeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAuditLakeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetAuditLakeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateAuditLakeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AuditLake
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateAuditLakeResponse) GetJSON200() *AuditLake {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateAuditLakeResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateAuditLakeResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r UpdateAuditLakeResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateAuditLakeResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateAuditLakeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateAuditLakeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateAuditLakeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateAuditLakeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetAuditSettingsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -116762,6 +117615,130 @@ func (r UpdateAuditSettingsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateAuditSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListAuditShredsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AuditShredPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListAuditShredsResponse) GetJSON200() *AuditShredPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListAuditShredsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListAuditShredsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListAuditShredsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListAuditShredsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListAuditShredsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListAuditShredsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ShredAuditSubjectResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *AuditShred
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r ShredAuditSubjectResponse) GetJSON201() *AuditShred {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ShredAuditSubjectResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ShredAuditSubjectResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ShredAuditSubjectResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ShredAuditSubjectResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ShredAuditSubjectResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ShredAuditSubjectResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ShredAuditSubjectResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ShredAuditSubjectResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -166162,6 +167139,76 @@ func (c *ClientWithResponses) ExportEnterpriseAuditLogWithResponse(ctx context.C
 	return ParseExportEnterpriseAuditLogResponse(rsp)
 }
 
+// DeleteAuditLakeWithResponse Stop exporting the audit log to the bucket
+//
+// The table stays in the bucket; Hagane stops writing it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /enterprises/{enterprise}/audit-log/lake (the `DeleteAuditLake` operationId).
+func (c *ClientWithResponses) DeleteAuditLakeWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*DeleteAuditLakeResponse, error) {
+	rsp, err := c.DeleteAuditLake(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteAuditLakeResponse(rsp)
+}
+
+// GetAuditLakeWithResponse Get the audit log's Iceberg export
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/audit-log/lake (the `GetAuditLake` operationId).
+func (c *ClientWithResponses) GetAuditLakeWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetAuditLakeResponse, error) {
+	rsp, err := c.GetAuditLake(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAuditLakeResponse(rsp)
+}
+
+// UpdateAuditLakeWithBodyWithResponse Export the audit log as an Iceberg table to the enterprise's bucket
+//
+// Every few minutes Hagane appends the records since the last snapshot to
+// the Apache Iceberg table audit_events under warehouse (Parquet,
+// partitioned by day and enterprise), exactly once, so a warehouse or SIEM
+// reads it in place. Each row carries the chain's hash and canonical
+// text. A crypto-shred rewrites the rows that name the person, so the
+// exporter needs delete on the table's prefix. Changing warehouse starts
+// a new table.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/audit-log/lake (the `UpdateAuditLake` operationId).
+func (c *ClientWithResponses) UpdateAuditLakeWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateAuditLakeResponse, error) {
+	rsp, err := c.UpdateAuditLakeWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateAuditLakeResponse(rsp)
+}
+
+// UpdateAuditLakeWithResponse Export the audit log as an Iceberg table to the enterprise's bucket
+//
+// Every few minutes Hagane appends the records since the last snapshot to
+// the Apache Iceberg table audit_events under warehouse (Parquet,
+// partitioned by day and enterprise), exactly once, so a warehouse or SIEM
+// reads it in place. Each row carries the chain's hash and canonical
+// text. A crypto-shred rewrites the rows that name the person, so the
+// exporter needs delete on the table's prefix. Changing warehouse starts
+// a new table.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/audit-log/lake (the `UpdateAuditLake` operationId).
+func (c *ClientWithResponses) UpdateAuditLakeWithResponse(ctx context.Context, enterprise EnterpriseParam, body UpdateAuditLakeJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAuditLakeResponse, error) {
+	rsp, err := c.UpdateAuditLake(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateAuditLakeResponse(rsp)
+}
+
 // GetAuditSettingsWithResponse Get the audit log's retention and status
 //
 // Returns a wrapper object for the known response body format(s).
@@ -166207,6 +167254,61 @@ func (c *ClientWithResponses) UpdateAuditSettingsWithResponse(ctx context.Contex
 		return nil, err
 	}
 	return ParseUpdateAuditSettingsResponse(rsp)
+}
+
+// ListAuditShredsWithResponse List the audit trails shredded
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/audit-log/shreds (the `ListAuditShreds` operationId).
+func (c *ClientWithResponses) ListAuditShredsWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListAuditShredsResponse, error) {
+	rsp, err := c.ListAuditShreds(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListAuditShredsResponse(rsp)
+}
+
+// ShredAuditSubjectWithBodyWithResponse Crypto-shred a person's audit trail
+//
+// For an erasure request. The person's keys are destroyed, so their
+// login, address and user agent in every audit record can't be read
+// again, in Hagane, in streams not yet delivered, in exports and Iceberg
+// tables, or after a restore. The records stay and the hash chain still
+// verifies. Refused with 409 legal_hold while a legal hold covers them:
+// on the enterprise, on the user, or on an org or repo their records are
+// about. Audited as audit.subject.shredded, with the reason.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/audit-log/shreds (the `ShredAuditSubject` operationId).
+func (c *ClientWithResponses) ShredAuditSubjectWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ShredAuditSubjectResponse, error) {
+	rsp, err := c.ShredAuditSubjectWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseShredAuditSubjectResponse(rsp)
+}
+
+// ShredAuditSubjectWithResponse Crypto-shred a person's audit trail
+//
+// For an erasure request. The person's keys are destroyed, so their
+// login, address and user agent in every audit record can't be read
+// again, in Hagane, in streams not yet delivered, in exports and Iceberg
+// tables, or after a restore. The records stay and the hash chain still
+// verifies. Refused with 409 legal_hold while a legal hold covers them:
+// on the enterprise, on the user, or on an org or repo their records are
+// about. Audited as audit.subject.shredded, with the reason.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/audit-log/shreds (the `ShredAuditSubject` operationId).
+func (c *ClientWithResponses) ShredAuditSubjectWithResponse(ctx context.Context, enterprise EnterpriseParam, body ShredAuditSubjectJSONRequestBody, reqEditors ...RequestEditorFn) (*ShredAuditSubjectResponse, error) {
+	rsp, err := c.ShredAuditSubject(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseShredAuditSubjectResponse(rsp)
 }
 
 // ListAuditStreamsWithResponse List the audit log's streams
@@ -184881,6 +185983,136 @@ func ParseExportEnterpriseAuditLogResponse(rsp *http.Response) (*ExportEnterpris
 	return response, nil
 }
 
+// ParseDeleteAuditLakeResponse parses an HTTP response from a DeleteAuditLakeWithResponse call
+func ParseDeleteAuditLakeResponse(rsp *http.Response) (*DeleteAuditLakeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteAuditLakeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetAuditLakeResponse parses an HTTP response from a GetAuditLakeWithResponse call
+func ParseGetAuditLakeResponse(rsp *http.Response) (*GetAuditLakeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAuditLakeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AuditLake
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateAuditLakeResponse parses an HTTP response from a UpdateAuditLakeWithResponse call
+func ParseUpdateAuditLakeResponse(rsp *http.Response) (*UpdateAuditLakeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateAuditLakeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AuditLake
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetAuditSettingsResponse parses an HTTP response from a GetAuditSettingsWithResponse call
 func ParseGetAuditSettingsResponse(rsp *http.Response) (*GetAuditSettingsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -184955,6 +186187,100 @@ func ParseUpdateAuditSettingsResponse(rsp *http.Response) (*UpdateAuditSettingsR
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListAuditShredsResponse parses an HTTP response from a ListAuditShredsWithResponse call
+func ParseListAuditShredsResponse(rsp *http.Response) (*ListAuditShredsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListAuditShredsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AuditShredPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseShredAuditSubjectResponse parses an HTTP response from a ShredAuditSubjectWithResponse call
+func ParseShredAuditSubjectResponse(rsp *http.Response) (*ShredAuditSubjectResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ShredAuditSubjectResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest AuditShred
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

@@ -358,6 +358,40 @@ type AuditChainStart struct {
 	Hash         []byte
 }
 
+type AuditLake struct {
+	EnterpriseID     uuid.UUID
+	Enabled          bool
+	Warehouse        string
+	Region           string
+	Endpoint         string
+	PathStyle        bool
+	Auth             string
+	AccessKeyID      string
+	Secret           string
+	RoleArn          string
+	Audience         string
+	StsEndpoint      string
+	IntervalMinutes  int32
+	Generation       int32
+	MetadataLocation *string
+	ThroughSeq       int64
+	LastError        string
+	LastAttemptAt    *time.Time
+	LastSuccessAt    *time.Time
+	CreatedBy        *uuid.UUID
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
+type AuditLakeRewrite struct {
+	EnterpriseID uuid.UUID
+	ShredID      uuid.UUID
+	SubjectID    uuid.UUID
+	Generation   int32
+	At           time.Time
+	DoneAt       *time.Time
+}
+
 type AuditLog struct {
 	ID              int64
 	EnterpriseID    uuid.UUID
@@ -382,6 +416,44 @@ type AuditLog struct {
 	PrevHash        []byte
 	Hash            []byte
 	Run             string
+	PiiVersion      int16
+	PiiSubjects     []uuid.UUID
+	PiiSalts        [][]byte
+	PiiCommits      [][]byte
+	PiiShredded     int16
+}
+
+type AuditPii struct {
+	EnterpriseID uuid.UUID
+	Seq          int64
+	Role         int16
+	SubjectID    uuid.UUID
+	KeyID        uuid.UUID
+	Sealed       []byte
+}
+
+type AuditRedaction struct {
+	EnterpriseID uuid.UUID
+	Seq          int64
+	ShredID      uuid.UUID
+	RestDigest   []byte
+}
+
+type AuditShred struct {
+	ID             uuid.UUID
+	EnterpriseID   uuid.UUID
+	SubjectID      uuid.UUID
+	Reason         string
+	Reference      string
+	RequestedBy    *uuid.UUID
+	Operator       string
+	At             time.Time
+	Keys           int64
+	Envelopes      int64
+	Unsealed       int64
+	Redacted       int64
+	RedactionsRoot []byte
+	Seq            int64
 }
 
 type AuditStream struct {
@@ -407,6 +479,16 @@ type AuditStream struct {
 	RetryAfter    *time.Time
 	FindingsAt    *time.Time
 	FindingsID    *uuid.UUID
+}
+
+type AuditSubjectKey struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	SubjectID    uuid.UUID
+	Wrapped      *string
+	CreatedAt    time.Time
+	ShreddedAt   *time.Time
+	ShredID      *uuid.UUID
 }
 
 type Autolink struct {

@@ -28,6 +28,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/attest"
+	"github.com/hyperspike/hagane/internal/auditlog"
 	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/cache"
 	"github.com/hyperspike/hagane/internal/egress"
@@ -98,6 +99,7 @@ type Server struct {
 	wag                 *wag.Verifier
 	seal                secrets.Sealer
 	keys                *kms.Keyring // enterprises' own keys; nil without
+	auditKeys           *auditlog.Keys // opens audit records' people; nil without a secret store
 	graph               Graph
 	// policies caches policy files read, by policy repo and commit, in
 	// this process: a parsed ruleset isn't stored elsewhere.
@@ -320,6 +322,9 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 	}
 	if s.seal == nil {
 		s.seal = secrets.None{}
+	}
+	if w := auditlog.SealerWrapper(s.seal); auditlog.CanSeal(w) {
+		s.auditKeys = auditlog.NewKeys(w)
 	}
 	return s
 }
