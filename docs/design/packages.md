@@ -233,7 +233,7 @@ steps:
 
 What each needs, and what it reuses unchanged: the tables, `hagane_pkg_publish`, `hagane_pkg_locate`, `hagane_pkg_versions`, `hagane_pkg_file`, `hagane_pkg_delete`, `hagane_pkg_deprecate`, `hagane_pkg_release`, `hagane_pkg_id`, `hagane_pkg_tags`; the Go side's `Server.Packages` (a case for the format), `pkgRepo` (who may do what on the package's repo, with the 404 and 403 answers), `pkgSpool` (a file to disk with every digest), `pkgStore` and `pkgUnstore` (the blob store), `publishPackage` (the record, audit and tags), `pkgAudit`, and the management API (`libraries.go`) and pages, whose `{format}` gains a value. A format's own code is its paths, its documents, and the names and versions it accepts.
 
-**PyPI** (an index per org, `{host}/api/packages/{org}/pypi/`):
+**PyPI** (an index per org, `{host}/api/packages/{org}/pypi/`; built, as [§5](#5-pypi) says):
 - Names normalized by PEP 503 (`[-_.]+` to `-`, lower case) into `name`. The name as uploaded is in the version's `metadata.name`.
 - Versions are PEP 440. Their order needs a PEP 440 comparison in Go. The table only keeps the text.
 - Upload is `twine upload`'s form `POST /legacy/` (`:action=file_upload`, `content`, `sha256_digest`, the core metadata fields). Each file is its own request, with `fresh` false: an sdist and wheels join one version. The form's `sha256_digest` and `md5_digest` are checked against the spooled file.
@@ -255,10 +255,93 @@ What each needs, and what it reuses unchanged: the tables, `hagane_pkg_publish`,
 | | What | Needs |
 |---|---|---|
 | **P1** | **Built** (00310). The core, npm, the API and pages | |
-| P2 | PyPI | P1 |
+| **P2** | **Built** (no migration: the core takes it as it is). PyPI, §5 | P1 |
 | P3 | Maven, with snapshots | P1 |
 | P4 | The upstream proxy, through `PackageUpstream` | P1 |
 | P5 | Export and import of packages; retention of staged versions and snapshots | P1 |
 | Later | npm provenance bundles, `on: registry_package` for these, the SBOM and the graph's reference tier reading published versions | |
 
 **Checked in P1**, in the Go tests that drive the protocol as npm does: a publish, the packument and the abbreviated one, the tarball and its sha512, dist-tags, deprecation, unpublishing a version and then the package, a version published again after its deletion refused; refused with no token, with a token without `packages:`, for a member without write, for another scope, for the same version again, for an agent's `latest`; a public repo's package fetched anonymously and a private one a 404 to an outsider; a repo's rename keeping its packages; a job's first publish linked to its repo. The real npm CLI (`npm publish`, `npm install`, `npm dist-tag`, `npm deprecate`, `npm unpublish`) is run against the test server when `npm` is on the `PATH`.
+
+## 5. PyPI
+
+*Built, 2026-12-27, on the core as P1 left it: it needed no migration.* An index per org, at `{host}/api/packages/{org}/pypi/`, which is Gitea's address too. Each project belongs to a repo, as every package does (§1).
+
+| Request | |
+|---|---|
+| `POST /` or `POST /legacy/` | twine's upload (the legacy API), one file a request |
+| `GET /simple/` | the org's projects that the caller may read |
+| `GET /simple/{name}/` | the project's page: every file of its released versions |
+| `GET /files/{name}/{filename}` | a file, a staged version's too, by whoever may read the project |
+| `GET /files/{name}/{wheel}.metadata` | the wheel's core metadata (PEP 658) |
+
+`GET /` redirects to `simple/`, and `simple/{name}` (no slash) and a name that isn't normalized redirect to the normalized page (301), as PEP 503 allows. pip normalizes before it asks, so it never meets the redirect.
+
+### Names and versions
+
+- **Names** must be PEP 508's (letters and digits, with `.`, `_` and `-` between them), at most 200 characters, and are kept normalized by PEP 503 (lower case, each run of `-_.` one `-`): `Foo_Bar`, `foo.bar` and `FOO--bar` are one project, `foo-bar`. The name as uploaded is `metadata.name`.
+- **Versions** are parsed by PEP 440's whole grammar, the permissive spellings included (`v1.0`, `1.0-RC1`, `1.0.c2`, `1.0-1`, `1.0-dev`), and kept in its normalized form (`1.0`, `1.0rc1`, `1.0rc2`, `1.0.post1`, `1.0.dev0`). Ordering is PEP 440's, done in Go (`comparePyVersions`): epochs, the release with trailing zeros ignored, then dev before pre before final before post.
+- **How far that goes**: local versions (`1.0+cpu`) are refused, as PyPI refuses them. Numbers are at most 2^63. `1.0` and `1.0.0` compare equal but are two versions here: PyPI refuses the second, and Hagane doesn't yet.
+- The file's own name must be the project and version the form says, read the way pip reads it: a wheel's is PEP 427's `{dist}-{version}(-{build})?-{python}-{abi}-{platform}.whl`, an sdist's `{name}-{version}.tar.gz` (or the old `.zip`). Eggs and other kinds are refused, as PyPI refuses them now. The form's `filetype` must agree.
+
+### Uploading
+
+twine sends a multipart form: `:action=file_upload`, `name`, `version`, `filetype`, `sha256_digest` (and `md5_digest`, sometimes `blake2_256_digest`), the core metadata fields, and the file as `content`.
+
+1. The caller is found from Basic auth's password (twine's `__token__`, or any username) or a bearer token. With none, it's a 401 that asks for Basic.
+2. The form is read as it streams, the file straight to disk through `pkgSpool`: at most 1 GiB of file (`maxPypiFile`) and 8 MiB of other fields.
+3. `sha256_digest` is required, and must be the file's sha256; `md5_digest` and `blake2_256_digest`, when given, the file's md5 and blake2b-256. Otherwise 400.
+4. A wheel must have exactly one top-level `.dist-info/METADATA`, of the same project and version, whose `Name` and `Version` are the form's. That METADATA (at most 4 MiB) is kept as a second file of the version, `{wheel}.metadata`, the address PEP 658 serves it at, with its own sha256. An sdist's core metadata isn't extracted: PEP 658 is for wheels, as pip uses it.
+5. The repo is found or the link made (below), and the caller checked against it, as for npm (§2, steps 6 and 7): the files go to the blob store, then one transaction records them with their audit record and events, and the blobs are deleted if it fails.
+
+**Several files a version.** `hagane_pkg_publish` with `fresh` false already does what PyPI needs, so the core is unchanged: the first file of a version makes it, with the form's metadata; each later one, an sdist or another platform's wheel, joins it. Every file stays immutable: a filename the package has, or had, is refused, whatever its bytes. Consequences, all as on PyPI:
+
+- The version's metadata is the first upload's. Later files' forms aren't compared with it. `requires_python` is the version's, so every file of it shows the same `data-requires-python` (warehouse keeps it on the release too).
+- Who uploaded each later file is in its `package.published` audit record; the version's provenance is its first file's.
+- What's spent is filenames. A deleted version's files can never be uploaded again, but the version can be made again with new ones (another build tag, or another wheel), as PyPI allows. pip's `--require-hashes` lockfiles pin a file's hash, so they still never meet two files under one name.
+
+Answers: a file that's there already is `409 File already exists`, which `twine upload --skip-existing` takes as "skip"; a deleted file's name is `400`, as PyPI answers; the quota, the link and an agent adding to a released version are `403`, as for npm. Success is `200 OK`, with a line saying so when it was staged.
+
+**Metadata** is the form's core metadata fields under their form names (`summary`, `requires_python`, `requires_dist`, `classifiers`, `project_urls`, `license_expression`, …), the repeating ones as lists. Two are moved so that the core reads them as it does for npm: the long `description` is kept as `readme`, and `description` holds `summary`, which the pages and `hagane_pkg_list` show as the one-line description. Digests, signatures (`gpg_signature`) and attestations (PEP 740) aren't kept.
+
+### The repo link
+
+On a project's first upload, as §1 says: the job's repo when the token is a job's; otherwise the first of these that names a repo of this org here: `Project-URL` labelled `Source`, `Source Code`, `Repository` or `Homepage` (labels compared as PEP 753 normalizes them), then `Home-page`. In `pyproject.toml` that's `[project.urls] Source = "https://hagane.example/acme/widgets"`. With none, the upload is a 400 saying what to set. The link then decides, whatever later metadata says.
+
+### The index
+
+- **Both forms, by `Accept`**: PEP 691 JSON (`application/vnd.pypi.simple.v1+json`), PEP 503 HTML as `application/vnd.pypi.simple.v1+html` when that's asked for, and `text/html` otherwise, `q` values weighed. pip asks for JSON first. API version `1.1` (PEP 700): files have `size` and `upload-time`, the project its `versions`.
+- **Each file** has its sha256 (`#sha256=` in HTML, `hashes` in JSON), `data-requires-python` / `requires-python` from the version, and for a wheel `data-dist-info-metadata` and `data-core-metadata` (`sha256=…`), or `core-metadata` and `dist-info-metadata` in JSON (PEP 714 names both). pip reads the metadata before it downloads a wheel (seen in the real-tool test below).
+- **URLs are relative** (`../../files/{name}/{filename}`), so the index works at whatever address it was reached by, a proxy's or a test server's, without a host to rewrite as npm's `replace-registry-host` does.
+- **Staged versions aren't listed** (§1), and their files are fetched by URL only.
+- **Yanks** (PEP 592) are `deprecated`: a yanked version's files carry `data-yanked="reason"` and `"yanked": "reason"` (`true` with none). pip then skips it unless it's pinned with `==`, and warns when it is. Yanking is `deprecateLibraryVersion` with the reason; an empty message un-yanks, so a yank through the API always has one. The upload protocol has no yank, as PyPI's hasn't.
+- Pages carry an `ETag` from the project's last change and the form, and answer `If-None-Match`; `Vary: Accept, Authorization`. A file's `ETag` is its sha256.
+- A download is a `registry.pull` signal with `format: pypi`; a `.metadata` fetch isn't.
+
+### Signing in, and visibility
+
+- **twine**: `TWINE_USERNAME=__token__`, `TWINE_PASSWORD=` a token with `packages:write`, `--repository-url https://hagane.example/api/packages/acme/pypi/`. uv: `uv publish --publish-url … --username __token__`.
+- **pip**: a public repo's projects need nothing. A private one's are a 404 to whoever may not read them, signed in or not, as everywhere here (§1). So pip must send its token up front: in the index's URL (`https://__token__:TOKEN@hagane.example/api/packages/acme/pypi/simple/`, which pip also sends to the files, on the same host) or `.netrc`. A keyring, which pip asks only after a 401, finds nothing to answer. Use `index-url`, not `extra-index-url`: with an extra index, pip takes the highest version from either, which is how dependency confusion works.
+- **Actions**: `permissions: {packages: write}`, and the job's token as the password:
+
+```yaml
+permissions: {contents: read, packages: write}
+steps:
+  - run: python -m build && twine upload --repository-url https://hagane.example/api/packages/acme/pypi/ dist/*
+    env: {TWINE_USERNAME: __token__, TWINE_PASSWORD: '${{ secrets.GITHUB_TOKEN }}'}
+```
+
+- **Agents**: an agent's upload is staged as npm's is (§1). Its later files join the staged version; adding a file to a released version is refused it. A person releases it with `releaseLibraryVersion`.
+
+### The API and pages
+
+The management API (§1) takes `pypi` as `{format}`, with the normalized name. `getLibrary`'s `install` is `pip install {name}`; a file's `url` is its `files/` address. A version's claims are the metadata's source URL (`repository`), `license`, `license_expression` and `requires_python`. A repo's Packages page lists its Python projects after its npm packages, with twine's and pip's lines; a project's page shows `pip install --index-url …`, the `pip.conf` line with a token, and `twine upload`, and calls deprecated versions yanked.
+
+### Not done
+
+- The upload API 2.0 (PEP 694), and attestations (PEP 740): twine and uv use the legacy API, which is what's served.
+- `1.0` and `1.0.0` as one version (above).
+- The upstream seam: a file that isn't here falls through to `PackageUpstream.File`, but a project's page doesn't yet call `Metadata`; P4 adds it, with the pages' rewriting.
+- The JSON API (`/pypi/{name}/json`) and XML-RPC search: pip uses neither; `pip search` is gone.
+
+**Checked**, in Go tests that drive the protocols (`TestPypi*`): an sdist and two wheels uploaded to one version; the page in JSON and HTML, with hashes, `requires-python`, the core metadata's hash and the API version, by `Accept` (pip's own header too), and its `ETag`; the files downloaded and hashed, a wheel's `.metadata` and none for an sdist; a yank showing on every file of the version and not on the next; `Foo_Bar`, `foo.bar` and `FOO--bar` as one project, uploads included; refused with no token, a token that isn't one, a token without `packages:write`, an outsider's, a reader's, a wrong sha256, md5 or blake2_256, no sha256, a form whose version isn't the file's, a wheel that isn't a zip, a local version, a version that isn't PEP 440's, no repo or another host's in the metadata, an egg, the same filename again (409) and a deleted one's (400); a public repo's project read anonymously and a private one's a 404 to anyone, an outsider and a member without the repo; the API's view and URLs; deleting a version; an agent's upload staged, its sdist joining it, its file fetched by URL, adding to a released version refused, and released by a person; a job's token linking a new project to its repo, and a reader job's refused; PEP 440's forms and order. **The real tools** (`TestPypiCLI`, skipped without `python3` and pip): the wheel and sdist are built by a script of python3's standard library; uploaded with `twine upload`, or `uv publish`, or where neither is on the `PATH` with twine's form from Go; and installed with `pip install --index-url … --no-deps` into a new venv, with `PIP_CONFIG_FILE=/dev/null` and a proxy that goes nowhere, so nothing reaches pypi.org: a pinned version, an upgrade by another spelling of the name, a yanked version skipped unless pinned, and nothing without the token.
