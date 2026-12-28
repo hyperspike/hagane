@@ -43,6 +43,8 @@ const (
 type pkgOptions struct {
 	quota    int64
 	upstream PackageUpstream
+	// snapshotBuilds is how many builds of a Maven SNAPSHOT are kept.
+	snapshotBuilds int
 }
 
 // PackageUpstream is the seam for the dependency proxy: reads of a package
@@ -71,6 +73,8 @@ func (s *Server) Packages() http.Handler {
 			http.NotFound(w, r)
 		case format == pkgNpm:
 			s.serveNpm(w, r, org, rest)
+		case format == pkgMaven:
+			s.serveMaven(w, r, org, rest)
 		default:
 			http.NotFound(w, r)
 		}

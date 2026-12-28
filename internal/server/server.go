@@ -209,6 +209,9 @@ type Options struct {
 	// PackageUpstream is where reads of packages that aren't here fall
 	// through to (the dependency proxy); nil for none.
 	PackageUpstream PackageUpstream
+	// MavenSnapshotBuilds is how many builds of a Maven SNAPSHOT are kept;
+	// DefaultMavenSnapshotBuilds when it's 0.
+	MavenSnapshotBuilds int
 	// Limiter is the rate limits RateLimit applies; without one, none.
 	Limiter *ratelimit.Limiter
 	// Results is the read-through cache; without it, everything is
@@ -274,7 +277,7 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 	if opts.Registry.Storage != nil {
 		s.registry = newRegistry(s, opts.Registry)
 	}
-	s.pkg = pkgOptions{quota: opts.PackageQuota, upstream: opts.PackageUpstream}
+	s.pkg = pkgOptions{quota: opts.PackageQuota, upstream: opts.PackageUpstream, snapshotBuilds: opts.MavenSnapshotBuilds}
 	if s.pkg.quota <= 0 {
 		s.pkg.quota = opts.Registry.Quota
 	}

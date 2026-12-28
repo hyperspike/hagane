@@ -1,11 +1,12 @@
 <script setup lang="ts">
-// A package of npm's: how to install it, its tags, and its versions with
-// their provenance. Staged versions (an agent's) wait for a person to
+// A package of npm's or Maven's: how to install it, its tags, and its
+// versions with their provenance. Staged versions (an agent's) wait for a person to
 // release them; with repo.packages.delete, a version can be unpublished.
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { api } from "@/api/client";
 import type { LibraryVersion } from "@/api/types";
+import CopyBlock from "@/components/CopyBlock.vue";
 import CopyLine from "@/components/CopyLine.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
@@ -39,6 +40,21 @@ const npmrc = computed(() => {
   const r = pkg.data?.registry ?? "";
   const scope = pkg.data?.name.split("/")[0] ?? "";
   return { scope: `${scope}:registry=${r}`, auth: `${r.replace(/^https?:/, "")}:_authToken=\${NODE_AUTH_TOKEN}` };
+});
+
+/** Maven's snippets: the dependency, Gradle's line, and the repository and its credentials. */
+const maven = computed(() => {
+  const r = pkg.data?.registry ?? "";
+  const [group, artifact] = (pkg.data?.name ?? ":").split(":");
+  const version = pkg.data?.latest || "VERSION";
+  const id = `hagane-${pkg.data?.owner.toLowerCase() ?? ""}`;
+  return {
+    dependency: `<dependency>\n  <groupId>${group}</groupId>\n  <artifactId>${artifact}</artifactId>\n  <version>${version}</version>\n</dependency>`,
+    gradle: `implementation("${group}:${artifact}:${version}")`,
+    repository: `<repository>\n  <id>${id}</id>\n  <url>${r}</url>\n</repository>`,
+    server: `<server>\n  <id>${id}</id>\n  <username>token</username>\n  <password>\${env.HAGANE_TOKEN}</password>\n</server>`,
+    gradleRepo: `repositories {\n  maven {\n    url = uri("${r}")\n    credentials { username = "token"; password = System.getenv("HAGANE_TOKEN") }\n  }\n}`,
+  };
 });
 
 const asking = ref<string | null>(null); // the version to unpublish
@@ -88,7 +104,26 @@ const size = (v: LibraryVersion) => v.files.reduce((n, f) => n + f.size, 0);
         <span v-if="pkg.data.latest" class="tag tag-outline mono">{{ pkg.data.latest }}</span>
       </div>
       <p v-if="pkg.data.description" class="secondary desc">{{ pkg.data.description }}</p>
-      <section class="box" aria-labelledby="install-h">
+      <section v-if="format === 'maven'" class="box" aria-labelledby="install-h">
+        <h2 id="install-h" class="box-header h">Install</h2>
+        <div class="pad">
+          <CopyBlock label="The dependency, in pom.xml" :text="maven.dependency" />
+          <CopyLine label="Or in Gradle" :text="maven.gradle" />
+          <p class="small secondary">
+            Add this organization's repository to the POM's <span class="mono">&lt;repositories&gt;</span> (and to
+            <span class="mono">&lt;distributionManagement&gt;</span> to deploy):
+          </p>
+          <CopyBlock label="The repository, in pom.xml" :text="maven.repository" />
+          <p class="small secondary">
+            For a private repository's packages, or to deploy, give it an <RouterLink :to="{ name: 'user-tokens' }">API token</RouterLink> with packages:read or
+            packages:write as the password, with any username, in <span class="mono">~/.m2/settings.xml</span>. In a workflow, use the job's token, with
+            <span class="mono">permissions: {packages: write}</span> to deploy.
+          </p>
+          <CopyBlock label="The server, in settings.xml" :text="maven.server" />
+          <CopyBlock label="Or Gradle's repository" :text="maven.gradleRepo" />
+        </div>
+      </section>
+      <section v-else class="box" aria-labelledby="install-h">
         <h2 id="install-h" class="box-header h">Install</h2>
         <div class="pad">
           <p class="small secondary">Point npm at this organization's registry for its scope, once, in <span class="mono">.npmrc</span>:</p>
@@ -133,7 +168,7 @@ const size = (v: LibraryVersion) => v.files.reduce((n, f) => n + f.size, 0);
               <template v-for="(c, k) in v.claims" :key="k"> <span class="mono">{{ k }}</span> {{ c }};</template>
             </p>
             <p v-for="f in v.files" :key="f.filename" class="small muted mono file">
-              <a :href="f.url" download>{{ f.filename }}</a> sha512 {{ f.sha512.slice(0, 16) }}…
+              <a :href="f.url" download>{{ f.filename }}</a> {{ format === "maven" ? `sha1 ${f.sha1}` : `sha512 ${f.sha512.slice(0, 16)}…` }}
             </p>
           </li>
           <li v-if="!versions.items.length" class="item muted">No versions.</li>
