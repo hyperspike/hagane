@@ -24,12 +24,17 @@ func (s *Server) GetGraphSBOM(ctx context.Context, req api.GetGraphSBOMRequestOb
 		return nil, invalid("format", "cyclonedx or spdx")
 	}
 	full := r.Owner + "/" + r.Name
+	hid, err := s.hidden(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var commit string
 	body, etag, same, err := graphRead(s, ctx, &p.Ref, "graph-sbom-"+string(format), p.IfNoneMatch, func(repo GraphRepo) ([]byte, error) {
 		d, err := s.graph.SBOM(ctx, repo, p.Ref)
 		if err != nil {
 			return nil, err
 		}
+		hideSBOM(hid, &d)
 		d.Repo, d.URL, d.Tool, commit = full, s.baseURL+"/"+full, toolVersion(), d.Commit
 		if format == api.GetGraphSBOMParamsFormatSpdx {
 			return sbom.SPDX(d)
@@ -95,6 +100,10 @@ func (s *Server) GetGraphVEX(ctx context.Context, req api.GetGraphVEXRequestObje
 		return nil, invalid("format", "cyclonedx or openvex")
 	}
 	full := r.Owner + "/" + r.Name
+	hid, err := s.hidden(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var commit string
 	body, etag, same, err := graphRead(s, ctx, &p.Ref, "graph-vex-"+string(format), p.IfNoneMatch, func(repo GraphRepo) ([]byte, error) {
 		d, err := s.graph.SBOM(ctx, repo, p.Ref)
@@ -104,6 +113,9 @@ func (s *Server) GetGraphVEX(ctx context.Context, req api.GetGraphVEXRequestObje
 		adv, err := s.graph.Advisories(ctx, repo, api.ListGraphAdvisoriesParams{Ref: p.Ref, Limit: vexMatches})
 		if err != nil {
 			return nil, err
+		}
+		if kept := hideSBOM(hid, &d); kept != nil {
+			adv.Matches = slices.DeleteFunc(slices.Clone(adv.Matches), func(m api.GraphAdvisoryMatch) bool { return !kept[m.Dependency] })
 		}
 		d.Repo, d.URL, d.Tool, commit = full, s.baseURL+"/"+full, toolVersion(), d.Commit
 		d.Vulns, d.Truncated = vexVulns(adv), adv.Truncated

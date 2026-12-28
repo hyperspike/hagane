@@ -3,6 +3,7 @@ package authz_test
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -150,10 +151,39 @@ func TestAgentHiddenGit(t *testing.T) {
 		t.Fatalf("the agent's run checks out before any pattern: %v %s", err, out)
 	}
 
+	// Git LFS downloads: the task token's over HTTPS, and the token an SSH
+	// login gives (git-lfs-authenticate), both taken while nothing is hidden.
+	var repoGitdb int64
+	_ = su.QueryRow(ctx, `SELECT gitdb_id FROM repos WHERE id = $1`, rid).Scan(&repoGitdb)
+	_, lfsHeader, _, err := st.srv.LFSLogin(ctx, kid, agentGitdb, repoGitdb, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lfsBatch := func(what string, auth func(*http.Request), want int) {
+		t.Helper()
+		r, _ := http.NewRequest(http.MethodPost, st.ts.URL+"/acme/gadgets.git/info/lfs/objects/batch",
+			strings.NewReader(`{"operation":"download","objects":[{"oid":"`+strings.Repeat("a", 64)+`","size":1}]}`))
+		auth(r)
+		res, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != want {
+			t.Errorf("%s: an LFS download's batch: %d, want %d", what, res.StatusCode, want)
+		}
+	}
+	taskLFS := func(r *http.Request) { r.SetBasicAuth("agent-bob", cl.JSON200.Token) }
+	sshLFS := func(r *http.Request) { r.Header.Set("Authorization", lfsHeader["Authorization"]) }
+	lfsBatch("the task token, nothing hidden", taskLFS, 200)
+	lfsBatch("the SSH login's token, nothing hidden", sshLFS, 200)
+
 	// The repo hides secret/.
 	if r, _ := alice.SetRepoAgentHiddenPathsWithResponse(ctx, "acme", "gadgets", client.SetAgentHiddenPaths{Patterns: []string{"secret/"}}); r.StatusCode() != 200 {
 		t.Fatalf("set: %d %s", r.StatusCode(), r.Body)
 	}
+	lfsBatch("the task token", taskLFS, http.StatusForbidden)
+	lfsBatch("the SSH login's token", sshLFS, http.StatusForbidden)
 	if _, out, err := clone(agentHTTPS); err == nil || !strings.Contains(out, "hides files from agents") {
 		t.Errorf("the agent cloned over HTTPS: %v %s", err, out)
 	}
@@ -165,8 +195,6 @@ func TestAgentHiddenGit(t *testing.T) {
 		agentGitdb, rid).Scan(&orgP, &repoP); err != nil || len(repoP) != 1 {
 		t.Fatalf("what gitdb's checks see: %v %v %v", orgP, repoP, err)
 	}
-	var repoGitdb int64
-	_ = su.QueryRow(ctx, `SELECT gitdb_id FROM repos WHERE id = $1`, rid).Scan(&repoGitdb)
 	if a, err := st.prov.Check(ctx, &authzv1.CheckRequest{PrincipalId: agentGitdb, RepositoryId: repoGitdb, Op: authzv1.Op_OP_READ, AuthMethod: "ssh_key", CredentialId: kid}); err != nil || a.Allow {
 		t.Errorf("Check of the agent's read: %v %v", a, err)
 	}

@@ -422,3 +422,18 @@ func SampleGraph(branch, commit string, at time.Time) FakeGraphData {
 		},
 	}
 }
+
+// NodeFiles is the file of each of keys among the branch's nodes.
+func (g *FakeGraph) NodeFiles(_ context.Context, repo GraphRepo, branch string, keys []string) (map[string]string, error) {
+	d, err := g.get(repo, branch)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, n := range d.Nodes {
+		if slices.Contains(keys, n.Key) {
+			out[n.Key] = n.File
+		}
+	}
+	return out, nil
+}

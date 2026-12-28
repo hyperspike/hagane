@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -209,6 +210,10 @@ func (s *Server) pullsAPI(ctx context.Context, sc scope, issues []db.Issue, lv m
 		}
 	}
 	canWrite := sc.p != nil && !sc.repo.Archived
+	hid, err := s.hiddenFor(ctx, sc.repo.ID)
+	if err != nil {
+		return nil, err
+	}
 	for n, i := range issues {
 		p := pulls[i.ID]
 		a := api.Pull{Number: i.Number, Issue: is[n], Head: api.PullBranch{Ref: p.HeadRef, Sha: p.HeadSha, CrossRepo: p.CrossRepo, Repo: headRepos[i.ID], ImportedRepo: p.ImportHeadRepo},
@@ -253,12 +258,19 @@ func (s *Server) pullsAPI(ctx context.Context, sc scope, issues []db.Issue, lv m
 			if a.Head.Sha != "" && a.Base.Sha != "" {
 				view, _, err := s.git.CompareView(ctx, sc.repo.key(), a.Base.Sha, a.Head.Sha, true, open)
 				if err == nil {
+					all := view.Files // the rules match every file
+					if hid != nil {
+						all = slices.Clone(all) // hideCompare filters in place
+					}
+					if err := s.hideCompare(ctx, hid, sc.repo.key(), a.Base.Sha, a.Head.Sha, &view); err != nil {
+						return nil, gitError(err)
+					}
 					a.MergeBaseSha, a.Commits, a.Behind = view.MergeBaseId, view.Ahead, view.Behind
 					a.ChangedFiles, a.Additions, a.Deletions = len(view.Files), view.Additions, view.Deletions
 					if open {
 						m := view.Mergeable.Mergeable
 						a.Mergeable, a.ConflictedPaths = &m, view.Mergeable.ConflictedPaths
-						if a.MergeBlockers, err = s.mergeBlockers(ctx, sc, i, p, a.Head.Sha, a.Base.Sha, a.Behind, view.Files); err != nil {
+						if a.MergeBlockers, err = s.mergeBlockers(ctx, sc, i, p, a.Head.Sha, a.Base.Sha, a.Behind, all); err != nil {
 							return nil, err
 						}
 					}

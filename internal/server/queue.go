@@ -532,13 +532,11 @@ func (s *Server) testBatch(ctx context.Context, key RepoKey, es []db.QueueStateR
 	return qs.QueueEnd(ctx, db.QueueEndParams{BatchID: batch, At: now})
 }
 
-// queueHidden says whether entry e, enqueued by an agent, would change a
-// path the repo hides from that agent, merged onto tip.
+// queueHidden says whether entry e, enqueued by an agent (its principal,
+// or an agent's run's job token, as the entry recorded), would change a
+// path the repo hides from agents, merged onto tip.
 func (s *Server) queueHidden(ctx context.Context, key RepoKey, e db.QueueStateRow, tip string) (bool, error) {
-	if e.EnqueuedBy == uuid.Nil {
-		return false, nil
-	}
-	row, err := s.store.Queries().QueueAgentHidden(ctx, db.QueueAgentHiddenParams{Repo: e.RepoID, Principal: e.EnqueuedBy})
+	row, err := s.store.Queries().QueueAgentHidden(ctx, e.EntryID)
 	if err != nil {
 		return false, err
 	}

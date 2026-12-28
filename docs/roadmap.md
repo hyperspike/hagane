@@ -147,7 +147,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Concurrency and budget limits per agent and org | M | Done (00162) |
 | A built-in reviewer agent | M | Built (00470, 00490, [reviewer agent](design/reviewer-agent.md)): a repo's review agent gets a task for each pull request when it's ready, and after new commits if the repo asks; `hagane-reviewer` runs it from a shipped `on: agent_task` workflow, on Claude (API, Bedrock, Vertex, Foundry) or OpenAI (and Azure OpenAI), through the runner's model gateway when it has one, and posts a comment review. Its image builds and carries its notices. Tested only against fakes. Actions secrets still never reach agent runs |
 | Outside agents with their own identity (workload authorization grants) | L | All four slices built (00187, 00188, 00191, 00192), with the SPA. Left: trying it against a real Managed Agents organization, which needs Anthropic's beta access ([WAG](design/wag.md#trying-it-with-claude-managed-agents)) |
-| Hiding chosen files from agents, in the API and MCP | M | Built (00460): [agent-hidden-files](design/agent-hidden-files.md) |
+| Hiding chosen files from agents, in the API and MCP | M | Built (00460, gaps closed in 00480 and 00481): [agent-hidden-files](design/agent-hidden-files.md) |
 | Allowlists of models and providers | S | Built (00450): an org's list of `provider/model` entries, narrowed per agent; a usage report naming another model ends the task; jobs get the list in `HAGANE_ALLOWED_MODELS` and their OIDC token, for agentgateway to enforce ([agent models](design/agent-models.md)). The agentgateway recipe is untried |
 
 ## Built, but not tried for real

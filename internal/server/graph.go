@@ -189,14 +189,14 @@ func (s *Server) GetGraphReport(ctx context.Context, req api.GetGraphReportReque
 	if p.Markdown {
 		op = "graph-report-markdown"
 	}
-	if err := graphHidden(hid, op, &struct{}{}); err != nil {
+	if err := graphHidden(hid, op, &struct{}{}, nil); err != nil {
 		return nil, err
 	}
 	rep, err := s.graph.Report(ctx, graphRepo(ctx, r), branch, p.Markdown)
 	if err != nil {
 		return nil, graphError(err, branch)
 	}
-	if err := graphHidden(hid, op, &rep); err != nil {
+	if err := graphHidden(hid, op, &rep, s.graphFiles(ctx, graphRepo(ctx, r), branch)); err != nil {
 		return nil, err
 	}
 	etag, same, err := graphETag("graph-report", rep, p.IfNoneMatch)
@@ -228,7 +228,7 @@ func (s *Server) GetGraphNode(ctx context.Context, req api.GetGraphNodeRequestOb
 	}
 	if hid, err := s.hidden(ctx); err != nil {
 		return nil, err
-	} else if err := graphHidden(hid, "graph-node", &d); err != nil {
+	} else if err := graphHidden(hid, "graph-node", &d, s.graphFiles(ctx, graphRepo(ctx, r), branch)); err != nil {
 		return nil, err
 	}
 	etag, same, err := graphETag("graph-node", d, p.IfNoneMatch)
@@ -277,7 +277,7 @@ func (s *Server) GetPullImpact(ctx context.Context, req api.GetPullImpactRequest
 	if err != nil {
 		return nil, graphError(err, in.Base)
 	}
-	if err := graphHidden(hid, "pull-impact", &im); err != nil {
+	if err := graphHidden(hid, "pull-impact", &im, s.graphFiles(ctx, graphRepo(ctx, sc.repo), in.Base)); err != nil {
 		return nil, err
 	}
 	etag, same, err := graphETag("pull-impact", im, req.Params.IfNoneMatch)

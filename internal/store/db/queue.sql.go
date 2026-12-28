@@ -13,7 +13,7 @@ import (
 )
 
 const activeQueueEntries = `-- name: ActiveQueueEntries :many
-SELECT id, pos, repo_id, issue_id, base_ref, head_sha, method, state, reason, batch_id, candidate_sha, enqueued_by, enqueued_at, updated_at FROM merge_queue_entries WHERE issue_id = ANY($1::uuid[]) AND state IN ('queued', 'batched')
+SELECT id, pos, repo_id, issue_id, base_ref, head_sha, method, state, reason, batch_id, candidate_sha, enqueued_by, enqueued_at, updated_at, enqueued_as_agent, enqueued_run FROM merge_queue_entries WHERE issue_id = ANY($1::uuid[]) AND state IN ('queued', 'batched')
 `
 
 func (q *Queries) ActiveQueueEntries(ctx context.Context, ids []uuid.UUID) ([]MergeQueueEntry, error) {
@@ -40,6 +40,8 @@ func (q *Queries) ActiveQueueEntries(ctx context.Context, ids []uuid.UUID) ([]Me
 			&i.EnqueuedBy,
 			&i.EnqueuedAt,
 			&i.UpdatedAt,
+			&i.EnqueuedAsAgent,
+			&i.EnqueuedRun,
 		); err != nil {
 			return nil, err
 		}
@@ -52,7 +54,7 @@ func (q *Queries) ActiveQueueEntries(ctx context.Context, ids []uuid.UUID) ([]Me
 }
 
 const activeQueueEntry = `-- name: ActiveQueueEntry :one
-SELECT id, pos, repo_id, issue_id, base_ref, head_sha, method, state, reason, batch_id, candidate_sha, enqueued_by, enqueued_at, updated_at FROM merge_queue_entries WHERE issue_id = $1 AND state IN ('queued', 'batched')
+SELECT id, pos, repo_id, issue_id, base_ref, head_sha, method, state, reason, batch_id, candidate_sha, enqueued_by, enqueued_at, updated_at, enqueued_as_agent, enqueued_run FROM merge_queue_entries WHERE issue_id = $1 AND state IN ('queued', 'batched')
 `
 
 func (q *Queries) ActiveQueueEntry(ctx context.Context, issueID uuid.UUID) (MergeQueueEntry, error) {
@@ -73,6 +75,8 @@ func (q *Queries) ActiveQueueEntry(ctx context.Context, issueID uuid.UUID) (Merg
 		&i.EnqueuedBy,
 		&i.EnqueuedAt,
 		&i.UpdatedAt,
+		&i.EnqueuedAsAgent,
+		&i.EnqueuedRun,
 	)
 	return i, err
 }
@@ -80,7 +84,7 @@ func (q *Queries) ActiveQueueEntry(ctx context.Context, issueID uuid.UUID) (Merg
 const dequeuePull = `-- name: DequeuePull :one
 UPDATE merge_queue_entries SET state = 'removed', reason = 'dequeued', batch_id = NULL, updated_at = $1
 WHERE id = $2 AND state IN ('queued', 'batched')
-RETURNING id, pos, repo_id, issue_id, base_ref, head_sha, method, state, reason, batch_id, candidate_sha, enqueued_by, enqueued_at, updated_at
+RETURNING id, pos, repo_id, issue_id, base_ref, head_sha, method, state, reason, batch_id, candidate_sha, enqueued_by, enqueued_at, updated_at, enqueued_as_agent, enqueued_run
 `
 
 type DequeuePullParams struct {
@@ -106,6 +110,8 @@ func (q *Queries) DequeuePull(ctx context.Context, arg DequeuePullParams) (Merge
 		&i.EnqueuedBy,
 		&i.EnqueuedAt,
 		&i.UpdatedAt,
+		&i.EnqueuedAsAgent,
+		&i.EnqueuedRun,
 	)
 	return i, err
 }
@@ -114,7 +120,7 @@ const enqueuePull = `-- name: EnqueuePull :one
 INSERT INTO merge_queue_entries (repo_id, issue_id, base_ref, head_sha, method, state, enqueued_by, enqueued_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, 'queued',
   $6, $7, $7)
-RETURNING id, pos, repo_id, issue_id, base_ref, head_sha, method, state, reason, batch_id, candidate_sha, enqueued_by, enqueued_at, updated_at
+RETURNING id, pos, repo_id, issue_id, base_ref, head_sha, method, state, reason, batch_id, candidate_sha, enqueued_by, enqueued_at, updated_at, enqueued_as_agent, enqueued_run
 `
 
 type EnqueuePullParams struct {
@@ -153,6 +159,8 @@ func (q *Queries) EnqueuePull(ctx context.Context, arg EnqueuePullParams) (Merge
 		&i.EnqueuedBy,
 		&i.EnqueuedAt,
 		&i.UpdatedAt,
+		&i.EnqueuedAsAgent,
+		&i.EnqueuedRun,
 	)
 	return i, err
 }
@@ -220,7 +228,7 @@ func (q *Queries) QueueEnd(ctx context.Context, arg QueueEndParams) error {
 }
 
 const queueEntries = `-- name: QueueEntries :many
-SELECT e.id, e.pos, e.repo_id, e.issue_id, e.base_ref, e.head_sha, e.method, e.state, e.reason, e.batch_id, e.candidate_sha, e.enqueued_by, e.enqueued_at, e.updated_at, i.number, i.title FROM merge_queue_entries e JOIN issues i ON i.id = e.issue_id
+SELECT e.id, e.pos, e.repo_id, e.issue_id, e.base_ref, e.head_sha, e.method, e.state, e.reason, e.batch_id, e.candidate_sha, e.enqueued_by, e.enqueued_at, e.updated_at, e.enqueued_as_agent, e.enqueued_run, i.number, i.title FROM merge_queue_entries e JOIN issues i ON i.id = e.issue_id
 WHERE e.repo_id = $1 AND e.base_ref = $2 AND e.state IN ('queued', 'batched')
 ORDER BY e.pos
 `
@@ -231,22 +239,24 @@ type QueueEntriesParams struct {
 }
 
 type QueueEntriesRow struct {
-	ID           uuid.UUID
-	Pos          int64
-	RepoID       uuid.UUID
-	IssueID      uuid.UUID
-	BaseRef      string
-	HeadSha      string
-	Method       string
-	State        string
-	Reason       string
-	BatchID      *uuid.UUID
-	CandidateSha string
-	EnqueuedBy   *uuid.UUID
-	EnqueuedAt   time.Time
-	UpdatedAt    time.Time
-	Number       int64
-	Title        string
+	ID              uuid.UUID
+	Pos             int64
+	RepoID          uuid.UUID
+	IssueID         uuid.UUID
+	BaseRef         string
+	HeadSha         string
+	Method          string
+	State           string
+	Reason          string
+	BatchID         *uuid.UUID
+	CandidateSha    string
+	EnqueuedBy      *uuid.UUID
+	EnqueuedAt      time.Time
+	UpdatedAt       time.Time
+	EnqueuedAsAgent bool
+	EnqueuedRun     *int64
+	Number          int64
+	Title           string
 }
 
 // A branch's queue, in order.
@@ -274,6 +284,8 @@ func (q *Queries) QueueEntries(ctx context.Context, arg QueueEntriesParams) ([]Q
 			&i.EnqueuedBy,
 			&i.EnqueuedAt,
 			&i.UpdatedAt,
+			&i.EnqueuedAsAgent,
+			&i.EnqueuedRun,
 			&i.Number,
 			&i.Title,
 		); err != nil {

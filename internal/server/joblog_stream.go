@@ -133,6 +133,9 @@ func (s *Server) StreamJobLogs(ctx context.Context, req api.StreamJobLogsRequest
 		return nil, err
 	}
 	rid := uuid.MustParse(s.repoFrom(ctx).ID)
+	if err := s.ciHidden(ctx, nil, &req.JobId, nil); err != nil {
+		return nil, err
+	}
 	// The first read is in the request's transaction, so a job that isn't
 	// there, or can't be read, is a 404 rather than an empty stream.
 	first, task, err := jobLog(ctx, q(ctx), rid, req.JobId, req.Params.Attempt, from, logMaxLimit)

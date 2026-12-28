@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/google/uuid"
@@ -54,6 +55,10 @@ type GraphReads interface {
 	IssuesTouching(ctx context.Context, repo GraphRepo, key string, p api.ListGraphIssuesTouchingParams) (api.GraphIssuesTouching, error)
 	IssueCode(ctx context.Context, repo GraphRepo, number int64, p api.GetGraphIssueCodeParams) (api.GraphIssueCode, error)
 	BlockedNear(ctx context.Context, repo GraphRepo, p api.ListGraphBlockedNearParams) (api.GraphBlockedNear, error)
+	// NodeFiles is the file each of keys lives in, in ref's graph (keys it
+	// doesn't have are left out): for leaving out of an agent's answers
+	// what names a node of a file hidden from it only by key.
+	NodeFiles(ctx context.Context, repo GraphRepo, ref string, keys []string) (map[string]string, error)
 }
 
 // GraphReadsUnimplemented answers every read with ErrNoGraph, for a Graph
@@ -62,6 +67,10 @@ type GraphReadsUnimplemented struct{}
 
 func (GraphReadsUnimplemented) Branches(context.Context, GraphRepo) (api.GraphBranchList, error) {
 	return api.GraphBranchList{Branches: []api.GraphBranch{}}, nil
+}
+
+func (GraphReadsUnimplemented) NodeFiles(context.Context, GraphRepo, string, []string) (map[string]string, error) {
+	return nil, ErrNoGraph
 }
 
 func (GraphReadsUnimplemented) Find(context.Context, GraphRepo, api.FindGraphNodesParams) (api.GraphNodeList, error) {
@@ -178,13 +187,13 @@ func graphRead[B any](s *Server, ctx context.Context, ref *string, op, ifNoneMat
 	if err != nil {
 		return body, "", false, err
 	}
-	if err := graphHidden(hid, op, &body); err != nil { // refusals before the read
+	if err := graphHidden(hid, op, &body, nil); err != nil { // refusals before the read
 		return body, "", false, err
 	}
 	if body, err = read(graphRepo(ctx, r)); err != nil {
 		return body, "", false, graphError(err, branch)
 	}
-	if err := graphHidden(hid, op, &body); err != nil {
+	if err := graphHidden(hid, op, &body, s.graphFiles(ctx, graphRepo(ctx, r), branch)); err != nil {
 		return body, "", false, err
 	}
 	etag, same, err = graphETag(op, body, ifNoneMatch)
@@ -422,12 +431,26 @@ func (s *Server) GetGraphUpgradeImpact(ctx context.Context, req api.GetGraphUpgr
 // ListGraphAdvisories is the listGraphAdvisories operation.
 func (s *Server) ListGraphAdvisories(ctx context.Context, req api.ListGraphAdvisoriesRequestObject) (api.ListGraphAdvisoriesResponseObject, error) {
 	p := req.Params
+	hid, err := s.hidden(ctx)
+	if err != nil {
+		return nil, err
+	}
 	body, etag, same, err := graphRead(s, ctx, &p.Ref, "graph-advisories", p.IfNoneMatch, func(repo GraphRepo) (api.GraphAdvisories, error) {
 		b, err := s.graph.Advisories(ctx, repo, p)
 		if asked := pendingAsked(b); err == nil && len(asked) > 0 {
 			requested(ctx, asked)
 		}
-		return b, err
+		if err != nil || hid == nil {
+			return b, err
+		}
+		// An agent's: the SBOM's rule (hideSBOM) says which dependencies.
+		d, err := s.graph.SBOM(ctx, repo, p.Ref)
+		if err != nil {
+			return b, err
+		}
+		kept := hideSBOM(hid, &d)
+		b.Matches = slices.DeleteFunc(slices.Clone(b.Matches), func(m api.GraphAdvisoryMatch) bool { return !kept[m.Dependency] })
+		return b, nil
 	})
 	if err != nil || same {
 		return api.ListGraphAdvisories304Response{Headers: api.NotModifiedResponseResponseHeaders{ETag: etag}}, err
@@ -480,7 +503,7 @@ func (s *Server) ExportGraph(ctx context.Context, req api.ExportGraphRequestObje
 	p.Ref = branch
 	if hid, err := s.hidden(ctx); err != nil {
 		return nil, err
-	} else if err := graphHidden(hid, "graph-export", &p); err != nil {
+	} else if err := graphHidden(hid, "graph-export", &p, nil); err != nil {
 		return nil, err
 	}
 	if s.graph == nil {

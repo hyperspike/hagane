@@ -566,6 +566,7 @@ type CheckRun struct {
 	JobID       *int64
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	CreatedRun  *int64
 }
 
 type CheckRunAnnotation struct {
@@ -1600,20 +1601,22 @@ type MergeQueueBatch struct {
 }
 
 type MergeQueueEntry struct {
-	ID           uuid.UUID
-	Pos          int64
-	RepoID       uuid.UUID
-	IssueID      uuid.UUID
-	BaseRef      string
-	HeadSha      string
-	Method       string
-	State        string
-	Reason       string
-	BatchID      *uuid.UUID
-	CandidateSha string
-	EnqueuedBy   *uuid.UUID
-	EnqueuedAt   time.Time
-	UpdatedAt    time.Time
+	ID              uuid.UUID
+	Pos             int64
+	RepoID          uuid.UUID
+	IssueID         uuid.UUID
+	BaseRef         string
+	HeadSha         string
+	Method          string
+	State           string
+	Reason          string
+	BatchID         *uuid.UUID
+	CandidateSha    string
+	EnqueuedBy      *uuid.UUID
+	EnqueuedAt      time.Time
+	UpdatedAt       time.Time
+	EnqueuedAsAgent bool
+	EnqueuedRun     *int64
 }
 
 type Milestone struct {
