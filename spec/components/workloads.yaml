@@ -45,6 +45,10 @@ Agent:
     on_behalf_of: {type: string, description: 'The human it acts for. It can never do more than they can.'}
     repositories: {type: array, items: {$ref: '#/AgentRepository'}}
     task_budget: {$ref: '../openapi.yaml#/components/schemas/AgentTaskBudget'}
+    models:
+      type: array
+      items: {type: string}
+      description: "Its own narrowing of the org's model allowlist; empty is none."
     wag: {$ref: '../openapi.yaml#/components/schemas/WagBinding'}
     created_at: {type: string, format: date-time}
 AgentPage:
@@ -74,6 +78,12 @@ UpdateAgent:
     display_name: {type: string, maxLength: 255, x-go-type-skip-optional-pointer: false}
     description: {type: string, maxLength: 2048, x-go-type-skip-optional-pointer: false}
     task_budget: {$ref: '../openapi.yaml#/components/schemas/SetAgentTaskBudget'}
+    models:
+      type: array
+      maxItems: 100
+      items: {type: string, minLength: 3, maxLength: 220}
+      x-go-type-skip-optional-pointer: false
+      description: "Narrows the org's model allowlist for this agent: provider/model entries, each within one of the org's. Empty is none (the org's applies)."
 SetAgentRepository:
   type: object
   required: [role]

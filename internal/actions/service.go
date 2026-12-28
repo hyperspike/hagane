@@ -474,7 +474,15 @@ func (s *Service) task(ctx context.Context, r runner, id int64) (*runnerv1.Task,
 			given["HAGANE_AGENT_TOKEN"] = secret
 		}
 	}
-	return &runnerv1.Task{Id: t.TaskID, WorkflowPayload: t.Payload, Context: c, Secrets: given,
+	payload := t.Payload
+	if t.Event == "agent_task" {
+		// Every job of a task's run is told the models it may use
+		// (00450), in its workflow's env: HAGANE_ALLOWED_MODELS.
+		if payload, err = s.agentTaskEnv(ctx, t.RunID, payload); err != nil {
+			return nil, internal(ctx, "an agent task's models", err)
+		}
+	}
+	return &runnerv1.Task{Id: t.TaskID, WorkflowPayload: payload, Context: c, Secrets: given,
 		Needs: needs, Vars: vars}, nil
 }
 

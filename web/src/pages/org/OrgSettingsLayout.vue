@@ -38,6 +38,7 @@ const sections = computed(() =>
     { key: "agents", label: "Agents", icon: "cpu", show: can("org.agents.read") },
     { key: "outside-agents", label: "Outside agents", icon: "link", show: can("org.agents.read") },
     { key: "agent-budgets", label: "Agent budgets", icon: "pulse", show: can("org.agentbudgets.read") },
+    { key: "agent-models", label: "Agent models", icon: "cpu", show: can("org.agentmodels.read") },
     { key: "rules", label: "Rulesets", icon: "shield-lock", show: can("org.rulesets.read") },
     { key: "actions-policy", label: "Actions policy", icon: "workflow", show: can("org.rulesets.read") },
     { key: "licence-policy", label: "Licence policy", icon: "law", show: can("org.rulesets.read") },
@@ -50,7 +51,7 @@ const sections = computed(() =>
     { key: "security", label: "Security", icon: "shield", show: can("org.security.read") || can("org.vulnerabilities.read") || can("org.members.read") },
     { key: "audit", label: "Audit log", icon: "log", show: can("org.audit.read") },
   ].filter((s) => s.show) as {
-    key: "" | "members" | "transfers" | "imports" | "export" | "deleted" | "labels" | "issue-types" | "teams" | "bots" | "agents" | "outside-agents" | "agent-budgets" | "rules" | "actions-policy" | "licence-policy" | "code-graph" | "packages" | "runners" | "secrets" | "ip-allowlist" | "hooks" | "security" | "audit";
+    key: "" | "members" | "transfers" | "imports" | "export" | "deleted" | "labels" | "issue-types" | "teams" | "bots" | "agents" | "outside-agents" | "agent-budgets" | "agent-models" | "rules" | "actions-policy" | "licence-policy" | "code-graph" | "packages" | "runners" | "secrets" | "ip-allowlist" | "hooks" | "security" | "audit";
     label: string;
     icon: "gear" | "person" | "people" | "repo" | "download" | "trash" | "tag" | "issue-opened" | "hubot" | "cpu" | "link" | "pulse" | "shield-lock" | "workflow" | "graph" | "lock" | "globe" | "webhook" | "shield" | "log" | "law";
   }[],

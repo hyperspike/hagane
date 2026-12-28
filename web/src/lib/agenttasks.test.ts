@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dollars, dollarsInput, open, parseDollars, reasonText } from "./agenttasks.ts";
+import { dollars, dollarsInput, modelsInput, open, parseDollars, parseModels, reasonText } from "./agenttasks.ts";
 
 test("costs read as dollars", () => {
   assert.equal(dollars(0), "$0.00");
@@ -27,6 +27,14 @@ test("states and reasons", () => {
   assert.match(reasonText("held", "budget"), /monthly budget/);
   assert.match(reasonText("held", "concurrency"), /at once/);
   assert.match(reasonText("failed", "budget"), /over its cap/);
+  assert.match(reasonText("failed", "model"), /allowlist/);
   assert.match(reasonText("failed", "no_workflow"), /only on Actions/);
   assert.equal(reasonText("succeeded", "Fixed the null check."), "Fixed the null check.");
+});
+
+test("model allowlists typed in", () => {
+  assert.deepEqual(parseModels(" anthropic/claude-*\n\nbedrock/claude-sonnet-4-5* , openai/gpt-4.1\n"), ["anthropic/claude-*", "bedrock/claude-sonnet-4-5*", "openai/gpt-4.1"]);
+  assert.deepEqual(parseModels("  \n"), []);
+  assert.equal(modelsInput(["a/b", "c/d"]), "a/b\nc/d");
+  assert.equal(modelsInput(undefined), "");
 });

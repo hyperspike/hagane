@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/hyperspike/hagane/internal/agentmodels"
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -39,7 +40,8 @@ const OIDCTTL = 10 * time.Minute
 // registered ones.
 var OIDCClaims = []string{"repository", "repository_owner", "repository_id", "repository_owner_id", "repository_visibility",
 	"ref", "ref_type", "sha", "workflow", "workflow_ref", "workflow_sha", "job_workflow_ref", "job_workflow_sha", "run_id",
-	"run_number", "run_attempt", "actor", "actor_id", "event_name", "runner_environment", "environment"}
+	"run_number", "run_attempt", "actor", "actor_id", "event_name", "runner_environment", "environment",
+	"hagane_agent", "hagane_task", "hagane_models", "hagane_model_regex"}
 
 // NewOIDCIssuer is the Actions issuer, for Hagane at url: keys (RS256)
 // in Transit, or signing_keys's 'actions' in development (keys nil).
@@ -94,7 +96,17 @@ func (s *Service) idToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := rows[0]
-	signed, _, err := s.oidc.Sign(ctx, issuer.Token{Subject: c.Sub, Audience: aud, TTL: OIDCTTL, Claims: oidcClaims(c)})
+	claims := oidcClaims(c)
+	if c.Trust == "agent" {
+		// An agent task's job: which task, and the models it may use, for a
+		// model gateway to enforce (docs/design/agent-models.md).
+		if err := s.agentTaskClaims(ctx, c.RunID, claims); err != nil {
+			slog.ErrorContext(ctx, "actions: an agent task's OIDC claims", "err", err)
+			fail(http.StatusInternalServerError, "internal error")
+			return
+		}
+	}
+	signed, _, err := s.oidc.Sign(ctx, issuer.Token{Subject: c.Sub, Audience: aud, TTL: OIDCTTL, Claims: claims})
 	if err != nil {
 		slog.ErrorContext(ctx, "actions: signing an OIDC token", "err", err)
 		fail(http.StatusServiceUnavailable, "the token couldn't be signed; try again")
@@ -164,4 +176,33 @@ func (s *Service) taskIDToken(ctx context.Context, r runner, task, run int64, to
 	gh["actions_id_token_request_url"], gh["actions_id_token_request_token"] = u, token
 	gh["forgejo_actions_id_token_request_url"], gh["forgejo_actions_id_token_request_token"] = u, token
 	return nil
+}
+
+// agentTaskClaims adds run's agent task to an OIDC token's claims, when
+// the run is a task's: hagane_agent (its login), hagane_task (its number
+// in the repo), hagane_models (its allowlist, [*/*] for every model) and
+// hagane_model_regex (the same, for CEL's matches() on the model a
+// gateway is asked for).
+func (s *Service) agentTaskClaims(ctx context.Context, run int64, claims map[string]any) error {
+	rows, err := s.q().AgentTaskRunModels(ctx, run)
+	if err != nil || len(rows) == 0 {
+		return err
+	}
+	list := allowlist(rows[0])
+	claims["hagane_agent"] = rows[0].Agent
+	claims["hagane_task"] = strconv.FormatInt(rows[0].Number, 10)
+	claims["hagane_models"] = agentmodels.Claim(list)
+	claims["hagane_model_regex"] = agentmodels.Regex(list)
+	return nil
+}
+
+// allowlist is a task's list as agentmodels takes it: nil for every model.
+func allowlist(r db.AgentTaskRunModelsRow) []string {
+	if !r.Restricted {
+		return nil
+	}
+	if r.Models == nil {
+		return []string{}
+	}
+	return r.Models
 }

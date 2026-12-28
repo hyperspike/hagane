@@ -148,7 +148,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | A built-in reviewer agent | M | Later; agent tasks can run one on Actions, but none ships. Today agents review through the API and the MCP `review-branch` prompt |
 | Outside agents with their own identity (workload authorization grants) | L | All four slices built (00187, 00188, 00191, 00192), with the SPA. Left: trying it against a real Managed Agents organization, which needs Anthropic's beta access ([WAG](design/wag.md#trying-it-with-claude-managed-agents)) |
 | Hiding chosen files from agents, in the API and MCP | M | Later |
-| Allowlists of models and providers | S | Later |
+| Allowlists of models and providers | S | Built (00450): an org's list of `provider/model` entries, narrowed per agent; a usage report naming another model ends the task; jobs get the list in `HAGANE_ALLOWED_MODELS` and their OIDC token, for agentgateway to enforce ([agent models](design/agent-models.md)). The agentgateway recipe is untried |
 
 ## Built, but not tried for real
 

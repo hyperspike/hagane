@@ -1907,6 +1907,61 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/agent-models:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: getAgentModels
+      summary: Get the models and providers the org's agent tasks may use
+      description: 'For the org''s owners: the allowlist, provider/model entries where * is any run of characters (anthropic/claude-*). Empty is every model. An agent may narrow it for itself (updateAgent''s models).'
+      tags:
+        - workloads
+      x-permission: org.agentmodels.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The allowlist.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentModels'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: setAgentModels
+      summary: Set the models and providers the org's agent tasks may use
+      description: 'For the org''s owners. Each entry is provider/model: provider one of anthropic, bedrock, vertex, foundry, openai and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers'' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task''s list ends the task (failed, reason model). Running tasks'' jobs keep the list they were given.'
+      tags:
+        - workloads
+      x-permission: org.agentmodels.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: agenttask.models.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetAgentModels'
+      responses:
+        '200':
+          description: The allowlist.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentModels'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/agents/{login}:
     parameters:
       - $ref: '#/components/parameters/OrgParam'
@@ -14671,7 +14726,7 @@ paths:
     post:
       operationId: reportRepoAgentTaskUsage
       summary: Report what an agent task spent
-      description: 'With the task''s token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; the task returned says so. 403 for any other token; 409 when it isn''t running.'
+      description: 'With the task''s token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; so does one naming a model outside the task''s allowlist (failed, model; getAgentModels), its cost still counted. The task returned says so. Name the model as provider/model (anthropic/claude-sonnet-4-5); Bedrock''s and Vertex''s own IDs are normalised (docs/design/agent-models.md). 403 for any other token; 409 when it isn''t running.'
       tags:
         - workloads
       x-permission: repo.agenttasks.read
@@ -32609,6 +32664,7 @@ components:
           type: string
           minLength: 1
           maxLength: 200
+          description: provider/model, as anthropic/claude-sonnet-4-5 or bedrock/us.anthropic.claude-sonnet-4-5-20250929-v1:0.
         input_tokens:
           type: integer
           format: int64
@@ -32785,6 +32841,33 @@ components:
           format: int64
           minimum: 1
           x-go-type-skip-optional-pointer: false
+    AgentModels:
+      type: object
+      required:
+        - models
+      description: Which models and providers an org's agent tasks may use (docs/design/agent-models.md).
+      properties:
+        models:
+          type: array
+          items:
+            type: string
+          description: provider/model entries, * any run of characters; empty is every model.
+        updated_at:
+          type: string
+          format: date-time
+          description: When it was last set; absent if never.
+    SetAgentModels:
+      type: object
+      required:
+        - models
+      properties:
+        models:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            minLength: 3
+            maxLength: 220
     Deployment:
       type: object
       required:
@@ -46653,6 +46736,11 @@ components:
             $ref: '#/components/schemas/AgentRepository'
         task_budget:
           $ref: '#/components/schemas/AgentTaskBudget'
+        models:
+          type: array
+          items:
+            type: string
+          description: Its own narrowing of the org's model allowlist; empty is none.
         wag:
           $ref: '#/components/schemas/WagBinding'
         created_at:
@@ -46715,6 +46803,15 @@ components:
           x-go-type-skip-optional-pointer: false
         task_budget:
           $ref: '#/components/schemas/SetAgentTaskBudget'
+        models:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            minLength: 3
+            maxLength: 220
+          x-go-type-skip-optional-pointer: false
+          description: 'Narrows the org''s model allowlist for this agent: provider/model entries, each within one of the org''s. Empty is none (the org''s applies).'
     SetAgentRepository:
       type: object
       required:

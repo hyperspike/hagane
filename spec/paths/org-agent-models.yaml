@@ -1,0 +1,44 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+get:
+  operationId: getAgentModels
+  summary: Get the models and providers the org's agent tasks may use
+  description: >-
+    For the org's owners: the allowlist, provider/model entries where * is any run of characters (anthropic/claude-*). Empty is every model. An agent may narrow it for itself (updateAgent's models).
+  tags: [workloads]
+  x-permission: org.agentmodels.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The allowlist.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AgentModels'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: setAgentModels
+  summary: Set the models and providers the org's agent tasks may use
+  description: >-
+    For the org's owners. Each entry is provider/model: provider one of anthropic, bedrock, vertex, foundry, openai and azure, or *; model letters, digits and . _ : -, with * for any run of them. Names are lowercased and providers' other names resolved (aws is bedrock). Empty allows every model. A usage report naming a model outside a task's list ends the task (failed, reason model). Running tasks' jobs keep the list they were given.
+  tags: [workloads]
+  x-permission: org.agentmodels.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: agenttask.models.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SetAgentModels'}
+  responses:
+    '200':
+      description: The allowlist.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AgentModels'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '403': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -6,7 +6,7 @@ post:
   operationId: reportRepoAgentTaskUsage
   summary: Report what an agent task spent
   description: >-
-    With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; the task returned says so. 403 for any other token; 409 when it isn't running.
+    With the task's token: adds model tokens and cost (in millionths of a dollar) for one model. A report that takes the task over its max_cost ends it (failed, budget) and revokes its token; so does one naming a model outside the task's allowlist (failed, model; getAgentModels), its cost still counted. The task returned says so. Name the model as provider/model (anthropic/claude-sonnet-4-5); Bedrock's and Vertex's own IDs are normalised (docs/design/agent-models.md). 403 for any other token; 409 when it isn't running.
   tags: [workloads]
   x-permission: repo.agenttasks.read
   x-surface: both

@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/hyperspike/hagane/internal/actions"
+	"github.com/hyperspike/hagane/internal/agentmodels"
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -201,23 +202,29 @@ func (s *Server) ClaimRepoAgentTask(ctx context.Context, req api.ClaimRepoAgentT
 
 func (s *Server) ReportRepoAgentTaskUsage(ctx context.Context, req api.ReportRepoAgentTaskUsageRequestObject) (api.ReportRepoAgentTaskUsageResponseObject, error) {
 	b := req.Body
+	// The allowlist matches the name normalised (00450); one that can't be
+	// is refused where a list applies, and recorded as given either way.
+	normal, _ := agentmodels.Normalise(b.Model)
 	p, err := q(ctx).ReportAgentTaskUsage(ctx, db.ReportAgentTaskUsageParams{Repo: s.repoUUID(ctx), Number: req.TaskNumber,
-		Model: b.Model, InputTokens: b.InputTokens, OutputTokens: b.OutputTokens, CachedTokens: b.CachedTokens, Cost: b.Cost, At: s.now()})
+		Model: b.Model, Normalised: normal, InputTokens: b.InputTokens, OutputTokens: b.OutputTokens, CachedTokens: b.CachedTokens, Cost: b.Cost, At: s.now()})
 	if err != nil {
 		return nil, internalError(err)
 	}
-	if p != "" && p != "over" {
+	if p != "" && p != "over" && p != "model" {
 		return nil, taskProblem(p)
 	}
 	if p == "over" {
 		metrics.AgentTaskBudgetEnded()
+	}
+	if p == "model" {
+		metrics.AgentTaskModelRefused()
 	}
 	t, err := s.agentTask(ctx, req.TaskNumber)
 	if err != nil {
 		return nil, err
 	}
 	auditTask(ctx, t, map[string]any{"model": b.Model, "input_tokens": b.InputTokens, "output_tokens": b.OutputTokens,
-		"cached_tokens": b.CachedTokens, "cost": b.Cost, "over_budget": p == "over"})
+		"cached_tokens": b.CachedTokens, "cost": b.Cost, "over_budget": p == "over", "normalised": normal, "model_refused": p == "model"})
 	return api.ReportRepoAgentTaskUsage200JSONResponse(t), nil
 }
 

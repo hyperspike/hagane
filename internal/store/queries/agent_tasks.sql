@@ -28,7 +28,7 @@ FROM hagane_claim_agent_task(sqlc.arg(repo)::uuid, sqlc.arg(number)::bigint, sql
 
 -- name: ReportAgentTaskUsage :one
 SELECT hagane_report_agent_task_usage(sqlc.arg(repo)::uuid, sqlc.arg(number)::bigint, sqlc.arg(model)::text,
-  sqlc.arg(input_tokens)::bigint, sqlc.arg(output_tokens)::bigint, sqlc.arg(cached_tokens)::bigint, sqlc.arg(cost)::bigint,
+  sqlc.arg(normalised)::text, sqlc.arg(input_tokens)::bigint, sqlc.arg(output_tokens)::bigint, sqlc.arg(cached_tokens)::bigint, sqlc.arg(cost)::bigint,
   sqlc.arg(at)::timestamptz)::text AS problem;
 
 -- name: CompleteAgentTask :one

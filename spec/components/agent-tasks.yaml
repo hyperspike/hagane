@@ -68,7 +68,7 @@ AgentTaskUsageReport:
   type: object
   required: [model]
   properties:
-    model: {type: string, minLength: 1, maxLength: 200}
+    model: {type: string, minLength: 1, maxLength: 200, description: 'provider/model, as anthropic/claude-sonnet-4-5 or bedrock/us.anthropic.claude-sonnet-4-5-20250929-v1:0.'}
     input_tokens: {type: integer, format: int64, minimum: 0, maximum: 1000000000}
     output_tokens: {type: integer, format: int64, minimum: 0, maximum: 1000000000}
     cached_tokens: {type: integer, format: int64, minimum: 0, maximum: 1000000000}
@@ -133,3 +133,21 @@ SetAgentTaskBudget:
     monthly_cost: {type: integer, format: int64, minimum: 0, x-go-type-skip-optional-pointer: false}
     max_running: {type: integer, minimum: 1, maximum: 1000, x-go-type-skip-optional-pointer: false}
     max_cost: {type: integer, format: int64, minimum: 1, x-go-type-skip-optional-pointer: false}
+AgentModels:
+  type: object
+  required: [models]
+  description: Which models and providers an org's agent tasks may use (docs/design/agent-models.md).
+  properties:
+    models:
+      type: array
+      items: {type: string}
+      description: 'provider/model entries, * any run of characters; empty is every model.'
+    updated_at: {type: string, format: date-time, description: 'When it was last set; absent if never.'}
+SetAgentModels:
+  type: object
+  required: [models]
+  properties:
+    models:
+      type: array
+      maxItems: 100
+      items: {type: string, minLength: 3, maxLength: 220}

@@ -775,14 +775,15 @@ func (q *Queries) IsAgentTaskBranch(ctx context.Context, arg IsAgentTaskBranchPa
 
 const reportAgentTaskUsage = `-- name: ReportAgentTaskUsage :one
 SELECT hagane_report_agent_task_usage($1::uuid, $2::bigint, $3::text,
-  $4::bigint, $5::bigint, $6::bigint, $7::bigint,
-  $8::timestamptz)::text AS problem
+  $4::text, $5::bigint, $6::bigint, $7::bigint, $8::bigint,
+  $9::timestamptz)::text AS problem
 `
 
 type ReportAgentTaskUsageParams struct {
 	Repo         uuid.UUID
 	Number       int64
 	Model        string
+	Normalised   string
 	InputTokens  int64
 	OutputTokens int64
 	CachedTokens int64
@@ -795,6 +796,7 @@ func (q *Queries) ReportAgentTaskUsage(ctx context.Context, arg ReportAgentTaskU
 		arg.Repo,
 		arg.Number,
 		arg.Model,
+		arg.Normalised,
 		arg.InputTokens,
 		arg.OutputTokens,
 		arg.CachedTokens,
