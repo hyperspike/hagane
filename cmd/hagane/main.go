@@ -210,6 +210,12 @@
 //	                             host:port with HAGANE_AUTHZ_TLS_CERT and _KEY
 //	                             (gitdb refuses plaintext except on a socket);
 //	                             gitdb's policy hook is served there too
+//	HAGANE_ISSUER_LISTEN         host:port serving only the issuer's discovery
+//	                             document and JWKS, over TLS 1.3: where gitdb's
+//	                             routers fetch Hagane's keys in-cluster (their
+//	                             issuer's jwks_url); the certificate is
+//	                             HAGANE_ISSUER_TLS_CERT and _KEY, or else the
+//	                             AuthzProvider's
 //	HAGANE_AUDIT_ANCHOR_BUCKET   s3://bucket/prefix: where each enterprise's audit
 //	                             chain head is anchored, hourly, under Object
 //	                             Lock (the bucket must have it on); unset
@@ -1321,6 +1327,9 @@ func serve(ctx context.Context, args []string) error {
 			return err
 		}
 		defer stopAuthz()
+	}
+	if err := serveIssuerTLS(ctx, is); err != nil {
+		return err
 	}
 
 	anchors, err := anchorStore(ctx)
