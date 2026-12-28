@@ -314,11 +314,17 @@ var fired = map[string][]string{
 	"workflow_call":       {"inputs", "outputs", "secrets"},
 	"schedule":            nil,
 	"agent_task":          {"agents"},
+	"create":              {},
+	"delete":              {},
+	"fork":                {},
+	"label":               {"types"},
+	"check_run":           {"types"},
+	"check_suite":         {"types"},
 }
 
 // unfired are GitHub's events Hagane has none of.
-var unfired = []string{"branch_protection_rule", "check_run", "check_suite", "create", "delete", "deployment",
-	"deployment_status", "discussion", "discussion_comment", "fork", "gollum", "label", "milestone", "page_build",
+var unfired = []string{"branch_protection_rule", "deployment",
+	"deployment_status", "discussion", "discussion_comment", "gollum", "milestone", "page_build",
 	"project", "project_card", "project_column", "public", "pull_request_review", "pull_request_review_comment",
 	"registry_package", "status", "watch"}
 
@@ -335,8 +341,12 @@ var (
 		"release":       {"published", "unpublished", "created", "edited", "deleted", "prereleased", "released"},
 		"merge_group":   {"checks_requested"},
 		"workflow_run":  {"completed", "requested", "in_progress"},
+		"label":         {"created", "edited", "deleted"},
+		"check_run":     {"created", "completed", "rerequested", "requested_action"},
+		"check_suite":   {"completed", "requested", "rerequested"},
 	}
-	noTypes = map[string][]string{"issues": {"transferred", "pinned", "unpinned"}}
+	noTypes = map[string][]string{"issues": {"transferred", "pinned", "unpinned"},
+		"check_run": {"requested_action"}, "check_suite": {"requested", "rerequested"}}
 )
 
 func init() { eventTypes["pull_request_target"] = eventTypes["pull_request"] }

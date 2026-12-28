@@ -72,6 +72,15 @@ func TestLintGood(t *testing.T) {
 	}
 }
 
+// TestLintNewEvents checks the events 00288 added aren't called unfired.
+func TestLintNewEvents(t *testing.T) {
+	t.Parallel()
+	src := "on:\n  create:\n  delete:\n  fork:\n  label:\n    types: [created]\n  check_run:\n    types: [completed]\n  check_suite:\n    types: [completed]\njobs:\n  a:\n    runs-on: linux\n    steps:\n      - run: echo\n"
+	if ps := Lint(".github/workflows/ci.yml", []byte(src), LintOptions{Dir: ".github/workflows"}); len(ps) > 0 {
+		t.Fatalf("problems for events Hagane fires: %+v", ps)
+	}
+}
+
 func TestLint(t *testing.T) {
 	t.Parallel()
 	job := "jobs:\n  a:\n    runs-on: linux\n    steps:\n      - run: echo\n"
@@ -87,7 +96,9 @@ func TestLint(t *testing.T) {
 		{"unknown root key", "", "on: push\nenvs: {}\n" + job, "2:1 error key: the workflow has no key envs; did you mean env?"},
 		{"duplicate key", "", "on: push\non: pull_request\n" + job, "2:1 error key: twice"},
 		{"unknown event", "", "on: pusj\n" + job, "1:5 error on: pusj isn't an event; did you mean push?"},
-		{"unfired event", "", "on: [push, fork]\n" + job, "1:12 warning on: never starts a run for fork"},
+		{"unfired event", "", "on: [push, watch]\n" + job, "1:12 warning on: never starts a run for watch"},
+		{"never check_suite type", "", "on:\n  check_suite:\n    types: [requested]\n" + job, "3:13 warning filter: no check_suite event of type requested"},
+		{"create takes no filter", "", "on:\n  create:\n    branches: [main]\n" + job, "3:5 error key: create has no key branches"},
 		{"only unfired", "", "on: watch\n" + job, "1:1 warning on: never runs"},
 		{"unknown filter", "", "on:\n  push:\n    branch: [main]\n" + job, "3:5 error key: push has no key branch; did you mean branches?"},
 		{"both filters", "", "on:\n  push:\n    branches: [a]\n    branches-ignore: [b]\n" + job, "3:5 error filter: can't both"},

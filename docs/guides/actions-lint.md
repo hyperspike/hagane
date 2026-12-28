@@ -49,7 +49,7 @@ Each problem names its rule:
 | `path` | The file is a `.yml` or `.yaml` in a workflow directory, and the one Hagane reads: only the first of `.forgejo/workflows`, `.gitea/workflows`, `.github/workflows` that a commit has (a warning) |
 | `key` | No key a workflow, job or step doesn't have (with the nearest one it might mean), none given twice, and a job that calls a workflow has only a call's keys |
 | `type` | Lists, mappings and values where they belong |
-| `on` | Each event is one Hagane starts runs for. GitHub events Hagane never fires (`fork`, `create`, `pull_request_review`, …) are warnings; anything else is an error. `workflow_dispatch` and `workflow_call` inputs are well formed |
+| `on` | Each event is one Hagane starts runs for. GitHub events Hagane never fires (`pull_request_review`, `deployment`, `watch`, …) are warnings; anything else is an error. `workflow_dispatch` and `workflow_call` inputs are well formed |
 | `filter` | Each event's filters are its own (`types`, `branches`, `paths`, …), not both `branches` and `branches-ignore`, patterns compile, `types` are the event's, and `workflow_run` has `workflows:` |
 | `cron` | Each schedule's cron is one Hagane reads |
 | `job` | Job ids, `runs-on` and `steps`, `timeout-minutes` (over 360 is capped: a warning), concurrency groups, containers, empty matrices |
