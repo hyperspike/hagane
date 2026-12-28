@@ -542,6 +542,11 @@ var checkedFunctions = map[string]string{
 	"hagane_comment_hide":    "checks",
 	"hagane_comment_hide_as": "not hagane_app's to call: hagane_comment_hide and hagane_abuse_decide check",
 	"hagane_abuse_decide":    "a report's own thread or comment, for a maintainer who sees it (hagane_abuse_maintains) or an admin; returns nothing of it",
+	// A pull request's timeline by either permission (00570): it says only
+	// whether the request's permissions read the issue's kind; the
+	// policies pair it with hagane_sees_issue, or a lookup of issues under
+	// row security.
+	"hagane_request_reads_issue_events": "a policy's helper: whether the request reads the issue's kind, nothing of it; paired with hagane_sees_issue or issues' row security",
 }
 
 func TestConfidentialFunctions(t *testing.T) {
