@@ -237,4 +237,3 @@ func TestSAMLStepUp(t *testing.T) {
 		t.Errorf("after step-up: %d %v", got, pr)
 	}
 }
-

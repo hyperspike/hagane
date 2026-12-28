@@ -39,9 +39,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/oauth2"
 
+	"github.com/hyperspike/hagane/internal/dbsc"
 	"github.com/hyperspike/hagane/internal/licence"
 	"github.com/hyperspike/hagane/internal/secrets"
-	"github.com/hyperspike/hagane/internal/dbsc"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 	"github.com/hyperspike/hagane/internal/window"

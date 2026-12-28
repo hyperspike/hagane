@@ -91,7 +91,7 @@ func (tr *transmitter) event(typ string, subject map[string]any, body map[string
 		body = map[string]any{}
 	}
 	return map[string]any{"iss": tr.ts.URL, "aud": "https://hagane.test/ssf/acme/events", "iat": time.Now().Unix(),
-		"jti": fmt.Sprintf("jti-%d-%d", time.Now().UnixNano(), tr.n.Add(1)),
+		"jti":    fmt.Sprintf("jti-%d-%d", time.Now().UnixNano(), tr.n.Add(1)),
 		"sub_id": subject, "events": map[string]any{typ: body}}
 }
 
