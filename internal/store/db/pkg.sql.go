@@ -132,7 +132,7 @@ const pkgJobRepo = `-- name: PkgJobRepo :one
 SELECT coalesce(hagane_pkg_job_repo(), '00000000-0000-0000-0000-000000000000')::uuid AS repo_id
 `
 
-// Package registries' core (00310, docs/design/packages.md).
+// Package registries' core (00334, docs/design/packages.md).
 // The repo of the job whose token the caller is; the zero id for none.
 func (q *Queries) PkgJobRepo(ctx context.Context) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, pkgJobRepo)

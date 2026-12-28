@@ -37,7 +37,7 @@ type PkgPendParams struct {
 	Now         time.Time
 }
 
-// Maven on the packages' core (00320, docs/design/packages.md §4).
+// Maven on the packages' core (00335, docs/design/packages.md §4).
 func (q *Queries) PkgPend(ctx context.Context, arg PkgPendParams) (string, error) {
 	row := q.db.QueryRow(ctx, pkgPend,
 		arg.Org,

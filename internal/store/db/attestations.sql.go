@@ -312,7 +312,7 @@ type AttestPushParams struct {
 	Now    time.Time
 }
 
-// Signed attestations (00300, docs/design/attestations.md).
+// Signed attestations (00331, docs/design/attestations.md).
 func (q *Queries) AttestPush(ctx context.Context, arg AttestPushParams) (int64, error) {
 	row := q.db.QueryRow(ctx, attestPush,
 		arg.Repo,

@@ -118,7 +118,7 @@ type PkgUpstreamRow struct {
 	TagTtl   int32
 }
 
-// Package upstreams (00325): npm, PyPI and Maven.
+// Package upstreams (00336): npm, PyPI and Maven.
 func (q *Queries) PkgUpstream(ctx context.Context, arg PkgUpstreamParams) ([]PkgUpstreamRow, error) {
 	rows, err := q.db.Query(ctx, pkgUpstream, arg.Org, arg.Format, arg.Name)
 	if err != nil {
@@ -645,7 +645,7 @@ type ProxyUpstreamRow struct {
 	TagTtl   int32
 }
 
-// The dependency proxy (00305, docs/design/dependency-proxy.md).
+// The dependency proxy (00332, docs/design/dependency-proxy.md).
 func (q *Queries) ProxyUpstream(ctx context.Context, arg ProxyUpstreamParams) (ProxyUpstreamRow, error) {
 	row := q.db.QueryRow(ctx, proxyUpstream, arg.Org, arg.Alias)
 	var i ProxyUpstreamRow
