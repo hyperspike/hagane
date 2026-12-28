@@ -101,9 +101,9 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Gap | Size | When |
 |---|---|---|
 | Registry R3 and R4: retention, collecting while running | M | Done (00228, 00229): retention off until set, org defaults, the collection window, and Hagane deleting unnamed blobs under leases; S3 unchecked |
-| Signed attestations | M | After R2, which is on main (00126) |
-| A dependency proxy | M | Later |
-| npm, PyPI, Maven and the rest | L | When a customer asks (decided 2026-12-23) |
+| Signed attestations | M | Built (00300, [attestations](design/attestations.md)): SLSA provenance Hagane signs with its own key for jobs' and agents' pushes, a job's attest API, published keys; `cosign verify-attestation --key` tried |
+| A dependency proxy | M | Built ([dependency proxy](design/dependency-proxy.md)): images from Docker Hub or any OCI registry (00305–00306), then npm, PyPI and Maven upstreams behind the org's registries, local names never served from upstream (00325) |
+| npm, PyPI, Maven and the rest | L | npm, PyPI and Maven built on one core (00310, 00320, [packages](design/packages.md)); Dan asked 2026-12-27. Tried with real npm and pip; Maven and Gradle not yet. Others (NuGet, Cargo, RubyGems) when asked |
 
 ### Security
 
