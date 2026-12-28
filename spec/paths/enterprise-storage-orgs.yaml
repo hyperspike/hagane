@@ -1,0 +1,26 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: listEnterpriseStorageOrgs
+  summary: List the orgs' storage
+  description: |
+    The enterprise's orgs by login, each with its total, its limit and
+    where the limit comes from. After `after`, a login, for the next page.
+  tags: [enterprise]
+  x-permission: enterprise.storage.read
+  x-surface: both
+  x-agent: allow
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/LimitParam'}
+    - name: after
+      in: query
+      description: The last login of the page before.
+      schema: {type: string, maxLength: 39}
+  responses:
+    '200':
+      description: A page of orgs.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgStorageLimits'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

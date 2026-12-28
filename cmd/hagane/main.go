@@ -264,6 +264,10 @@
 //	                             (default 10 GiB)
 //	HAGANE_RELEASE_QUOTA         a repo's release files' bytes (default 20 GiB)
 //	HAGANE_LFS_QUOTA             bytes of Git LFS files uploaded to a repo (default 50 GiB)
+//	HAGANE_ORG_STORAGE_QUOTA     the bytes an org may store, everything
+//	                             together, unless its enterprise or the org
+//	                             has a limit of its own; unset or 0, none
+//	                             (docs/design/org-quotas-and-health.md)
 //	HAGANE_LFS_MAX_OBJECT        a Git LFS file's bytes (default 10 GiB)
 //	HAGANE_LFS_DIRECT            "on" sends git-lfs to the S3 bucket itself, "off"
 //	                             has every file go through Hagane; default on,
@@ -595,6 +599,7 @@ func openGraph(ctx context.Context, git server.Git, hagane *pgxpool.Pool, result
 		return nil, nil, nil, fmt.Errorf("graph database: %w", err)
 	}
 	metrics.Pool(pool, graphdb.RoleApp)
+	graphProbe = func(ctx context.Context) (string, error) { return "", pool.Ping(ctx) }
 	if err := graphdb.CheckRuntimeRole(ctx, pool, graphdb.RoleApp); err != nil {
 		pool.Close()
 		return nil, nil, nil, fmt.Errorf("graph database: %w", err)
@@ -1117,6 +1122,10 @@ func serve(ctx context.Context, args []string) error {
 			return fmt.Errorf("HAGANE_RELEASE_QUOTA %q isn't a number of bytes", v)
 		}
 	}
+	orgStorageQuota, err := orgStorageQuotaEnv()
+	if err != nil {
+		return err
+	}
 	var lfsQuota, lfsMaxObject int64
 	for name, to := range map[string]*int64{"HAGANE_LFS_QUOTA": &lfsQuota, "HAGANE_LFS_MAX_OBJECT": &lfsMaxObject} {
 		if v := os.Getenv(name); v != "" {
@@ -1204,7 +1213,8 @@ func serve(ctx context.Context, args []string) error {
 		SigningSecret: os.Getenv("HAGANE_SLACK_SIGNING_SECRET"), HTTP: imports.HTTP}
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Slack: slackApp, Licence: server.LicenceOptions{File: os.Getenv("HAGANE_LICENCE_FILE")}, Import: imports, Issuer: is, SPIFFE: sv, WAG: wv, Secrets: seal, Keys: keys, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
 		Blobs: blobs, AttachmentQuota: attachmentQuota, ChatAttachmentQuota: chatAttachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry, PackageProxy: pkgProxy, PackageQuota: packageQuota, MavenSnapshotBuilds: snapshotBuilds, Attest: attestKeys,
-		Limiter: limiter, Results: results, Signals: sigs, Geo: geo, Wake: wakes, Maintenance: maint, Window: win})
+		Limiter: limiter, Results: results, Signals: sigs, Geo: geo, Wake: wakes, Maintenance: maint, Window: win,
+		OrgStorageQuota: orgStorageQuota, Health: healthOptions(valkeyState, blobs)})
 	if lfsDirect {
 		go srv.CheckLFSUploads(ctx, time.Minute)
 	}
@@ -1227,7 +1237,7 @@ func serve(ctx context.Context, args []string) error {
 	}
 	slog.Info("actions issuer", "url", oidc.URL(), "keys", oidc.Backend())
 	runs := actions.NewService(&store.Store{Pool: pool}, actions.Options{URL: base, DefaultActionsURL: defaultActionsURL(base), Secrets: seal, OIDC: oidc, Blobs: blobs,
-		ArtifactQuota: quota, CacheQuota: cacheQuota, BlobWindow: backupWindow, Maintenance: maint})
+		ArtifactQuota: quota, CacheQuota: cacheQuota, OrgStorageQuota: orgStorageQuota, BlobWindow: backupWindow, Maintenance: maint})
 	mux.Handle(actions.Prefix+"/", runs.Handler())
 	mux.Handle(actions.ArtifactPath, runs.ArtifactHandler()) // ACTIONS_RESULTS_URL is Hagane's URL
 	// Signing in and out, and SCIM's provisioning (deprovisioning above
@@ -1384,6 +1394,8 @@ func serve(ctx context.Context, args []string) error {
 	// gone runners, expired artifacts, runs past retention.
 	go runs.RunHousekeeping(ctx, time.Minute)
 	go srv.RunAttachments(ctx, 10*time.Minute)
+	// Org storage: counters reconciled, owners warned (00510).
+	go srv.RunStorage(ctx, time.Minute)
 	// Org exports (#12): written to the blob store in parts, kept 7 days.
 	if bundles, ok := git.(export.Bundles); ok && blobs != nil {
 		go export.New(export.Options{Pool: pool, Keys: auditKeys(seal), Blobs: blobs, Bundles: bundles, Packages: srv, Host: strings.TrimSuffix(os.Getenv("HAGANE_BASE_URL"), "/"), TempDir: os.Getenv("HAGANE_EXPORT_DIR")}).Run(ctx, 5*time.Second)
@@ -1607,7 +1619,11 @@ func serveAuthz(ctx context.Context, pool *pgxpool.Pool, l string, git server.Gi
 	}
 	hook := os.Getenv("HAGANE_GITDB_POLICY_HOOK") == "1"
 	maint := srv.Maintenance()
-	prov := authz.New(pool, authz.Options{ForgeID: forge, PolicyHook: hook, Refusing: refusing(maint)})
+	orgStorageQuota, err := orgStorageQuotaEnv()
+	if err != nil {
+		return nil, err
+	}
+	prov := authz.New(pool, authz.Options{ForgeID: forge, PolicyHook: hook, Refusing: refusing(maint), OrgStorageQuota: orgStorageQuota})
 	// A change of mode the database didn't announce (HAGANE_READ_ONLY,
 	// Postgres read-only) still makes gitdb ask again.
 	maint.OnChange(func(maintenance.State) { prov.Invalidate(&authzv1.Invalidation{All: true}) })
@@ -1977,4 +1993,46 @@ func defaultActionsURL(base string) string {
 		return base
 	}
 	return "https://github.com"
+}
+
+// orgStorageQuotaEnv is HAGANE_ORG_STORAGE_QUOTA: 0 when unset.
+func orgStorageQuotaEnv() (int64, error) {
+	v := os.Getenv("HAGANE_ORG_STORAGE_QUOTA")
+	if v == "" {
+		return 0, nil
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || n < 0 {
+		return 0, fmt.Errorf("HAGANE_ORG_STORAGE_QUOTA %q isn't a number of bytes", v)
+	}
+	return n, nil
+}
+
+// graphProbe pings the code graph's database, once openGraph has opened it.
+var graphProbe func(ctx context.Context) (string, error)
+
+// healthOptions are what the health page probes: Valkey, the blob store
+// and the code graph, each when the cell has it.
+func healthOptions(valkey *cache.Cache, blobs blobstore.Store) server.HealthOptions {
+	var o server.HealthOptions
+	vk := server.HealthProbe{Name: "valkey"}
+	if valkey != nil {
+		vk.Probe = func(ctx context.Context) (string, error) { return "", valkey.Ping(ctx) }
+	}
+	s3 := server.HealthProbe{Name: "s3"}
+	if blobs != nil {
+		s3.Probe = func(ctx context.Context) (string, error) {
+			// A key nobody writes: not found is the store answering.
+			rc, err := blobs.Get(ctx, "health/probe")
+			if err == nil {
+				_ = rc.Close()
+			} else if errors.Is(err, blobstore.ErrNotFound) {
+				err = nil
+			}
+			return blobs.Name(), err
+		}
+	}
+	graph := server.HealthProbe{Name: "graph", Pool: graphdb.RoleApp, Probe: graphProbe}
+	o.Services = []server.HealthProbe{vk, s3, graph}
+	return o
 }

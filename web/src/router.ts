@@ -73,6 +73,8 @@ export const router = createRouter({
         { path: "audit", name: "enterprise-audit", meta: { section: "audit" }, component: () => import("@/pages/enterprise/EnterpriseAudit.vue") },
         { path: "audit/storage", name: "enterprise-audit-storage", meta: { section: "audit-storage" }, component: () => import("@/pages/enterprise/EnterpriseAuditStorage.vue") },
         { path: "licence", name: "enterprise-licence", meta: { section: "licence" }, component: () => import("@/pages/enterprise/EnterpriseLicence.vue") },
+        { path: "storage", name: "enterprise-storage", meta: { section: "storage" }, component: () => import("@/pages/enterprise/EnterpriseStorage.vue") },
+        { path: "health", name: "enterprise-health", meta: { section: "health" }, component: () => import("@/pages/enterprise/EnterpriseHealth.vue") },
       ],
     },
     {
@@ -109,6 +111,7 @@ export const router = createRouter({
         { path: "rules/:id", name: "org-rule", component: () => import("@/pages/org/OrgRule.vue") },
         { path: "code-graph", name: "org-code-graph", component: () => import("@/pages/org/OrgCodeGraph.vue") },
         { path: "packages", name: "org-packages", component: () => import("@/pages/org/OrgPackages.vue") },
+        { path: "storage", name: "org-storage", component: () => import("@/pages/org/OrgStorage.vue") },
         { path: "actions-policy", name: "org-actions-policy", component: () => import("@/pages/org/OrgActionsPolicy.vue") },
         { path: "licence-policy", name: "org-licence-policy", component: () => import("@/pages/org/OrgLicencePolicy.vue") },
         { path: "runners", name: "org-runners", component: () => import("@/pages/org/OrgRunners.vue") },

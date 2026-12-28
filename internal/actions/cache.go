@@ -151,6 +151,13 @@ func (s *Service) cacheReserve(w http.ResponseWriter, r *http.Request, t runtime
 	if req.CacheSize != nil {
 		size = *req.CacheSize
 	}
+	if full, err := s.orgFull(r.Context(), t.OrgID, size); err != nil {
+		s.cacheInternal(w, r, "the org's storage", err)
+		return
+	} else if full != "" {
+		cacheError(w, http.StatusRequestEntityTooLarge, full)
+		return
+	}
 	res, err := s.q().ActionsCacheReserve(r.Context(), db.ActionsCacheReserveParams{Task: t.TaskID, Key: req.Key, Version: req.Version,
 		Size: size, Quota: s.cacheQuota, Now: s.now()})
 	switch {

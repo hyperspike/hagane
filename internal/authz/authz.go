@@ -60,6 +60,10 @@ type Options struct {
 	// Hagane's own included. On each change of answer the caller sends
 	// NOTIFY hagane_authz {"all":true}, so gitdb asks again.
 	Refusing func() (string, bool)
+	// OrgStorageQuota is the instance's default org storage limit
+	// (HAGANE_ORG_STORAGE_QUOTA), 0 for none: the policy hook refuses
+	// pushes to a full org.
+	OrgStorageQuota int64
 }
 
 // Provider implements authzv1.AuthzProviderServiceServer.

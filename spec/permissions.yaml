@@ -245,6 +245,9 @@ permissions:
   org.transfers.respond:
     resource: org
     description: See the repositories offered to the org, and accept or reject them.
+  org.storage.read:
+    resource: org
+    description: See what the org stores, by kind, against its storage limit.
   org.packages.read:
     resource: org
     description: See the org's package settings, such as its repos' default retention rules.
@@ -403,6 +406,17 @@ permissions:
   enterprise.licence.read:
     resource: enterprise
     description: See the cell's licence, its seats and when it expires.
+  enterprise.health.read:
+    resource: enterprise
+    description: >-
+      See the cell's health: its processes and versions, the database, gitdb, Valkey, S3 and the graph, the workers, queues and
+      runners, recent errors, and the enterprise's storage and counts.
+  enterprise.storage.read:
+    resource: enterprise
+    description: See the enterprise's default storage limit, and every org's storage and limit.
+  enterprise.storage.write:
+    resource: enterprise
+    description: Set the enterprise's default storage limit and warning, and each org's own limit.
   enterprise.retention.read:
     resource: enterprise
     description: See how long deleted repos and branches stay restorable.
@@ -708,6 +722,12 @@ scopes:
   legal:admin:
     extends: legal:read
     permissions: [enterprise.holds.write]
+  org:storage:
+    permissions: [org.storage.read]
+  enterprise:storage:
+    permissions: [enterprise.storage.read, enterprise.storage.write]
+  enterprise:health:
+    permissions: [enterprise.health.read]
   # Not in enterprise:admin: a token starts an override only if made to.
   overrides:
     permissions: [enterprise.overrides.read, enterprise.overrides.write]
@@ -754,7 +774,7 @@ roles:
                     org.tokenpolicy.read, org.tokenpolicy.write,
                     org.tokenapprovals.read, org.tokenapprovals.write, org.agentbudgets.read, org.agentbudgets.write, org.agentmodels.read, org.agentmodels.write,
                     org.projects.admin, org.security.read, org.security.write, org.vulnerabilities.read, org.channels.admin, org.export,
-                    org.agenthidden.read, org.agenthidden.write]
+                    org.agenthidden.read, org.agenthidden.write, org.storage.read]
   project:
     # Held on a project: granted to people and teams, an org's members'
     # base role, and admin for the org's owners and a user's own.
@@ -786,4 +806,4 @@ roles:
                     enterprise.imports.read, enterprise.imports.write, enterprise.ipallowlist.read, enterprise.ipallowlist.write,
                     enterprise.ratelimits.read, enterprise.ratelimits.write, enterprise.tokenpolicy.read, enterprise.tokenpolicy.write,
                     enterprise.security.read, enterprise.security.write, enterprise.vulnerabilities.read, enterprise.overrides.read, enterprise.overrides.write,
-                    enterprise.licence.read, enterprise.keys.read, enterprise.keys.write]
+                    enterprise.licence.read, enterprise.keys.read, enterprise.keys.write, enterprise.health.read, enterprise.storage.read, enterprise.storage.write]

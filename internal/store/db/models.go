@@ -1733,6 +1733,7 @@ type Notification struct {
 	AccessTokenApprovalID *uuid.UUID
 	ReleaseID             *uuid.UUID
 	AdvisoryID            *uuid.UUID
+	StorageID             *uuid.UUID
 	TenantKeyEnterpriseID *uuid.UUID
 }
 
@@ -1945,6 +1946,21 @@ type OrgMember struct {
 type OrgPackageSetting struct {
 	OrgID     uuid.UUID
 	Retention []byte
+}
+
+type OrgStorage struct {
+	OrgID        uuid.UUID
+	ID           uuid.UUID
+	Quota        *int64
+	Level        string
+	ReconciledAt *time.Time
+	Drift        int64
+}
+
+type OrgStorageUsage struct {
+	OrgID    uuid.UUID
+	Category string
+	Bytes    int64
 }
 
 type Package struct {
@@ -3016,6 +3032,13 @@ type SshCa struct {
 	CreatedBy    *uuid.UUID
 	CreatedAt    time.Time
 	RemovedAt    *time.Time
+}
+
+type StorageSetting struct {
+	EnterpriseID uuid.UUID
+	DefaultQuota *int64
+	WarnPercent  int32
+	UpdatedAt    time.Time
 }
 
 type Team struct {

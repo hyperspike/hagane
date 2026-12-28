@@ -42,6 +42,8 @@ export const SECTIONS: Section[] = [
   { key: "audit", label: "Audit log", icon: "log", perms: ["enterprise.audit.read"] },
   { key: "audit-storage", label: "Audit storage", icon: "archive", perms: ["enterprise.audit.read"] },
   { key: "licence", label: "Licence", icon: "key", perms: ["enterprise.licence.read"] },
+  { key: "storage", label: "Storage", icon: "stack", perms: ["enterprise.storage.read"] },
+  { key: "health", label: "Health", icon: "pulse", perms: ["enterprise.health.read"] },
 ];
 
 /** Whether you may open your enterprise's settings at all, and where. */

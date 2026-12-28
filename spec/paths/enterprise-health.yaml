@@ -1,0 +1,25 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: getEnterpriseHealth
+  summary: Get the cell's health
+  description: |
+    What the cell runs and how its parts are: the processes and their
+    releases, the licence, the database, gitdb, Valkey, S3 and the code
+    graph, the background workers, queues and runners, and recent errors;
+    with the enterprise's storage and its counts of people, orgs and
+    repos. Read when asked, at most every 10 seconds by each process. The
+    workers' figures and the errors are the answering process's own
+    (`process`); Prometheus has the whole cell's.
+  tags: [enterprise]
+  x-permission: enterprise.health.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The cell's health.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Health'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

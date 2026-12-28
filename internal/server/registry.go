@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"math"
 	"mime"
 	"net/http"
 	"net/http/httputil"
@@ -27,6 +28,7 @@ import (
 	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/metrics"
+	"github.com/hyperspike/hagane/internal/orgstorage"
 	"github.com/hyperspike/hagane/internal/signals"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -394,6 +396,27 @@ type registryRequest struct {
 	c   registryCaller
 	n   packageName
 	ref string
+	// full is the refusal when the org's storage, not the repo's quota,
+	// leaves least room (mayPush).
+	full error
+}
+
+// quotaErr is the refusal of a push past what's left.
+func (q *registryRequest) quotaErr() error {
+	if q.full != nil {
+		return q.full
+	}
+	return errQuota
+}
+
+// orgRoom is what the repo's org has left, and the refusal past it; a huge
+// room with none for no limit.
+func (q *registryRequest) orgRoom(ctx context.Context, qs *db.Queries, repo uuid.UUID) (int64, error, error) {
+	st, err := qs.RepoOrgStorageState(ctx, db.RepoOrgStorageStateParams{InstanceQuota: q.s.orgStorageQuota, Repo: repo})
+	if err != nil || st.Quota <= 0 {
+		return math.MaxInt64, nil, err
+	}
+	return st.Quota - st.Used, registryErr(http.StatusForbidden, "DENIED", orgstorage.Message(st.Used, st.Quota)), nil
 }
 
 // tx runs f in a transaction as the caller, once they may do act on the
@@ -700,7 +723,7 @@ func (q *registryRequest) startUpload() error {
 		return err
 	}
 	if left <= 0 {
-		return errQuota
+		return q.quotaErr()
 	}
 	in := q.r.URL.Query()
 	digest := in.Get("mount")
@@ -747,7 +770,14 @@ func (q *registryRequest) mayPush() (repoID string, left int64, err error) {
 	err = q.tx(actPush, func(ctx context.Context, qs *db.Queries, repo *repoRow) error {
 		repoID = repo.ID
 		used, err := qs.PackageBytes(ctx, uuid.MustParse(repo.ID))
+		if err != nil {
+			return err
+		}
 		left = q.g.Quota - used
+		room, full, err := q.orgRoom(ctx, qs, uuid.MustParse(repo.ID))
+		if room < left {
+			left, q.full = room, full
+		}
 		return err
 	})
 	return repoID, left, err
@@ -792,7 +822,7 @@ func (q *registryRequest) receive(repoID string, query url.Values, left int64) (
 	}
 	left -= before
 	if left < 0 || q.r.ContentLength > left {
-		return 0, nil, errQuota
+		return 0, nil, q.quotaErr()
 	}
 	body = &counted{ReadCloser: q.r.Body, max: left}
 	q.r.Body = body
@@ -1030,7 +1060,15 @@ func (q *registryRequest) putManifest() error {
 		if err != nil {
 			return err
 		}
-		return refusedPut(why)
+		if err := refusedPut(why); err != nil {
+			return err
+		}
+		// A full org takes no new manifest, though its layers be there.
+		room, full, err := q.orgRoom(ctx, qs, uuid.MustParse(repo.ID))
+		if err == nil && room < int64(len(b)) {
+			return full
+		}
+		return err
 	})
 	if err != nil {
 		return err

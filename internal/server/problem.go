@@ -10,6 +10,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
 
+	"github.com/hyperspike/hagane/internal/metrics"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/tracing"
 )
@@ -101,6 +102,7 @@ func internalError(err error) *Problem {
 		return tenantKeyUnavailable()
 	}
 	slog.Error("internal error", "err", err)
+	metrics.RecordError("", "internal error", err)
 	return problem(http.StatusInternalServerError, "internal", "Internal error.")
 }
 

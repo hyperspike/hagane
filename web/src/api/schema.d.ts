@@ -257,6 +257,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get what an org stores
+         * @description The org's storage total against its limit, by kind: git, LFS files,
+         *     packages, Actions artifacts and caches, attachments, release files and
+         *     chat attachments. Each kind counts as its own quota counts it. At the
+         *     limit, pushes and uploads in the org are refused; reading and deleting
+         *     still work. Owners are told in their inbox at the warning and at the
+         *     limit. For the org's owners and the enterprise's.
+         */
+        get: operations["getOrgStorage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/packages": {
         parameters: {
             query?: never;
@@ -3344,6 +3371,122 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the cell's health
+         * @description What the cell runs and how its parts are: the processes and their
+         *     releases, the licence, the database, gitdb, Valkey, S3 and the code
+         *     graph, the background workers, queues and runners, and recent errors;
+         *     with the enterprise's storage and its counts of people, orgs and
+         *     repos. Read when asked, at most every 10 seconds by each process. The
+         *     workers' figures and the errors are the answering process's own
+         *     (`process`); Prometheus has the whole cell's.
+         */
+        get: operations["getEnterpriseHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the enterprise's storage limits
+         * @description The default limit of the enterprise's orgs (those without one of their
+         *     own), the instance's (HAGANE_ORG_STORAGE_QUOTA, which applies when the
+         *     enterprise sets none), the warning, and the orgs' storage together, by
+         *     kind.
+         */
+        get: operations["getEnterpriseStorage"];
+        /**
+         * Set the enterprise's storage limits
+         * @description Sets the default limit (`default_quota`; absent or null takes the
+         *     instance's, 0 is none) and the warning (`warn_percent`, 80 by
+         *     default). A limit lowered below what an org stores refuses its pushes
+         *     and uploads at once.
+         */
+        put: operations["setEnterpriseStorage"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/storage/orgs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the orgs' storage
+         * @description The enterprise's orgs by login, each with its total, its limit and
+         *     where the limit comes from. After `after`, a login, for the next page.
+         */
+        get: operations["listEnterpriseStorageOrgs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/storage/orgs/{org}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set an org's storage limit
+         * @description The org's own limit in bytes, over the enterprise's default; 0 is
+         *     none. Lowered below what the org stores, its pushes and uploads are
+         *     refused at once.
+         */
+        put: operations["setOrgStorageQuota"];
+        post?: never;
+        /**
+         * Remove an org's storage limit
+         * @description The org then has the enterprise's default.
+         */
+        delete: operations["deleteOrgStorageQuota"];
         options?: never;
         head?: never;
         patch?: never;
@@ -19526,16 +19669,16 @@ export interface components {
             /** @description A release's: its tag. Its repository is in repository, and its title in title. */
             release_tag?: string;
             /**
-             * @description An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token's approval there; or, tenant_key, your enterprise's own encryption key became unavailable or available again.
+             * @description An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token's approval there; or, tenant_key, your enterprise's own encryption key became unavailable or available again; or, storage, an org you own is near its storage limit or at it.
              * @enum {string}
              */
-            access_kind?: "org" | "team" | "repo" | "agent" | "token" | "tenant_key";
-            /** @description An access entry's: the org's login, org/team, owner/repo, org/agent, for a token org/the token's name, or for tenant_key the enterprise's slug. */
+            access_kind?: "org" | "team" | "repo" | "agent" | "token" | "tenant_key" | "storage";
+            /** @description An access entry's: the org's login, org/team, owner/repo, org/agent, for a token org/the token's name, for tenant_key the enterprise's slug, or for storage the org's login. */
             access_name?: string;
             reason: components["schemas"]["NotificationReason"];
             state: components["schemas"]["NotificationState"];
             /**
-             * @description The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited, or for access access.org, access.team, access.repo, access.agent, or access.token.approved, access.token.denied or access.token.revoked, or access.tenant_key.unavailable or access.tenant_key.available.
+             * @description The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited, or for access access.org, access.team, access.repo, access.agent, or access.token.approved, access.token.denied or access.token.revoked, or access.tenant_key.unavailable or access.tenant_key.available, or storage.warning or storage.full.
              * @example issue_comment.created
              */
             event: string;
@@ -24536,6 +24679,138 @@ export interface components {
             /** @description Who installed it with `hagane licence install`, or HAGANE_LICENCE_FILE. */
             installed_by?: string;
         };
+        /** @description The cell's health (docs/design/org-quotas-and-health.md, part 2). */
+        Health: {
+            /** Format: date-time */
+            read_at: string;
+            /** @description The host of the process that answered, whose workers and errors these are. */
+            process: string;
+            release: string;
+            revision?: string;
+            processes: components["schemas"]["HealthProcess"][];
+            licence: components["schemas"]["Licence"];
+            database: components["schemas"]["HealthDatabase"];
+            gitdb: components["schemas"]["HealthGitdb"];
+            services: components["schemas"]["HealthService"][];
+            workers: components["schemas"]["HealthWorker"][];
+            queues: components["schemas"]["HealthQueue"][];
+            runners: components["schemas"]["HealthRunners"][];
+            /** @description The enterprise's orgs' storage together. */
+            storage: components["schemas"]["StorageCategory"][];
+            counts: components["schemas"]["HealthCounts"];
+            /** @description The answering process's latest error-level log records, newest first (at most 50). */
+            errors: components["schemas"]["HealthError"][];
+        };
+        /**
+         * @description An org's storage (docs/design/org-quotas-and-health.md). The total is
+         *     kept as things are written and reconciled with what is there about
+         *     hourly; git is measured then.
+         */
+        OrgStorage: {
+            /**
+             * Format: int64
+             * @description Bytes stored, every kind together.
+             */
+            used: number;
+            /**
+             * Format: int64
+             * @description The limit in bytes; 0 for none.
+             */
+            quota: number;
+            /**
+             * @description Where the limit is set: the org's own, the enterprise's default, or the instance's (HAGANE_ORG_STORAGE_QUOTA).
+             * @enum {string}
+             */
+            quota_from: "org" | "enterprise" | "instance";
+            /**
+             * Format: int64
+             * @description The bytes at which owners are warned; 0 with no limit.
+             */
+            warn_at: number;
+            /**
+             * @description full refuses pushes and uploads; reading and deleting still work.
+             * @enum {string}
+             */
+            level: "ok" | "warning" | "full";
+            categories: components["schemas"]["StorageCategory"][];
+            /**
+             * Format: date-time
+             * @description When the total was last checked against what is stored.
+             */
+            reconciled_at?: string;
+        };
+        /** @description One kind of stored bytes, counted as its own quota counts it. */
+        StorageCategory: {
+            /**
+             * @description git: the repos' git data (once gitdb reports it); lfs: LFS files,
+             *     each once a repo; packages: container images' layers and
+             *     manifests; artifacts and caches: Actions', by the org their run was
+             *     in; attachments: in issues and pull requests; releases: release
+             *     files; chat: attachments in the org's channels.
+             * @enum {string}
+             */
+            category: "git" | "lfs" | "packages" | "artifacts" | "caches" | "attachments" | "releases" | "chat";
+            /** Format: int64 */
+            bytes: number;
+        };
+        EnterpriseStorage: {
+            /**
+             * Format: int64
+             * @description The orgs' default limit in bytes, 0 for none; absent takes the instance's.
+             */
+            default_quota?: number;
+            /** @description The share of its limit at which an org's owners are warned. */
+            warn_percent: number;
+            /**
+             * Format: int64
+             * @description The instance's default (HAGANE_ORG_STORAGE_QUOTA), 0 for none.
+             */
+            instance_quota: number;
+            /** @description The enterprise's orgs' storage together. */
+            categories: components["schemas"]["StorageCategory"][];
+        };
+        SetEnterpriseStorage: {
+            /**
+             * Format: int64
+             * @description Bytes, 0 for no limit; absent or null takes the instance's.
+             */
+            default_quota?: number | null;
+            warn_percent: number;
+        };
+        OrgStorageLimit: {
+            /** @description The org's login. */
+            org: string;
+            /** Format: int64 */
+            used: number;
+            /**
+             * Format: int64
+             * @description The limit that applies, 0 for none.
+             */
+            quota: number;
+            /** @enum {string} */
+            quota_from: "org" | "enterprise" | "instance";
+            /**
+             * Format: int64
+             * @description The org's own limit, when it has one.
+             */
+            override?: number;
+            /** @enum {string} */
+            level: "ok" | "warning" | "full";
+            /** Format: date-time */
+            reconciled_at?: string;
+        };
+        OrgStorageLimits: {
+            orgs: components["schemas"]["OrgStorageLimit"][];
+            /** @description The after of the next page, when there may be one. */
+            next?: string;
+        };
+        SetOrgStorageQuota: {
+            /**
+             * Format: int64
+             * @description Bytes; 0 for no limit.
+             */
+            quota: number;
+        };
         DeletedOrg: {
             login: string;
             name: string;
@@ -25597,6 +25872,149 @@ export interface components {
          * @enum {string}
          */
         AuditLakeAuth: "static" | "web_identity";
+        HealthProcess: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "serve" | "registry";
+            host: string;
+            release: string;
+            revision: string;
+            /**
+             * Format: int64
+             * @description The newest migration the process's binary has.
+             */
+            schema: number;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            seen_at: string;
+        };
+        /** @description A connection pool of the answering process. */
+        HealthPool: {
+            acquired: number;
+            idle: number;
+            total: number;
+            max: number;
+        };
+        HealthDatabase: {
+            up: boolean;
+            error?: string;
+            /** Format: int64 */
+            size_bytes?: number;
+            /** @description Client connections to the database, from every process. */
+            connections?: number;
+            /** @description The server's limit. */
+            max_connections?: number;
+            /** @description Transactions open more than a minute. */
+            long_transactions?: number;
+            /** @description Streaming standbys, as far as Hagane's role may see (pg_monitor). */
+            standbys?: number;
+            /**
+             * Format: double
+             * @description The largest standby's replay lag.
+             */
+            standby_lag_seconds?: number;
+            /** Format: int64 */
+            migration_applied?: number;
+            /**
+             * Format: int64
+             * @description The newest migration the answering binary has.
+             */
+            migration_built: number;
+            /** @description server_version_num. */
+            postgres_version?: number;
+            pool?: components["schemas"]["HealthPool"];
+        };
+        HealthGitdb: {
+            configured: boolean;
+            version?: string;
+            revision?: string;
+            /** Format: int64 */
+            schema?: number;
+            read_only?: boolean;
+            read_only_reason?: string;
+            /** @description false while gitdb has no way to say its nodes and their quorum; its own metrics have them. */
+            nodes_reported: boolean;
+        };
+        /** @description Something the cell talks to, probed when asked. */
+        HealthService: {
+            /** @enum {string} */
+            name: "gitdb" | "valkey" | "s3" | "graph";
+            /** @description false when the cell doesn't use it. */
+            configured: boolean;
+            up: boolean;
+            error?: string;
+            /** Format: double */
+            latency_ms?: number;
+            /** @description What it says of itself: gitdb's release, schema and mode; the store's name. */
+            detail?: string;
+            pool?: components["schemas"]["HealthPool"];
+        };
+        HealthWorker: {
+            name: string;
+            /**
+             * Format: int64
+             * @description Passes that ended well.
+             */
+            runs: number;
+            /** Format: int64 */
+            failures: number;
+            /**
+             * Format: int64
+             * @description Passes the maintenance mode skipped.
+             */
+            paused?: number;
+            /** Format: date-time */
+            last_success_at?: string;
+            last_error?: string;
+            /** Format: date-time */
+            last_error_at?: string;
+        };
+        HealthQueue: {
+            /** @description webhook_deliveries, actions_jobs or emails. */
+            queue: string;
+            /** @description An Actions job's runner class; empty otherwise. */
+            class: string;
+            /** Format: int64 */
+            waiting: number;
+            /** Format: double */
+            oldest_seconds: number;
+        };
+        HealthRunners: {
+            class: string;
+            /**
+             * Format: int64
+             * @description Seen in the last minute.
+             */
+            online: number;
+            /** Format: int64 */
+            registered: number;
+        };
+        HealthCounts: {
+            /** Format: int64 */
+            users: number;
+            /** Format: int64 */
+            bots: number;
+            /** Format: int64 */
+            agents: number;
+            /** Format: int64 */
+            orgs: number;
+            /** Format: int64 */
+            repos: number;
+            /**
+             * Format: int64
+             * @description Deleted and not yet purged.
+             */
+            deleted_repos: number;
+        };
+        HealthError: {
+            /** Format: date-time */
+            at: string;
+            message: string;
+            worker?: string;
+            error?: string;
+        };
         ActivityTeam: {
             slug: string;
             name: string;
@@ -26474,6 +26892,30 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOrgStorage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The org's storage. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgStorage"];
+                };
+            };
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
@@ -31598,6 +32040,172 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Licence"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getEnterpriseHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The cell's health. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getEnterpriseStorage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnterpriseStorage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setEnterpriseStorage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetEnterpriseStorage"];
+            };
+        };
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnterpriseStorage"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listEnterpriseStorageOrgs: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["LimitParam"];
+                /** @description The last login of the page before. */
+                after?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of orgs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgStorageLimits"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setOrgStorageQuota: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetOrgStorageQuota"];
+            };
+        };
+        responses: {
+            /** @description The org's limit. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgStorageLimit"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteOrgStorageQuota: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The org's limit now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgStorageLimit"];
                 };
             };
             404: components["responses"]["NotFoundResponse"];

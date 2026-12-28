@@ -1815,6 +1815,48 @@ func (e GraphUpgradeTargetChange) Valid() bool {
 	}
 }
 
+// Defines values for HealthProcessKind.
+const (
+	ProcessRegistry HealthProcessKind = "registry"
+	ProcessServe    HealthProcessKind = "serve"
+)
+
+// Valid indicates whether the value is a known member of the HealthProcessKind enum.
+func (e HealthProcessKind) Valid() bool {
+	switch e {
+	case ProcessRegistry:
+		return true
+	case ProcessServe:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for HealthServiceName.
+const (
+	HealthServiceNameGitdb  HealthServiceName = "gitdb"
+	HealthServiceNameGraph  HealthServiceName = "graph"
+	HealthServiceNameS3     HealthServiceName = "s3"
+	HealthServiceNameValkey HealthServiceName = "valkey"
+)
+
+// Valid indicates whether the value is a known member of the HealthServiceName enum.
+func (e HealthServiceName) Valid() bool {
+	switch e {
+	case HealthServiceNameGitdb:
+		return true
+	case HealthServiceNameGraph:
+		return true
+	case HealthServiceNameS3:
+		return true
+	case HealthServiceNameValkey:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IdpKind.
 const (
 	IdpKindEntra IdpKind = "entra"
@@ -2624,6 +2666,7 @@ const (
 	AccessAgent     NotificationAccessKind = "agent"
 	AccessOrg       NotificationAccessKind = "org"
 	AccessRepo      NotificationAccessKind = "repo"
+	AccessStorage   NotificationAccessKind = "storage"
 	AccessTeam      NotificationAccessKind = "team"
 	AccessTenantKey NotificationAccessKind = "tenant_key"
 	AccessToken     NotificationAccessKind = "token"
@@ -2637,6 +2680,8 @@ func (e NotificationAccessKind) Valid() bool {
 	case AccessOrg:
 		return true
 	case AccessRepo:
+		return true
+	case AccessStorage:
 		return true
 	case AccessTeam:
 		return true
@@ -2820,6 +2865,90 @@ func (e OrgMemberKind) Valid() bool {
 	case OrgMemberKindBot:
 		return true
 	case OrgMemberKindUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OrgStorageLevel.
+const (
+	StorageFull    OrgStorageLevel = "full"
+	StorageOK      OrgStorageLevel = "ok"
+	StorageWarning OrgStorageLevel = "warning"
+)
+
+// Valid indicates whether the value is a known member of the OrgStorageLevel enum.
+func (e OrgStorageLevel) Valid() bool {
+	switch e {
+	case StorageFull:
+		return true
+	case StorageOK:
+		return true
+	case StorageWarning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OrgStorageQuotaFrom.
+const (
+	QuotaFromEnterprise OrgStorageQuotaFrom = "enterprise"
+	QuotaFromInstance   OrgStorageQuotaFrom = "instance"
+	QuotaFromOrg        OrgStorageQuotaFrom = "org"
+)
+
+// Valid indicates whether the value is a known member of the OrgStorageQuotaFrom enum.
+func (e OrgStorageQuotaFrom) Valid() bool {
+	switch e {
+	case QuotaFromEnterprise:
+		return true
+	case QuotaFromInstance:
+		return true
+	case QuotaFromOrg:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OrgStorageLimitLevel.
+const (
+	LimitFull    OrgStorageLimitLevel = "full"
+	LimitOK      OrgStorageLimitLevel = "ok"
+	LimitWarning OrgStorageLimitLevel = "warning"
+)
+
+// Valid indicates whether the value is a known member of the OrgStorageLimitLevel enum.
+func (e OrgStorageLimitLevel) Valid() bool {
+	switch e {
+	case LimitFull:
+		return true
+	case LimitOK:
+		return true
+	case LimitWarning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OrgStorageLimitQuotaFrom.
+const (
+	LimitFromEnterprise OrgStorageLimitQuotaFrom = "enterprise"
+	LimitFromInstance   OrgStorageLimitQuotaFrom = "instance"
+	LimitFromOrg        OrgStorageLimitQuotaFrom = "org"
+)
+
+// Valid indicates whether the value is a known member of the OrgStorageLimitQuotaFrom enum.
+func (e OrgStorageLimitQuotaFrom) Valid() bool {
+	switch e {
+	case LimitFromEnterprise:
+		return true
+	case LimitFromInstance:
+		return true
+	case LimitFromOrg:
 		return true
 	default:
 		return false
@@ -4686,6 +4815,42 @@ func (e StatusState) Valid() bool {
 	case StatusPending:
 		return true
 	case StatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StorageCategoryCategory.
+const (
+	StorageArtifacts   StorageCategoryCategory = "artifacts"
+	StorageAttachments StorageCategoryCategory = "attachments"
+	StorageCaches      StorageCategoryCategory = "caches"
+	StorageChat        StorageCategoryCategory = "chat"
+	StorageGit         StorageCategoryCategory = "git"
+	StorageLFS         StorageCategoryCategory = "lfs"
+	StoragePackages    StorageCategoryCategory = "packages"
+	StorageReleases    StorageCategoryCategory = "releases"
+)
+
+// Valid indicates whether the value is a known member of the StorageCategoryCategory enum.
+func (e StorageCategoryCategory) Valid() bool {
+	switch e {
+	case StorageArtifacts:
+		return true
+	case StorageAttachments:
+		return true
+	case StorageCaches:
+		return true
+	case StorageChat:
+		return true
+	case StorageGit:
+		return true
+	case StorageLFS:
+		return true
+	case StoragePackages:
+		return true
+	case StorageReleases:
 		return true
 	default:
 		return false
@@ -10528,6 +10693,21 @@ type EnterpriseIdentityProviderPage struct {
 	Items []EnterpriseIdentityProvider `json:"items"`
 }
 
+// EnterpriseStorage defines model for EnterpriseStorage.
+type EnterpriseStorage struct {
+	// Categories The enterprise's orgs' storage together.
+	Categories []StorageCategory `json:"categories"`
+
+	// DefaultQuota The orgs' default limit in bytes, 0 for none; absent takes the instance's.
+	DefaultQuota *int64 `json:"default_quota,omitempty"`
+
+	// InstanceQuota The instance's default (HAGANE_ORG_STORAGE_QUOTA), 0 for none.
+	InstanceQuota int64 `json:"instance_quota"`
+
+	// WarnPercent The share of its limit at which an org's owners are warned.
+	WarnPercent int `json:"warn_percent"`
+}
+
 // Environment defines model for Environment.
 type Environment struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -12293,6 +12473,181 @@ type GraphUpgradeUse struct {
 
 	// Node A file, symbol or other node of a code graph.
 	Node GraphNode `json:"node"`
+}
+
+// Health The cell's health (docs/design/org-quotas-and-health.md, part 2).
+type Health struct {
+	Counts   HealthCounts   `json:"counts"`
+	Database HealthDatabase `json:"database"`
+
+	// Errors The answering process's latest error-level log records, newest first (at most 50).
+	Errors []HealthError `json:"errors"`
+	Gitdb  HealthGitdb   `json:"gitdb"`
+
+	// Licence The cell's licence, as Hagane judges it now (docs/design/shipping.md,
+	// §3). With no licence installed, the cell is in its 30-day trial;
+	// owners are told from 30 days before the licence expires; for 30 days
+	// after it, everything still works; then the cell is read-only until a
+	// new licence is installed with `hagane licence install`. Reads, clones,
+	// sign-in and org export always work.
+	Licence Licence `json:"licence"`
+
+	// Process The host of the process that answered, whose workers and errors these are.
+	Process   string          `json:"process"`
+	Processes []HealthProcess `json:"processes"`
+	Queues    []HealthQueue   `json:"queues"`
+	ReadAt    time.Time       `json:"read_at"`
+	Release   string          `json:"release"`
+	Revision  *string         `json:"revision,omitempty"`
+	Runners   []HealthRunners `json:"runners"`
+	Services  []HealthService `json:"services"`
+
+	// Storage The enterprise's orgs' storage together.
+	Storage []StorageCategory `json:"storage"`
+	Workers []HealthWorker    `json:"workers"`
+}
+
+// HealthCounts defines model for HealthCounts.
+type HealthCounts struct {
+	Agents int64 `json:"agents"`
+	Bots   int64 `json:"bots"`
+
+	// DeletedRepos Deleted and not yet purged.
+	DeletedRepos int64 `json:"deleted_repos"`
+	Orgs         int64 `json:"orgs"`
+	Repos        int64 `json:"repos"`
+	Users        int64 `json:"users"`
+}
+
+// HealthDatabase defines model for HealthDatabase.
+type HealthDatabase struct {
+	// Connections Client connections to the database, from every process.
+	Connections *int    `json:"connections,omitempty"`
+	Error       *string `json:"error,omitempty"`
+
+	// LongTransactions Transactions open more than a minute.
+	LongTransactions *int `json:"long_transactions,omitempty"`
+
+	// MaxConnections The server's limit.
+	MaxConnections   *int   `json:"max_connections,omitempty"`
+	MigrationApplied *int64 `json:"migration_applied,omitempty"`
+
+	// MigrationBuilt The newest migration the answering binary has.
+	MigrationBuilt int64 `json:"migration_built"`
+
+	// Pool A connection pool of the answering process.
+	Pool *HealthPool `json:"pool,omitempty"`
+
+	// PostgresVersion server_version_num.
+	PostgresVersion *int   `json:"postgres_version,omitempty"`
+	SizeBytes       *int64 `json:"size_bytes,omitempty"`
+
+	// StandbyLagSeconds The largest standby's replay lag.
+	StandbyLagSeconds *float64 `json:"standby_lag_seconds,omitempty"`
+
+	// Standbys Streaming standbys, as far as Hagane's role may see (pg_monitor).
+	Standbys *int `json:"standbys,omitempty"`
+	Up       bool `json:"up"`
+}
+
+// HealthError defines model for HealthError.
+type HealthError struct {
+	At      time.Time `json:"at"`
+	Error   *string   `json:"error,omitempty"`
+	Message string    `json:"message"`
+	Worker  *string   `json:"worker,omitempty"`
+}
+
+// HealthGitdb defines model for HealthGitdb.
+type HealthGitdb struct {
+	Configured bool `json:"configured"`
+
+	// NodesReported false while gitdb has no way to say its nodes and their quorum; its own metrics have them.
+	NodesReported  bool    `json:"nodes_reported"`
+	ReadOnly       *bool   `json:"read_only,omitempty"`
+	ReadOnlyReason *string `json:"read_only_reason,omitempty"`
+	Revision       *string `json:"revision,omitempty"`
+	Schema         *int64  `json:"schema,omitempty"`
+	Version        *string `json:"version,omitempty"`
+}
+
+// HealthPool A connection pool of the answering process.
+type HealthPool struct {
+	Acquired int `json:"acquired"`
+	Idle     int `json:"idle"`
+	Max      int `json:"max"`
+	Total    int `json:"total"`
+}
+
+// HealthProcess defines model for HealthProcess.
+type HealthProcess struct {
+	Host     string             `json:"host"`
+	Id       openapi_types.UUID `json:"id"`
+	Kind     HealthProcessKind  `json:"kind"`
+	Release  string             `json:"release"`
+	Revision string             `json:"revision"`
+
+	// Schema The newest migration the process's binary has.
+	Schema    int64     `json:"schema"`
+	SeenAt    time.Time `json:"seen_at"`
+	StartedAt time.Time `json:"started_at"`
+}
+
+// HealthProcessKind defines model for HealthProcess.Kind.
+type HealthProcessKind string
+
+// HealthQueue defines model for HealthQueue.
+type HealthQueue struct {
+	// Class An Actions job's runner class; empty otherwise.
+	Class         string  `json:"class"`
+	OldestSeconds float64 `json:"oldest_seconds"`
+
+	// Queue webhook_deliveries, actions_jobs or emails.
+	Queue   string `json:"queue"`
+	Waiting int64  `json:"waiting"`
+}
+
+// HealthRunners defines model for HealthRunners.
+type HealthRunners struct {
+	Class string `json:"class"`
+
+	// Online Seen in the last minute.
+	Online     int64 `json:"online"`
+	Registered int64 `json:"registered"`
+}
+
+// HealthService Something the cell talks to, probed when asked.
+type HealthService struct {
+	// Configured false when the cell doesn't use it.
+	Configured bool `json:"configured"`
+
+	// Detail What it says of itself: gitdb's release, schema and mode; the store's name.
+	Detail    *string           `json:"detail,omitempty"`
+	Error     *string           `json:"error,omitempty"`
+	LatencyMs *float64          `json:"latency_ms,omitempty"`
+	Name      HealthServiceName `json:"name"`
+
+	// Pool A connection pool of the answering process.
+	Pool *HealthPool `json:"pool,omitempty"`
+	Up   bool        `json:"up"`
+}
+
+// HealthServiceName defines model for HealthService.Name.
+type HealthServiceName string
+
+// HealthWorker defines model for HealthWorker.
+type HealthWorker struct {
+	Failures      int64      `json:"failures"`
+	LastError     *string    `json:"last_error,omitempty"`
+	LastErrorAt   *time.Time `json:"last_error_at,omitempty"`
+	LastSuccessAt *time.Time `json:"last_success_at,omitempty"`
+	Name          string     `json:"name"`
+
+	// Paused Passes the maintenance mode skipped.
+	Paused *int64 `json:"paused,omitempty"`
+
+	// Runs Passes that ended well.
+	Runs int64 `json:"runs"`
 }
 
 // HighlightRun [class, text]
@@ -14102,10 +14457,10 @@ type NewWorkloadToken struct {
 // the rest, and repository to draft empty. A message in an issue's chat
 // is the issue's, with message_id.
 type Notification struct {
-	// AccessKind An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token's approval there; or, tenant_key, your enterprise's own encryption key became unavailable or available again.
+	// AccessKind An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token's approval there; or, tenant_key, your enterprise's own encryption key became unavailable or available again; or, storage, an org you own is near its storage limit or at it.
 	AccessKind *NotificationAccessKind `json:"access_kind,omitempty"`
 
-	// AccessName An access entry's: the org's login, org/team, owner/repo, org/agent, for a token org/the token's name, or for tenant_key the enterprise's slug.
+	// AccessName An access entry's: the org's login, org/team, owner/repo, org/agent, for a token org/the token's name, for tenant_key the enterprise's slug, or for storage the org's login.
 	AccessName *string `json:"access_name,omitempty"`
 
 	// Actor Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
@@ -14127,7 +14482,7 @@ type Notification struct {
 	ConversationName *string `json:"conversation_name,omitempty"`
 	Draft            bool    `json:"draft"`
 
-	// Event The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited, or for access access.org, access.team, access.repo, access.agent, or access.token.approved, access.token.denied or access.token.revoked, or access.tenant_key.unavailable or access.tenant_key.available.
+	// Event The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited, or for access access.org, access.team, access.repo, access.agent, or access.token.approved, access.token.denied or access.token.revoked, or access.tenant_key.unavailable or access.tenant_key.available, or storage.warning or storage.full.
 	//
 	// Example: issue_comment.created
 	Event string `json:"event"`
@@ -14179,7 +14534,7 @@ type Notification struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// NotificationAccessKind An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token's approval there; or, tenant_key, your enterprise's own encryption key became unavailable or available again.
+// NotificationAccessKind An access entry's: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token's approval there; or, tenant_key, your enterprise's own encryption key became unavailable or available again; or, storage, an org you own is near its storage limit or at it.
 type NotificationAccessKind string
 
 // NotificationConversationKind defines model for Notification.ConversationKind.
@@ -14461,6 +14816,67 @@ type OrgSlack struct {
 	RedirectUri *string `json:"redirect_uri,omitempty"`
 	TeamId      *string `json:"team_id,omitempty"`
 	TeamName    *string `json:"team_name,omitempty"`
+}
+
+// OrgStorage An org's storage (docs/design/org-quotas-and-health.md). The total is
+// kept as things are written and reconciled with what is there about
+// hourly; git is measured then.
+type OrgStorage struct {
+	Categories []StorageCategory `json:"categories"`
+
+	// Level full refuses pushes and uploads; reading and deleting still work.
+	Level OrgStorageLevel `json:"level"`
+
+	// Quota The limit in bytes; 0 for none.
+	Quota int64 `json:"quota"`
+
+	// QuotaFrom Where the limit is set: the org's own, the enterprise's default, or the instance's (HAGANE_ORG_STORAGE_QUOTA).
+	QuotaFrom OrgStorageQuotaFrom `json:"quota_from"`
+
+	// ReconciledAt When the total was last checked against what is stored.
+	ReconciledAt *time.Time `json:"reconciled_at,omitempty"`
+
+	// Used Bytes stored, every kind together.
+	Used int64 `json:"used"`
+
+	// WarnAt The bytes at which owners are warned; 0 with no limit.
+	WarnAt int64 `json:"warn_at"`
+}
+
+// OrgStorageLevel full refuses pushes and uploads; reading and deleting still work.
+type OrgStorageLevel string
+
+// OrgStorageQuotaFrom Where the limit is set: the org's own, the enterprise's default, or the instance's (HAGANE_ORG_STORAGE_QUOTA).
+type OrgStorageQuotaFrom string
+
+// OrgStorageLimit defines model for OrgStorageLimit.
+type OrgStorageLimit struct {
+	Level OrgStorageLimitLevel `json:"level"`
+
+	// Org The org's login.
+	Org string `json:"org"`
+
+	// Override The org's own limit, when it has one.
+	Override *int64 `json:"override,omitempty"`
+
+	// Quota The limit that applies, 0 for none.
+	Quota        int64                    `json:"quota"`
+	QuotaFrom    OrgStorageLimitQuotaFrom `json:"quota_from"`
+	ReconciledAt *time.Time               `json:"reconciled_at,omitempty"`
+	Used         int64                    `json:"used"`
+}
+
+// OrgStorageLimitLevel defines model for OrgStorageLimit.Level.
+type OrgStorageLimitLevel string
+
+// OrgStorageLimitQuotaFrom defines model for OrgStorageLimit.QuotaFrom.
+type OrgStorageLimitQuotaFrom string
+
+// OrgStorageLimits defines model for OrgStorageLimits.
+type OrgStorageLimits struct {
+	// Next The after of the next page, when there may be one.
+	Next *string           `json:"next,omitempty"`
+	Orgs []OrgStorageLimit `json:"orgs"`
 }
 
 // Organization defines model for Organization.
@@ -17259,6 +17675,13 @@ type SetEnterpriseRepoProperties struct {
 	Repositories []string `json:"repositories"`
 }
 
+// SetEnterpriseStorage defines model for SetEnterpriseStorage.
+type SetEnterpriseStorage struct {
+	// DefaultQuota Bytes, 0 for no limit; absent or null takes the instance's.
+	DefaultQuota *int64 `json:"default_quota"`
+	WarnPercent  int    `json:"warn_percent"`
+}
+
 // SetIssueEstimate defines model for SetIssueEstimate.
 type SetIssueEstimate struct {
 	Minutes int `json:"minutes"`
@@ -17311,6 +17734,12 @@ type SetOrgMember struct {
 type SetOrgSSO struct {
 	// IdentityProvider A provider of the enterprise; "" lifts the requirement.
 	IdentityProvider string `json:"identity_provider"`
+}
+
+// SetOrgStorageQuota defines model for SetOrgStorageQuota.
+type SetOrgStorageQuota struct {
+	// Quota Bytes; 0 for no limit.
+	Quota int64 `json:"quota"`
 }
 
 // SetPackageSettings defines model for SetPackageSettings.
@@ -17855,6 +18284,25 @@ type StepSummary struct {
 type StepSummaryPage struct {
 	Items []StepSummary `json:"items"`
 }
+
+// StorageCategory One kind of stored bytes, counted as its own quota counts it.
+type StorageCategory struct {
+	Bytes int64 `json:"bytes"`
+
+	// Category git: the repos' git data (once gitdb reports it); lfs: LFS files,
+	// each once a repo; packages: container images' layers and
+	// manifests; artifacts and caches: Actions', by the org their run was
+	// in; attachments: in issues and pull requests; releases: release
+	// files; chat: attachments in the org's channels.
+	Category StorageCategoryCategory `json:"category"`
+}
+
+// StorageCategoryCategory git: the repos' git data (once gitdb reports it); lfs: LFS files,
+// each once a repo; packages: container images' layers and
+// manifests; artifacts and caches: Actions', by the org their run was
+// in; attachments: in issues and pull requests; releases: release
+// files; chat: attachments in the org's channels.
+type StorageCategoryCategory string
 
 // SubIssuesSummary The sub-issues you can read, and how many of them are closed. Those you can't read aren't counted.
 type SubIssuesSummary struct {
@@ -20290,6 +20738,14 @@ type VerifyEnterpriseSignalsParams struct {
 
 	// Until Check the hours before this; now by default. At most 31 days after since.
 	Until *time.Time `form:"until,omitempty" json:"until,omitempty"`
+}
+
+// ListEnterpriseStorageOrgsParams defines parameters for ListEnterpriseStorageOrgs.
+type ListEnterpriseStorageOrgsParams struct {
+	Limit *LimitParam `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// After The last login of the page before.
+	After *string `form:"after,omitempty" json:"after,omitempty"`
 }
 
 // ListOrgRunnersParams defines parameters for ListOrgRunners.
@@ -22867,6 +23323,12 @@ type UpdateSignalSettingsJSONRequestBody = UpdateSignalSettings
 // AddEnterpriseSSHCertificateAuthorityJSONRequestBody defines body for AddEnterpriseSSHCertificateAuthority for application/json ContentType.
 type AddEnterpriseSSHCertificateAuthorityJSONRequestBody = AddSSHCertificateAuthority
 
+// SetEnterpriseStorageJSONRequestBody defines body for SetEnterpriseStorage for application/json ContentType.
+type SetEnterpriseStorageJSONRequestBody = SetEnterpriseStorage
+
+// SetOrgStorageQuotaJSONRequestBody defines body for SetOrgStorageQuota for application/json ContentType.
+type SetOrgStorageQuotaJSONRequestBody = SetOrgStorageQuota
+
 // SetEnterpriseTokenPolicyJSONRequestBody defines body for SetEnterpriseTokenPolicy for application/json ContentType.
 type SetEnterpriseTokenPolicyJSONRequestBody = SetTokenPolicy
 
@@ -24457,6 +24919,19 @@ type ClientInterface interface {
 	// Corresponds with POST /enterprises/{enterprise}/deleted-orgs/{deleted_org}/restore (the `RestoreOrganization` operationId).
 	RestoreOrganization(ctx context.Context, enterprise EnterpriseParam, deletedOrg DeletedOrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetEnterpriseHealth Get the cell's health
+	//
+	// What the cell runs and how its parts are: the processes and their
+	// releases, the licence, the database, gitdb, Valkey, S3 and the code
+	// graph, the background workers, queues and runners, and recent errors;
+	// with the enterprise's storage and its counts of people, orgs and
+	// repos. Read when asked, at most every 10 seconds by each process. The
+	// workers' figures and the errors are the answering process's own
+	// (`process`); Prometheus has the whole cell's.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/health (the `GetEnterpriseHealth` operationId).
+	GetEnterpriseHealth(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListEnterpriseIdentityProviders List the enterprise's identity providers
 	//
 	// Their settings, never their client secrets.
@@ -25791,6 +26266,77 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /enterprises/{enterprise}/ssh-certificate-authorities/{ca_id} (the `RemoveEnterpriseSSHCertificateAuthority` operationId).
 	RemoveEnterpriseSSHCertificateAuthority(ctx context.Context, enterprise EnterpriseParam, caId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetEnterpriseStorage Get the enterprise's storage limits
+	//
+	// The default limit of the enterprise's orgs (those without one of their
+	// own), the instance's (HAGANE_ORG_STORAGE_QUOTA, which applies when the
+	// enterprise sets none), the warning, and the orgs' storage together, by
+	// kind.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/storage (the `GetEnterpriseStorage` operationId).
+	GetEnterpriseStorage(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetEnterpriseStorageWithBody Set the enterprise's storage limits
+	//
+	// Sets the default limit (`default_quota`; absent or null takes the
+	// instance's, 0 is none) and the warning (`warn_percent`, 80 by
+	// default). A limit lowered below what an org stores refuses its pushes
+	// and uploads at once.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/storage (the `SetEnterpriseStorage` operationId).
+	SetEnterpriseStorageWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetEnterpriseStorage Set the enterprise's storage limits
+	//
+	// Sets the default limit (`default_quota`; absent or null takes the
+	// instance's, 0 is none) and the warning (`warn_percent`, 80 by
+	// default). A limit lowered below what an org stores refuses its pushes
+	// and uploads at once.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/storage (the `SetEnterpriseStorage` operationId).
+	SetEnterpriseStorage(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseStorageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListEnterpriseStorageOrgs List the orgs' storage
+	//
+	// The enterprise's orgs by login, each with its total, its limit and
+	// where the limit comes from. After `after`, a login, for the next page.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/storage/orgs (the `ListEnterpriseStorageOrgs` operationId).
+	ListEnterpriseStorageOrgs(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseStorageOrgsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteOrgStorageQuota Remove an org's storage limit
+	//
+	// The org then has the enterprise's default.
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/storage/orgs/{org} (the `DeleteOrgStorageQuota` operationId).
+	DeleteOrgStorageQuota(ctx context.Context, enterprise EnterpriseParam, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOrgStorageQuotaWithBody Set an org's storage limit
+	//
+	// The org's own limit in bytes, over the enterprise's default; 0 is
+	// none. Lowered below what the org stores, its pushes and uploads are
+	// refused at once.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/storage/orgs/{org} (the `SetOrgStorageQuota` operationId).
+	SetOrgStorageQuotaWithBody(ctx context.Context, enterprise EnterpriseParam, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOrgStorageQuota Set an org's storage limit
+	//
+	// The org's own limit in bytes, over the enterprise's default; 0 is
+	// none. Lowered below what the org stores, its pushes and uploads are
+	// refused at once.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/storage/orgs/{org} (the `SetOrgStorageQuota` operationId).
+	SetOrgStorageQuota(ctx context.Context, enterprise EnterpriseParam, org OrgParam, body SetOrgStorageQuotaJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetEnterpriseTokenPolicy Get the enterprise's token policy
 	//
@@ -28061,6 +28607,18 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /orgs/{org}/signals (the `ListOrgSignals` operationId).
 	ListOrgSignals(ctx context.Context, org OrgParam, params *ListOrgSignalsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrgStorage Get what an org stores
+	//
+	// The org's storage total against its limit, by kind: git, LFS files,
+	// packages, Actions artifacts and caches, attachments, release files and
+	// chat attachments. Each kind counts as its own quota counts it. At the
+	// limit, pushes and uploads in the org are refused; reading and deleting
+	// still work. Owners are told in their inbox at the warning and at the
+	// limit. For the org's owners and the enterprise's.
+	//
+	// Corresponds with GET /orgs/{org}/storage (the `GetOrgStorage` operationId).
+	GetOrgStorage(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListTeams List an org's teams
 	//
@@ -35388,6 +35946,29 @@ func (c *Client) RestoreOrganization(ctx context.Context, enterprise EnterpriseP
 	return c.Client.Do(req)
 }
 
+// GetEnterpriseHealth Get the cell's health
+//
+// What the cell runs and how its parts are: the processes and their
+// releases, the licence, the database, gitdb, Valkey, S3 and the code
+// graph, the background workers, queues and runners, and recent errors;
+// with the enterprise's storage and its counts of people, orgs and
+// repos. Read when asked, at most every 10 seconds by each process. The
+// workers' figures and the errors are the answering process's own
+// (`process`); Prometheus has the whole cell's.
+//
+// Corresponds with GET /enterprises/{enterprise}/health (the `GetEnterpriseHealth` operationId).
+func (c *Client) GetEnterpriseHealth(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetEnterpriseHealthRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListEnterpriseIdentityProviders List the enterprise's identity providers
 //
 // Their settings, never their client secrets.
@@ -38113,6 +38694,147 @@ func (c *Client) AddEnterpriseSSHCertificateAuthority(ctx context.Context, enter
 // Corresponds with DELETE /enterprises/{enterprise}/ssh-certificate-authorities/{ca_id} (the `RemoveEnterpriseSSHCertificateAuthority` operationId).
 func (c *Client) RemoveEnterpriseSSHCertificateAuthority(ctx context.Context, enterprise EnterpriseParam, caId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRemoveEnterpriseSSHCertificateAuthorityRequest(c.Server, enterprise, caId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetEnterpriseStorage Get the enterprise's storage limits
+//
+// The default limit of the enterprise's orgs (those without one of their
+// own), the instance's (HAGANE_ORG_STORAGE_QUOTA, which applies when the
+// enterprise sets none), the warning, and the orgs' storage together, by
+// kind.
+//
+// Corresponds with GET /enterprises/{enterprise}/storage (the `GetEnterpriseStorage` operationId).
+func (c *Client) GetEnterpriseStorage(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetEnterpriseStorageRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetEnterpriseStorageWithBody Set the enterprise's storage limits
+//
+// Sets the default limit (`default_quota`; absent or null takes the
+// instance's, 0 is none) and the warning (`warn_percent`, 80 by
+// default). A limit lowered below what an org stores refuses its pushes
+// and uploads at once.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/storage (the `SetEnterpriseStorage` operationId).
+func (c *Client) SetEnterpriseStorageWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetEnterpriseStorageRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetEnterpriseStorage Set the enterprise's storage limits
+//
+// Sets the default limit (`default_quota`; absent or null takes the
+// instance's, 0 is none) and the warning (`warn_percent`, 80 by
+// default). A limit lowered below what an org stores refuses its pushes
+// and uploads at once.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/storage (the `SetEnterpriseStorage` operationId).
+func (c *Client) SetEnterpriseStorage(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseStorageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetEnterpriseStorageRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListEnterpriseStorageOrgs List the orgs' storage
+//
+// The enterprise's orgs by login, each with its total, its limit and
+// where the limit comes from. After `after`, a login, for the next page.
+//
+// Corresponds with GET /enterprises/{enterprise}/storage/orgs (the `ListEnterpriseStorageOrgs` operationId).
+func (c *Client) ListEnterpriseStorageOrgs(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseStorageOrgsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListEnterpriseStorageOrgsRequest(c.Server, enterprise, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteOrgStorageQuota Remove an org's storage limit
+//
+// The org then has the enterprise's default.
+//
+// Corresponds with DELETE /enterprises/{enterprise}/storage/orgs/{org} (the `DeleteOrgStorageQuota` operationId).
+func (c *Client) DeleteOrgStorageQuota(ctx context.Context, enterprise EnterpriseParam, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOrgStorageQuotaRequest(c.Server, enterprise, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOrgStorageQuotaWithBody Set an org's storage limit
+//
+// The org's own limit in bytes, over the enterprise's default; 0 is
+// none. Lowered below what the org stores, its pushes and uploads are
+// refused at once.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/storage/orgs/{org} (the `SetOrgStorageQuota` operationId).
+func (c *Client) SetOrgStorageQuotaWithBody(ctx context.Context, enterprise EnterpriseParam, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOrgStorageQuotaRequestWithBody(c.Server, enterprise, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOrgStorageQuota Set an org's storage limit
+//
+// The org's own limit in bytes, over the enterprise's default; 0 is
+// none. Lowered below what the org stores, its pushes and uploads are
+// refused at once.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/storage/orgs/{org} (the `SetOrgStorageQuota` operationId).
+func (c *Client) SetOrgStorageQuota(ctx context.Context, enterprise EnterpriseParam, org OrgParam, body SetOrgStorageQuotaJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOrgStorageQuotaRequest(c.Server, enterprise, org, body)
 	if err != nil {
 		return nil, err
 	}
@@ -42943,6 +43665,28 @@ func (c *Client) GetOrgVulnerabilitySummary(ctx context.Context, org OrgParam, p
 // Corresponds with GET /orgs/{org}/signals (the `ListOrgSignals` operationId).
 func (c *Client) ListOrgSignals(ctx context.Context, org OrgParam, params *ListOrgSignalsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListOrgSignalsRequest(c.Server, org, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrgStorage Get what an org stores
+//
+// The org's storage total against its limit, by kind: git, LFS files,
+// packages, Actions artifacts and caches, attachments, release files and
+// chat attachments. Each kind counts as its own quota counts it. At the
+// limit, pushes and uploads in the org are refused; reading and deleting
+// still work. Owners are told in their inbox at the warning and at the
+// limit. For the org's owners and the enterprise's.
+//
+// Corresponds with GET /orgs/{org}/storage (the `GetOrgStorage` operationId).
+func (c *Client) GetOrgStorage(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrgStorageRequest(c.Server, org)
 	if err != nil {
 		return nil, err
 	}
@@ -58137,6 +58881,40 @@ func NewRestoreOrganizationRequest(server string, enterprise EnterpriseParam, de
 	return req, nil
 }
 
+// NewGetEnterpriseHealthRequest constructs an http.Request for the GetEnterpriseHealth method
+func NewGetEnterpriseHealthRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/health"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListEnterpriseIdentityProvidersRequest constructs an http.Request for the ListEnterpriseIdentityProviders method
 func NewListEnterpriseIdentityProvidersRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
 	var err error
@@ -63232,6 +64010,255 @@ func NewRemoveEnterpriseSSHCertificateAuthorityRequest(server string, enterprise
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewGetEnterpriseStorageRequest constructs an http.Request for the GetEnterpriseStorage method
+func NewGetEnterpriseStorageRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/storage"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetEnterpriseStorageRequest calls the generic SetEnterpriseStorage builder with application/json body
+func NewSetEnterpriseStorageRequest(server string, enterprise EnterpriseParam, body SetEnterpriseStorageJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetEnterpriseStorageRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewSetEnterpriseStorageRequestWithBody constructs an http.Request for the SetEnterpriseStorage method, with any body, and a specified content type
+func NewSetEnterpriseStorageRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/storage"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListEnterpriseStorageOrgsRequest constructs an http.Request for the ListEnterpriseStorageOrgs method
+func NewListEnterpriseStorageOrgsRequest(server string, enterprise EnterpriseParam, params *ListEnterpriseStorageOrgsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/storage/orgs"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeleteOrgStorageQuotaRequest constructs an http.Request for the DeleteOrgStorageQuota method
+func NewDeleteOrgStorageQuotaRequest(server string, enterprise EnterpriseParam, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/storage/orgs/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetOrgStorageQuotaRequest calls the generic SetOrgStorageQuota builder with application/json body
+func NewSetOrgStorageQuotaRequest(server string, enterprise EnterpriseParam, org OrgParam, body SetOrgStorageQuotaJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetOrgStorageQuotaRequestWithBody(server, enterprise, org, "application/json", bodyReader)
+}
+
+// NewSetOrgStorageQuotaRequestWithBody constructs an http.Request for the SetOrgStorageQuota method, with any body, and a specified content type
+func NewSetOrgStorageQuotaRequestWithBody(server string, enterprise EnterpriseParam, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/storage/orgs/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -72900,6 +73927,40 @@ func NewListOrgSignalsRequest(server string, org OrgParam, params *ListOrgSignal
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
 		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetOrgStorageRequest constructs an http.Request for the GetOrgStorage method
+func NewGetOrgStorageRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/storage"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -104810,6 +105871,21 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /enterprises/{enterprise}/deleted-orgs/{deleted_org}/restore (the `RestoreOrganization` operationId).
 	RestoreOrganizationWithResponse(ctx context.Context, enterprise EnterpriseParam, deletedOrg DeletedOrgParam, reqEditors ...RequestEditorFn) (*RestoreOrganizationResponse, error)
 
+	// GetEnterpriseHealthWithResponse Get the cell's health
+	//
+	// What the cell runs and how its parts are: the processes and their
+	// releases, the licence, the database, gitdb, Valkey, S3 and the code
+	// graph, the background workers, queues and runners, and recent errors;
+	// with the enterprise's storage and its counts of people, orgs and
+	// repos. Read when asked, at most every 10 seconds by each process. The
+	// workers' figures and the errors are the answering process's own
+	// (`process`); Prometheus has the whole cell's.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/health (the `GetEnterpriseHealth` operationId).
+	GetEnterpriseHealthWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetEnterpriseHealthResponse, error)
+
 	// ListEnterpriseIdentityProvidersWithResponse List the enterprise's identity providers
 	//
 	// Their settings, never their client secrets.
@@ -106252,6 +107328,83 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with DELETE /enterprises/{enterprise}/ssh-certificate-authorities/{ca_id} (the `RemoveEnterpriseSSHCertificateAuthority` operationId).
 	RemoveEnterpriseSSHCertificateAuthorityWithResponse(ctx context.Context, enterprise EnterpriseParam, caId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RemoveEnterpriseSSHCertificateAuthorityResponse, error)
+
+	// GetEnterpriseStorageWithResponse Get the enterprise's storage limits
+	//
+	// The default limit of the enterprise's orgs (those without one of their
+	// own), the instance's (HAGANE_ORG_STORAGE_QUOTA, which applies when the
+	// enterprise sets none), the warning, and the orgs' storage together, by
+	// kind.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/storage (the `GetEnterpriseStorage` operationId).
+	GetEnterpriseStorageWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetEnterpriseStorageResponse, error)
+
+	// SetEnterpriseStorageWithBodyWithResponse Set the enterprise's storage limits
+	//
+	// Sets the default limit (`default_quota`; absent or null takes the
+	// instance's, 0 is none) and the warning (`warn_percent`, 80 by
+	// default). A limit lowered below what an org stores refuses its pushes
+	// and uploads at once.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/storage (the `SetEnterpriseStorage` operationId).
+	SetEnterpriseStorageWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetEnterpriseStorageResponse, error)
+
+	// SetEnterpriseStorageWithResponse Set the enterprise's storage limits
+	//
+	// Sets the default limit (`default_quota`; absent or null takes the
+	// instance's, 0 is none) and the warning (`warn_percent`, 80 by
+	// default). A limit lowered below what an org stores refuses its pushes
+	// and uploads at once.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/storage (the `SetEnterpriseStorage` operationId).
+	SetEnterpriseStorageWithResponse(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseStorageJSONRequestBody, reqEditors ...RequestEditorFn) (*SetEnterpriseStorageResponse, error)
+
+	// ListEnterpriseStorageOrgsWithResponse List the orgs' storage
+	//
+	// The enterprise's orgs by login, each with its total, its limit and
+	// where the limit comes from. After `after`, a login, for the next page.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/storage/orgs (the `ListEnterpriseStorageOrgs` operationId).
+	ListEnterpriseStorageOrgsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseStorageOrgsParams, reqEditors ...RequestEditorFn) (*ListEnterpriseStorageOrgsResponse, error)
+
+	// DeleteOrgStorageQuotaWithResponse Remove an org's storage limit
+	//
+	// The org then has the enterprise's default.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/storage/orgs/{org} (the `DeleteOrgStorageQuota` operationId).
+	DeleteOrgStorageQuotaWithResponse(ctx context.Context, enterprise EnterpriseParam, org OrgParam, reqEditors ...RequestEditorFn) (*DeleteOrgStorageQuotaResponse, error)
+
+	// SetOrgStorageQuotaWithBodyWithResponse Set an org's storage limit
+	//
+	// The org's own limit in bytes, over the enterprise's default; 0 is
+	// none. Lowered below what the org stores, its pushes and uploads are
+	// refused at once.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/storage/orgs/{org} (the `SetOrgStorageQuota` operationId).
+	SetOrgStorageQuotaWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrgStorageQuotaResponse, error)
+
+	// SetOrgStorageQuotaWithResponse Set an org's storage limit
+	//
+	// The org's own limit in bytes, over the enterprise's default; 0 is
+	// none. Lowered below what the org stores, its pushes and uploads are
+	// refused at once.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/storage/orgs/{org} (the `SetOrgStorageQuota` operationId).
+	SetOrgStorageQuotaWithResponse(ctx context.Context, enterprise EnterpriseParam, org OrgParam, body SetOrgStorageQuotaJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgStorageQuotaResponse, error)
 
 	// GetEnterpriseTokenPolicyWithResponse Get the enterprise's token policy
 	//
@@ -108754,6 +109907,20 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /orgs/{org}/signals (the `ListOrgSignals` operationId).
 	ListOrgSignalsWithResponse(ctx context.Context, org OrgParam, params *ListOrgSignalsParams, reqEditors ...RequestEditorFn) (*ListOrgSignalsResponse, error)
+
+	// GetOrgStorageWithResponse Get what an org stores
+	//
+	// The org's storage total against its limit, by kind: git, LFS files,
+	// packages, Actions artifacts and caches, attachments, release files and
+	// chat attachments. Each kind counts as its own quota counts it. At the
+	// limit, pushes and uploads in the org are refused; reading and deleting
+	// still work. Owners are told in their inbox at the warning and at the
+	// limit. For the org's owners and the enterprise's.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/storage (the `GetOrgStorage` operationId).
+	GetOrgStorageWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrgStorageResponse, error)
 
 	// ListTeamsWithResponse List an org's teams
 	//
@@ -118805,6 +119972,61 @@ func (r RestoreOrganizationResponse) ContentType() string {
 	return ""
 }
 
+type GetEnterpriseHealthResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Health
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetEnterpriseHealthResponse) GetJSON200() *Health {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetEnterpriseHealthResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetEnterpriseHealthResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetEnterpriseHealthResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetEnterpriseHealthResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetEnterpriseHealthResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetEnterpriseHealthResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListEnterpriseIdentityProvidersResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -124772,6 +125994,295 @@ func (r RemoveEnterpriseSSHCertificateAuthorityResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RemoveEnterpriseSSHCertificateAuthorityResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetEnterpriseStorageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EnterpriseStorage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetEnterpriseStorageResponse) GetJSON200() *EnterpriseStorage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetEnterpriseStorageResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetEnterpriseStorageResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetEnterpriseStorageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetEnterpriseStorageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetEnterpriseStorageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetEnterpriseStorageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetEnterpriseStorageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EnterpriseStorage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetEnterpriseStorageResponse) GetJSON200() *EnterpriseStorage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetEnterpriseStorageResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetEnterpriseStorageResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetEnterpriseStorageResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetEnterpriseStorageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetEnterpriseStorageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetEnterpriseStorageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetEnterpriseStorageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListEnterpriseStorageOrgsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgStorageLimits
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListEnterpriseStorageOrgsResponse) GetJSON200() *OrgStorageLimits {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListEnterpriseStorageOrgsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListEnterpriseStorageOrgsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListEnterpriseStorageOrgsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListEnterpriseStorageOrgsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListEnterpriseStorageOrgsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListEnterpriseStorageOrgsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteOrgStorageQuotaResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgStorageLimit
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeleteOrgStorageQuotaResponse) GetJSON200() *OrgStorageLimit {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteOrgStorageQuotaResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteOrgStorageQuotaResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteOrgStorageQuotaResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteOrgStorageQuotaResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteOrgStorageQuotaResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteOrgStorageQuotaResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetOrgStorageQuotaResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgStorageLimit
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetOrgStorageQuotaResponse) GetJSON200() *OrgStorageLimit {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetOrgStorageQuotaResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetOrgStorageQuotaResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetOrgStorageQuotaResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetOrgStorageQuotaResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetOrgStorageQuotaResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetOrgStorageQuotaResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetOrgStorageQuotaResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -135976,6 +137487,61 @@ func (r ListOrgSignalsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListOrgSignalsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOrgStorageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgStorage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrgStorageResponse) GetJSON200() *OrgStorage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOrgStorageResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrgStorageResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrgStorageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrgStorageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrgStorageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrgStorageResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -167678,6 +169244,27 @@ func (c *ClientWithResponses) RestoreOrganizationWithResponse(ctx context.Contex
 	return ParseRestoreOrganizationResponse(rsp)
 }
 
+// GetEnterpriseHealthWithResponse Get the cell's health
+//
+// What the cell runs and how its parts are: the processes and their
+// releases, the licence, the database, gitdb, Valkey, S3 and the code
+// graph, the background workers, queues and runners, and recent errors;
+// with the enterprise's storage and its counts of people, orgs and
+// repos. Read when asked, at most every 10 seconds by each process. The
+// workers' figures and the errors are the answering process's own
+// (`process`); Prometheus has the whole cell's.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/health (the `GetEnterpriseHealth` operationId).
+func (c *ClientWithResponses) GetEnterpriseHealthWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetEnterpriseHealthResponse, error) {
+	rsp, err := c.GetEnterpriseHealth(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetEnterpriseHealthResponse(rsp)
+}
+
 // ListEnterpriseIdentityProvidersWithResponse List the enterprise's identity providers
 //
 // Their settings, never their client secrets.
@@ -169959,6 +171546,125 @@ func (c *ClientWithResponses) RemoveEnterpriseSSHCertificateAuthorityWithRespons
 		return nil, err
 	}
 	return ParseRemoveEnterpriseSSHCertificateAuthorityResponse(rsp)
+}
+
+// GetEnterpriseStorageWithResponse Get the enterprise's storage limits
+//
+// The default limit of the enterprise's orgs (those without one of their
+// own), the instance's (HAGANE_ORG_STORAGE_QUOTA, which applies when the
+// enterprise sets none), the warning, and the orgs' storage together, by
+// kind.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/storage (the `GetEnterpriseStorage` operationId).
+func (c *ClientWithResponses) GetEnterpriseStorageWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetEnterpriseStorageResponse, error) {
+	rsp, err := c.GetEnterpriseStorage(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetEnterpriseStorageResponse(rsp)
+}
+
+// SetEnterpriseStorageWithBodyWithResponse Set the enterprise's storage limits
+//
+// Sets the default limit (`default_quota`; absent or null takes the
+// instance's, 0 is none) and the warning (`warn_percent`, 80 by
+// default). A limit lowered below what an org stores refuses its pushes
+// and uploads at once.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/storage (the `SetEnterpriseStorage` operationId).
+func (c *ClientWithResponses) SetEnterpriseStorageWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetEnterpriseStorageResponse, error) {
+	rsp, err := c.SetEnterpriseStorageWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetEnterpriseStorageResponse(rsp)
+}
+
+// SetEnterpriseStorageWithResponse Set the enterprise's storage limits
+//
+// Sets the default limit (`default_quota`; absent or null takes the
+// instance's, 0 is none) and the warning (`warn_percent`, 80 by
+// default). A limit lowered below what an org stores refuses its pushes
+// and uploads at once.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/storage (the `SetEnterpriseStorage` operationId).
+func (c *ClientWithResponses) SetEnterpriseStorageWithResponse(ctx context.Context, enterprise EnterpriseParam, body SetEnterpriseStorageJSONRequestBody, reqEditors ...RequestEditorFn) (*SetEnterpriseStorageResponse, error) {
+	rsp, err := c.SetEnterpriseStorage(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetEnterpriseStorageResponse(rsp)
+}
+
+// ListEnterpriseStorageOrgsWithResponse List the orgs' storage
+//
+// The enterprise's orgs by login, each with its total, its limit and
+// where the limit comes from. After `after`, a login, for the next page.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/storage/orgs (the `ListEnterpriseStorageOrgs` operationId).
+func (c *ClientWithResponses) ListEnterpriseStorageOrgsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *ListEnterpriseStorageOrgsParams, reqEditors ...RequestEditorFn) (*ListEnterpriseStorageOrgsResponse, error) {
+	rsp, err := c.ListEnterpriseStorageOrgs(ctx, enterprise, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListEnterpriseStorageOrgsResponse(rsp)
+}
+
+// DeleteOrgStorageQuotaWithResponse Remove an org's storage limit
+//
+// The org then has the enterprise's default.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /enterprises/{enterprise}/storage/orgs/{org} (the `DeleteOrgStorageQuota` operationId).
+func (c *ClientWithResponses) DeleteOrgStorageQuotaWithResponse(ctx context.Context, enterprise EnterpriseParam, org OrgParam, reqEditors ...RequestEditorFn) (*DeleteOrgStorageQuotaResponse, error) {
+	rsp, err := c.DeleteOrgStorageQuota(ctx, enterprise, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteOrgStorageQuotaResponse(rsp)
+}
+
+// SetOrgStorageQuotaWithBodyWithResponse Set an org's storage limit
+//
+// The org's own limit in bytes, over the enterprise's default; 0 is
+// none. Lowered below what the org stores, its pushes and uploads are
+// refused at once.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/storage/orgs/{org} (the `SetOrgStorageQuota` operationId).
+func (c *ClientWithResponses) SetOrgStorageQuotaWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrgStorageQuotaResponse, error) {
+	rsp, err := c.SetOrgStorageQuotaWithBody(ctx, enterprise, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOrgStorageQuotaResponse(rsp)
+}
+
+// SetOrgStorageQuotaWithResponse Set an org's storage limit
+//
+// The org's own limit in bytes, over the enterprise's default; 0 is
+// none. Lowered below what the org stores, its pushes and uploads are
+// refused at once.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/storage/orgs/{org} (the `SetOrgStorageQuota` operationId).
+func (c *ClientWithResponses) SetOrgStorageQuotaWithResponse(ctx context.Context, enterprise EnterpriseParam, org OrgParam, body SetOrgStorageQuotaJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgStorageQuotaResponse, error) {
+	rsp, err := c.SetOrgStorageQuota(ctx, enterprise, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOrgStorageQuotaResponse(rsp)
 }
 
 // GetEnterpriseTokenPolicyWithResponse Get the enterprise's token policy
@@ -173997,6 +175703,26 @@ func (c *ClientWithResponses) ListOrgSignalsWithResponse(ctx context.Context, or
 		return nil, err
 	}
 	return ParseListOrgSignalsResponse(rsp)
+}
+
+// GetOrgStorageWithResponse Get what an org stores
+//
+// The org's storage total against its limit, by kind: git, LFS files,
+// packages, Actions artifacts and caches, attachments, release files and
+// chat attachments. Each kind counts as its own quota counts it. At the
+// limit, pushes and uploads in the org are refused; reading and deleting
+// still work. Owners are told in their inbox at the warning and at the
+// limit. For the org's owners and the enterprise's.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/storage (the `GetOrgStorage` operationId).
+func (c *ClientWithResponses) GetOrgStorageWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrgStorageResponse, error) {
+	rsp, err := c.GetOrgStorage(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrgStorageResponse(rsp)
 }
 
 // ListTeamsWithResponse List an org's teams
@@ -187096,6 +188822,46 @@ func ParseRestoreOrganizationResponse(rsp *http.Response) (*RestoreOrganizationR
 	return response, nil
 }
 
+// ParseGetEnterpriseHealthResponse parses an HTTP response from a GetEnterpriseHealthWithResponse call
+func ParseGetEnterpriseHealthResponse(rsp *http.Response) (*GetEnterpriseHealthResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetEnterpriseHealthResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Health
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListEnterpriseIdentityProvidersResponse parses an HTTP response from a ListEnterpriseIdentityProvidersWithResponse call
 func ParseListEnterpriseIdentityProvidersResponse(rsp *http.Response) (*ListEnterpriseIdentityProvidersResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -191670,6 +193436,220 @@ func ParseRemoveEnterpriseSSHCertificateAuthorityResponse(rsp *http.Response) (*
 			return nil, err
 		}
 		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetEnterpriseStorageResponse parses an HTTP response from a GetEnterpriseStorageWithResponse call
+func ParseGetEnterpriseStorageResponse(rsp *http.Response) (*GetEnterpriseStorageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetEnterpriseStorageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EnterpriseStorage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetEnterpriseStorageResponse parses an HTTP response from a SetEnterpriseStorageWithResponse call
+func ParseSetEnterpriseStorageResponse(rsp *http.Response) (*SetEnterpriseStorageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetEnterpriseStorageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EnterpriseStorage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListEnterpriseStorageOrgsResponse parses an HTTP response from a ListEnterpriseStorageOrgsWithResponse call
+func ParseListEnterpriseStorageOrgsResponse(rsp *http.Response) (*ListEnterpriseStorageOrgsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListEnterpriseStorageOrgsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgStorageLimits
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteOrgStorageQuotaResponse parses an HTTP response from a DeleteOrgStorageQuotaWithResponse call
+func ParseDeleteOrgStorageQuotaResponse(rsp *http.Response) (*DeleteOrgStorageQuotaResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteOrgStorageQuotaResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgStorageLimit
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetOrgStorageQuotaResponse parses an HTTP response from a SetOrgStorageQuotaWithResponse call
+func ParseSetOrgStorageQuotaResponse(rsp *http.Response) (*SetOrgStorageQuotaResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetOrgStorageQuotaResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgStorageLimit
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
@@ -200255,6 +202235,46 @@ func ParseListOrgSignalsResponse(rsp *http.Response) (*ListOrgSignalsResponse, e
 			return nil, err
 		}
 		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrgStorageResponse parses an HTTP response from a GetOrgStorageWithResponse call
+func ParseGetOrgStorageResponse(rsp *http.Response) (*GetOrgStorageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrgStorageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgStorage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

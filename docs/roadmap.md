@@ -129,8 +129,8 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | SAML's other parts; SSH certificates | S | Done (00178, 00179) |
 | Admin impersonation, audited | S | Later |
 | User blocking, abuse reports | S | Blocking done, for direct messages (00185); abuse reports later, needed for SaaS |
-| Storage quotas per org | S | Later; LFS, cache and packages have their own |
-| An admin health and stats page | S | Later |
+| Storage quotas per org | S | Built on ent-quotas (00510): one limit over every kind, instance and enterprise defaults and org overrides, refused at pushes and uploads, owners warned in the inbox; git sizes wait on a gitdb RPC (docs/design/org-quotas-and-health.md) |
+| An admin health and stats page | S | Built on ent-quotas (00511): Enterprise settings › Health, getEnterpriseHealth; gitdb's nodes and quorum wait on a gitdb RPC |
 | Audit log as Iceberg tables | M | Done (00521): the customer's S3 bucket, static keys or web identity; signals not yet ([design](design/audit-iceberg-and-shred.md)) |
 | Crypto-shred of a user's audit trail | S | Done (00520): a key per person, refused under legal hold; copies, streams and the lake follow ([design](design/audit-iceberg-and-shred.md)) |
 | Customers' own keys (AWS, GCP, Azure KMS) | M | Built on ent-kms (00530–00531, [design](design/customer-kms.md)): an enterprise's KEK in AWS KMS, Cloud KMS, Key Vault or OpenBao wraps per-org DEKs for sealed fields and blobs; fails closed. Only AWS (LocalStack) and OpenBao were run; GCP and Azure only against fakes. Left: SSH lock, registry blobs, gitdb, UI |

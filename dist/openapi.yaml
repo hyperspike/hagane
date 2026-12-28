@@ -711,6 +711,35 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/storage:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: getOrgStorage
+      summary: Get what an org stores
+      description: |
+        The org's storage total against its limit, by kind: git, LFS files,
+        packages, Actions artifacts and caches, attachments, release files and
+        chat attachments. Each kind counts as its own quota counts it. At the
+        limit, pushes and uploads in the org are refused; reading and deleting
+        still work. Owners are told in their inbox at the warning and at the
+        limit. For the org's owners and the enterprise's.
+      tags:
+        - enterprise
+      x-permission: org.storage.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The org's storage.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgStorage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/packages:
     parameters:
       - $ref: '#/components/parameters/OrgParam'
@@ -6251,6 +6280,189 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Licence'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/health:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: getEnterpriseHealth
+      summary: Get the cell's health
+      description: |
+        What the cell runs and how its parts are: the processes and their
+        releases, the licence, the database, gitdb, Valkey, S3 and the code
+        graph, the background workers, queues and runners, and recent errors;
+        with the enterprise's storage and its counts of people, orgs and
+        repos. Read when asked, at most every 10 seconds by each process. The
+        workers' figures and the errors are the answering process's own
+        (`process`); Prometheus has the whole cell's.
+      tags:
+        - enterprise
+      x-permission: enterprise.health.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The cell's health.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/storage:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: getEnterpriseStorage
+      summary: Get the enterprise's storage limits
+      description: |
+        The default limit of the enterprise's orgs (those without one of their
+        own), the instance's (HAGANE_ORG_STORAGE_QUOTA, which applies when the
+        enterprise sets none), the warning, and the orgs' storage together, by
+        kind.
+      tags:
+        - enterprise
+      x-permission: enterprise.storage.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnterpriseStorage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: setEnterpriseStorage
+      summary: Set the enterprise's storage limits
+      description: |
+        Sets the default limit (`default_quota`; absent or null takes the
+        instance's, 0 is none) and the warning (`warn_percent`, 80 by
+        default). A limit lowered below what an org stores refuses its pushes
+        and uploads at once.
+      tags:
+        - enterprise
+      x-permission: enterprise.storage.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: enterprise.storage.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetEnterpriseStorage'
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnterpriseStorage'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/storage/orgs:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: listEnterpriseStorageOrgs
+      summary: List the orgs' storage
+      description: |
+        The enterprise's orgs by login, each with its total, its limit and
+        where the limit comes from. After `after`, a login, for the next page.
+      tags:
+        - enterprise
+      x-permission: enterprise.storage.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/LimitParam'
+        - name: after
+          in: query
+          description: The last login of the page before.
+          schema:
+            type: string
+            maxLength: 39
+      responses:
+        '200':
+          description: A page of orgs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgStorageLimits'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/storage/orgs/{org}:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/OrgParam'
+    put:
+      operationId: setOrgStorageQuota
+      summary: Set an org's storage limit
+      description: |
+        The org's own limit in bytes, over the enterprise's default; 0 is
+        none. Lowered below what the org stores, its pushes and uploads are
+        refused at once.
+      tags:
+        - enterprise
+      x-permission: enterprise.storage.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.storage.quota.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetOrgStorageQuota'
+      responses:
+        '200':
+          description: The org's limit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgStorageLimit'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteOrgStorageQuota
+      summary: Remove an org's storage limit
+      description: The org then has the enterprise's default.
+      tags:
+        - enterprise
+      x-permission: enterprise.storage.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.storage.quota.removed
+      responses:
+        '200':
+          description: The org's limit now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgStorageLimit'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
         default:
@@ -27444,6 +27656,9 @@ components:
             repo:secrets: Set and remove repositories' Actions secrets and variables.
             tasks:read: See repositories' agent tasks; agents claim, report on and end their own.
             tasks:write: Ask agents to do things in repositories, and cancel those tasks.
+            org:storage: See what orgs you own store, against their storage limits.
+            enterprise:storage: See and set the enterprise's storage limits, its default and each org's.
+            enterprise:health: See the cell's health and the enterprise's counts and storage.
             org:secrets: Set and remove orgs' Actions secrets and variables.
             org:security: See and change orgs' IP allowlists, token policies and approvals, and their security findings and members' freezes.
             enterprise:security: See the enterprise's security findings and detection rules, and decide, tune and freeze.
@@ -37665,6 +37880,7 @@ components:
             - agent
             - token
             - tenant_key
+            - storage
           x-enum-varnames:
             - AccessOrg
             - AccessTeam
@@ -37672,17 +37888,18 @@ components:
             - AccessAgent
             - AccessToken
             - AccessTenantKey
-          description: 'An access entry''s: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token''s approval there; or, tenant_key, your enterprise''s own encryption key became unavailable or available again.'
+            - AccessStorage
+          description: 'An access entry''s: you were added to an org, a team or a repo, or made the human an agent acts for; or, token, an org owner decided on your token''s approval there; or, tenant_key, your enterprise''s own encryption key became unavailable or available again; or, storage, an org you own is near its storage limit or at it.'
         access_name:
           type: string
-          description: 'An access entry''s: the org''s login, org/team, owner/repo, org/agent, for a token org/the token''s name, or for tenant_key the enterprise''s slug.'
+          description: 'An access entry''s: the org''s login, org/team, owner/repo, org/agent, for a token org/the token''s name, for tenant_key the enterprise''s slug, or for storage the org''s login.'
         reason:
           $ref: '#/components/schemas/NotificationReason'
         state:
           $ref: '#/components/schemas/NotificationState'
         event:
           type: string
-          description: The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited, or for access access.org, access.team, access.repo, access.agent, or access.token.approved, access.token.denied or access.token.revoked, or access.tenant_key.unavailable or access.tenant_key.available.
+          description: The newest event's type, as in listRepoEvents, or chat.message.created or chat.message.edited, or for access access.org, access.team, access.repo, access.agent, or access.token.approved, access.token.denied or access.token.revoked, or access.tenant_key.unavailable or access.tenant_key.available, or storage.warning or storage.full.
           example: issue_comment.created
         actor:
           $ref: '#/components/schemas/PrincipalRef'
@@ -48382,6 +48599,276 @@ components:
         installed_by:
           type: string
           description: Who installed it with `hagane licence install`, or HAGANE_LICENCE_FILE.
+    Health:
+      type: object
+      description: The cell's health (docs/design/org-quotas-and-health.md, part 2).
+      required:
+        - read_at
+        - process
+        - release
+        - processes
+        - licence
+        - database
+        - gitdb
+        - services
+        - workers
+        - queues
+        - runners
+        - storage
+        - counts
+        - errors
+      properties:
+        read_at:
+          type: string
+          format: date-time
+        process:
+          type: string
+          description: The host of the process that answered, whose workers and errors these are.
+        release:
+          type: string
+        revision:
+          type: string
+        processes:
+          type: array
+          items:
+            $ref: '#/components/schemas/HealthProcess'
+        licence:
+          $ref: '#/components/schemas/Licence'
+        database:
+          $ref: '#/components/schemas/HealthDatabase'
+        gitdb:
+          $ref: '#/components/schemas/HealthGitdb'
+        services:
+          type: array
+          items:
+            $ref: '#/components/schemas/HealthService'
+        workers:
+          type: array
+          items:
+            $ref: '#/components/schemas/HealthWorker'
+        queues:
+          type: array
+          items:
+            $ref: '#/components/schemas/HealthQueue'
+        runners:
+          type: array
+          items:
+            $ref: '#/components/schemas/HealthRunners'
+        storage:
+          type: array
+          description: The enterprise's orgs' storage together.
+          items:
+            $ref: '#/components/schemas/StorageCategory'
+        counts:
+          $ref: '#/components/schemas/HealthCounts'
+        errors:
+          type: array
+          description: The answering process's latest error-level log records, newest first (at most 50).
+          items:
+            $ref: '#/components/schemas/HealthError'
+    OrgStorage:
+      type: object
+      description: |
+        An org's storage (docs/design/org-quotas-and-health.md). The total is
+        kept as things are written and reconciled with what is there about
+        hourly; git is measured then.
+      required:
+        - used
+        - quota
+        - quota_from
+        - warn_at
+        - level
+        - categories
+      properties:
+        used:
+          type: integer
+          format: int64
+          description: Bytes stored, every kind together.
+        quota:
+          type: integer
+          format: int64
+          description: The limit in bytes; 0 for none.
+        quota_from:
+          type: string
+          enum:
+            - org
+            - enterprise
+            - instance
+          x-enum-varnames:
+            - QuotaFromOrg
+            - QuotaFromEnterprise
+            - QuotaFromInstance
+          description: 'Where the limit is set: the org''s own, the enterprise''s default, or the instance''s (HAGANE_ORG_STORAGE_QUOTA).'
+        warn_at:
+          type: integer
+          format: int64
+          description: The bytes at which owners are warned; 0 with no limit.
+        level:
+          type: string
+          enum:
+            - ok
+            - warning
+            - full
+          x-enum-varnames:
+            - StorageOK
+            - StorageWarning
+            - StorageFull
+          description: full refuses pushes and uploads; reading and deleting still work.
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/StorageCategory'
+        reconciled_at:
+          type: string
+          format: date-time
+          description: When the total was last checked against what is stored.
+    StorageCategory:
+      type: object
+      description: One kind of stored bytes, counted as its own quota counts it.
+      required:
+        - category
+        - bytes
+      properties:
+        category:
+          type: string
+          enum:
+            - git
+            - lfs
+            - packages
+            - artifacts
+            - caches
+            - attachments
+            - releases
+            - chat
+          x-enum-varnames:
+            - StorageGit
+            - StorageLFS
+            - StoragePackages
+            - StorageArtifacts
+            - StorageCaches
+            - StorageAttachments
+            - StorageReleases
+            - StorageChat
+          description: |
+            git: the repos' git data (once gitdb reports it); lfs: LFS files,
+            each once a repo; packages: container images' layers and
+            manifests; artifacts and caches: Actions', by the org their run was
+            in; attachments: in issues and pull requests; releases: release
+            files; chat: attachments in the org's channels.
+        bytes:
+          type: integer
+          format: int64
+    EnterpriseStorage:
+      type: object
+      required:
+        - warn_percent
+        - instance_quota
+        - categories
+      properties:
+        default_quota:
+          type: integer
+          format: int64
+          x-go-type-skip-optional-pointer: false
+          description: The orgs' default limit in bytes, 0 for none; absent takes the instance's.
+        warn_percent:
+          type: integer
+          minimum: 1
+          maximum: 99
+          description: The share of its limit at which an org's owners are warned.
+        instance_quota:
+          type: integer
+          format: int64
+          description: The instance's default (HAGANE_ORG_STORAGE_QUOTA), 0 for none.
+        categories:
+          type: array
+          description: The enterprise's orgs' storage together.
+          items:
+            $ref: '#/components/schemas/StorageCategory'
+    SetEnterpriseStorage:
+      type: object
+      required:
+        - warn_percent
+      properties:
+        default_quota:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+          x-go-type-skip-optional-pointer: false
+          description: Bytes, 0 for no limit; absent or null takes the instance's.
+        warn_percent:
+          type: integer
+          minimum: 1
+          maximum: 99
+    OrgStorageLimit:
+      type: object
+      required:
+        - org
+        - used
+        - quota
+        - quota_from
+        - level
+      properties:
+        org:
+          type: string
+          description: The org's login.
+        used:
+          type: integer
+          format: int64
+        quota:
+          type: integer
+          format: int64
+          description: The limit that applies, 0 for none.
+        quota_from:
+          type: string
+          enum:
+            - org
+            - enterprise
+            - instance
+          x-enum-varnames:
+            - LimitFromOrg
+            - LimitFromEnterprise
+            - LimitFromInstance
+        override:
+          type: integer
+          format: int64
+          x-go-type-skip-optional-pointer: false
+          description: The org's own limit, when it has one.
+        level:
+          type: string
+          enum:
+            - ok
+            - warning
+            - full
+          x-enum-varnames:
+            - LimitOK
+            - LimitWarning
+            - LimitFull
+        reconciled_at:
+          type: string
+          format: date-time
+    OrgStorageLimits:
+      type: object
+      required:
+        - orgs
+      properties:
+        orgs:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrgStorageLimit'
+        next:
+          type: string
+          description: The after of the next page, when there may be one.
+    SetOrgStorageQuota:
+      type: object
+      required:
+        - quota
+      properties:
+        quota:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Bytes; 0 for no limit.
     DeletedOrg:
       type: object
       required:
@@ -50906,6 +51393,268 @@ components:
         token with its Actions OIDC issuer (sub enterprise:<slug>:audit-lake,
         aud audience) and exchanges it with AssumeRoleWithWebIdentity at
         sts_endpoint for role_arn; the role's trust policy pins sub and aud.
+    HealthProcess:
+      type: object
+      required:
+        - id
+        - kind
+        - host
+        - release
+        - revision
+        - schema
+        - started_at
+        - seen_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+            - serve
+            - registry
+          x-enum-varnames:
+            - ProcessServe
+            - ProcessRegistry
+        host:
+          type: string
+        release:
+          type: string
+        revision:
+          type: string
+        schema:
+          type: integer
+          format: int64
+          description: The newest migration the process's binary has.
+        started_at:
+          type: string
+          format: date-time
+        seen_at:
+          type: string
+          format: date-time
+    HealthPool:
+      type: object
+      description: A connection pool of the answering process.
+      required:
+        - acquired
+        - idle
+        - total
+        - max
+      properties:
+        acquired:
+          type: integer
+        idle:
+          type: integer
+        total:
+          type: integer
+        max:
+          type: integer
+    HealthDatabase:
+      type: object
+      required:
+        - up
+        - migration_built
+      properties:
+        up:
+          type: boolean
+        error:
+          type: string
+        size_bytes:
+          type: integer
+          format: int64
+        connections:
+          type: integer
+          description: Client connections to the database, from every process.
+        max_connections:
+          type: integer
+          description: The server's limit.
+        long_transactions:
+          type: integer
+          description: Transactions open more than a minute.
+        standbys:
+          type: integer
+          description: Streaming standbys, as far as Hagane's role may see (pg_monitor).
+        standby_lag_seconds:
+          type: number
+          format: double
+          description: The largest standby's replay lag.
+        migration_applied:
+          type: integer
+          format: int64
+        migration_built:
+          type: integer
+          format: int64
+          description: The newest migration the answering binary has.
+        postgres_version:
+          type: integer
+          description: server_version_num.
+        pool:
+          $ref: '#/components/schemas/HealthPool'
+    HealthGitdb:
+      type: object
+      required:
+        - configured
+        - nodes_reported
+      properties:
+        configured:
+          type: boolean
+        version:
+          type: string
+        revision:
+          type: string
+        schema:
+          type: integer
+          format: int64
+        read_only:
+          type: boolean
+        read_only_reason:
+          type: string
+        nodes_reported:
+          type: boolean
+          description: false while gitdb has no way to say its nodes and their quorum; its own metrics have them.
+    HealthService:
+      type: object
+      description: Something the cell talks to, probed when asked.
+      required:
+        - name
+        - configured
+        - up
+      properties:
+        name:
+          type: string
+          enum:
+            - gitdb
+            - valkey
+            - s3
+            - graph
+          x-enum-varnames:
+            - HealthServiceNameGitdb
+            - HealthServiceNameValkey
+            - HealthServiceNameS3
+            - HealthServiceNameGraph
+        configured:
+          type: boolean
+          description: false when the cell doesn't use it.
+        up:
+          type: boolean
+        error:
+          type: string
+        latency_ms:
+          type: number
+          format: double
+        detail:
+          type: string
+          description: 'What it says of itself: gitdb''s release, schema and mode; the store''s name.'
+        pool:
+          $ref: '#/components/schemas/HealthPool'
+    HealthWorker:
+      type: object
+      required:
+        - name
+        - runs
+        - failures
+      properties:
+        name:
+          type: string
+        runs:
+          type: integer
+          format: int64
+          description: Passes that ended well.
+        failures:
+          type: integer
+          format: int64
+        paused:
+          type: integer
+          format: int64
+          description: Passes the maintenance mode skipped.
+        last_success_at:
+          type: string
+          format: date-time
+        last_error:
+          type: string
+        last_error_at:
+          type: string
+          format: date-time
+    HealthQueue:
+      type: object
+      required:
+        - queue
+        - class
+        - waiting
+        - oldest_seconds
+      properties:
+        queue:
+          type: string
+          description: webhook_deliveries, actions_jobs or emails.
+        class:
+          type: string
+          description: An Actions job's runner class; empty otherwise.
+        waiting:
+          type: integer
+          format: int64
+        oldest_seconds:
+          type: number
+          format: double
+    HealthRunners:
+      type: object
+      required:
+        - class
+        - online
+        - registered
+      properties:
+        class:
+          type: string
+        online:
+          type: integer
+          format: int64
+          description: Seen in the last minute.
+        registered:
+          type: integer
+          format: int64
+    HealthCounts:
+      type: object
+      required:
+        - users
+        - bots
+        - agents
+        - orgs
+        - repos
+        - deleted_repos
+      properties:
+        users:
+          type: integer
+          format: int64
+        bots:
+          type: integer
+          format: int64
+        agents:
+          type: integer
+          format: int64
+        orgs:
+          type: integer
+          format: int64
+        repos:
+          type: integer
+          format: int64
+        deleted_repos:
+          type: integer
+          format: int64
+          description: Deleted and not yet purged.
+    HealthError:
+      type: object
+      required:
+        - at
+        - message
+      properties:
+        at:
+          type: string
+          format: date-time
+        message:
+          type: string
+        worker:
+          type: string
+        error:
+          type: string
     ActivityTeam:
       type: object
       required:

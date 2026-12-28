@@ -53,6 +53,11 @@ func (s *Server) CreateConversationAttachment(ctx context.Context, req api.Creat
 	if used.Used+int64(len(b)) > limit {
 		return nil, problem(http.StatusConflict, "quota", full)
 	}
+	if used.Quota == "org" {
+		if err := s.orgStorageFull(ctx, c.row.OrgID, int64(len(b))); err != nil {
+			return nil, err
+		}
+	}
 	id := uuid.New()
 	key := "attachments/chat/" + c.row.ID.String() + "/" + id.String()
 	out := attachmentOut(id, name, b)

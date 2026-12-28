@@ -21,6 +21,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/orgstorage"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/signals"
 	"github.com/hyperspike/hagane/internal/store"
@@ -420,6 +421,7 @@ func (s *Server) lfsBatch(w http.ResponseWriter, r *http.Request, c lfsCaller, o
 			has[o.Oid], keys[o.Oid] = o.Size, o.BlobKey
 		}
 		var used int64
+		var org db.RepoOrgStorageStateRow // the org's total and limit
 		if err := direct.begin(ctx, repo, oids); err != nil {
 			return err
 		}
@@ -428,6 +430,9 @@ func (s *Server) lfsBatch(w http.ResponseWriter, r *http.Request, c lfsCaller, o
 				return err
 			}
 			used += direct.pending
+			if org, err = q(ctx).RepoOrgStorageState(ctx, db.RepoOrgStorageStateParams{InstanceQuota: s.orgStorageQuota, Repo: rid}); err != nil {
+				return err
+			}
 		}
 		href := s.lfsBase(r) + "/" + repo.Owner + "/" + repo.Name + ".git/info/lfs/objects/"
 		wanted := map[string]int64{}
@@ -464,8 +469,13 @@ func (s *Server) lfsBatch(w http.ResponseWriter, r *http.Request, c lfsCaller, o
 						fail(http.StatusInsufficientStorage, lfsFull)
 						continue
 					}
+					if orgstorage.Refuses(org.Used, org.Quota, max(o.Size, 1)) {
+						fail(http.StatusInsufficientStorage, orgstorage.Message(org.Used, org.Quota))
+						continue
+					}
 					wanted[o.OID] = o.Size
 					used += o.Size
+					org.Used += o.Size
 				}
 				if direct.takes(o) {
 					a, err := direct.upload(ctx, repo, o, href)
@@ -584,6 +594,14 @@ func (s *Server) lfsPut(w http.ResponseWriter, r *http.Request, c lfsCaller, own
 		used, err := q(ctx).LFSBytes(ctx, uuid.MustParse(repo.ID))
 		if err == nil && used+size > s.lfsQuota {
 			return full
+		}
+		if err != nil {
+			return err
+		}
+		// The batch saw room for it; a full org now takes nothing.
+		org, err := q(ctx).RepoOrgStorageState(ctx, db.RepoOrgStorageStateParams{InstanceQuota: s.orgStorageQuota, Repo: uuid.MustParse(repo.ID)})
+		if err == nil && orgstorage.Refuses(org.Used, org.Quota, 0) {
+			return lfsFail(http.StatusInsufficientStorage, orgstorage.Message(org.Used, org.Quota))
 		}
 		return err
 	})

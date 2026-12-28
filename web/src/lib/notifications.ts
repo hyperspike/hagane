@@ -42,7 +42,9 @@ const REASONS: Record<Notification["reason"], string> = {
   watching: "you watch the repository",
   security: "you manage its security advisories",
 };
-export const reason = (n: Notification) => REASONS[n.reason];
+export const reason = (n: Notification) => (n.access_kind === "storage" ? "you own the organization" : REASONS[n.reason]);
+/** Who the line is about: the actor, or for storage, the org. */
+export const byWhom = (n: Notification) => (n.access_kind === "storage" ? (n.access_name ?? "") : n.actor.login);
 
 const EVENTS: Record<string, string> = {
   "issue.opened": "opened it",
@@ -76,6 +78,8 @@ const EVENTS: Record<string, string> = {
   "advisory.reopened": "reopened it",
   "advisory.commented": "commented",
   "advisory.collaborator_added": "added a collaborator",
+  "storage.warning": "is near its storage limit",
+  "storage.full": "is at its storage limit: pushes and uploads are refused",
 };
 export const what = (n: Notification) => EVENTS[n.event] ?? "edited it";
 
@@ -89,6 +93,8 @@ export const isRelease = (n: Notification) => n.subject === "release";
 export const isAdvisory = (n: Notification) => n.subject === "advisory";
 
 const ACCESS: Record<string, string> = { org: "Organization", team: "Team", repo: "Repository", agent: "Agent", token: "Token", tenant_key: "Enterprise key" };
+/** An org's storage nearing or at its limit, told to its owners. */
+const isStorage = (n: Notification) => n.access_kind === "storage";
 
 /** What it is about: the channel or conversation, or the issue's title. */
 export function subjectTitle(n: Notification) {
@@ -104,6 +110,7 @@ export function subjectTitle(n: Notification) {
 
 /** Where it is: the channel's org, or the issue's repo and number. */
 export function where(n: Notification) {
+  if (isAccess(n) && isStorage(n)) return "Storage";
   if (isAccess(n)) {
     if (n.access_kind === "token") return "Token approval";
     if (n.access_kind === "tenant_key") return "Enterprise key";
@@ -125,6 +132,7 @@ export function link(n: Notification): RouteLocationRaw {
     if (n.access_kind === "token") return { name: "user-tokens" };
     // The enterprise whose own key it is.
     if (n.access_kind === "tenant_key") return { name: "enterprise", params: { enterprise: a } };
+    if (isStorage(n)) return { name: "org-storage", params: { org: a } };
     return ownerLink(a);
   }
   if (isConversation(n)) return { name: "chat-conversation", params: { id: n.id } };
@@ -138,6 +146,7 @@ export function link(n: Notification): RouteLocationRaw {
 export function icon(n: Notification): { name: IconName; cls: string; label: string } {
   if (isAccess(n)) {
     if (n.access_kind === "agent") return { name: "hubot", cls: "muted", label: "Agent access" };
+    if (isStorage(n)) return { name: "stack", cls: n.event === "storage.full" ? "text-danger" : "text-attention", label: "Storage" };
     if (n.access_kind === "token") return { name: "key", cls: n.event === "access.token.approved" ? "text-success" : "text-danger", label: "Token approval" };
     if (n.access_kind === "tenant_key")
       return { name: "key", cls: n.event === "access.tenant_key.available" ? "text-success" : "text-danger", label: "Enterprise key" };

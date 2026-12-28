@@ -121,6 +121,10 @@ type Server struct {
 	registry   *registry
 	attest     *attest.Keyring
 	lic        licenceCache
+	// orgStorageQuota is the instance's default org storage limit
+	// (HAGANE_ORG_STORAGE_QUOTA), 0 for none; health is the health page's.
+	orgStorageQuota int64
+	health          healthState
 
 	// limiter is the rate limits (RateLimit); nil for none.
 	limiter *ratelimit.Limiter
@@ -251,6 +255,12 @@ type Options struct {
 	// Window keeps sessions, revocations and their audit records while
 	// the database can't be written (window.go); nil without Valkey.
 	Window *window.Window
+	// OrgStorageQuota is the instance's default limit on what an org
+	// stores (HAGANE_ORG_STORAGE_QUOTA), under its enterprise's and its
+	// own; 0 is none (docs/design/org-quotas-and-health.md).
+	OrgStorageQuota int64
+	// Health is what the health page probes (getEnterpriseHealth).
+	Health HealthOptions
 }
 
 // NewServer returns a server on a store (connected as hagane_app) and gitdb.
@@ -288,6 +298,8 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 		s.lic.opt.Keys = licence.Keys
 	}
 	s.maint = opts.Maintenance
+	s.orgStorageQuota = max(opts.OrgStorageQuota, 0)
+	s.health.opt = opts.Health
 	s.win = opts.Window
 	s.hourly.window, s.minutely.window = time.Hour, time.Minute
 	if opts.Signals != nil {

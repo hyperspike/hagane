@@ -1,0 +1,24 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OrgParam'
+get:
+  operationId: getOrgStorage
+  summary: Get what an org stores
+  description: |
+    The org's storage total against its limit, by kind: git, LFS files,
+    packages, Actions artifacts and caches, attachments, release files and
+    chat attachments. Each kind counts as its own quota counts it. At the
+    limit, pushes and uploads in the org are refused; reading and deleting
+    still work. Owners are told in their inbox at the warning and at the
+    limit. For the org's owners and the enterprise's.
+  tags: [enterprise]
+  x-permission: org.storage.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The org's storage.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgStorage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -517,6 +517,9 @@ func (s *Server) uploadable(ctx context.Context, req api.CreateReleaseAssetReque
 	if used+size > s.releaseQuota {
 		return fail(problem(http.StatusConflict, "quota", "The repository's release files are full."))
 	}
+	if err := s.repoStorageFull(ctx, sc.rid, size); err != nil {
+		return fail(err)
+	}
 	return r, name, nil
 }
 

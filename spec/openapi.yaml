@@ -188,6 +188,8 @@ paths:
     $ref: paths/org-avatar.yaml
   /orgs/{org}/package-settings:
     $ref: paths/org-package-settings.yaml
+  /orgs/{org}/storage:
+    $ref: paths/org-storage.yaml
   /orgs/{org}/packages:
     $ref: paths/org-packages.yaml
   /orgs/{org}/packages/{format}:
@@ -430,6 +432,14 @@ paths:
     $ref: paths/enterprise-retention.yaml
   /enterprises/{enterprise}/licence:
     $ref: paths/enterprise-licence.yaml
+  /enterprises/{enterprise}/health:
+    $ref: paths/enterprise-health.yaml
+  /enterprises/{enterprise}/storage:
+    $ref: paths/enterprise-storage.yaml
+  /enterprises/{enterprise}/storage/orgs:
+    $ref: paths/enterprise-storage-orgs.yaml
+  /enterprises/{enterprise}/storage/orgs/{org}:
+    $ref: paths/enterprise-storage-org.yaml
   /enterprises/{enterprise}/chat-retention:
     $ref: paths/enterprise-chat-retention.yaml
   /enterprises/{enterprise}/identity-providers:
@@ -1406,6 +1416,9 @@ components:
             repo:secrets: Set and remove repositories' Actions secrets and variables.
             tasks:read: See repositories' agent tasks; agents claim, report on and end their own.
             tasks:write: Ask agents to do things in repositories, and cancel those tasks.
+            org:storage: See what orgs you own store, against their storage limits.
+            enterprise:storage: See and set the enterprise's storage limits, its default and each org's.
+            enterprise:health: See the cell's health and the enterprise's counts and storage.
             org:secrets: Set and remove orgs' Actions secrets and variables.
             org:security: See and change orgs' IP allowlists, token policies and approvals, and their security findings and members' freezes.
             enterprise:security: See the enterprise's security findings and detection rules, and decide, tune and freeze.
@@ -3730,6 +3743,22 @@ components:
       $ref: components/legal.yaml#/Retention
     Licence:
       $ref: components/licence.yaml#/Licence
+    Health:
+      $ref: components/health.yaml#/Health
+    OrgStorage:
+      $ref: components/storage.yaml#/OrgStorage
+    StorageCategory:
+      $ref: components/storage.yaml#/StorageCategory
+    EnterpriseStorage:
+      $ref: components/storage.yaml#/EnterpriseStorage
+    SetEnterpriseStorage:
+      $ref: components/storage.yaml#/SetEnterpriseStorage
+    OrgStorageLimit:
+      $ref: components/storage.yaml#/OrgStorageLimit
+    OrgStorageLimits:
+      $ref: components/storage.yaml#/OrgStorageLimits
+    SetOrgStorageQuota:
+      $ref: components/storage.yaml#/SetOrgStorageQuota
     DeletedOrg:
       $ref: components/legal.yaml#/DeletedOrg
     IdpKind:

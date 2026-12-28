@@ -113,6 +113,10 @@ func (s *Server) GetLicence(ctx context.Context, req api.GetLicenceRequestObject
 	if err != nil {
 		return nil, internalError(err)
 	}
+	return api.GetLicence200JSONResponse(licenceOut(cur)), nil
+}
+
+func licenceOut(cur licence.Installed) api.Licence {
 	out := api.Licence{State: api.LicenceState(cur.State), ReadOnly: cur.ReadOnly, Reason: cur.Reason,
 		Seats: cur.Seats, SeatsUsed: cur.SeatsUsed, Tampered: cur.Tampered}
 	if !cur.Ends.IsZero() {
@@ -123,5 +127,5 @@ func (s *Server) GetLicence(ctx context.Context, req api.GetLicenceRequestObject
 		out.Starts, out.Expires = l.Starts, l.Expires
 		out.InstalledAt, out.InstalledBy = cur.InstalledAt, cur.InstalledBy
 	}
-	return api.GetLicence200JSONResponse(out), nil
+	return out
 }
