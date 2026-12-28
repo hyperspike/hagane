@@ -47,7 +47,7 @@ const sections = computed(() =>
     { key: "secrets", label: "Secrets and variables", icon: "lock", show: can("org.secrets.write") },
     { key: "ip-allowlist", label: "IP allowlist", icon: "globe", show: can("org.ipallowlist.read") },
     { key: "hooks", label: "Webhooks", icon: "webhook", show: can("org.webhooks.read") },
-    { key: "security", label: "Security", icon: "shield", show: can("org.security.read") },
+    { key: "security", label: "Security", icon: "shield", show: can("org.security.read") || can("org.vulnerabilities.read") || can("org.members.read") },
     { key: "audit", label: "Audit log", icon: "log", show: can("org.audit.read") },
   ].filter((s) => s.show) as {
     key: "" | "members" | "transfers" | "imports" | "export" | "deleted" | "labels" | "issue-types" | "teams" | "bots" | "agents" | "outside-agents" | "agent-budgets" | "rules" | "actions-policy" | "licence-policy" | "code-graph" | "packages" | "runners" | "secrets" | "ip-allowlist" | "hooks" | "security" | "audit";
