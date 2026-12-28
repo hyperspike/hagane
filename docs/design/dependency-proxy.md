@@ -1,6 +1,6 @@
 # The dependency proxy
 
-*Design, 2026-12-27; slice P1 (container images) is built, in 00305–00306. It is the "pull-through caching" row of [the registry](registry.md) §10, and Dan's decision of 2026-12-27: container images first, then npm, PyPI and Maven upstreams. The npm registry is being built separately, so this slice is images only, but the parts listed in §9 are meant for package upstreams too.*
+*Design, 2026-12-27; slice P1 (container images) is built, in 00305–00306, and P2 (npm, PyPI and Maven upstreams, §11) in 00325. It is the "pull-through caching" row of [the registry](registry.md) §10, and Dan's decision of 2026-12-27: container images first, then npm, PyPI and Maven upstreams through [the package registries](packages.md).*
 
 An org's pull-through cache for Docker Hub, GHCR, Quay or any OCI registry. A CI job that pulls `alpine` a thousand times a day reaches Docker Hub once in a while, keeps working when Docker Hub is down or rate-limiting, and pulls only what the org's owners allow.
 
@@ -50,12 +50,13 @@ A pull through the proxy can cost the org Docker Hub's rate limit and its cache 
 | Field | |
 |---|---|
 | `alias` | as in §1 |
-| `format` | `oci` now; `npm`, `pypi` and `maven` later (§9) |
+| `format` | `oci`, `npm`, `pypi` or `maven` (§11). An alias is one upstream's per format |
 | `url` | `https://…` (http only in tests). Docker Hub's is fixed |
 | `enabled` | off until an owner turns it on |
 | `username`, password | optional; the password is sealed, write-only, and never shown (`has_password`) |
-| `images` | glob patterns (`*`, `?`) of upstream image names that may be pulled; none means every image |
-| `tag_ttl_seconds` | how long a tag is trusted before it is checked again; 10 minutes by default |
+| `images` | glob patterns (`*`, `?`) of upstream image names, or package names (§11), that may be pulled; none means every name |
+| `blocked` | glob patterns of names never pulled from it, whatever `images` says (00325) |
+| `tag_ttl_seconds` | how long a tag, or a package's document (§11), is trusted before it is checked again; 10 minutes by default |
 | `cache_days` | how long an entry nobody pulls is kept; 30 by default |
 
 - **Docker Hub is preconfigured but off.** Every org has a `docker.io` entry, listed with `enabled: false` until an owner turns it on. Its URL is `https://registry-1.docker.io` (`ProxyOptions.DockerHub` can name a mirror, and the tests' fake). Deleting it resets it to the default.
@@ -110,8 +111,8 @@ A pull of a tag that was never cached needs the upstream. If the upstream can't 
 ## 6. Audit and metrics
 
 - **Pulls are log lines**, as repo pulls are (`registry: proxy pull`, with the org, upstream, image, ref and digest). They aren't audit records, for the reason in registry.md §7.
-- **Upstream requests are counted:** `hagane_upstream_requests_total{format, kind, result}`, where `kind` is `manifest`, `manifest_head`, `blob`, `blob_head` or `token`, and `result` is `ok`, `not_found`, `refused` (egress or a redirect rule), `error` or `digest` (bytes that didn't match). Also `hagane_proxy_cache_total{format, kind, result}`, where `kind` is `manifest` or `blob` and `result` is `hit`, `miss` (fetched and cached), `stale` (served from the cache because the upstream failed) or `passthrough` (fetched and not cached).
-- **Changes to upstreams are audited:** `org.package.upstream.updated` (`setPackageUpstream`) and `org.package.upstream.deleted` (`deletePackageUpstream`). The detail has the alias, URL, whether it's enabled, the patterns, the TTLs, and whether a password was set, kept or removed. It never has the password.
+- **Upstream requests are counted:** `hagane_upstream_requests_total{format, kind, result}`, where `kind` is `manifest`, `manifest_head`, `blob`, `blob_head` or `token` for images, and `metadata`, `metadata_check` (a conditional GET past the TTL), `file` or `checksum` (Maven's `.sha1`) for packages; `result` is `ok`, `not_found`, `refused` (egress or a redirect rule), `error` or `digest` (bytes that didn't match). Also `hagane_proxy_cache_total{format, kind, result}`, where `kind` is `manifest` or `blob` for images and `metadata` or `file` for packages, and `result` is `hit`, `miss` (fetched and cached), `stale` (served from the cache because the upstream failed) or `passthrough` (fetched and not cached).
+- **Changes to upstreams are audited:** `org.package.upstream.updated` (`setPackageUpstream`) and `org.package.upstream.deleted` (`deletePackageUpstream`). The detail has the format, alias, URL, whether it's enabled, the patterns and the blocklist, the TTLs, and whether a password was set, kept or removed. It never has the password.
 
 ## 7. Security
 
@@ -130,7 +131,7 @@ A pull of a tag that was never cached needs the upstream. If the upstream can't 
 
 ## 9. For package upstreams
 
-These parts are meant to be reused by npm, PyPI and Maven upstreams:
+These parts are reused by npm, PyPI and Maven upstreams (§11):
 
 - **`package_upstreams`**, with `format`: configuration, the alias, the allowlist, and the two TTLs. Its SQL functions take the format already. The settings API is the OCI one for now; npm's would be the same three operations for another format.
 - **Sealing** (`SetPackageUpstream` in `internal/server/package_upstreams.go`): AAD on the row, the rule that a host change forgets the password, and the audit detail that never names it (`hagane_package_upstream_json`).
@@ -143,8 +144,7 @@ These parts are meant to be reused by npm, PyPI and Maven upstreams:
 | | What | Status |
 |---|---|---|
 | **P1** | Images: upstreams API and SPA section, the door's proxy names, manifests and tags in Postgres, blobs in distribution, TTLs, serve-stale, quota, retention and collection, metrics | **Built** (00305–00306) |
-| P2 | npm upstreams on the same table, behind the npm registry | waits for the npm registry |
-| P3 | PyPI and Maven | waits for a customer |
+| **P2** | npm, PyPI and Maven upstreams on the same table, behind the package registries (§11) | **Built** (00325) |
 | later | Referrers through the proxy; a per-org rate limit on upstream fetches; one fetch for concurrent misses of the same blob across replicas | |
 
 **Checked in P1,** in `internal/server/registry_proxy_test.go`, against real distribution v3.1.5 as storage and a fake upstream (an `httptest` server speaking the OCI distribution API, with bearer-token auth like Docker Hub's and a CDN redirect for blobs):
@@ -159,3 +159,111 @@ These parts are meant to be reused by npm, PyPI and Maven upstreams:
 - the reserved name.
 
 **Not checked:** the real Docker Hub, GHCR or Quay (the tests never reach the internet), Docker or containerd as the client, S3 storage, and many replicas filling the same blob at once.
+
+## 11. Package upstreams: npm, PyPI and Maven
+
+*Built, 2026-12-27, in 00325, on [the package registries](packages.md) and on this proxy's table, client and cache policy (§9).*
+
+An org's registries of npm, PyPI and Maven packages (`{host}/api/packages/{org}/{format}/`, packages.md) also serve the public packages a build needs. A name the org's registry doesn't have is fetched from one of the org's upstreams of the format, cached, and served from the cache from then on. So one address in `.npmrc`, `pip.conf` or `settings.xml` serves the org's private packages and the public ones, and a build keeps working when npmjs.org, PyPI or Maven Central is down.
+
+### The rule: local names are never an upstream's
+
+Dependency confusion is the main risk of a registry that serves both: an attacker publishes a package under the name of one of the org's own, with a higher version, and a build that asks for the name gets theirs. **Local wins by name, not by version:**
+
+- **A name the org's registry has is never served from an upstream.** Not a version that only the upstream has, not a file the org's version lacks, and not to someone who can't read the org's package (they get the same 404 as for a name that isn't anywhere). Whoever asks, and whatever they may read.
+- **A name the org had** (every version deleted, kept in `pkg_retired`), and a Maven artifact being deployed (`pkg_pending`), **count as the org's.** Deleting a package doesn't hand its name to an upstream.
+- **npm's `@{org}` scope never goes upstream at all,** whether or not the org has the name. Only the org can publish there (packages.md §2), so nothing else in it is anyone's.
+- Each upstream can have an **allowlist** (`images`) and a **blocklist** (`blocked`) of name patterns: `@corp/*` and `left-*` for npm, `org.apache.*` for Maven (`group:artifact`). A name is fetched only from an upstream whose allowlist lets it through and whose blocklist doesn't. An owner who names an internal group or scope that isn't published here yet blocks it on every public upstream.
+- **Several upstreams of one format:** those with an allowlist are tried first, then the rest, by alias. **Only the first one whose patterns let a name through is asked.** A 404 there is the answer: the next upstream isn't tried, so a private Nexus's miss can't fall through to npmjs.org.
+
+The rule is `hagane_pkg_is_local` in Postgres. `hagane_pkg_upstream`, which picks the upstream, answers `local` for such a name before it looks at who's asking. And **every cache function checks it again** (`hagane_proxy_pkg_check`), so a cached document or file of a name the org has since published is never served, and no Go path can store one.
+
+### Upstreams
+
+- **npmjs.org, pypi.org and maven-central are every org's,** listed with `enabled: false`, as `docker.io` is. Their addresses are fixed (`https://registry.npmjs.org`, `https://pypi.org`, `https://repo.maven.apache.org/maven2`); `HAGANE_PROXY_NPMJS`, `HAGANE_PROXY_PYPI` and `HAGANE_PROXY_MAVEN_CENTRAL` can name mirrors, and the tests' fakes.
+- **Owners add others** with a URL and credentials: a private Nexus, Artifactory or Verdaccio. A PyPI upstream's URL is the index's, above `simple/` (one given with `/simple` is taken without it).
+- **Credentials** are sealed as in §3, and sent up front, as npm, pip and Maven send theirs: Basic with a username, or the password as a bearer token without one. Only to the upstream's own host: PyPI's files on another host (`files.pythonhosted.org`) and a redirect elsewhere get none.
+- **The settings API** is §3's, with `format`: `GET /orgs/{org}/package-upstreams[?format=]` lists every format this forge serves (images with a registry, packages with a blob store), `PUT` and `DELETE …/{alias}?format=npm` set and delete one (`oci` by default). No operation was added.
+- **Only an image upstream reserves the repo name `proxy`** (§1). Package registries' addresses don't use it.
+
+### Documents
+
+| Format | Document | Fetched from | Kept |
+|---|---|---|---|
+| npm | the packument, full or abbreviated (by `Accept`), two entries | `{url}/{name}`, `@scope%2fname` for a scoped one | as given |
+| PyPI | the project's page | `{url}/simple/{name}/`, PEP 691 JSON preferred, PEP 503 HTML otherwise | read into its files: name, absolute URL, sha256, size, `requires-python`, yank, core metadata's sha256 |
+| Maven | an artifact's `maven-metadata.xml` | `{url}/{group/as/dirs}/{artifact}/maven-metadata.xml` | as given, once its `groupId` and `artifactId` are the ones asked for |
+
+- A document is cached in `proxy_pkg_docs` (at most 32 MiB), with the upstream's `ETag` and `Last-Modified`.
+- **The TTL** is the upstream's `tag_ttl_seconds`. Past it, the next read is a **conditional GET**, the cheapest request these registries have:
+  - a 304 moves `checked_at` on, and the cached document is served;
+  - a 200 replaces it;
+  - a 404 or 410 drops the name's documents, and the client gets a 404;
+  - anything else (no answer, a 5xx, a 401, a 429) **serves the cached document, stale**, counted and logged.
+- **Rewritten as it's served, so files are fetched from here:**
+  - npm's `dist.tarball` becomes `{base}/api/packages/{org}/npm/{name}/-/{file}`, and `integrity` and `shasum` stay the upstream's;
+  - PyPI's page is Hagane's own (packages.md §5), JSON or HTML by `Accept`, its links relative (`../../files/{name}/{file}`), its `#sha256=` the upstream's;
+  - Maven's has no addresses, and its checksums are computed from it, as for the org's own.
+- PyPI's files the upstream gives no sha256 for aren't listed. A name that isn't normalized redirects to the one that is, as for the org's own.
+
+### Files
+
+- **Hashes are kept as the upstream gives them, and checked when a file is fetched,** before a byte of it reaches the client:
+  - npm: `dist.integrity`'s sha512, and `dist.shasum`'s sha1, from the packument;
+  - PyPI: the page's sha256; a wheel's core metadata (PEP 658, `{wheel}.metadata`) against the page's `core-metadata` sha256;
+  - Maven: the upstream's `.sha1`, or its `.sha256` where there's no `.sha1`. A file with neither is missing.
+- The file is spooled to disk (at most 2 GiB) and digested. **A file whose bytes don't match is refused (502) and not cached**, counted as `digest`, and logged. The fetch carries on if the client goes away, so the cache still fills.
+- **A file is immutable once fetched.** It's kept in the blob store under `proxy/{format}/{upstream id}/…`, recorded in `proxy_pkg_files` with every digest, and never fetched again while it's cached. A blob the store has lost is fetched again.
+- Maven's checksum requests (`.sha1`, `.md5`, `.sha256`, `.sha512`) are answered from the cached file's digests. **SNAPSHOTs aren't fetched:** a SNAPSHOT's plain name moves, and Maven Central has none.
+
+### Who may pull through
+
+As for images (§2), `hagane_proxy_caller`:
+
+- **Allowed:** the org's members with `packages:read`, under its SSO and IP rules; and its repos' running jobs with `packages: read`.
+- A member's token without the scope gets a 403 that names it.
+- **Nobody signed in never makes Hagane fetch**, not even through the address of an org whose repos are public, and isn't served what's cached either. npm and PyPI answer them a 404, and Maven a 401, as for any miss (packages.md §6).
+- Anyone else gets a 404.
+- An upstream that's off serves nothing, its cache included.
+
+### Caching, quota and expiry
+
+§4 and §5's, with packages in them:
+
+- **Quota.** The org's quota (`HAGANE_PROXY_QUOTA`) counts images, documents and files together (`hagane_proxy_used`). Past it, documents and files are served and not kept (`passthrough`), as are fetches while writes are refused.
+- **Expiry.** A document or file nobody has read for its upstream's `cache_days` goes in the retention worker's round (`hagane_proxy_pkg_expire`). A file's bytes go to `blob_garbage`, collected as deleted packages' are, once the backup window has passed. The worker runs when the forge has a blob store, with or without a registry.
+- **Busy caches.** `pulled_at` moves at most hourly.
+
+### Audit and metrics
+
+§6's: changes to upstreams are audited, with the format; pulls are log lines (`packages: proxy pull`, with the org, format, upstream, name, file and sha256); requests and cache results are counted, with `format` `npm`, `pypi` or `maven`.
+
+### The SPA
+
+Org settings › Packages › Dependency proxy lists the upstreams by format, says the rule above, and sets an upstream's format, address, credentials, allowlist, blocklist and TTLs (`ProxyUpstreams.vue`).
+
+### Not done
+
+- SNAPSHOTs from an upstream, and Maven's group-level metadata (plugin prefixes).
+- npm's search and dist-tags endpoints for upstream names (`npm view` and `npm install` read the packument, which is served).
+- A per-org rate limit on fetches, and one fetch for concurrent misses of the same file across replicas.
+- Signatures: npm's registry signatures and attestations stay in the packument as the upstream gave them, and nothing here verifies them.
+
+**Checked,** in `internal/server/package_proxy_test.go`, against fake npm, PyPI and Maven registries on `httptest`, with PyPI's files on another host. No test reaches registry.npmjs.org, pypi.org or Maven Central.
+
+- For each format:
+  - fetched once, then served from the cache, with the documents' links Hagane's and the upstream's hashes;
+  - the TTL, with a 304, then a new version showing;
+  - a tampered file refused (502) and not cached;
+  - a down upstream serving its stale document and cached files, and a 503 for what was never fetched.
+- The upstream's credentials go to it, and not to PyPI's files host. PEP 658's core metadata, and an upstream whose pages are HTML only.
+- **Dependency confusion, in every format:**
+  - the org's name served only from here, a version only upstream has a 404, and a member who can't read the org's package a 404, with the upstream never asked;
+  - npm's `@acme` scope never asked for, with or without a local package;
+  - a deleted PyPI project's name still the org's;
+  - a blocklisted name;
+  - `hagane_proxy_put_doc` refusing the org's name to a member, past the door.
+- Nobody signed in, an outsider, and a token without `packages:read`, none of which makes the upstream be asked; the cache not served to nobody; an upstream turned off.
+- Expiry by `cache_days`, its blob sent for collection, and passing through past the quota.
+- The settings API: the public registries listed off at their fixed addresses, credentials never shown or audited, and a package upstream not reserving `proxy`.
+- **Real tools** (`package_proxy_cli_test.go`, skipped without them): `npm install` of a package only the fake has, and `pip install` of a wheel from the fake's index (built by python3's standard library), both through Hagane. `mvn` isn't run.

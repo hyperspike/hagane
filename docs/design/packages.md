@@ -132,16 +132,7 @@ Spec operations, for every format (`{format}` is `npm`, later `pypi` and `maven`
 
 ### The seam for an upstream
 
-The dependency proxy (later, another slice) serves packages that aren't here from an upstream, such as npmjs.org, and keeps what it fetched. Reads that find nothing here go through one function per format, npm's `npmRequest.upstream`. With an `Options.PackageUpstream`, a name that isn't here, or isn't in the org's scope, falls through to it, and today, without one, that's a 404. It is the only place to change. Publishing never reaches an upstream: a name the org has here is always the org's own, so a proxy can't be used to take over a name (dependency confusion).
-
-```go
-type PackageUpstream interface {
-	// Metadata is the upstream's document for name, rewritten to be served from here; ErrNoUpstream when it has none.
-	Metadata(ctx context.Context, org, format, name string, abbreviated bool) ([]byte, error)
-	// File is one of its files, as the document named it.
-	File(ctx context.Context, org, format, name, filename string) (io.ReadCloser, error)
-}
-```
+Reads that find nothing here fall through to the org's upstreams of the format: the dependency proxy's npm, PyPI and Maven upstreams, [dependency-proxy.md §11](dependency-proxy.md#11-package-upstreams-npm-pypi-and-maven) (P4, built in 00325). Publishing never reaches an upstream. **A name the org has, or had, is never served from one, whatever version is asked for, and npm's `@{org}` scope never is,** so a proxy can't be used to take over a name (dependency confusion). The rule is `hagane_pkg_is_local`, and it's checked in Postgres by every cache function. Each format's handler calls its fall-through where its own lookup misses: npm's packument and tarball, PyPI's project page and file, and Maven's artifact metadata and file (`package_proxy.go`, `package_proxy_formats.go`).
 
 ### Export
 
@@ -158,7 +149,7 @@ At `{host}/api/packages/{org}/npm/`, which is free in the router: `/api/` is the
 
 ### Names
 
-- **Scoped only**, `@{org}/{name}`, and the scope must be the org's login in lower case. An unscoped name, or another scope, can't be published (400). Read, it's a 404, or later the upstream's.
+- **Scoped only**, `@{org}/{name}`, and the scope must be the org's login in lower case. An unscoped name, or another scope, can't be published (400). Read, it's a 404, or an upstream's (dependency-proxy.md §11); the org's own scope never is an upstream's.
 - `{name}` follows npm's rules: at most 214 characters with the scope, lower case, URL-safe, not starting with `.` or `_`.
 - npm sends `@acme%2fwidgets` with the slash escaped, and some tools `@acme/widgets`: both are read.
 
@@ -257,7 +248,7 @@ What each needs, and what it reuses unchanged: the tables, `hagane_pkg_publish`,
 | **P1** | **Built** (00310). The core, npm, the API and pages | |
 | **P2** | **Built** (no migration: the core takes it as it is). PyPI, §5 | P1 |
 | P3 | Maven, with snapshots | P1 |
-| P4 | The upstream proxy, through `PackageUpstream` | P1 |
+| **P4** | **Built** (00325). The upstream proxy: npm, PyPI and Maven upstreams, [dependency-proxy.md §11](dependency-proxy.md#11-package-upstreams-npm-pypi-and-maven) | P1 |
 | P5 | Export and import of packages; retention of staged versions and snapshots | P1 |
 | Later | npm provenance bundles, `on: registry_package` for these, the SBOM and the graph's reference tier reading published versions | |
 
@@ -341,7 +332,6 @@ The management API (§1) takes `pypi` as `{format}`, with the normalized name. `
 
 - The upload API 2.0 (PEP 694), and attestations (PEP 740): twine and uv use the legacy API, which is what's served.
 - `1.0` and `1.0.0` as one version (above).
-- The upstream seam: a file that isn't here falls through to `PackageUpstream.File`, but a project's page doesn't yet call `Metadata`; P4 adds it, with the pages' rewriting.
 - The JSON API (`/pypi/{name}/json`) and XML-RPC search: pip uses neither; `pip search` is gone.
 
 **Checked**, in Go tests that drive the protocols (`TestPypi*`): an sdist and two wheels uploaded to one version; the page in JSON and HTML, with hashes, `requires-python`, the core metadata's hash and the API version, by `Accept` (pip's own header too), and its `ETag`; the files downloaded and hashed, a wheel's `.metadata` and none for an sdist; a yank showing on every file of the version and not on the next; `Foo_Bar`, `foo.bar` and `FOO--bar` as one project, uploads included; refused with no token, a token that isn't one, a token without `packages:write`, an outsider's, a reader's, a wrong sha256, md5 or blake2_256, no sha256, a form whose version isn't the file's, a wheel that isn't a zip, a local version, a version that isn't PEP 440's, no repo or another host's in the metadata, an egg, the same filename again (409) and a deleted one's (400); a public repo's project read anonymously and a private one's a 404 to anyone, an outsider and a member without the repo; the API's view and URLs; deleting a version; an agent's upload staged, its sdist joining it, its file fetched by URL, adding to a released version refused, and released by a person; a job's token linking a new project to its repo, and a reader job's refused; PEP 440's forms and order. **The real tools** (`TestPypiCLI`, skipped without `python3` and pip): the wheel and sdist are built by a script of python3's standard library; uploaded with `twine upload`, or `uv publish`, or where neither is on the `PATH` with twine's form from Go; and installed with `pip install --index-url … --no-deps` into a new venv, with `PIP_CONFIG_FILE=/dev/null` and a proxy that goes nowhere, so nothing reaches pypi.org: a pinned version, an upgrade by another spelling of the name, a yanked version skipped unless pinned, and nothing without the token.
@@ -368,7 +358,7 @@ repositories { maven { url = uri("https://hagane.example/api/packages/acme/maven
 
 - A package is `groupId:artifactId` (the core's `name`), and the path is the groupId's parts as directories, then the artifactId. Each part is `[A-Za-z0-9_-]+`; an artifactId is `[A-Za-z0-9_][A-Za-z0-9_.-]*`; a version is `[A-Za-z0-9_][A-Za-z0-9_.+-]*`, at most 128 characters.
 - **Any groupId may be deployed, with no prefix tied to the org.** The address is the org's, so two orgs' `com.example:lib` never meet, and within the org the first deploy links the name to a repo, whose writers alone deploy it after (§1). A required prefix, such as the org's login or a domain the org proved, would protect nothing more here: it can't stop Maven Central having the same coordinates (that's the resolver's order, and the mirror's), and Hagane can't check that an org owns a reverse domain without a DNS proof nobody asked for. It would cost every project its existing coordinates, which jars, POMs and `module-info` name: moving `com.acme.widgets` to Hagane must not rename it.
-- Dependency confusion is the client's to close: the snippets above put Hagane's repository first, and `<mirrorOf>` or Gradle's `content { includeGroup(...) }` keep a group to one repository. The upstream proxy (P4), when it comes, never shadows a name the org has here (§1).
+- Dependency confusion: the snippets above put Hagane's repository first, and `<mirrorOf>` or Gradle's `content { includeGroup(...) }` keep a group to one repository. The upstream proxy (P4) never serves a name the org has here (§1), so with Hagane as the only repository (`<mirrorOf>*</mirrorOf>`) Central's artifacts come through it, and the org's never from Central.
 
 ### Deploying
 
@@ -407,7 +397,7 @@ Maven's resolver and Gradle deploy a version a `PUT` at a time: the jar and its 
 - **Visibility**: a public repo's packages are anyone's. A private one's is a 404 to a signed-in caller who mayn't read it. **To someone not signed in, any miss is a 401** with `WWW-Authenticate: Basic`, whether or not the package exists: Maven and Gradle send their credentials only when challenged, so a 404 would leave a private package unreachable to them. The answer is the same for a private package and for none, so it says nothing of names.
 - **Auth**: Basic with any username and a Hagane token (API, job or SVID) as the password, as `settings.xml` and Gradle's `credentials` send it; or Bearer. Scopes and permissions are §1's: `packages:write` to deploy, `packages:read` to read a private repo's.
 - **Actions**: a job with `permissions: {packages: write}` deploys with its token, `${{ secrets.GITHUB_TOKEN }}`, through `actions/setup-java`'s `server-password` or Gradle's credentials; a new package links to the job's repo.
-- A miss falls through to `Options.PackageUpstream`, when there is one (the seam of §1): `Metadata(org, "maven", "g:a")` for an artifact's `maven-metadata.xml`, `File(org, "maven", "g:a", "{version}/{file}")` for a file.
+- A miss of an artifact the org doesn't have falls through to its Maven upstreams (§1, dependency-proxy.md §11): the artifact's `maven-metadata.xml`, and a release's files, checked against the upstream's `.sha1`.
 
 ### API and pages
 
