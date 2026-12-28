@@ -177,6 +177,10 @@ paths:
     $ref: paths/org-libraries.yaml
   /orgs/{org}/packages/{format}/{name}/repo:
     $ref: paths/org-library-repo.yaml
+  /orgs/{org}/package-upstreams:
+    $ref: paths/org-package-upstreams.yaml
+  /orgs/{org}/package-upstreams/{alias}:
+    $ref: paths/org-package-upstream.yaml
   /orgs/{org}/repos:
     $ref: paths/org-repos.yaml
   /orgs/{org}/teams:
@@ -2917,6 +2921,12 @@ components:
       $ref: components/packages.yaml#/PackageTagRule
     OrgPackageSettings:
       $ref: components/packages.yaml#/OrgPackageSettings
+    PackageUpstream:
+      $ref: components/packages.yaml#/PackageUpstream
+    PackageUpstreamList:
+      $ref: components/packages.yaml#/PackageUpstreamList
+    SetPackageUpstream:
+      $ref: components/packages.yaml#/SetPackageUpstream
     Release:
       $ref: components/releases.yaml#/Release
     ReleasePage:

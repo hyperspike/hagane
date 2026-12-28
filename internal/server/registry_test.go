@@ -99,6 +99,12 @@ func newOCI(t *testing.T, h *harness, quota int64) *ociRig {
 // here, when it isn't "": the collector's (R4), which deletes there.
 func newOCIWith(t *testing.T, h *harness, quota int64, bucket string) *ociRig {
 	t.Helper()
+	return newOCIOpts(t, h, quota, bucket, nil)
+}
+
+// newOCIOpts is newOCIWith whose server's options also changes.
+func newOCIOpts(t *testing.T, h *harness, quota int64, bucket string, also func(*server.Options)) *ociRig {
+	t.Helper()
 	// Storage checks the door's tokens by the real clock.
 	keys := issuer.New(h.srv.DB.App, issuer.Options{URL: server.RegistryIssuer, Trail: true,
 		Keys: issuer.NewDBKeysFor(h.srv.DB.App, nil, issuer.PurposeRegistry, "ES256")})
@@ -164,8 +170,12 @@ func newOCIWith(t *testing.T, h *harness, quota int64, bucket string) *ociRig {
 	}))
 	t.Cleanup(ts.Close)
 	o.url = ts.URL
-	o.srv = server.NewServer(&store.Store{Pool: h.srv.DB.App}, h.srv.Git, server.Options{Now: func() time.Time { return fixture.Now }, BaseURL: ts.URL,
-		Issuer: is, Registry: server.RegistryOptions{Storage: storage, Keys: keys, Quota: quota, Transport: f, Bucket: dir, CollectGrace: -1}})
+	so := server.Options{Now: func() time.Time { return fixture.Now }, BaseURL: ts.URL,
+		Issuer: is, Registry: server.RegistryOptions{Storage: storage, Keys: keys, Quota: quota, Transport: f, Bucket: dir, CollectGrace: -1}}
+	if also != nil {
+		also(&so)
+	}
+	o.srv = server.NewServer(&store.Store{Pool: h.srv.DB.App}, h.srv.Git, so)
 	mux.Handle(server.RegistryTokenPath, o.srv.RegistryToken())
 	mux.Handle("/api/", checkPerms(t, h.srv.DB, newConformance(t).wrap(server.New(o.srv))))
 	return o

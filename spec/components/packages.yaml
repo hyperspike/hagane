@@ -148,3 +148,47 @@ OrgPackageSettings:
   required: [retention]
   properties:
     retention: {$ref: '#/PackageRetention'}
+PackageUpstream:
+  type: object
+  description: A registry the org's dependency proxy pulls through (docs/design/dependency-proxy.md).
+  required: [alias, format, url, enabled, username, has_password, images, tag_ttl_seconds, cache_days, address, used]
+  properties:
+    alias: {type: string, description: 'Its name in the proxy''s addresses.'}
+    format: {type: string, enum: [oci]}
+    url: {type: string, description: 'The registry''s address. Docker Hub''s is fixed.'}
+    enabled: {type: boolean}
+    username: {type: string}
+    has_password: {type: boolean, description: 'Whether a password is kept, sealed. It is never shown.'}
+    images:
+      type: array
+      items: {type: string}
+      description: 'Patterns of the upstream''s image names that may be pulled (`*` any characters, `?` one); none means any.'
+    tag_ttl_seconds: {type: integer, description: 'How long a tag is trusted before the upstream is asked again.'}
+    cache_days: {type: integer, description: 'How long what nobody pulls is kept.'}
+    address: {type: string, description: 'Where to pull from: `{host}/{org}/proxy/{alias}`, then the image.'}
+    used: {type: integer, format: int64, description: 'Bytes its cache holds.'}
+    created_at: {type: string, format: date-time, description: 'None for Docker Hub''s default.'}
+    updated_at: {type: string, format: date-time}
+PackageUpstreamList:
+  type: object
+  required: [upstreams, used, quota]
+  properties:
+    upstreams:
+      type: array
+      items: {$ref: '#/PackageUpstream'}
+    used: {type: integer, format: int64, description: 'Bytes the org''s cache holds.'}
+    quota: {type: integer, format: int64, description: 'Bytes it may hold; past it, pulls pass through uncached.'}
+SetPackageUpstream:
+  type: object
+  required: [enabled]
+  properties:
+    url: {type: string, maxLength: 2048, description: 'https://…; not for docker.io.'}
+    enabled: {type: boolean}
+    username: {type: string, maxLength: 255}
+    password: {type: string, maxLength: 4096, writeOnly: true, description: 'Left out keeps the one there; `""` removes it.', x-go-type-skip-optional-pointer: false}
+    images:
+      type: array
+      maxItems: 50
+      items: {type: string, pattern: '^[a-z0-9._/*?-]{1,255}$'}
+    tag_ttl_seconds: {type: integer, minimum: 0, maximum: 604800, default: 600, x-go-type-skip-optional-pointer: false}
+    cache_days: {type: integer, minimum: 1, maximum: 3650, default: 30}

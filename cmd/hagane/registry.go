@@ -67,6 +67,21 @@ func registryOptions(ctx context.Context, seal secrets.Sealer, pool *pgxpool.Poo
 	if o.Keys, err = registryIssuer(ctx, seal, pool); err != nil {
 		return o, err
 	}
+	// The dependency proxy reaches upstreams as importers reach forges:
+	// public addresses, and the private ranges HAGANE_UPSTREAM_ALLOW names.
+	allow, err := cidrsFrom("HAGANE_UPSTREAM_ALLOW")
+	if err != nil {
+		return o, err
+	}
+	o.Proxy.HTTP = egress.ClientAllowing(allow, 0) // a blob may be large; each request has its own deadline
+	if v := os.Getenv("HAGANE_PROXY_QUOTA"); v != "" {
+		if o.Proxy.Quota, err = strconv.ParseInt(v, 10, 64); err != nil || o.Proxy.Quota <= 0 {
+			return o, fmt.Errorf("HAGANE_PROXY_QUOTA %q isn't a number of bytes", v)
+		}
+	}
+	if o.Proxy.DockerHub, err = httpURL("HAGANE_PROXY_DOCKER_HUB"); err != nil {
+		return o, err
+	}
 	// distribution's own storage, for collecting while it runs (R4).
 	switch u := os.Getenv("HAGANE_REGISTRY_BUCKET_URL"); {
 	case strings.HasPrefix(u, "s3://"):

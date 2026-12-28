@@ -17324,6 +17324,41 @@
     }
   },
   {
+    "name": "list_package_upstreams",
+    "title": "List an org's package upstreams",
+    "description": "List an org's package upstreams. The registries the org's dependency proxy pulls through\n(`{host}/{org}/proxy/{alias}/{image}`), with Docker Hub's\n(`docker.io`), which is off until an owner turns it on, and the bytes\nthe org's cache holds. Passwords are never shown. For the org's owners.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "listPackageUpstreams",
+      "method": "GET",
+      "path": "/orgs/{org}/package-upstreams"
+    }
+  },
+  {
     "name": "list_package_versions",
     "title": "List a package's versions",
     "description": "List a package's versions. What was pushed, the newest first. An image's platforms, and signatures and the like, are their version's (getPackageVersion).",

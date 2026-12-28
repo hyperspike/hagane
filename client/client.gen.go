@@ -2397,6 +2397,21 @@ func (e PackageSettingsRetentionFrom) Valid() bool {
 	}
 }
 
+// Defines values for PackageUpstreamFormat.
+const (
+	Oci PackageUpstreamFormat = "oci"
+)
+
+// Valid indicates whether the value is a known member of the PackageUpstreamFormat enum.
+func (e PackageUpstreamFormat) Valid() bool {
+	switch e {
+	case Oci:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PrincipalRefKind.
 const (
 	PrincipalRefKindAgent PrincipalRefKind = "agent"
@@ -12950,6 +12965,53 @@ type PackageTagRule struct {
 	Pattern string `json:"pattern"`
 }
 
+// PackageUpstream A registry the org's dependency proxy pulls through (docs/design/dependency-proxy.md).
+type PackageUpstream struct {
+	// Address Where to pull from: `{host}/{org}/proxy/{alias}`, then the image.
+	Address string `json:"address"`
+
+	// Alias Its name in the proxy's addresses.
+	Alias string `json:"alias"`
+
+	// CacheDays How long what nobody pulls is kept.
+	CacheDays int `json:"cache_days"`
+
+	// CreatedAt None for Docker Hub's default.
+	CreatedAt *time.Time            `json:"created_at,omitempty"`
+	Enabled   bool                  `json:"enabled"`
+	Format    PackageUpstreamFormat `json:"format"`
+
+	// HasPassword Whether a password is kept, sealed. It is never shown.
+	HasPassword bool `json:"has_password"`
+
+	// Images Patterns of the upstream's image names that may be pulled (`*` any characters, `?` one); none means any.
+	Images []string `json:"images"`
+
+	// TagTtlSeconds How long a tag is trusted before the upstream is asked again.
+	TagTtlSeconds int        `json:"tag_ttl_seconds"`
+	UpdatedAt     *time.Time `json:"updated_at,omitempty"`
+
+	// Url The registry's address. Docker Hub's is fixed.
+	Url string `json:"url"`
+
+	// Used Bytes its cache holds.
+	Used     int64  `json:"used"`
+	Username string `json:"username"`
+}
+
+// PackageUpstreamFormat defines model for PackageUpstream.Format.
+type PackageUpstreamFormat string
+
+// PackageUpstreamList defines model for PackageUpstreamList.
+type PackageUpstreamList struct {
+	// Quota Bytes it may hold; past it, pulls pass through uncached.
+	Quota     int64             `json:"quota"`
+	Upstreams []PackageUpstream `json:"upstreams"`
+
+	// Used Bytes the org's cache holds.
+	Used int64 `json:"used"`
+}
+
 // PackageVersion defines model for PackageVersion.
 type PackageVersion struct {
 	// Annotations What whoever built it says about it. Nothing here is checked.
@@ -15252,6 +15314,21 @@ type SetPackageSettingsRetentionFrom string
 type SetPackageTag struct {
 	// Digest A version the package has.
 	Digest string `json:"digest"`
+}
+
+// SetPackageUpstream defines model for SetPackageUpstream.
+type SetPackageUpstream struct {
+	CacheDays *int      `json:"cache_days,omitempty"`
+	Enabled   bool      `json:"enabled"`
+	Images    *[]string `json:"images,omitempty"`
+
+	// Password Left out keeps the one there; `""` removes it.
+	Password      *string `json:"password,omitempty"`
+	TagTtlSeconds *int    `json:"tag_ttl_seconds,omitempty"`
+
+	// Url https://…; not for docker.io.
+	Url      *string `json:"url,omitempty"`
+	Username *string `json:"username,omitempty"`
 }
 
 // SetProjectItemValue One field's value to set, or with value null, to clear.
@@ -20281,6 +20358,9 @@ type UnfreezeOrgMemberJSONRequestBody = UnfreezeRequest
 // SetOrgPackageSettingsJSONRequestBody defines body for SetOrgPackageSettings for application/json ContentType.
 type SetOrgPackageSettingsJSONRequestBody = OrgPackageSettings
 
+// SetPackageUpstreamJSONRequestBody defines body for SetPackageUpstream for application/json ContentType.
+type SetPackageUpstreamJSONRequestBody = SetPackageUpstream
+
 // MoveLibraryJSONRequestBody defines body for MoveLibrary for application/json ContentType.
 type MoveLibraryJSONRequestBody = MoveLibrary
 
@@ -24332,6 +24412,52 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /orgs/{org}/package-settings (the `SetOrgPackageSettings` operationId).
 	SetOrgPackageSettings(ctx context.Context, org OrgParam, body SetOrgPackageSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListPackageUpstreams List an org's package upstreams
+	//
+	// The registries the org's dependency proxy pulls through
+	// (`{host}/{org}/proxy/{alias}/{image}`), with Docker Hub's
+	// (`docker.io`), which is off until an owner turns it on, and the bytes
+	// the org's cache holds. Passwords are never shown. For the org's owners.
+	//
+	// Corresponds with GET /orgs/{org}/package-upstreams (the `ListPackageUpstreams` operationId).
+	ListPackageUpstreams(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeletePackageUpstream Delete a package upstream
+	//
+	// Deletes the upstream, its credential and its cache. Docker Hub's goes
+	// back to its default, off.
+	//
+	// Corresponds with DELETE /orgs/{org}/package-upstreams/{alias} (the `DeletePackageUpstream` operationId).
+	DeletePackageUpstream(ctx context.Context, org OrgParam, alias string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetPackageUpstreamWithBody Create or change a package upstream
+	//
+	// The upstream at `alias`. Docker Hub's (`docker.io`) has a fixed
+	// address; any other needs `url`. A password is sealed and never shown;
+	// leave it out to keep the one there, or send `""` to remove it. Changing
+	// the address's host forgets the password unless a new one is given.
+	// Turning an upstream on is refused while the org has a repository named
+	// `proxy`, and while one is on no repository can take that name.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/package-upstreams/{alias} (the `SetPackageUpstream` operationId).
+	SetPackageUpstreamWithBody(ctx context.Context, org OrgParam, alias string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetPackageUpstream Create or change a package upstream
+	//
+	// The upstream at `alias`. Docker Hub's (`docker.io`) has a fixed
+	// address; any other needs `url`. A password is sealed and never shown;
+	// leave it out to keep the one there, or send `""` to remove it. Changing
+	// the address's host forgets the password unless a new one is given.
+	// Turning an upstream on is refused while the org has a repository named
+	// `proxy`, and while one is on no repository can take that name.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /orgs/{org}/package-upstreams/{alias} (the `SetPackageUpstream` operationId).
+	SetPackageUpstream(ctx context.Context, org OrgParam, alias string, body SetPackageUpstreamJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListOrgPackages List an org's packages
 	//
@@ -37170,6 +37296,92 @@ func (c *Client) SetOrgPackageSettingsWithBody(ctx context.Context, org OrgParam
 // Corresponds with PUT /orgs/{org}/package-settings (the `SetOrgPackageSettings` operationId).
 func (c *Client) SetOrgPackageSettings(ctx context.Context, org OrgParam, body SetOrgPackageSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetOrgPackageSettingsRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListPackageUpstreams List an org's package upstreams
+//
+// The registries the org's dependency proxy pulls through
+// (`{host}/{org}/proxy/{alias}/{image}`), with Docker Hub's
+// (`docker.io`), which is off until an owner turns it on, and the bytes
+// the org's cache holds. Passwords are never shown. For the org's owners.
+//
+// Corresponds with GET /orgs/{org}/package-upstreams (the `ListPackageUpstreams` operationId).
+func (c *Client) ListPackageUpstreams(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListPackageUpstreamsRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeletePackageUpstream Delete a package upstream
+//
+// Deletes the upstream, its credential and its cache. Docker Hub's goes
+// back to its default, off.
+//
+// Corresponds with DELETE /orgs/{org}/package-upstreams/{alias} (the `DeletePackageUpstream` operationId).
+func (c *Client) DeletePackageUpstream(ctx context.Context, org OrgParam, alias string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeletePackageUpstreamRequest(c.Server, org, alias)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetPackageUpstreamWithBody Create or change a package upstream
+//
+// The upstream at `alias`. Docker Hub's (`docker.io`) has a fixed
+// address; any other needs `url`. A password is sealed and never shown;
+// leave it out to keep the one there, or send `""` to remove it. Changing
+// the address's host forgets the password unless a new one is given.
+// Turning an upstream on is refused while the org has a repository named
+// `proxy`, and while one is on no repository can take that name.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/package-upstreams/{alias} (the `SetPackageUpstream` operationId).
+func (c *Client) SetPackageUpstreamWithBody(ctx context.Context, org OrgParam, alias string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetPackageUpstreamRequestWithBody(c.Server, org, alias, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetPackageUpstream Create or change a package upstream
+//
+// The upstream at `alias`. Docker Hub's (`docker.io`) has a fixed
+// address; any other needs `url`. A password is sealed and never shown;
+// leave it out to keep the one there, or send `""` to remove it. Changing
+// the address's host forgets the password unless a new one is given.
+// Turning an upstream on is refused while the org has a repository named
+// `proxy`, and while one is on no repository can take that name.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /orgs/{org}/package-upstreams/{alias} (the `SetPackageUpstream` operationId).
+func (c *Client) SetPackageUpstream(ctx context.Context, org OrgParam, alias string, body SetPackageUpstreamJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetPackageUpstreamRequest(c.Server, org, alias, body)
 	if err != nil {
 		return nil, err
 	}
@@ -62882,6 +63094,135 @@ func NewSetOrgPackageSettingsRequestWithBody(server string, org OrgParam, conten
 	}
 
 	operationPath := "/orgs/" + pathParam0 + "/package-settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListPackageUpstreamsRequest constructs an http.Request for the ListPackageUpstreams method
+func NewListPackageUpstreamsRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/package-upstreams"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeletePackageUpstreamRequest constructs an http.Request for the DeletePackageUpstream method
+func NewDeletePackageUpstreamRequest(server string, org OrgParam, alias string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "alias", alias, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/package-upstreams/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetPackageUpstreamRequest calls the generic SetPackageUpstream builder with application/json body
+func NewSetPackageUpstreamRequest(server string, org OrgParam, alias string, body SetPackageUpstreamJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetPackageUpstreamRequestWithBody(server, org, alias, "application/json", bodyReader)
+}
+
+// NewSetPackageUpstreamRequestWithBody constructs an http.Request for the SetPackageUpstream method, with any body, and a specified content type
+func NewSetPackageUpstreamRequestWithBody(server string, org OrgParam, alias string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "alias", alias, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/package-upstreams/" + pathParam1
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -97215,6 +97556,56 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /orgs/{org}/package-settings (the `SetOrgPackageSettings` operationId).
 	SetOrgPackageSettingsWithResponse(ctx context.Context, org OrgParam, body SetOrgPackageSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgPackageSettingsResponse, error)
 
+	// ListPackageUpstreamsWithResponse List an org's package upstreams
+	//
+	// The registries the org's dependency proxy pulls through
+	// (`{host}/{org}/proxy/{alias}/{image}`), with Docker Hub's
+	// (`docker.io`), which is off until an owner turns it on, and the bytes
+	// the org's cache holds. Passwords are never shown. For the org's owners.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/package-upstreams (the `ListPackageUpstreams` operationId).
+	ListPackageUpstreamsWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListPackageUpstreamsResponse, error)
+
+	// DeletePackageUpstreamWithResponse Delete a package upstream
+	//
+	// Deletes the upstream, its credential and its cache. Docker Hub's goes
+	// back to its default, off.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/package-upstreams/{alias} (the `DeletePackageUpstream` operationId).
+	DeletePackageUpstreamWithResponse(ctx context.Context, org OrgParam, alias string, reqEditors ...RequestEditorFn) (*DeletePackageUpstreamResponse, error)
+
+	// SetPackageUpstreamWithBodyWithResponse Create or change a package upstream
+	//
+	// The upstream at `alias`. Docker Hub's (`docker.io`) has a fixed
+	// address; any other needs `url`. A password is sealed and never shown;
+	// leave it out to keep the one there, or send `""` to remove it. Changing
+	// the address's host forgets the password unless a new one is given.
+	// Turning an upstream on is refused while the org has a repository named
+	// `proxy`, and while one is on no repository can take that name.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/package-upstreams/{alias} (the `SetPackageUpstream` operationId).
+	SetPackageUpstreamWithBodyWithResponse(ctx context.Context, org OrgParam, alias string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetPackageUpstreamResponse, error)
+
+	// SetPackageUpstreamWithResponse Create or change a package upstream
+	//
+	// The upstream at `alias`. Docker Hub's (`docker.io`) has a fixed
+	// address; any other needs `url`. A password is sealed and never shown;
+	// leave it out to keep the one there, or send `""` to remove it. Changing
+	// the address's host forgets the password unless a new one is given.
+	// Turning an upstream on is refused while the org has a repository named
+	// `proxy`, and while one is on no repository can take that name.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/package-upstreams/{alias} (the `SetPackageUpstream` operationId).
+	SetPackageUpstreamWithResponse(ctx context.Context, org OrgParam, alias string, body SetPackageUpstreamJSONRequestBody, reqEditors ...RequestEditorFn) (*SetPackageUpstreamResponse, error)
+
 	// ListOrgPackagesWithResponse List an org's packages
 	//
 	// Those of the repos whose packages the caller may read, the last changed first. A token
@@ -120120,6 +120511,178 @@ func (r SetOrgPackageSettingsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SetOrgPackageSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListPackageUpstreamsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PackageUpstreamList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListPackageUpstreamsResponse) GetJSON200() *PackageUpstreamList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListPackageUpstreamsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListPackageUpstreamsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListPackageUpstreamsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListPackageUpstreamsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListPackageUpstreamsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListPackageUpstreamsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeletePackageUpstreamResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeletePackageUpstreamResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeletePackageUpstreamResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeletePackageUpstreamResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeletePackageUpstreamResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeletePackageUpstreamResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeletePackageUpstreamResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetPackageUpstreamResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PackageUpstream
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetPackageUpstreamResponse) GetJSON200() *PackageUpstream {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetPackageUpstreamResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetPackageUpstreamResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SetPackageUpstreamResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetPackageUpstreamResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetPackageUpstreamResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetPackageUpstreamResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetPackageUpstreamResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetPackageUpstreamResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -155976,6 +156539,80 @@ func (c *ClientWithResponses) SetOrgPackageSettingsWithResponse(ctx context.Cont
 	return ParseSetOrgPackageSettingsResponse(rsp)
 }
 
+// ListPackageUpstreamsWithResponse List an org's package upstreams
+//
+// The registries the org's dependency proxy pulls through
+// (`{host}/{org}/proxy/{alias}/{image}`), with Docker Hub's
+// (`docker.io`), which is off until an owner turns it on, and the bytes
+// the org's cache holds. Passwords are never shown. For the org's owners.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/package-upstreams (the `ListPackageUpstreams` operationId).
+func (c *ClientWithResponses) ListPackageUpstreamsWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*ListPackageUpstreamsResponse, error) {
+	rsp, err := c.ListPackageUpstreams(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListPackageUpstreamsResponse(rsp)
+}
+
+// DeletePackageUpstreamWithResponse Delete a package upstream
+//
+// Deletes the upstream, its credential and its cache. Docker Hub's goes
+// back to its default, off.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/package-upstreams/{alias} (the `DeletePackageUpstream` operationId).
+func (c *ClientWithResponses) DeletePackageUpstreamWithResponse(ctx context.Context, org OrgParam, alias string, reqEditors ...RequestEditorFn) (*DeletePackageUpstreamResponse, error) {
+	rsp, err := c.DeletePackageUpstream(ctx, org, alias, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeletePackageUpstreamResponse(rsp)
+}
+
+// SetPackageUpstreamWithBodyWithResponse Create or change a package upstream
+//
+// The upstream at `alias`. Docker Hub's (`docker.io`) has a fixed
+// address; any other needs `url`. A password is sealed and never shown;
+// leave it out to keep the one there, or send `""` to remove it. Changing
+// the address's host forgets the password unless a new one is given.
+// Turning an upstream on is refused while the org has a repository named
+// `proxy`, and while one is on no repository can take that name.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/package-upstreams/{alias} (the `SetPackageUpstream` operationId).
+func (c *ClientWithResponses) SetPackageUpstreamWithBodyWithResponse(ctx context.Context, org OrgParam, alias string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetPackageUpstreamResponse, error) {
+	rsp, err := c.SetPackageUpstreamWithBody(ctx, org, alias, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetPackageUpstreamResponse(rsp)
+}
+
+// SetPackageUpstreamWithResponse Create or change a package upstream
+//
+// The upstream at `alias`. Docker Hub's (`docker.io`) has a fixed
+// address; any other needs `url`. A password is sealed and never shown;
+// leave it out to keep the one there, or send `""` to remove it. Changing
+// the address's host forgets the password unless a new one is given.
+// Turning an upstream on is refused while the org has a repository named
+// `proxy`, and while one is on no repository can take that name.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/package-upstreams/{alias} (the `SetPackageUpstream` operationId).
+func (c *ClientWithResponses) SetPackageUpstreamWithResponse(ctx context.Context, org OrgParam, alias string, body SetPackageUpstreamJSONRequestBody, reqEditors ...RequestEditorFn) (*SetPackageUpstreamResponse, error) {
+	rsp, err := c.SetPackageUpstream(ctx, org, alias, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetPackageUpstreamResponse(rsp)
+}
+
 // ListOrgPackagesWithResponse List an org's packages
 //
 // Those of the repos whose packages the caller may read, the last changed first. A token
@@ -178789,6 +179426,136 @@ func ParseSetOrgPackageSettingsResponse(rsp *http.Response) (*SetOrgPackageSetti
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListPackageUpstreamsResponse parses an HTTP response from a ListPackageUpstreamsWithResponse call
+func ParseListPackageUpstreamsResponse(rsp *http.Response) (*ListPackageUpstreamsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListPackageUpstreamsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PackageUpstreamList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeletePackageUpstreamResponse parses an HTTP response from a DeletePackageUpstreamWithResponse call
+func ParseDeletePackageUpstreamResponse(rsp *http.Response) (*DeletePackageUpstreamResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeletePackageUpstreamResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetPackageUpstreamResponse parses an HTTP response from a SetPackageUpstreamWithResponse call
+func ParseSetPackageUpstreamResponse(rsp *http.Response) (*SetPackageUpstreamResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetPackageUpstreamResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PackageUpstream
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

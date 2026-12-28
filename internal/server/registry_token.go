@@ -213,6 +213,19 @@ func (s *Server) registryScope(ctx context.Context, qs *db.Queries, p *Principal
 	if !ok {
 		return nil, nil
 	}
+	if alias, _, ok := proxyName(n); ok {
+		// The dependency proxy's: pulls only, for whom it lets through.
+		up, err := qs.ProxyUpstream(ctx, db.ProxyUpstreamParams{Org: n.owner, Alias: alias})
+		if err != nil {
+			return nil, err
+		}
+		switch {
+		case up.Route == "ok" && slices.Contains(strings.Split(f[2], ","), actPull):
+			return &registryAccess{Type: "repository", Name: n.full, Actions: []string{actPull}}, nil
+		case up.Route != "repo":
+			return nil, nil
+		}
+	}
 	a, err := qs.AuthorizeRepo(ctx, db.AuthorizeRepoParams{Owner: n.owner, Name: n.repo})
 	if store.NotFound(err) || err == nil && a.Deleted {
 		return nil, nil

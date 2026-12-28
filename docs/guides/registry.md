@@ -114,6 +114,31 @@ archived ones and imports, and records each image's deletions in the audit
 log as `package.expired` by Hagane. What it deletes is freed as any
 deletion is, at the next collection.
 
+### The dependency proxy
+
+Each org has a pull-through cache of other registries' images
+([the design](../design/dependency-proxy.md)). Its owners turn on Docker Hub,
+or add any OCI registry, under the org's Settings › Packages. Upstreams are
+reached through the egress rules: public addresses only, and the private
+ranges `HAGANE_UPSTREAM_ALLOW` names (CIDRs, comma-separated). The cache of
+each org may hold `HAGANE_PROXY_QUOTA` bytes (50 GiB by default). Past that,
+pulls pass through uncached. `HAGANE_PROXY_DOCKER_HUB` points `docker.io` at a
+mirror. An upstream's password needs a secret store (`HAGANE_BAO_ADDR` or
+`HAGANE_SECRETS_KEY_FILE`).
+
+Its blobs are in distribution under `p/{upstream id}`. distribution's own
+`garbage-collect` deletes them, since no manifest there names them. The
+proxy then fetches them again, so prefer Hagane's own collection
+(`HAGANE_REGISTRY_BUCKET_URL`). `hagane_upstream_requests_total` and
+`hagane_proxy_cache_total` count its work.
+
+Members pull with a token that has `packages:read`, and jobs with their own
+token:
+
+```sh
+docker pull hagane.example.com/acme/proxy/docker.io/alpine:3.20
+```
+
 ## Using it
 
 Sign in with any username, and an API token with `packages:read` or

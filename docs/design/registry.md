@@ -213,7 +213,7 @@ Whether R4 is urgent depends on how much CI pushes. Retention rules (R3) don't h
 | **R2** | **Built** (00126). Pages and API, provenance, deletion, immutable tags, agents' pushes and promotion | An agent's image reaches `v1.2.0` only by approval, with its run shown | R1 |
 | **R3** | **Built** (00228). Retention rules, the collection window | Old untagged images go by themselves | R2 |
 | **R4** | **Built** (00229). Collecting while running | Bytes are freed with pushes going on, under a race test | R3 |
-| **Later** | Signed attestations, `on: registry_package`, pull-through caching, other package formats over the same door | | |
+| **Later** | Signed attestations, `on: registry_package`, other package formats over the same door. Pull-through caching of images is [the dependency proxy](dependency-proxy.md), P1 built (00305) | | |
 
 **Checked in R1,** with the real binary, distribution v3.1.5 on MinIO, and TLS before it: Docker 29.10, Helm and ORAS; BuildKit's own push of two platforms with provenance, an SBOM and a registry cache; a k3s 1.34 kubelet with a pull secret, and refused without; a workflow's job on forgejo-runner pushing, and one without `packages: write` refused; Hagane killed twice during a 400 MB push, which left no tag, and a retry that worked; `garbage-collect -m`, after which every image was still pulled; and each recorded size against the bucket's. **Not checked:** AWS's own S3.
 

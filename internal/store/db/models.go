@@ -1776,6 +1776,23 @@ type PackageTag struct {
 	MovedAt   time.Time
 }
 
+type PackageUpstream struct {
+	ID        uuid.UUID
+	OrgID     uuid.UUID
+	Format    string
+	Alias     string
+	Url       string
+	Enabled   bool
+	Username  string
+	Password  *string
+	Images    []string
+	TagTtl    int32
+	CacheDays int32
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	UpdatedBy *uuid.UUID
+}
+
 type PkgFile struct {
 	VersionID   uuid.UUID
 	PackageID   uuid.UUID
@@ -2023,6 +2040,33 @@ type PropertyDefinition struct {
 	EditableBy    string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+}
+
+type ProxyBlob struct {
+	UpstreamID uuid.UUID
+	Digest     string
+	Size       int64
+	FetchedAt  time.Time
+	PulledAt   time.Time
+}
+
+type ProxyManifest struct {
+	UpstreamID uuid.UUID
+	Image      string
+	Digest     string
+	MediaType  string
+	Body       []byte
+	FetchedAt  time.Time
+	PulledAt   time.Time
+}
+
+type ProxyTag struct {
+	UpstreamID uuid.UUID
+	Image      string
+	Tag        string
+	Digest     string
+	CheckedAt  time.Time
+	PulledAt   time.Time
 }
 
 type Pull struct {

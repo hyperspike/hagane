@@ -331,6 +331,65 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/package-upstreams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List an org's package upstreams
+         * @description The registries the org's dependency proxy pulls through
+         *     (`{host}/{org}/proxy/{alias}/{image}`), with Docker Hub's
+         *     (`docker.io`), which is off until an owner turns it on, and the bytes
+         *     the org's cache holds. Passwords are never shown. For the org's owners.
+         */
+        get: operations["listPackageUpstreams"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/package-upstreams/{alias}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description The upstream's name in the proxy's addresses; `docker.io` is Docker Hub. */
+                alias: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Create or change a package upstream
+         * @description The upstream at `alias`. Docker Hub's (`docker.io`) has a fixed
+         *     address; any other needs `url`. A password is sealed and never shown;
+         *     leave it out to keep the one there, or send `""` to remove it. Changing
+         *     the address's host forgets the password unless a new one is given.
+         *     Turning an upstream on is refused while the org has a repository named
+         *     `proxy`, and while one is on no repository can take that name.
+         */
+        put: operations["setPackageUpstream"];
+        post?: never;
+        /**
+         * Delete a package upstream
+         * @description Deletes the upstream, its credential and its cache. Docker Hub's goes
+         *     back to its default, off.
+         */
+        delete: operations["deletePackageUpstream"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/repos": {
         parameters: {
             query?: never;
@@ -19224,6 +19283,65 @@ export interface components {
         OrgPackageSettings: {
             retention: components["schemas"]["PackageRetention"];
         };
+        /** @description A registry the org's dependency proxy pulls through (docs/design/dependency-proxy.md). */
+        PackageUpstream: {
+            /** @description Its name in the proxy's addresses. */
+            alias: string;
+            /** @enum {string} */
+            format: "oci";
+            /** @description The registry's address. Docker Hub's is fixed. */
+            url: string;
+            enabled: boolean;
+            username: string;
+            /** @description Whether a password is kept, sealed. It is never shown. */
+            has_password: boolean;
+            /** @description Patterns of the upstream's image names that may be pulled (`*` any characters, `?` one); none means any. */
+            images: string[];
+            /** @description How long a tag is trusted before the upstream is asked again. */
+            tag_ttl_seconds: number;
+            /** @description How long what nobody pulls is kept. */
+            cache_days: number;
+            /** @description Where to pull from: `{host}/{org}/proxy/{alias}`, then the image. */
+            address: string;
+            /**
+             * Format: int64
+             * @description Bytes its cache holds.
+             */
+            used: number;
+            /**
+             * Format: date-time
+             * @description None for Docker Hub's default.
+             */
+            created_at?: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        PackageUpstreamList: {
+            upstreams: components["schemas"]["PackageUpstream"][];
+            /**
+             * Format: int64
+             * @description Bytes the org's cache holds.
+             */
+            used: number;
+            /**
+             * Format: int64
+             * @description Bytes it may hold; past it, pulls pass through uncached.
+             */
+            quota: number;
+        };
+        SetPackageUpstream: {
+            /** @description https://…; not for docker.io. */
+            url?: string;
+            enabled: boolean;
+            username?: string;
+            /** @description Left out keeps the one there; `""` removes it. */
+            password?: string;
+            images?: string[];
+            /** @default 600 */
+            tag_ttl_seconds: number;
+            /** @default 30 */
+            cache_days: number;
+        };
         Release: {
             /** Format: uuid */
             id: string;
@@ -23901,6 +24019,86 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listPackageUpstreams: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The upstreams. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageUpstreamList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setPackageUpstream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description The upstream's name in the proxy's addresses; `docker.io` is Docker Hub. */
+                alias: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPackageUpstream"];
+            };
+        };
+        responses: {
+            /** @description The upstream. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageUpstream"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deletePackageUpstream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description The upstream's name in the proxy's addresses; `docker.io` is Docker Hub. */
+                alias: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No such upstream, any more or ever. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
