@@ -3,6 +3,7 @@ import AppFooter from "@/components/AppFooter.vue";
 import AppHeader from "@/components/AppHeader.vue";
 import LicenceBanner from "@/components/licence/LicenceBanner.vue";
 import MaintenanceBanner from "@/components/MaintenanceBanner.vue";
+import StepUpDialog from "@/components/StepUpDialog.vue";
 import { t } from "@/lib/i18n";
 </script>
 
@@ -11,6 +12,7 @@ import { t } from "@/lib/i18n";
   <AppHeader />
   <LicenceBanner />
   <MaintenanceBanner />
+  <StepUpDialog />
   <main id="main" class="main">
     <RouterView />
   </main>

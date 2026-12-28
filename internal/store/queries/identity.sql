@@ -8,7 +8,9 @@ SELECT credential_id::uuid AS credential_id, credential_kind::text AS credential
   on_behalf_login::text AS on_behalf_login,
   coalesce(last_used_at, 'epoch')::timestamptz AS last_used_at, gitdb_user::text AS gitdb_user,
   frozen::text AS frozen, frozen_reason::text AS frozen_reason,
-  coalesce(valid_until, 'epoch')::timestamptz AS valid_until
+  coalesce(valid_until, 'epoch')::timestamptz AS valid_until,
+  authenticated_at::timestamptz AS authenticated_at, step_up_pending::boolean AS step_up_pending,
+  provider_slug::text AS provider_slug, step_up_max_age::int AS step_up_max_age
 FROM hagane_authenticate(sqlc.arg(secret_hash)::bytea, sqlc.arg(at)::timestamptz);
 
 -- name: TouchCredential :exec

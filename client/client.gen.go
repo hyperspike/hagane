@@ -4020,6 +4020,7 @@ const (
 	SecurityRuleResponseFreezePrincipal  SecurityRuleResponse = "freeze_principal"
 	SecurityRuleResponseNotify           SecurityRuleResponse = "notify"
 	SecurityRuleResponseRefuse           SecurityRuleResponse = "refuse"
+	SecurityRuleResponseStepUp           SecurityRuleResponse = "step_up"
 	SecurityRuleResponseThrottle         SecurityRuleResponse = "throttle"
 )
 
@@ -4033,6 +4034,8 @@ func (e SecurityRuleResponse) Valid() bool {
 	case SecurityRuleResponseNotify:
 		return true
 	case SecurityRuleResponseRefuse:
+		return true
+	case SecurityRuleResponseStepUp:
 		return true
 	case SecurityRuleResponseThrottle:
 		return true
@@ -4097,6 +4100,7 @@ const (
 	SecurityRuleBodyResponseFreezeCredential SecurityRuleBodyResponse = "freeze_credential"
 	SecurityRuleBodyResponseFreezePrincipal  SecurityRuleBodyResponse = "freeze_principal"
 	SecurityRuleBodyResponseNotify           SecurityRuleBodyResponse = "notify"
+	SecurityRuleBodyResponseStepUp           SecurityRuleBodyResponse = "step_up"
 	SecurityRuleBodyResponseThrottle         SecurityRuleBodyResponse = "throttle"
 )
 
@@ -4108,6 +4112,8 @@ func (e SecurityRuleBodyResponse) Valid() bool {
 	case SecurityRuleBodyResponseFreezePrincipal:
 		return true
 	case SecurityRuleBodyResponseNotify:
+		return true
+	case SecurityRuleBodyResponseStepUp:
 		return true
 	case SecurityRuleBodyResponseThrottle:
 		return true
@@ -4199,6 +4205,7 @@ const (
 	SecurityRuleLimitBodyResponseFreezeCredential SecurityRuleLimitBodyResponse = "freeze_credential"
 	SecurityRuleLimitBodyResponseFreezePrincipal  SecurityRuleLimitBodyResponse = "freeze_principal"
 	SecurityRuleLimitBodyResponseNotify           SecurityRuleLimitBodyResponse = "notify"
+	SecurityRuleLimitBodyResponseStepUp           SecurityRuleLimitBodyResponse = "step_up"
 	SecurityRuleLimitBodyResponseThrottle         SecurityRuleLimitBodyResponse = "throttle"
 )
 
@@ -4210,6 +4217,8 @@ func (e SecurityRuleLimitBodyResponse) Valid() bool {
 	case SecurityRuleLimitBodyResponseFreezePrincipal:
 		return true
 	case SecurityRuleLimitBodyResponseNotify:
+		return true
+	case SecurityRuleLimitBodyResponseStepUp:
 		return true
 	case SecurityRuleLimitBodyResponseThrottle:
 		return true
@@ -14421,7 +14430,7 @@ type Problem struct {
 	// Instance The request id.
 	Instance *string `json:"instance,omitempty"`
 
-	// SignIn Set with sso_required: where to sign in, such as /login/acme-okta. A client adds its own return_to.
+	// SignIn Set with sso_required: where to sign in, such as /login/acme-okta; and with step_up_required: where to sign in again, such as /login/acme-okta/step-up. A client adds its own return_to.
 	SignIn *string `json:"sign_in,omitempty"`
 	Status int     `json:"status"`
 	Title  string  `json:"title"`
@@ -16720,6 +16729,12 @@ type SecurityRuleTestResult struct {
 	Until     time.Time `json:"until"`
 }
 
+// SessionSettings defines model for SessionSettings.
+type SessionSettings struct {
+	// StepUpMaxAge Seconds since a session last signed in at its identity provider within which it may make a risky operation (x-step-up); past it, the operation answers 403 step_up_required and the person signs in again there.
+	StepUpMaxAge int `json:"step_up_max_age"`
+}
+
 // SetActionsPolicy defines model for SetActionsPolicy.
 type SetActionsPolicy struct {
 	// Repository A repo of the org, by name; empty for none.
@@ -18238,6 +18253,11 @@ type UpdateSecurityRule struct {
 
 	// Thresholds One per limit, in the rule's order; 0 keeps a limit's default. An empty list resets them all.
 	Thresholds *[]int `json:"thresholds,omitempty"`
+}
+
+// UpdateSessionSettings defines model for UpdateSessionSettings.
+type UpdateSessionSettings struct {
+	StepUpMaxAge *int `json:"step_up_max_age,omitempty"`
 }
 
 // UpdateSignalSettings defines model for UpdateSignalSettings.
@@ -22216,6 +22236,9 @@ type TestEnterpriseSecurityRuleJSONRequestBody = TestSecurityRule
 // UpdateEnterpriseSecurityRuleJSONRequestBody defines body for UpdateEnterpriseSecurityRule for application/json ContentType.
 type UpdateEnterpriseSecurityRuleJSONRequestBody = UpdateSecurityRule
 
+// UpdateSessionSettingsJSONRequestBody defines body for UpdateSessionSettings for application/json ContentType.
+type UpdateSessionSettingsJSONRequestBody = UpdateSessionSettings
+
 // UpdateSignalSettingsJSONRequestBody defines body for UpdateSignalSettings for application/json ContentType.
 type UpdateSignalSettingsJSONRequestBody = UpdateSignalSettings
 
@@ -24774,6 +24797,36 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /enterprises/{enterprise}/security/vulnerabilities/summary (the `GetEnterpriseVulnerabilitySummary` operationId).
 	GetEnterpriseVulnerabilitySummary(ctx context.Context, enterprise EnterpriseParam, params *GetEnterpriseVulnerabilitySummaryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetSessionSettings Get the enterprise's session settings
+	//
+	// How recent a sign-in a risky operation needs (step-up,
+	// docs/design/step-up-ssf-dbsc.md §1).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/session-settings (the `GetSessionSettings` operationId).
+	GetSessionSettings(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateSessionSettingsWithBody Change the enterprise's session settings
+	//
+	// A change applies to every session at once: a shorter step-up max age
+	// asks sessions that signed in earlier to sign in again before their next
+	// risky operation.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/session-settings (the `UpdateSessionSettings` operationId).
+	UpdateSessionSettingsWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateSessionSettings Change the enterprise's session settings
+	//
+	// A change applies to every session at once: a shorter step-up max age
+	// asks sessions that signed in earlier to sign in again before their next
+	// risky operation.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/session-settings (the `UpdateSessionSettings` operationId).
+	UpdateSessionSettings(ctx context.Context, enterprise EnterpriseParam, body UpdateSessionSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListEnterpriseSightings List where the enterprise's credentials were used from
 	//
@@ -36335,6 +36388,66 @@ func (c *Client) ListEnterpriseVulnerabilities(ctx context.Context, enterprise E
 // Corresponds with GET /enterprises/{enterprise}/security/vulnerabilities/summary (the `GetEnterpriseVulnerabilitySummary` operationId).
 func (c *Client) GetEnterpriseVulnerabilitySummary(ctx context.Context, enterprise EnterpriseParam, params *GetEnterpriseVulnerabilitySummaryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetEnterpriseVulnerabilitySummaryRequest(c.Server, enterprise, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetSessionSettings Get the enterprise's session settings
+//
+// How recent a sign-in a risky operation needs (step-up,
+// docs/design/step-up-ssf-dbsc.md §1).
+//
+// Corresponds with GET /enterprises/{enterprise}/session-settings (the `GetSessionSettings` operationId).
+func (c *Client) GetSessionSettings(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSessionSettingsRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateSessionSettingsWithBody Change the enterprise's session settings
+//
+// A change applies to every session at once: a shorter step-up max age
+// asks sessions that signed in earlier to sign in again before their next
+// risky operation.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/session-settings (the `UpdateSessionSettings` operationId).
+func (c *Client) UpdateSessionSettingsWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateSessionSettingsRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateSessionSettings Change the enterprise's session settings
+//
+// A change applies to every session at once: a shorter step-up max age
+// asks sessions that signed in earlier to sign in again before their next
+// risky operation.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/session-settings (the `UpdateSessionSettings` operationId).
+func (c *Client) UpdateSessionSettings(ctx context.Context, enterprise EnterpriseParam, body UpdateSessionSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateSessionSettingsRequest(c.Server, enterprise, body)
 	if err != nil {
 		return nil, err
 	}
@@ -60143,6 +60256,87 @@ func NewGetEnterpriseVulnerabilitySummaryRequest(server string, enterprise Enter
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewGetSessionSettingsRequest constructs an http.Request for the GetSessionSettings method
+func NewGetSessionSettingsRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/session-settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateSessionSettingsRequest calls the generic UpdateSessionSettings builder with application/json body
+func NewUpdateSessionSettingsRequest(server string, enterprise EnterpriseParam, body UpdateSessionSettingsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateSessionSettingsRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewUpdateSessionSettingsRequestWithBody constructs an http.Request for the UpdateSessionSettings method, with any body, and a specified content type
+func NewUpdateSessionSettingsRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/session-settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -102593,6 +102787,38 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /enterprises/{enterprise}/security/vulnerabilities/summary (the `GetEnterpriseVulnerabilitySummary` operationId).
 	GetEnterpriseVulnerabilitySummaryWithResponse(ctx context.Context, enterprise EnterpriseParam, params *GetEnterpriseVulnerabilitySummaryParams, reqEditors ...RequestEditorFn) (*GetEnterpriseVulnerabilitySummaryResponse, error)
 
+	// GetSessionSettingsWithResponse Get the enterprise's session settings
+	//
+	// How recent a sign-in a risky operation needs (step-up,
+	// docs/design/step-up-ssf-dbsc.md §1).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/session-settings (the `GetSessionSettings` operationId).
+	GetSessionSettingsWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetSessionSettingsResponse, error)
+
+	// UpdateSessionSettingsWithBodyWithResponse Change the enterprise's session settings
+	//
+	// A change applies to every session at once: a shorter step-up max age
+	// asks sessions that signed in earlier to sign in again before their next
+	// risky operation.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/session-settings (the `UpdateSessionSettings` operationId).
+	UpdateSessionSettingsWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSessionSettingsResponse, error)
+
+	// UpdateSessionSettingsWithResponse Change the enterprise's session settings
+	//
+	// A change applies to every session at once: a shorter step-up max age
+	// asks sessions that signed in earlier to sign in again before their next
+	// risky operation.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/session-settings (the `UpdateSessionSettings` operationId).
+	UpdateSessionSettingsWithResponse(ctx context.Context, enterprise EnterpriseParam, body UpdateSessionSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSessionSettingsResponse, error)
+
 	// ListEnterpriseSightingsWithResponse List where the enterprise's credentials were used from
 	//
 	// Sightings: one for each credential, network, ASN and user-agent family
@@ -119648,6 +119874,123 @@ func (r GetEnterpriseVulnerabilitySummaryResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetEnterpriseVulnerabilitySummaryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetSessionSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SessionSettings
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetSessionSettingsResponse) GetJSON200() *SessionSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetSessionSettingsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetSessionSettingsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetSessionSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSessionSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSessionSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetSessionSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateSessionSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SessionSettings
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateSessionSettingsResponse) GetJSON200() *SessionSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateSessionSettingsResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateSessionSettingsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateSessionSettingsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateSessionSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateSessionSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateSessionSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateSessionSettingsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -163872,6 +164215,56 @@ func (c *ClientWithResponses) GetEnterpriseVulnerabilitySummaryWithResponse(ctx 
 	return ParseGetEnterpriseVulnerabilitySummaryResponse(rsp)
 }
 
+// GetSessionSettingsWithResponse Get the enterprise's session settings
+//
+// How recent a sign-in a risky operation needs (step-up,
+// docs/design/step-up-ssf-dbsc.md §1).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/session-settings (the `GetSessionSettings` operationId).
+func (c *ClientWithResponses) GetSessionSettingsWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetSessionSettingsResponse, error) {
+	rsp, err := c.GetSessionSettings(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSessionSettingsResponse(rsp)
+}
+
+// UpdateSessionSettingsWithBodyWithResponse Change the enterprise's session settings
+//
+// A change applies to every session at once: a shorter step-up max age
+// asks sessions that signed in earlier to sign in again before their next
+// risky operation.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/session-settings (the `UpdateSessionSettings` operationId).
+func (c *ClientWithResponses) UpdateSessionSettingsWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSessionSettingsResponse, error) {
+	rsp, err := c.UpdateSessionSettingsWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateSessionSettingsResponse(rsp)
+}
+
+// UpdateSessionSettingsWithResponse Change the enterprise's session settings
+//
+// A change applies to every session at once: a shorter step-up max age
+// asks sessions that signed in earlier to sign in again before their next
+// risky operation.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/session-settings (the `UpdateSessionSettings` operationId).
+func (c *ClientWithResponses) UpdateSessionSettingsWithResponse(ctx context.Context, enterprise EnterpriseParam, body UpdateSessionSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSessionSettingsResponse, error) {
+	rsp, err := c.UpdateSessionSettings(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateSessionSettingsResponse(rsp)
+}
+
 // ListEnterpriseSightingsWithResponse List where the enterprise's credentials were used from
 //
 // Sightings: one for each credential, network, ASN and user-agent family
@@ -184348,6 +184741,93 @@ func ParseGetEnterpriseVulnerabilitySummaryResponse(rsp *http.Response) (*GetEnt
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest VulnerabilitySummary
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetSessionSettingsResponse parses an HTTP response from a GetSessionSettingsWithResponse call
+func ParseGetSessionSettingsResponse(rsp *http.Response) (*GetSessionSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSessionSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SessionSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateSessionSettingsResponse parses an HTTP response from a UpdateSessionSettingsWithResponse call
+func ParseUpdateSessionSettingsResponse(rsp *http.Response) (*UpdateSessionSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateSessionSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SessionSettings
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

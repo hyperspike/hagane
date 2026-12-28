@@ -57,6 +57,7 @@ delete:
   x-permission: repo.delete
   x-surface: both
   x-agent: deny
+  x-step-up: true
   x-audit: {event: repo.deleted}
   responses:
     '204': {description: Deleted (restorable).}

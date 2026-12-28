@@ -1662,6 +1662,36 @@ export interface paths {
         patch: operations["updateSignalSettings"];
         trace?: never;
     };
+    "/enterprises/{enterprise}/session-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the enterprise's session settings
+         * @description How recent a sign-in a risky operation needs (step-up,
+         *     docs/design/step-up-ssf-dbsc.md §1).
+         */
+        get: operations["getSessionSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the enterprise's session settings
+         * @description A change applies to every session at once: a shorter step-up max age
+         *     asks sessions that signed in earlier to sign in again before their next
+         *     risky operation.
+         */
+        patch: operations["updateSessionSettings"];
+        trace?: never;
+    };
     "/enterprises/{enterprise}/sightings": {
         parameters: {
             query?: never;
@@ -19537,7 +19567,7 @@ export interface components {
             /** @description A stable machine-readable code, e.g. `agent_approval_required`. */
             code?: string;
             errors?: components["schemas"]["FieldError"][];
-            /** @description Set with sso_required: where to sign in, such as /login/acme-okta. A client adds its own return_to. */
+            /** @description Set with sso_required: where to sign in, such as /login/acme-okta; and with step_up_required: where to sign in again, such as /login/acme-okta/step-up. A client adds its own return_to. */
             sign_in?: string;
             /**
              * Format: uuid
@@ -22750,6 +22780,13 @@ export interface components {
             /** @description Whether the forge can resolve countries (HAGANE_GEO_DB, or an IPinfo Lite ASN database). */
             geo_database: boolean;
         };
+        SessionSettings: {
+            /** @description Seconds since a session last signed in at its identity provider within which it may make a risky operation (x-step-up); past it, the operation answers 403 step_up_required and the person signs in again there. */
+            step_up_max_age: number;
+        };
+        UpdateSessionSettings: {
+            step_up_max_age?: number;
+        };
         UpdateSignalSettings: {
             retention_days?: number;
             /** @enum {string} */
@@ -23068,7 +23105,7 @@ export interface components {
             /** @enum {string} */
             severity: "low" | "medium" | "high" | "critical";
             /** @enum {string} */
-            response: "notify" | "throttle" | "freeze_credential" | "freeze_principal" | "refuse";
+            response: "notify" | "step_up" | "throttle" | "freeze_credential" | "freeze_principal" | "refuse";
             mode: components["schemas"]["SecurityRuleMode"];
             recommended_mode: components["schemas"]["SecurityRuleMode"];
             limits: components["schemas"]["SecurityRuleLimit"][];
@@ -23143,7 +23180,7 @@ export interface components {
             /** @enum {string} */
             severity: "low" | "medium" | "high" | "critical";
             /** @enum {string} */
-            response: "notify" | "throttle" | "freeze_credential" | "freeze_principal";
+            response: "notify" | "step_up" | "throttle" | "freeze_credential" | "freeze_principal";
             match: components["schemas"]["SecurityRuleMatch"];
             field?: string;
             then?: components["schemas"]["SecurityRuleMatch"];
@@ -23162,7 +23199,7 @@ export interface components {
             threshold: number;
             anonymous?: boolean;
             /** @enum {string} */
-            response?: "notify" | "throttle" | "freeze_credential" | "freeze_principal";
+            response?: "notify" | "step_up" | "throttle" | "freeze_credential" | "freeze_principal";
         };
         CreateSecurityRule: {
             /** @description Unique in the enterprise; never a built-in's, test or sigma. */
@@ -28121,6 +28158,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SignalSettings"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getSessionSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionSettings"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateSessionSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSessionSettings"];
+            };
+        };
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionSettings"];
                 };
             };
             400: components["responses"]["BadRequestResponse"];

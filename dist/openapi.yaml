@@ -15,6 +15,11 @@ info:
       with one records it only when it changes something.
     - `x-agent`: the default for agent principals, `allow`, `approve` or `deny`,
       which enterprise and org policy can tighten.
+
+    Some also declare `x-step-up: true`: a risky write, which a session
+    makes only within the enterprise's step-up max age of signing in at its
+    identity provider. Otherwise it answers 403 `step_up_required`, whose
+    `sign_in` is where to sign in again.
   license:
     name: Proprietary (spike)
 servers:
@@ -259,6 +264,7 @@ paths:
       x-permission: org.delete
       x-surface: both
       x-agent: deny
+      x-step-up: true
       x-audit:
         event: org.deleted
       responses:
@@ -1706,6 +1712,7 @@ paths:
       x-permission: org.bots.write
       x-surface: both
       x-agent: deny
+      x-step-up: true
       x-audit:
         event: bot.token.created
       requestBody:
@@ -2274,6 +2281,7 @@ paths:
       x-permission: org.agents.create
       x-surface: both
       x-agent: deny
+      x-step-up: true
       x-audit:
         event: agent.token.created
       requestBody:
@@ -2904,6 +2912,7 @@ paths:
       x-permission: enterprise.audit.write
       x-surface: both
       x-agent: deny
+      x-step-up: true
       x-audit:
         event: audit.settings.updated
       requestBody:
@@ -2959,6 +2968,7 @@ paths:
       x-permission: enterprise.audit.write
       x-surface: both
       x-agent: deny
+      x-step-up: true
       x-audit:
         event: audit.stream.created
       requestBody:
@@ -3048,6 +3058,7 @@ paths:
       x-permission: enterprise.audit.write
       x-surface: both
       x-agent: deny
+      x-step-up: true
       x-audit:
         event: audit.stream.deleted
       responses:
@@ -3462,6 +3473,65 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SignalSettings'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/session-settings:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: getSessionSettings
+      summary: Get the enterprise's session settings
+      description: |
+        How recent a sign-in a risky operation needs (step-up,
+        docs/design/step-up-ssf-dbsc.md §1).
+      tags:
+        - users
+      x-permission: enterprise.idps.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionSettings'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateSessionSettings
+      summary: Change the enterprise's session settings
+      description: |
+        A change applies to every session at once: a shorter step-up max age
+        asks sessions that signed in earlier to sign in again before their next
+        risky operation.
+      tags:
+        - users
+      x-permission: enterprise.idps.write
+      x-surface: both
+      x-agent: deny
+      x-step-up: true
+      x-audit:
+        event: sessions.settings.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSessionSettings'
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionSettings'
         '400':
           $ref: '#/components/responses/BadRequestResponse'
         '404':
@@ -4008,6 +4078,7 @@ paths:
       x-permission: enterprise.security.write
       x-surface: both
       x-agent: deny
+      x-step-up: true
       x-audit:
         event: security.unfrozen
       requestBody:
@@ -4074,6 +4145,7 @@ paths:
       x-permission: enterprise.security.write
       x-surface: both
       x-agent: deny
+      x-step-up: true
       x-audit:
         event: security.unfrozen
       requestBody:
@@ -4444,6 +4516,7 @@ paths:
       x-permission: org.security.write
       x-surface: both
       x-agent: deny
+      x-step-up: true
       x-audit:
         event: security.unfrozen
       requestBody:
@@ -4510,6 +4583,7 @@ paths:
       x-permission: org.security.write
       x-surface: both
       x-agent: deny
+      x-step-up: true
       x-audit:
         event: security.unfrozen
       requestBody:
@@ -5578,6 +5652,7 @@ paths:
       x-permission: enterprise.holds.write
       x-surface: both
       x-agent: deny
+      x-step-up: true
       x-audit:
         event: legal.hold.released
       responses:
@@ -5796,6 +5871,7 @@ paths:
       x-permission: enterprise.overrides.write
       x-surface: both
       x-agent: deny
+      x-step-up: true
       x-audit:
         event: override.started
       requestBody:
@@ -6021,6 +6097,7 @@ paths:
       x-permission: enterprise.idps.write
       x-surface: both
       x-agent: deny
+      x-step-up: true
       x-audit:
         event: idp.created
       requestBody:
@@ -6082,6 +6159,7 @@ paths:
       x-permission: enterprise.idps.write
       x-surface: both
       x-agent: deny
+      x-step-up: true
       x-audit:
         event: idp.updated
       requestBody:
@@ -7266,6 +7344,7 @@ paths:
       x-permission: enterprise.idps.write
       x-surface: both
       x-agent: deny
+      x-step-up: true
       x-audit:
         event: org.sso.updated
       requestBody:
@@ -7322,6 +7401,7 @@ paths:
       x-permission: enterprise.ipallowlist.write
       x-surface: both
       x-agent: deny
+      x-step-up: true
       x-audit:
         event: enterprise.ipallowlist.updated
       requestBody:
@@ -7442,6 +7522,7 @@ paths:
       x-permission: enterprise.tokenpolicy.write
       x-surface: both
       x-agent: deny
+      x-step-up: true
       x-audit:
         event: enterprise.tokenpolicy.updated
       requestBody:
@@ -7632,6 +7713,7 @@ paths:
       x-permission: enterprise.bots.write
       x-surface: both
       x-agent: deny
+      x-step-up: true
       x-audit:
         event: bot.token.created
       requestBody:
@@ -8069,6 +8151,7 @@ paths:
       x-permission: org.ipallowlist.write
       x-surface: both
       x-agent: deny
+      x-step-up: true
       x-audit:
         event: org.ipallowlist.updated
       requestBody:
@@ -8130,6 +8213,7 @@ paths:
       x-permission: org.tokenpolicy.write
       x-surface: both
       x-agent: deny
+      x-step-up: true
       x-audit:
         event: org.tokenpolicy.updated
       requestBody:
@@ -12631,6 +12715,7 @@ paths:
       x-permission: repo.deploykeys.write
       x-surface: both
       x-agent: deny
+      x-step-up: true
       x-audit:
         event: repo.deploykey.added
       requestBody:
@@ -17442,6 +17527,7 @@ paths:
       x-permission: user.keys.write
       x-surface: both
       x-agent: deny
+      x-step-up: true
       x-audit:
         event: user.key.added
       requestBody:
@@ -17595,6 +17681,7 @@ paths:
       x-permission: user.keys.write
       x-surface: ui
       x-agent: deny
+      x-step-up: true
       x-audit:
         event: user.sshkey.added
       requestBody:
@@ -20184,6 +20271,7 @@ paths:
       x-permission: repo.delete
       x-surface: both
       x-agent: deny
+      x-step-up: true
       x-audit:
         event: repo.deleted
       responses:
@@ -20237,6 +20325,7 @@ paths:
       x-permission: repo.transfer
       x-surface: both
       x-agent: deny
+      x-step-up: true
       x-audit:
         event: repo.transfer.started
       parameters:
@@ -26263,6 +26352,7 @@ paths:
       x-permission: user.tokens.write
       x-surface: ui
       x-agent: deny
+      x-step-up: true
       x-audit:
         event: user.token.created
       requestBody:
@@ -37716,7 +37806,7 @@ components:
             $ref: '#/components/schemas/FieldError'
         sign_in:
           type: string
-          description: 'Set with sso_required: where to sign in, such as /login/acme-okta. A client adds its own return_to.'
+          description: 'Set with sso_required: where to sign in, such as /login/acme-okta; and with step_up_required: where to sign in again, such as /login/acme-okta/step-up. A client adds its own return_to.'
         approval_id:
           type: string
           format: uuid
@@ -44656,6 +44746,23 @@ components:
         geo_database:
           type: boolean
           description: Whether the forge can resolve countries (HAGANE_GEO_DB, or an IPinfo Lite ASN database).
+    SessionSettings:
+      type: object
+      required:
+        - step_up_max_age
+      properties:
+        step_up_max_age:
+          type: integer
+          description: Seconds since a session last signed in at its identity provider within which it may make a risky operation (x-step-up); past it, the operation answers 403 step_up_required and the person signs in again there.
+    UpdateSessionSettings:
+      type: object
+      minProperties: 1
+      properties:
+        step_up_max_age:
+          type: integer
+          minimum: 60
+          maximum: 86400
+          x-go-type-skip-optional-pointer: false
     UpdateSignalSettings:
       type: object
       properties:
@@ -45295,6 +45402,7 @@ components:
           type: string
           enum:
             - notify
+            - step_up
             - throttle
             - freeze_credential
             - freeze_principal
@@ -45526,6 +45634,7 @@ components:
           type: string
           enum:
             - notify
+            - step_up
             - throttle
             - freeze_credential
             - freeze_principal
@@ -45577,6 +45686,7 @@ components:
           type: string
           enum:
             - notify
+            - step_up
             - throttle
             - freeze_credential
             - freeze_principal

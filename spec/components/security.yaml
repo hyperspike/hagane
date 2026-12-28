@@ -79,7 +79,7 @@ SecurityRule:
       description: How it counts. boundary is the agents' trust boundary's, checked as each agent's call is made rather than by the detector.
       enum: [threshold, distinct, first_seen, sequence, travel, boundary]
     severity: {type: string, enum: [low, medium, high, critical]}
-    response: {type: string, enum: [notify, throttle, freeze_credential, freeze_principal, refuse]}
+    response: {type: string, enum: [notify, step_up, throttle, freeze_credential, freeze_principal, refuse]}
     mode: {$ref: '#/SecurityRuleMode'}
     recommended_mode: {$ref: '#/SecurityRuleMode'}
     limits: {type: array, items: {$ref: '#/SecurityRuleLimit'}}
@@ -159,7 +159,7 @@ SecurityRuleBody:
       enum: [threshold, distinct, first_seen, sequence, travel]
       x-enum-varnames: [DefThreshold, DefDistinct, DefFirstSeen, DefSequence, DefTravel]
     severity: {type: string, enum: [low, medium, high, critical]}
-    response: {type: string, enum: [notify, throttle, freeze_credential, freeze_principal]}
+    response: {type: string, enum: [notify, step_up, throttle, freeze_credential, freeze_principal]}
     match: {$ref: '#/SecurityRuleMatch'}
     field: {type: string}
     then: {$ref: '#/SecurityRuleMatch'}
@@ -177,7 +177,7 @@ SecurityRuleLimitBody:
     window_seconds: {type: integer, format: int64, minimum: 60, maximum: 604800}
     threshold: {type: integer, minimum: 1, maximum: 1000000}
     anonymous: {type: boolean}
-    response: {type: string, enum: [notify, throttle, freeze_credential, freeze_principal]}
+    response: {type: string, enum: [notify, step_up, throttle, freeze_credential, freeze_principal]}
 CreateSecurityRule:
   type: object
   required: [id, definition]

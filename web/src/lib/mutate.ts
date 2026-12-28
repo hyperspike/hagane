@@ -9,6 +9,7 @@ import { ApiError } from "./load";
 export function failure(e: unknown): string {
   if (e instanceof ApiError) {
     if (e.status === 412) return "The settings changed since this page loaded. Reload and try again.";
+    if (e.status === 403 && e.problem?.code === "step_up_required") return "This needs a recent sign-in: sign in again (above), then try again.";
     if (e.status === 403) return e.problem?.detail ?? "You don't have permission to do that.";
     return e.problem?.errors?.map((f) => `${f.field}: ${f.message}`).join("; ") || e.message;
   }

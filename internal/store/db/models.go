@@ -661,6 +661,8 @@ type Credential struct {
 	FrozenReason     string
 	SamlNameID       *string
 	SamlSessionIndex *string
+	AuthenticatedAt  *time.Time
+	StepUpAfter      *time.Time
 }
 
 type DeletedBranch struct {
@@ -802,6 +804,7 @@ type Enterprise struct {
 	SignalsOrgAddresses     bool
 	SignalsPerPersonViews   bool
 	ChatRetentionDirectDays *int32
+	StepUpMaxAge            int32
 }
 
 type EnterpriseMember struct {
@@ -1514,12 +1517,13 @@ type LicenceState struct {
 }
 
 type LoginState struct {
-	StateHash  []byte
-	ProviderID uuid.UUID
-	Nonce      string
-	Verifier   string
-	ReturnTo   string
-	ExpiresAt  time.Time
+	StateHash        []byte
+	ProviderID       uuid.UUID
+	Nonce            string
+	Verifier         string
+	ReturnTo         string
+	ExpiresAt        time.Time
+	StepUpCredential *uuid.UUID
 }
 
 type Maintenance struct {
@@ -1997,6 +2001,8 @@ type Principal struct {
 	FrozenBy       *uuid.UUID
 	FrozenFinding  *uuid.UUID
 	FrozenReason   string
+	StepUpAfter    *time.Time
+	SteppedUpAt    *time.Time
 }
 
 type Process struct {

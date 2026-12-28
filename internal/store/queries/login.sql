@@ -13,7 +13,9 @@ SELECT hagane_login_begin(sqlc.arg(state_hash)::bytea, sqlc.arg(provider_id)::uu
 
 -- name: LoginTake :one
 SELECT provider_id::uuid AS provider_id, nonce::text AS nonce, verifier::text AS verifier,
-  return_to::text AS return_to
+  return_to::text AS return_to,
+  coalesce(step_up_credential, '00000000-0000-0000-0000-000000000000')::uuid AS step_up_credential,
+  expires_at::timestamptz AS expires_at
 FROM hagane_login_take(sqlc.arg(state_hash)::bytea, sqlc.arg(at)::timestamptz);
 
 -- name: Login :one
@@ -99,3 +101,18 @@ SELECT hagane_window_revoke(sqlc.arg(id)::uuid, sqlc.arg(at)::timestamptz);
 
 -- name: SAMLProviderSlug :one
 SELECT slug::text FROM hagane_saml_provider_slug(sqlc.arg(provider_id)::uuid) AS slug WHERE slug IS NOT NULL;
+
+-- name: LoginBeginStepUp :one
+-- Begins stepping up the browser's session of the provider (00364): its
+-- id, or null when it has none.
+SELECT coalesce(hagane_login_begin_step_up(sqlc.arg(state_hash)::bytea, sqlc.arg(provider_id)::uuid, sqlc.arg(nonce)::text,
+  sqlc.arg(verifier)::text, sqlc.arg(return_to)::text, sqlc.arg(expires_at)::timestamptz,
+  sqlc.arg(secret_hash)::bytea, sqlc.arg(at)::timestamptz), '00000000-0000-0000-0000-000000000000')::uuid AS credential_id;
+
+-- name: StepUp :one
+SELECT hagane_step_up(sqlc.arg(credential_id)::uuid, sqlc.arg(provider_id)::uuid, sqlc.arg(subject)::text,
+  sqlc.arg(amr)::text[], sqlc.arg(acr)::text, sqlc.arg(auth_at)::timestamptz, sqlc.arg(at)::timestamptz)::text AS outcome;
+
+-- name: SessionAuthenticated :exec
+SELECT hagane_session_authenticated(sqlc.arg(credential_id)::uuid, sqlc.arg(auth_at)::timestamptz);
+

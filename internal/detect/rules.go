@@ -47,7 +47,7 @@ var Builtins = []Rule{
 	{
 		ID: "new-network", Name: "New network",
 		Description: "A credential past its first week is used from a network (an ASN, else a /24 or /48) it has never been used from.",
-		Kind:        FirstSeen, Field: FieldASN, Severity: Medium, Response: NotifyOnly, DefaultMode: Notify,
+		Kind:        FirstSeen, Field: FieldASN, Severity: Medium, Response: StepUp, DefaultMode: Notify,
 		Match:    Match{Classes: []string{signals.CredentialUse}, PrincipalKinds: []string{"user", "agent"}},
 		Limits:   []Limit{{Group: GroupCredential, Window: 24 * time.Hour, Threshold: 1}},
 		Learning: 7 * 24 * time.Hour,

@@ -92,7 +92,7 @@ func (h *Handler) samlIdP(w http.ResponseWriter, r *http.Request) (*samlmeta.IdP
 	return m, true
 }
 
-func (h *Handler) samlBegin(w http.ResponseWriter, r *http.Request, idp db.IdentityProviderRow) {
+func (h *Handler) samlBegin(w http.ResponseWriter, r *http.Request, idp db.IdentityProviderRow, session *string) {
 	m, ok := h.samlIdP(w, r)
 	if !ok {
 		return
@@ -118,11 +118,18 @@ func (h *Handler) samlBegin(w http.ResponseWriter, r *http.Request, idp db.Ident
 	}
 	state := random()
 	// The request's ID is kept as the nonce: the Response must answer it.
-	if err := h.beginState(r.Context(), db.LoginBeginParams{StateHash: hash(state), ProviderID: idp.ID,
+	stepUp, err := h.beginStateFor(r.Context(), db.LoginBeginParams{StateHash: hash(state), ProviderID: idp.ID,
 		Nonce: req.ID, Verifier: "", ReturnTo: returnTo(r.URL.Query().Get("return_to")),
-		ExpiresAt: h.now().Add(stateTTL)}); err != nil {
+		ExpiresAt: h.now().Add(stateTTL)}, session)
+	if err != nil {
 		fail(w, err)
 		return
+	}
+	if stepUp {
+		// Authenticate the person now, not from the IdP's session: the
+		// assertion's AuthnInstant then says when.
+		force := true
+		req.ForceAuthn = &force
 	}
 	u, err := req.Redirect(state, sp)
 	if err != nil {
@@ -243,7 +250,17 @@ func (h *Handler) samlACS(w http.ResponseWriter, r *http.Request) {
 		ev.failed(w, "acr_insufficient", p.login, "Sign in again with a stronger method: this provider requires one.")
 		return
 	}
+	for _, s := range a.AuthnStatements {
+		if !s.AuthnInstant.IsZero() {
+			p.authTime = s.AuthnInstant.UTC()
+			break
+		}
+	}
 	// 303: the browser follows a POST's answer with a GET.
+	if st.StepUpCredential != uuid.Nil {
+		h.finishStepUp(w, r, &ev, idp, st, p, http.StatusSeeOther)
+		return
+	}
 	h.finish(w, r, &ev, idp, st.ReturnTo, p, http.StatusSeeOther)
 }
 

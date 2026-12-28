@@ -20,7 +20,9 @@ SELECT credential_id::uuid AS credential_id, credential_kind::text AS credential
   on_behalf_login::text AS on_behalf_login,
   coalesce(last_used_at, 'epoch')::timestamptz AS last_used_at, gitdb_user::text AS gitdb_user,
   frozen::text AS frozen, frozen_reason::text AS frozen_reason,
-  coalesce(valid_until, 'epoch')::timestamptz AS valid_until
+  coalesce(valid_until, 'epoch')::timestamptz AS valid_until,
+  authenticated_at::timestamptz AS authenticated_at, step_up_pending::boolean AS step_up_pending,
+  provider_slug::text AS provider_slug, step_up_max_age::int AS step_up_max_age
 FROM hagane_authenticate($1::bytea, $2::timestamptz)
 `
 
@@ -30,21 +32,25 @@ type AuthenticateParams struct {
 }
 
 type AuthenticateRow struct {
-	CredentialID   uuid.UUID
-	CredentialKind string
-	Permissions    []string
-	RepoIds        []uuid.UUID
-	PrincipalID    uuid.UUID
-	Login          string
-	Kind           string
-	EnterpriseID   uuid.UUID
-	OnBehalfOf     uuid.UUID
-	OnBehalfLogin  string
-	LastUsedAt     time.Time
-	GitdbUser      string
-	Frozen         string
-	FrozenReason   string
-	ValidUntil     time.Time
+	CredentialID    uuid.UUID
+	CredentialKind  string
+	Permissions     []string
+	RepoIds         []uuid.UUID
+	PrincipalID     uuid.UUID
+	Login           string
+	Kind            string
+	EnterpriseID    uuid.UUID
+	OnBehalfOf      uuid.UUID
+	OnBehalfLogin   string
+	LastUsedAt      time.Time
+	GitdbUser       string
+	Frozen          string
+	FrozenReason    string
+	ValidUntil      time.Time
+	AuthenticatedAt time.Time
+	StepUpPending   bool
+	ProviderSlug    string
+	StepUpMaxAge    int32
 }
 
 // Runs before the request transaction (no principal yet): the function is
@@ -68,6 +74,10 @@ func (q *Queries) Authenticate(ctx context.Context, arg AuthenticateParams) (Aut
 		&i.Frozen,
 		&i.FrozenReason,
 		&i.ValidUntil,
+		&i.AuthenticatedAt,
+		&i.StepUpPending,
+		&i.ProviderSlug,
+		&i.StepUpMaxAge,
 	)
 	return i, err
 }

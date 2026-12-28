@@ -29,6 +29,9 @@ FROM hagane_raise_finding(sqlc.arg(enterprise_id)::uuid, sqlc.narg(org_id)::uuid
 -- name: FindingFreeze :one
 SELECT hagane_finding_freeze(sqlc.arg(id)::uuid, sqlc.arg(target)::text, sqlc.narg(key)::uuid, sqlc.arg(at)::timestamptz)::text AS done;
 
+-- name: FindingStepUp :one
+SELECT hagane_finding_step_up(sqlc.arg(id)::uuid, sqlc.arg(at)::timestamptz)::text AS done;
+
 -- name: FindingResponse :exec
 SELECT hagane_finding_response(sqlc.arg(id)::uuid, sqlc.arg(response)::text);
 

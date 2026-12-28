@@ -69,6 +69,7 @@ type op struct {
 	Permission, Resource, Surface, Agent string
 	AuditEvent, Taint                    string
 	Maintenance                          string // x-maintenance: licence, window, or empty
+	StepUp                               bool   // x-step-up: a session must have signed in recently
 	op                                   *openapi3.Operation
 	pathParams                           openapi3.Parameters
 }
@@ -325,6 +326,19 @@ func collect(doc *openapi3.T, cat catalogue, bad func(string, ...any)) []op {
 			if x.Maintenance != "" && x.AuditEvent == "" {
 				bad("%s: x-maintenance is for writes (audited operations)", where)
 			}
+			// x-step-up (docs/design/step-up-ssf-dbsc.md §1): a risky write,
+			// which a session makes only having signed in at its IdP
+			// within the enterprise's step-up max age.
+			if v, ok := o.Extensions["x-step-up"]; ok {
+				b, isBool := v.(bool)
+				if !isBool || !b {
+					bad("%s: x-step-up is true or absent", where)
+				}
+				if !write {
+					bad("%s: x-step-up is for writes", where)
+				}
+				x.StepUp = true
+			}
 
 			// The resource kind must be findable in the path.
 			params := append(slices.Clone(item.Parameters), o.Parameters...)
@@ -397,6 +411,7 @@ type Operation struct {
 	Agent            string // allow, approve or deny
 	Taint            string // x-agent-taint: untrusted, none or empty
 	Maintenance      string // x-maintenance: licence, window, or empty
+	StepUp           bool   // x-step-up: a session must have signed in recently
 	Scopes           []string // OAuth scopes that grant Permission
 }
 
@@ -404,8 +419,8 @@ type Operation struct {
 var Operations = map[string]Operation{
 `)
 	for _, o := range ops {
-		fmt.Fprintf(&b, "\t%q: {ID: %q, Method: %q, Path: %q, Permission: %q, Resource: %q, Surface: %q, AuditEvent: %q, Agent: %q, Taint: %q, Maintenance: %q, Scopes: %#v},\n",
-			o.ID, o.ID, o.Method, o.Path, o.Permission, o.Resource, o.Surface, o.AuditEvent, o.Agent, o.Taint, o.Maintenance, o.Scopes)
+		fmt.Fprintf(&b, "\t%q: {ID: %q, Method: %q, Path: %q, Permission: %q, Resource: %q, Surface: %q, AuditEvent: %q, Agent: %q, Taint: %q, Maintenance: %q, StepUp: %t, Scopes: %#v},\n",
+			o.ID, o.ID, o.Method, o.Path, o.Permission, o.Resource, o.Surface, o.AuditEvent, o.Agent, o.Taint, o.Maintenance, o.StepUp, o.Scopes)
 	}
 	b.WriteString("}\n\n// ByHandler maps the name oapi-codegen passes to strict middleware (the\n// operationId with its first letter upper-cased) to the operation.\nvar ByHandler = map[string]Operation{\n")
 	for _, o := range ops {

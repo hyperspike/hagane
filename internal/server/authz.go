@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -55,6 +56,14 @@ type Credential struct {
 	// maintenance window, kept in Valkey until the flush writes it
 	// (internal/window); empty for every other credential.
 	Window string
+	// Step-up (stepup.go): when a session last signed in at its identity
+	// provider, that provider's slug ("" for none, and for tokens),
+	// whether it (or its person) must sign in again before any write, and
+	// the enterprise's max age for risky operations.
+	AuthenticatedAt time.Time
+	Provider        string
+	StepUpPending   bool
+	StepUpMaxAge    time.Duration
 }
 
 // dbIDs are the credential's id and window provider as the request's
@@ -315,6 +324,9 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 			if cred != nil && cred.Perms != nil && !slices.Contains(cred.Perms, meta.Permission) {
 				return nil, denied(meta, true)
 			}
+		}
+		if err := s.stepUp(ctx, meta, operationID); err != nil {
+			return nil, err
 		}
 		passedAuthorize(ctx)
 		return f(ctx, w, r, req)

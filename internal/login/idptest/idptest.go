@@ -42,6 +42,14 @@ type IdP struct {
 	WrongNonce bool
 	// ACRValues is the acr_values the last authorize asked for.
 	ACRValues string
+	// Prompt and MaxAge are the last authorize's prompt and max_age.
+	Prompt, MaxAge string
+	// Now is the provider's clock, for auth_time; time.Now if nil.
+	Now func() time.Time
+	// NoAuthTime leaves auth_time out of the next ID token, even when
+	// max_age asked for it; StaleAuth says the person authenticated an
+	// hour before it (the provider remembered them).
+	NoAuthTime, StaleAuth bool
 
 	srv  *httptest.Server
 	key  *rsa.PrivateKey
@@ -53,6 +61,8 @@ type IdP struct {
 type grant struct {
 	user                       User
 	nonce, challenge, redirect string
+	// authTime: max_age or prompt=login asked when the person signed in.
+	authTime bool
 }
 
 // Start runs one, closed when t ends.
@@ -120,12 +130,14 @@ func (p *IdP) authorize(w http.ResponseWriter, r *http.Request) {
 	v := url.Values{"state": {q.Get("state")}}
 	p.mu.Lock()
 	p.ACRValues = q.Get("acr_values")
+	p.Prompt, p.MaxAge = q.Get("prompt"), q.Get("max_age")
 	if p.Deny != "" {
 		v.Set("error", p.Deny)
 		p.Deny = ""
 	} else {
 		code := random()
-		p.code[code] = grant{user: p.next, nonce: q.Get("nonce"), challenge: q.Get("code_challenge"), redirect: q.Get("redirect_uri")}
+		p.code[code] = grant{user: p.next, nonce: q.Get("nonce"), challenge: q.Get("code_challenge"), redirect: q.Get("redirect_uri"),
+			authTime: q.Get("max_age") != "" || q.Get("prompt") == "login"}
 		v.Set("code", code)
 	}
 	p.mu.Unlock()
@@ -148,6 +160,9 @@ func (p *IdP) token(w http.ResponseWriter, r *http.Request) {
 	delete(p.code, r.PostForm.Get("code"))
 	wrong := p.WrongNonce
 	p.WrongNonce = false
+	noAuthTime, stale := p.NoAuthTime, p.StaleAuth
+	p.NoAuthTime, p.StaleAuth = false, false
+	clock := p.Now
 	p.mu.Unlock()
 	sum := sha256.Sum256([]byte(r.PostForm.Get("code_verifier")))
 	if !ok || g.redirect != r.PostForm.Get("redirect_uri") || base64.RawURLEncoding.EncodeToString(sum[:]) != g.challenge {
@@ -172,6 +187,16 @@ func (p *IdP) token(w http.ResponseWriter, r *http.Request) {
 	}
 	if g.user.ACR != "" {
 		claims["acr"] = g.user.ACR
+	}
+	if g.authTime && !noAuthTime {
+		at := now
+		if clock != nil {
+			at = clock()
+		}
+		if stale {
+			at = at.Add(-time.Hour)
+		}
+		claims["auth_time"] = at.Unix()
 	}
 	for k, v := range g.user.Extra {
 		claims[k] = v

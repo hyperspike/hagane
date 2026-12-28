@@ -54,6 +54,7 @@ delete:
   x-permission: org.delete
   x-surface: both
   x-agent: deny
+  x-step-up: true
   x-audit: {event: org.deleted}
   responses:
     '204': {description: Deleted.}

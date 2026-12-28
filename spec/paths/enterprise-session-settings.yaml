@@ -1,0 +1,47 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: getSessionSettings
+  summary: Get the enterprise's session settings
+  description: |
+    How recent a sign-in a risky operation needs (step-up,
+    docs/design/step-up-ssf-dbsc.md §1).
+  tags: [users]
+  x-permission: enterprise.idps.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The settings.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SessionSettings'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+patch:
+  operationId: updateSessionSettings
+  summary: Change the enterprise's session settings
+  description: |
+    A change applies to every session at once: a shorter step-up max age
+    asks sessions that signed in earlier to sign in again before their next
+    risky operation.
+  tags: [users]
+  x-permission: enterprise.idps.write
+  x-surface: both
+  x-agent: deny
+  x-step-up: true
+  x-audit: {event: sessions.settings.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateSessionSettings'}
+  responses:
+    '200':
+      description: The settings.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SessionSettings'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

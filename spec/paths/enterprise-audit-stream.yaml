@@ -47,6 +47,7 @@ delete:
   x-permission: enterprise.audit.write
   x-surface: both
   x-agent: deny
+  x-step-up: true
   x-audit: {event: audit.stream.deleted}
   responses:
     '204': {description: Removed.}

@@ -30,6 +30,7 @@ post:
   x-permission: repo.deploykeys.write
   x-surface: both
   x-agent: deny
+  x-step-up: true
   x-audit: {event: repo.deploykey.added}
   requestBody:
     required: true

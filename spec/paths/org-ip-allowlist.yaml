@@ -27,6 +27,7 @@ put:
   x-permission: org.ipallowlist.write
   x-surface: both
   x-agent: deny
+  x-step-up: true
   x-audit: {event: org.ipallowlist.updated}
   requestBody:
     required: true

@@ -19,7 +19,7 @@ Problem:
       items: {$ref: '#/FieldError'}
     sign_in:
       type: string
-      description: 'Set with sso_required: where to sign in, such as /login/acme-okta. A client adds its own return_to.'
+      description: 'Set with sso_required: where to sign in, such as /login/acme-okta; and with step_up_required: where to sign in again, such as /login/acme-okta/step-up. A client adds its own return_to.'
     approval_id:
       type: string
       format: uuid

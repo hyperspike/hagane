@@ -158,6 +158,22 @@ func (q *Queries) FindingResponse(ctx context.Context, arg FindingResponseParams
 	return err
 }
 
+const findingStepUp = `-- name: FindingStepUp :one
+SELECT hagane_finding_step_up($1::uuid, $2::timestamptz)::text AS done
+`
+
+type FindingStepUpParams struct {
+	ID uuid.UUID
+	At time.Time
+}
+
+func (q *Queries) FindingStepUp(ctx context.Context, arg FindingStepUpParams) (string, error) {
+	row := q.db.QueryRow(ctx, findingStepUp, arg.ID, arg.At)
+	var done string
+	err := row.Scan(&done)
+	return done, err
+}
+
 const memberCredentials = `-- name: MemberCredentials :many
 SELECT c.found::boolean AS found, coalesce(c.id, '00000000-0000-0000-0000-000000000000')::uuid AS id, c.kind::text AS kind,
   c.name::text AS name, coalesce(c.created_at, 'epoch')::timestamptz AS created_at, coalesce(c.last_used_at, 'epoch')::timestamptz AS last_used_at,

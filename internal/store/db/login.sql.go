@@ -162,6 +162,41 @@ func (q *Queries) LoginBegin(ctx context.Context, arg LoginBeginParams) error {
 	return err
 }
 
+const loginBeginStepUp = `-- name: LoginBeginStepUp :one
+SELECT coalesce(hagane_login_begin_step_up($1::bytea, $2::uuid, $3::text,
+  $4::text, $5::text, $6::timestamptz,
+  $7::bytea, $8::timestamptz), '00000000-0000-0000-0000-000000000000')::uuid AS credential_id
+`
+
+type LoginBeginStepUpParams struct {
+	StateHash  []byte
+	ProviderID uuid.UUID
+	Nonce      string
+	Verifier   string
+	ReturnTo   string
+	ExpiresAt  time.Time
+	SecretHash []byte
+	At         time.Time
+}
+
+// Begins stepping up the browser's session of the provider (00364): its
+// id, or null when it has none.
+func (q *Queries) LoginBeginStepUp(ctx context.Context, arg LoginBeginStepUpParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, loginBeginStepUp,
+		arg.StateHash,
+		arg.ProviderID,
+		arg.Nonce,
+		arg.Verifier,
+		arg.ReturnTo,
+		arg.ExpiresAt,
+		arg.SecretHash,
+		arg.At,
+	)
+	var credential_id uuid.UUID
+	err := row.Scan(&credential_id)
+	return credential_id, err
+}
+
 const loginLookup = `-- name: LoginLookup :one
 SELECT outcome::text AS outcome,
   coalesce(principal_id, '00000000-0000-0000-0000-000000000000')::uuid AS principal_id,
@@ -202,7 +237,9 @@ func (q *Queries) LoginLookup(ctx context.Context, arg LoginLookupParams) (Login
 
 const loginTake = `-- name: LoginTake :one
 SELECT provider_id::uuid AS provider_id, nonce::text AS nonce, verifier::text AS verifier,
-  return_to::text AS return_to
+  return_to::text AS return_to,
+  coalesce(step_up_credential, '00000000-0000-0000-0000-000000000000')::uuid AS step_up_credential,
+  expires_at::timestamptz AS expires_at
 FROM hagane_login_take($1::bytea, $2::timestamptz)
 `
 
@@ -212,10 +249,12 @@ type LoginTakeParams struct {
 }
 
 type LoginTakeRow struct {
-	ProviderID uuid.UUID
-	Nonce      string
-	Verifier   string
-	ReturnTo   string
+	ProviderID       uuid.UUID
+	Nonce            string
+	Verifier         string
+	ReturnTo         string
+	StepUpCredential uuid.UUID
+	ExpiresAt        time.Time
 }
 
 func (q *Queries) LoginTake(ctx context.Context, arg LoginTakeParams) (LoginTakeRow, error) {
@@ -226,6 +265,8 @@ func (q *Queries) LoginTake(ctx context.Context, arg LoginTakeParams) (LoginTake
 		&i.Nonce,
 		&i.Verifier,
 		&i.ReturnTo,
+		&i.StepUpCredential,
+		&i.ExpiresAt,
 	)
 	return i, err
 }
@@ -436,6 +477,20 @@ func (q *Queries) SAMLSPKeys(ctx context.Context, arg SAMLSPKeysParams) ([]SAMLS
 	return items, nil
 }
 
+const sessionAuthenticated = `-- name: SessionAuthenticated :exec
+SELECT hagane_session_authenticated($1::uuid, $2::timestamptz)
+`
+
+type SessionAuthenticatedParams struct {
+	CredentialID uuid.UUID
+	AuthAt       time.Time
+}
+
+func (q *Queries) SessionAuthenticated(ctx context.Context, arg SessionAuthenticatedParams) error {
+	_, err := q.db.Exec(ctx, sessionAuthenticated, arg.CredentialID, arg.AuthAt)
+	return err
+}
+
 const sessionSAML = `-- name: SessionSAML :one
 SELECT provider_id::uuid AS provider_id, slug::text AS slug, name_id::text AS name_id, session_index::text AS session_index
 FROM hagane_session_saml($1::bytea)
@@ -502,6 +557,36 @@ func (q *Queries) SignInProviders(ctx context.Context) ([]SignInProvidersRow, er
 		return nil, err
 	}
 	return items, nil
+}
+
+const stepUp = `-- name: StepUp :one
+SELECT hagane_step_up($1::uuid, $2::uuid, $3::text,
+  $4::text[], $5::text, $6::timestamptz, $7::timestamptz)::text AS outcome
+`
+
+type StepUpParams struct {
+	CredentialID uuid.UUID
+	ProviderID   uuid.UUID
+	Subject      string
+	Amr          []string
+	Acr          string
+	AuthAt       time.Time
+	At           time.Time
+}
+
+func (q *Queries) StepUp(ctx context.Context, arg StepUpParams) (string, error) {
+	row := q.db.QueryRow(ctx, stepUp,
+		arg.CredentialID,
+		arg.ProviderID,
+		arg.Subject,
+		arg.Amr,
+		arg.Acr,
+		arg.AuthAt,
+		arg.At,
+	)
+	var outcome string
+	err := row.Scan(&outcome)
+	return outcome, err
 }
 
 const windowPrincipal = `-- name: WindowPrincipal :one

@@ -28,6 +28,7 @@ post:
   x-permission: org.agents.create
   x-surface: both
   x-agent: deny
+  x-step-up: true
   x-audit: {event: agent.token.created}
   requestBody:
     required: true

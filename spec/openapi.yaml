@@ -15,6 +15,11 @@ info:
       with one records it only when it changes something.
     - `x-agent`: the default for agent principals, `allow`, `approve` or `deny`,
       which enterprise and org policy can tighten.
+
+    Some also declare `x-step-up: true`: a risky write, which a session
+    makes only within the enterprise's step-up max age of signing in at its
+    identity provider. Otherwise it answers 403 `step_up_required`, whose
+    `sign_in` is where to sign in again.
   license:
     name: Proprietary (spike)
 servers:
@@ -291,6 +296,8 @@ paths:
     $ref: paths/enterprise-signals-verify.yaml
   /enterprises/{enterprise}/signals/settings:
     $ref: paths/enterprise-signal-settings.yaml
+  /enterprises/{enterprise}/session-settings:
+    $ref: paths/enterprise-session-settings.yaml
   /enterprises/{enterprise}/sightings:
     $ref: paths/enterprise-sightings.yaml
   /user/slack-links:
@@ -3472,6 +3479,10 @@ components:
       $ref: components/signals.yaml#/SignalVerification
     SignalSettings:
       $ref: components/signals.yaml#/SignalSettings
+    SessionSettings:
+      $ref: components/sso.yaml#/SessionSettings
+    UpdateSessionSettings:
+      $ref: components/sso.yaml#/UpdateSessionSettings
     UpdateSignalSettings:
       $ref: components/signals.yaml#/UpdateSignalSettings
     Sighting:

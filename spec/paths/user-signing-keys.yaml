@@ -33,6 +33,7 @@ post:
   x-permission: user.keys.write
   x-surface: both
   x-agent: deny
+  x-step-up: true
   x-audit: {event: user.key.added}
   requestBody:
     required: true

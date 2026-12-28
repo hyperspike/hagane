@@ -157,3 +157,15 @@ IPAllowlistEntry:
     cidr: {type: string, maxLength: 64, description: 'An IPv4 or IPv6 network (203.0.113.0/24, 2001:db8::/32) or one address.'}
     description: {type: string, maxLength: 255}
     created_at: {type: string, format: date-time, readOnly: true}
+SessionSettings:
+  type: object
+  required: [step_up_max_age]
+  properties:
+    step_up_max_age:
+      type: integer
+      description: 'Seconds since a session last signed in at its identity provider within which it may make a risky operation (x-step-up); past it, the operation answers 403 step_up_required and the person signs in again there.'
+UpdateSessionSettings:
+  type: object
+  minProperties: 1
+  properties:
+    step_up_max_age: {type: integer, minimum: 60, maximum: 86400, x-go-type-skip-optional-pointer: false}

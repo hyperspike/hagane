@@ -26,6 +26,7 @@ put:
   x-permission: enterprise.audit.write
   x-surface: both
   x-agent: deny
+  x-step-up: true
   x-audit: {event: audit.settings.updated}
   requestBody:
     required: true

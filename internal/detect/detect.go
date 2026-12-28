@@ -50,7 +50,10 @@ const (
 type Response string
 
 const (
-	NotifyOnly       Response = "notify"
+	NotifyOnly Response = "notify"
+	// StepUp: the session must sign in again at its IdP before its next
+	// write, or, for a token's finding, the person (step-up-ssf-dbsc.md §1).
+	StepUp           Response = "step_up"
 	Throttle         Response = "throttle"
 	FreezeCredential Response = "freeze_credential"
 	FreezePrincipal  Response = "freeze_principal"

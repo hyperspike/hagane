@@ -2380,6 +2380,7 @@
                       "response": {
                         "enum": [
                           "notify",
+                          "step_up",
                           "throttle",
                           "freeze_credential",
                           "freeze_principal"
@@ -2516,6 +2517,7 @@
                 "response": {
                   "enum": [
                     "notify",
+                    "step_up",
                     "throttle",
                     "freeze_credential",
                     "freeze_principal"
@@ -3665,6 +3667,7 @@
                       "response": {
                         "enum": [
                           "notify",
+                          "step_up",
                           "throttle",
                           "freeze_credential",
                           "freeze_principal"
@@ -3801,6 +3804,7 @@
                 "response": {
                   "enum": [
                     "notify",
+                    "step_up",
                     "throttle",
                     "freeze_credential",
                     "freeze_principal"

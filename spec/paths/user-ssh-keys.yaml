@@ -30,6 +30,7 @@ post:
   x-permission: user.keys.write
   x-surface: ui
   x-agent: deny
+  x-step-up: true
   x-audit: {event: user.sshkey.added}
   requestBody:
     required: true

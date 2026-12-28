@@ -88,9 +88,9 @@ func Compile(id string, d Definition, eid uuid.UUID, oid *uuid.UUID) (Rule, erro
 	if SeverityRank(r.Severity) == 0 {
 		return r, invalid("severity is low, medium, high or critical.")
 	}
-	responses := []Response{NotifyOnly, Throttle, FreezeCredential, FreezePrincipal}
+	responses := []Response{NotifyOnly, StepUp, Throttle, FreezeCredential, FreezePrincipal}
 	if !slices.Contains(responses, r.Response) {
-		return r, invalid("response is notify, throttle, freeze_credential or freeze_principal.")
+		return r, invalid("response is notify, step_up, throttle, freeze_credential or freeze_principal.")
 	}
 	m, err := compileMatch("match", d.Match)
 	if err != nil {
@@ -154,7 +154,7 @@ func Compile(id string, d Definition, eid uuid.UUID, oid *uuid.UUID) (Rule, erro
 			return r, invalid("Limit %d's threshold is from 1 to 1000000.", i+1)
 		}
 		if l.Response != "" && !slices.Contains(responses, l.Response) {
-			return r, invalid("Limit %d's response is notify, throttle, freeze_credential or freeze_principal.", i+1)
+			return r, invalid("Limit %d's response is notify, step_up, throttle, freeze_credential or freeze_principal.", i+1)
 		}
 		if l.Anonymous && l.Group != GroupAddress {
 			return r, invalid("Limit %d: only an address limit can be for anonymous callers.", i+1)

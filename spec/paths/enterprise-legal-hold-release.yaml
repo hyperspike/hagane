@@ -9,6 +9,7 @@ post:
   x-permission: enterprise.holds.write
   x-surface: both
   x-agent: deny
+  x-step-up: true
   x-audit: {event: legal.hold.released}
   responses:
     '200':

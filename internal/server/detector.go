@@ -416,6 +416,14 @@ func (d *detector) respond(ctx context.Context, fid uuid.UUID, h detect.Hit) err
 			metrics.Frozen()
 			slog.Info("signals: froze", "rule", h.Rule.ID, "finding", fid, "what", done)
 		}
+	case detect.StepUp:
+		done, err := d.qs.FindingStepUp(ctx, db.FindingStepUpParams{ID: fid, At: d.s.now()})
+		if err != nil {
+			return err
+		}
+		if done != "" {
+			slog.Info("signals: asked for step-up", "rule", h.Rule.ID, "finding", fid, "what", done)
+		}
 	case detect.Throttle:
 		if d.s.limiter == nil {
 			return nil

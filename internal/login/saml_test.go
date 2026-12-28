@@ -44,6 +44,8 @@ type samlIdP struct {
 	plain bool
 	// slo is what came to its single logout service, each a raw query.
 	slo []string
+	// forced: the last AuthnRequest had ForceAuthn="true".
+	forced bool
 }
 
 func selfSigned(t *testing.T, cn string) (*rsa.PrivateKey, *x509.Certificate) {
@@ -111,9 +113,10 @@ func (p *samlIdP) signIn(s saml.Session, extra ...saml.Attribute) {
 	p.session, p.extra = &s, extra
 }
 
-func (p *samlIdP) GetSession(http.ResponseWriter, *http.Request, *saml.IdpAuthnRequest) *saml.Session {
+func (p *samlIdP) GetSession(_ http.ResponseWriter, _ *http.Request, req *saml.IdpAuthnRequest) *saml.Session {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.forced = req.Request.ForceAuthn != nil && *req.Request.ForceAuthn
 	return p.session
 }
 
@@ -189,7 +192,13 @@ var formAction = regexp.MustCompile(`action="([^"]*)"`)
 // form the browser would post, and where to.
 func (h *harness) samlStart(b *http.Client, returnTo string) (action string, form url.Values) {
 	h.t.Helper()
-	resp, err := b.Get(h.ts.URL + "/login/acme-saml?return_to=" + url.QueryEscape(returnTo))
+	return h.samlFrom(b, "/login/acme-saml?return_to="+url.QueryEscape(returnTo))
+}
+
+// samlFrom is samlStart from path.
+func (h *harness) samlFrom(b *http.Client, path string) (action string, form url.Values) {
+	h.t.Helper()
+	resp, err := b.Get(h.ts.URL + path)
 	if err != nil {
 		h.t.Fatal(err)
 	}

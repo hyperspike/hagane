@@ -350,6 +350,12 @@ func (s *Server) UpdateRepository(ctx context.Context, req api.UpdateRepositoryR
 	if b.Visibility != nil {
 		v := string(*b.Visibility)
 		arg.Visibility = &v
+		// Making a repo public is risky (step-up-ssf-dbsc.md §1).
+		if v == "public" && r.Visibility != "public" {
+			if err := s.requireStepUp(ctx); err != nil {
+				return nil, err
+			}
+		}
 	}
 	updated, err := q(ctx).UpdateRepo(ctx, arg)
 	switch {

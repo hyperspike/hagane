@@ -25,6 +25,7 @@ post:
   x-permission: user.tokens.write
   x-surface: ui
   x-agent: deny
+  x-step-up: true
   x-audit: {event: user.token.created}
   requestBody:
     required: true

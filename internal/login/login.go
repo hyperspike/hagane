@@ -101,6 +101,9 @@ const (
 func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /login/{idp}", h.refusingUnlessWindow(h.begin))
 	mux.HandleFunc("GET /login/{idp}/callback", h.refusingUnlessWindow(h.callback))
+	// Signing in again for a risky action (stepup.go): it writes to the
+	// session, so not during a maintenance window.
+	mux.HandleFunc("GET /login/{idp}/step-up", h.refusing(h.stepUpBegin))
 	// SAML's answer is a cross-site form post by design: no
 	// cross-origin protection here; the state cookie and the signed,
 	// once-only assertion are what make it safe.
@@ -186,8 +189,14 @@ func (h *Handler) begin(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	h.start(w, r, idp, nil)
+}
+
+// start sends the browser to the IdP to sign in: afresh, or, with
+// session (the cookie's secret), to step that session up (stepup.go).
+func (h *Handler) start(w http.ResponseWriter, r *http.Request, idp db.IdentityProviderRow, session *string) {
 	if idp.Kind == "saml" {
-		h.samlBegin(w, r, idp)
+		h.samlBegin(w, r, idp, session)
 		return
 	}
 	p, err := h.provider(h.ctx(r), idp.Issuer)
@@ -197,9 +206,11 @@ func (h *Handler) begin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	state, nonce, verifier := random(), random(), oauth2.GenerateVerifier()
-	if err := h.beginState(r.Context(), db.LoginBeginParams{StateHash: hash(state), ProviderID: idp.ID,
+	arg := db.LoginBeginParams{StateHash: hash(state), ProviderID: idp.ID,
 		Nonce: nonce, Verifier: verifier, ReturnTo: returnTo(r.URL.Query().Get("return_to")),
-		ExpiresAt: h.now().Add(stateTTL)}); err != nil {
+		ExpiresAt: h.now().Add(stateTTL)}
+	stepUp, err := h.beginStateFor(r.Context(), arg, session)
+	if err != nil {
 		fail(w, err)
 		return
 	}
@@ -208,6 +219,11 @@ func (h *Handler) begin(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: stateCookie, Value: state, Path: "/", MaxAge: int(stateTTL / time.Second),
 		Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	opts := []oauth2.AuthCodeOption{oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)}
+	if stepUp {
+		// Authenticate the person now, whatever session the IdP has: the
+		// ID token must then say when (auth_time).
+		opts = append(opts, oauth2.SetAuthURLParam("prompt", "login"), oauth2.SetAuthURLParam("max_age", "0"))
+	}
 	if len(idp.RequiredAcr) > 0 {
 		// Ask for what will be required; the ID token's acr is checked.
 		opts = append(opts, oauth2.SetAuthURLParam("acr_values", strings.Join(idp.RequiredAcr, " ")))
@@ -221,6 +237,7 @@ type claims struct {
 	Name              string   `json:"name"`
 	AMR               []string `json:"amr"`
 	ACR               string   `json:"acr"`
+	AuthTime          float64  `json:"auth_time"`
 	Email             string   `json:"email"`
 	// EmailVerified is a bool, or from some providers the string "true".
 	EmailVerified any `json:"email_verified"`
@@ -322,8 +339,16 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.finish(w, r, &ev, idp, st.ReturnTo, profile{subject: subject, login: c.PreferredUsername, name: c.Name,
-		email: c.verifiedEmail(), amr: c.AMR, acr: c.ACR}, http.StatusFound)
+	who := profile{subject: subject, login: c.PreferredUsername, name: c.Name,
+		email: c.verifiedEmail(), amr: c.AMR, acr: c.ACR}
+	if c.AuthTime > 0 {
+		who.authTime = time.Unix(int64(c.AuthTime), 0).UTC()
+	}
+	if st.StepUpCredential != uuid.Nil {
+		h.finishStepUp(w, r, &ev, idp, st, who, http.StatusFound)
+		return
+	}
+	h.finish(w, r, &ev, idp, st.ReturnTo, who, http.StatusFound)
 }
 
 // profile is who the provider says signed in, as either protocol says it.
@@ -331,6 +356,9 @@ type profile struct {
 	subject, login, name, email string
 	amr                         []string
 	acr                         string
+	// authTime is when the IdP says it authenticated them (auth_time,
+	// AuthnInstant); zero when it doesn't say.
+	authTime time.Time
 	// samlNameID and samlSessionIndex are a SAML sign-in's, kept on the
 	// session for single logout.
 	samlNameID, samlSessionIndex string
@@ -390,6 +418,14 @@ func (h *Handler) finish(w http.ResponseWriter, r *http.Request, ev *event, idp 
 		if err := h.q.SessionSAMLSet(r.Context(), db.SessionSAMLSetParams{CredentialID: res.CredentialID,
 			NameID: p.samlNameID, SessionIndex: p.samlSessionIndex}); err != nil {
 			slog.Error("login: saml session", "idp", ev.idp, "err", err)
+		}
+	}
+	// When the IdP last authenticated them, for step-up's max age; without
+	// it, the session's start stands in.
+	if !p.authTime.IsZero() {
+		if err := h.q.SessionAuthenticated(r.Context(), db.SessionAuthenticatedParams{CredentialID: res.CredentialID,
+			AuthAt: p.authTime}); err != nil {
+			slog.Error("login: session authenticated", "idp", ev.idp, "err", err)
 		}
 	}
 	if err := ev.record("auth.login", map[string]any{"outcome": res.Outcome}); err != nil {
