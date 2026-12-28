@@ -52,7 +52,10 @@ curl -X DELETE -H "Authorization: Bearer $NEW_TOKEN" \
   `runner.scaler.token.revoked`.
 
 Rotate well before the token expires, so a failure leaves time to notice.
-forge-operator rotates daily, with tokens that live a week.
+forge-operator rotates daily, with tokens that live 30 days (or what the
+org's token policy allows), and warns 7 days before one expires. A CronJob
+beside each scale set rotates it too, with its own narrow permissions, so
+the token doesn't run out while the operator is stopped.
 
 ## Demand
 
