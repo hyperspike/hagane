@@ -14,6 +14,7 @@ import {
   graphAskLink,
   graphCompareLink,
   graphFindingsLink,
+  graphLicencesLink,
   graphLink,
   graphMapLink,
   graphPathLink,
@@ -23,7 +24,7 @@ import {
 } from "@/lib/links";
 import { useRepo } from "@/lib/repo";
 
-export type GraphPage = "overview" | "map" | "search" | "path" | "ask" | "compare" | "rules" | "findings" | "node" | "community";
+export type GraphPage = "overview" | "map" | "search" | "path" | "ask" | "compare" | "rules" | "findings" | "licences" | "node" | "community";
 
 const props = defineProps<{
   repo: RepoRef;
@@ -50,6 +51,7 @@ const PAGE_LINKS = {
   compare: graphCompareLink,
   rules: graphRulesLink,
   findings: graphFindingsLink,
+  licences: graphLicencesLink,
 } as const;
 const graph = computed(() => branches.data?.branches.find((b) => b.ref === props.gitRef));
 const build = computed(() => branches.data?.builds?.find((b) => b.ref === props.gitRef));
@@ -78,6 +80,7 @@ const pages = computed<{ id: GraphPage; label: string; icon: IconName; to: Route
   { id: "ask", label: "Ask", icon: "comment-discussion", to: graphAskLink(props.repo, props.gitRef) },
   { id: "compare", label: "Compare", icon: "git-compare", to: graphCompareLink(props.repo, "", { head: props.gitRef === props.defaultBranch ? undefined : props.gitRef }) },
   { id: "rules", label: "Rules", icon: "law", to: graphRulesLink(props.repo, props.gitRef) },
+  { id: "licences", label: "Licences", icon: "package-dependents", to: graphLicencesLink(props.repo, props.gitRef) },
   ...(canFindings.value ? [{ id: "findings" as const, label: "Findings", icon: "shield" as const, to: graphFindingsLink(props.repo, props.gitRef) }] : []),
 ]);
 const link = (ref: string): RouteLocationRaw => {

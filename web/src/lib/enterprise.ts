@@ -30,6 +30,7 @@ export const SECTIONS: Section[] = [
   { key: "roles", label: "Roles", icon: "people", perms: ["enterprise.roles.read"] },
   { key: "properties", label: "Custom properties", icon: "tag", perms: ["enterprise.properties.read"] },
   { key: "rules", label: "Rulesets", icon: "shield-lock", perms: ["enterprise.rulesets.read"] },
+  { key: "licence-policy", label: "Licence policy", icon: "law", perms: ["enterprise.rulesets.read"] },
   { key: "idps", label: "Sign-in", icon: "key", perms: ["enterprise.idps.read"] },
   { key: "ip-allowlist", label: "IP allowlist", icon: "globe", perms: ["enterprise.ipallowlist.read"] },
   { key: "ssh-cas", label: "SSH certificates", icon: "shield-lock", perms: ["enterprise.security.read"] },

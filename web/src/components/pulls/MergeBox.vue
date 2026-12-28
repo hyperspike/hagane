@@ -16,6 +16,7 @@ import { useRepo } from "@/lib/repo";
 import { call, useLoad } from "@/lib/load";
 import { plural } from "@/lib/format";
 import ChecksList from "@/components/checks/ChecksList.vue";
+import PullLicences from "@/components/pulls/PullLicences.vue";
 import OverrideStart from "@/components/overrides/OverrideStart.vue";
 import { stateClass, stateIcon, summary, useStatus } from "@/lib/statuses";
 
@@ -162,6 +163,7 @@ function merge() {
           </p>
         </li>
       </ul>
+      <PullLicences :pull="p" :repo="repo" />
       <ul v-if="rulesetBlockers.length" class="blockers" aria-label="What the rules still need">
         <li v-for="b in rulesetBlockers" :key="`${b.ruleset_id}:${b.kind}`" class="row">
           <Icon :name="b.evaluate || b.bypassed ? 'alert' : 'x'" :class="b.evaluate || b.bypassed ? 'muted' : 'text-danger'" />
