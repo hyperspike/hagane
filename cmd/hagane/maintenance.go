@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -65,7 +66,7 @@ func refusing(w *maintenance.Watcher) func() (string, bool) {
 
 const maintenanceUsage = `usage: hagane maintenance on --reason "…" [--drain 10m] [--until 30m] [--wait]
        hagane maintenance off
-       hagane maintenance status`
+       hagane maintenance status [--json]`
 
 // maintenanceCmd is the operator's command, as the schema owner
 // (HAGANE_MIGRATE_DATABASE_URL). forge-operator runs it.
@@ -82,13 +83,70 @@ func maintenanceCmd(ctx context.Context, args []string) error {
 		return err
 	}
 	defer pool.Close()
+	var gitdbOf func() (server.GitdbState, error)
+	if os.Getenv("HAGANE_GITDB_ADDR") != "" {
+		gitdbOf = gitdbState(ctx)
+	}
+	if len(args) == 2 && args[0] == "status" && args[1] == "--json" {
+		return maintenanceJSON(ctx, pool, os.Stdout, time.Now(), gitdbOf)
+	}
 	if err := runMaintenance(ctx, pool, args, os.Stdout, time.Now); err != nil {
 		return err
 	}
-	if os.Getenv("HAGANE_GITDB_ADDR") != "" {
-		fmt.Println(gitdbLine(args[0], gitdbState(ctx)))
+	if gitdbOf != nil {
+		fmt.Println(gitdbLine(args[0], gitdbOf))
 	}
 	return nil
+}
+
+// maintenanceStatus is status --json, for forge-operator: the window as
+// every process sees it now, and gitdb's read-only when gitdb is set.
+type maintenanceStatus struct {
+	Mode         string         `json:"mode"` // off, draining or read-only
+	Reason       string         `json:"reason,omitempty"`
+	StartedBy    string         `json:"started_by,omitempty"`
+	StartedAt    time.Time      `json:"started_at,omitzero"`
+	ReadOnlyFrom time.Time      `json:"read_only_from,omitzero"` // while draining
+	WritesBackBy time.Time      `json:"writes_back_by,omitzero"`
+	Gitdb        *gitdbReadOnly `json:"gitdb,omitempty"`
+}
+
+type gitdbReadOnly struct {
+	ReadOnly bool      `json:"read_only"`
+	Source   string    `json:"source,omitempty"`
+	Reason   string    `json:"reason,omitempty"`
+	Since    time.Time `json:"since,omitzero"`
+	// Error is why gitdb couldn't say; read_only is then unknown.
+	Error string `json:"error,omitempty"`
+}
+
+func maintenanceJSON(ctx context.Context, pool *pgxpool.Pool, out io.Writer, now time.Time, gitdbOf func() (server.GitdbState, error)) error {
+	st, err := maintenance.Read(ctx, pool)
+	if err != nil {
+		return err
+	}
+	mode := st.Effective(now)
+	ms := maintenanceStatus{Mode: mode.String()}
+	if mode != maintenance.Off {
+		ms.Reason, ms.StartedBy, ms.StartedAt, ms.WritesBackBy = st.Reason, st.StartedBy, st.StartedAt, st.Until
+		if mode == maintenance.Draining {
+			ms.ReadOnlyFrom = st.DrainUntil
+		}
+	}
+	if gitdbOf != nil {
+		g, err := gitdbOf()
+		switch {
+		case errors.Is(err, gitdb.ErrNoGetVersion):
+			ms.Gitdb = &gitdbReadOnly{Error: "gitdb is too old for a read-only of its own"}
+		case err != nil:
+			ms.Gitdb = &gitdbReadOnly{Error: err.Error()}
+		default:
+			ms.Gitdb = &gitdbReadOnly{ReadOnly: g.ReadOnly, Source: g.Source, Reason: g.Reason, Since: g.Since}
+		}
+	}
+	enc := json.NewEncoder(out)
+	enc.SetIndent("", "  ")
+	return enc.Encode(ms)
 }
 
 // gitdbState asks gitdb for its read-only, as the forge's service account.

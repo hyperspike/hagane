@@ -5,10 +5,17 @@
 # Both stages are Debian bookworm, so the extension links against the same
 # glibc as the runtime. The builder recipe follows pgGraph's own Dockerfile.
 #
-# Build: docker build -t codeboard-postgres:18 deploy/postgres
+# Build: docker build -t hagane-graph-postgres:18 deploy/graph-postgres
+#
+# The cnpg target is the same extensions on CloudNativePG's own image (its
+# standard image already carries pgvector), for forge-operator's Clusters:
+#   docker build --target cnpg -t hagane-postgres:18 deploy/graph-postgres
+# CNPG runs postgres itself, so that target has no CMD: the operator puts the
+# preload libraries and settings below in the Cluster's spec.postgresql.
 
 ARG RUST_IMAGE=docker.io/library/rust:1.96.0-bookworm@sha256:5e2214abe154fe26e39f64488952e5c991eeed1d6d6da7cc8381ae83927f0cfc
 ARG POSTGRES_IMAGE=docker.io/pgvector/pgvector:0.8.7-pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
+ARG CNPG_IMAGE=ghcr.io/cloudnative-pg/postgresql:18-standard-bookworm@sha256:eae88abddd945909bae3b056b1084cac76c6ac80595dd9a0eccc0f5942694e0c
 
 # checkov:skip=CKV_DOCKER_7: the image ARGs above pin tags and digests
 FROM ${RUST_IMAGE} AS builder
@@ -43,6 +50,32 @@ WORKDIR /src/pggraph/graph
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     cargo pgrx init --pg${PG_MAJOR}=/usr/lib/postgresql/${PG_MAJOR}/bin/pg_config \
     && cargo pgrx package --pg-config=/usr/lib/postgresql/${PG_MAJOR}/bin/pg_config
+
+# CloudNativePG's operand: uid 26, no CMD. Kept before the default stage so a
+# plain build still gives the compose image.
+FROM ${CNPG_IMAGE} AS cnpg
+
+ARG PG_MAJOR=18
+ARG PGGRAPH_VERSION=1.2.1
+ARG HYPOPG_VERSION=1.4.6-1.pgdg12+1
+ARG PG_QUALSTATS_VERSION=2.1.4-2.pgdg12+1
+ARG PG_STAT_KCACHE_VERSION=2.3.2-2.pgdg12+1
+
+LABEL org.opencontainers.image.description="PostgreSQL ${PG_MAJOR} for CloudNativePG with pgvector and pgGraph ${PGGRAPH_VERSION}, for Hagane" \
+      org.opencontainers.image.licenses="PostgreSQL AND Apache-2.0"
+
+USER root
+COPY --from=builder /src/pggraph/graph/target/release/graph-pg${PG_MAJOR}/usr/share/postgresql/${PG_MAJOR}/extension/graph* /usr/share/postgresql/${PG_MAJOR}/extension/
+COPY --from=builder /src/pggraph/graph/target/release/graph-pg${PG_MAJOR}/usr/lib/postgresql/${PG_MAJOR}/lib/graph.so /usr/lib/postgresql/${PG_MAJOR}/lib/
+COPY --from=builder /src/pggraph/LICENSE /usr/share/doc/pggraph/LICENSE
+COPY --from=builder /src/pggraph/NOTICE /usr/share/doc/pggraph/NOTICE
+RUN apt-get -o Acquire::Retries=3 update \
+    && apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+        "postgresql-${PG_MAJOR}-hypopg=${HYPOPG_VERSION}" \
+        "postgresql-${PG_MAJOR}-pg-qualstats=${PG_QUALSTATS_VERSION}" \
+        "postgresql-${PG_MAJOR}-pg-stat-kcache=${PG_STAT_KCACHE_VERSION}" \
+    && rm -rf /var/lib/apt/lists/*
+USER 26
 
 FROM ${POSTGRES_IMAGE}
 

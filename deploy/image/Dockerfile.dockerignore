@@ -1,0 +1,5 @@
+.git
+bin
+book
+node_modules
+web/dist

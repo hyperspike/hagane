@@ -57,7 +57,31 @@ func TestMaintenanceCommand(t *testing.T) {
 	if out := run("status"); !strings.Contains(out, "read-only") || !strings.Contains(out, "writes back by") {
 		t.Errorf("status: %q", out)
 	}
+	statusJSON := func(g func() (server.GitdbState, error)) maintenanceStatus {
+		t.Helper()
+		var out bytes.Buffer
+		if err := maintenanceJSON(ctx, d.Super, &out, time.Now(), g); err != nil {
+			t.Fatal(err)
+		}
+		var ms maintenanceStatus
+		if err := json.Unmarshal(out.Bytes(), &ms); err != nil {
+			t.Fatalf("%v: %s", err, out.String())
+		}
+		return ms
+	}
+	ms := statusJSON(func() (server.GitdbState, error) {
+		return server.GitdbState{ReadOnly: true, Source: "hagane", Reason: "upgrade to 0.42"}, nil
+	})
+	if ms.Mode != "read-only" || ms.Reason != "upgrade to 0.42" || ms.WritesBackBy.IsZero() || ms.Gitdb == nil || !ms.Gitdb.ReadOnly || ms.Gitdb.Source != "hagane" {
+		t.Errorf("status --json: %+v %+v", ms, ms.Gitdb)
+	}
+	if ms := statusJSON(func() (server.GitdbState, error) { return server.GitdbState{}, gitdb.ErrNoGetVersion }); ms.Gitdb == nil || ms.Gitdb.Error == "" {
+		t.Errorf("status --json, old gitdb: %+v", ms.Gitdb)
+	}
 	run("off")
+	if ms := statusJSON(nil); ms.Mode != "off" || ms.Reason != "" || ms.Gitdb != nil {
+		t.Errorf("status --json, off: %+v", ms)
+	}
 	if st, _ := maintenance.Read(ctx, d.Super); st.Mode != maintenance.Off || st.Reason != "" {
 		t.Errorf("after off: %+v", st)
 	}

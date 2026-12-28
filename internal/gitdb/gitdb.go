@@ -17,12 +17,15 @@ package gitdb
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"path"
 	"regexp"
 	"sort"
@@ -40,6 +43,7 @@ import (
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -62,6 +66,9 @@ type Config struct {
 	Token string
 	// Insecure dials gRPC without TLS (tests, unix sockets).
 	Insecure bool
+	// CAFile is a PEM bundle the router's certificate chains to, in place
+	// of the system roots: a private CA, such as forge-operator's.
+	CAFile string
 	// Results is the read-through cache for results fixed by commit ids;
 	// nil for none.
 	Results *cache.Results
@@ -94,8 +101,15 @@ func New(cfg Config) (*Git, error) {
 	opts := []client.Option{client.WithToken(cfg.Token),
 		client.WithDialOptions(grpc.WithStatsHandler(otelgrpc.NewClientHandler()),
 			grpc.WithChainUnaryInterceptor(metrics.UnaryClient), grpc.WithChainStreamInterceptor(metrics.StreamClient))}
-	if cfg.Insecure {
+	switch {
+	case cfg.Insecure:
 		opts = append(opts, client.WithInsecure())
+	case cfg.CAFile != "":
+		tc, err := TLSConfig(cfg.CAFile)
+		if err != nil {
+			return nil, err
+		}
+		opts = append(opts, client.WithTLS(credentials.NewTLS(tc)))
 	}
 	c, err := client.New(cfg.Addr, opts...)
 	if err != nil {
@@ -108,6 +122,20 @@ func New(cfg Config) (*Git, error) {
 
 // Close closes the connection.
 func (g *Git) Close() error { return g.c.Close() }
+
+// TLSConfig trusts only the certificates in caFile, a PEM bundle: for
+// gitdb's router, on gRPC and on smart HTTP, when a private CA signs it.
+func TLSConfig(caFile string) (*tls.Config, error) {
+	pem, err := os.ReadFile(caFile)
+	if err != nil {
+		return nil, fmt.Errorf("gitdb CA: %w", err)
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(pem) {
+		return nil, fmt.Errorf("gitdb CA: %s has no PEM certificates", caFile)
+	}
+	return &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}, nil
+}
 
 // as is ctx for a gitdb.git.v1 call: acting for the request's gitdb user,
 // if it has one.

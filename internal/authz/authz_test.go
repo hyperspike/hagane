@@ -204,7 +204,7 @@ func newStackOpts(t *testing.T, o stackOptions) *stack {
 		t.Fatal(err)
 	}
 	prov.SetLFS(srv)
-	gitp, lfs := srv.GitProxy(gitURL), srv.LFS()
+	gitp, lfs := srv.GitProxy(gitURL, nil), srv.LFS()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if server.IsLFSPath(r) {
 			if o.seen != nil {

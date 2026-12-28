@@ -157,7 +157,7 @@ hagane maintenance off
 | **M3** | gitdb | Instance read-only: its row, checks at the commit and the API, `gitdb-admin readonly`, the admin RPC, the reconciler's loops pausing, and `GetVersion`. Hagane's CLI calls it. |
 | **U1** | hagane | The `version` package, `processes`, `schema_compat` and `min_binary`, the migration annotations and a test that every migration has a valid header, the lock on migrate, the startup check. One migration. |
 | **U2** | hagane | `hagane upgrade check` and `plan`, the compatibility table, `--json` and exit codes, an upgrade guide, and a test that runs the check of `main` against the previous release's schema. |
-| **U3** | forge-operator | Run the check before an upgrade, follow its plan, and refuse a blocked one. Its own design, in that repo. |
+| **U3** | forge-operator | Run the check before an upgrade, follow its plan, and refuse a blocked one. It is phase H3 of forge-operator's Hagane driver (its `docs/design/hagane.md`, decided with Dan 2026-12-27), which deploys Hagane first. Hagane's part, H0: the release image (`deploy/image`, `make image`), the CloudNativePG Postgres image (`make image-postgres`), `HAGANE_GITDB_CA_FILE`, `hagane setup-roles` and `maintenance status --json`. |
 
 M1 and U1 don't depend on each other. U2 needs U1, and needs M3 for its gitdb row.
 

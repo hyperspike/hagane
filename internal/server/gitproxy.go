@@ -71,9 +71,11 @@ const agentHiddenGit = "This repository hides files from agents, so an agent can
 // clone or push authenticates once, when it starts.
 const gitExchangeTTL = 5 * time.Minute
 
-// GitProxy serves git over HTTPS, proxied to gitdb's router at target.
-func (s *Server) GitProxy(target *url.URL) http.Handler {
+// GitProxy serves git over HTTPS, proxied to gitdb's router at target
+// through rt (nil: http.DefaultTransport).
+func (s *Server) GitProxy(target *url.URL, rt http.RoundTripper) http.Handler {
 	rp := &httputil.ReverseProxy{
+		Transport: rt,
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
 			pr.Out.Host = target.Host

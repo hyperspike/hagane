@@ -1,6 +1,9 @@
 // Command hagane is the Hagane forge server.
 //
 //	hagane migrate   apply migrations and sync the built-in roles, as the schema owner
+//	hagane setup-roles --app-password-file FILE [--graph-login ROLE=USER:FILE ...]
+//	                 give hagane_app, and graph logins, their passwords from
+//	                 files, after migrate (an installer's step; see setup_roles.go)
 //	hagane serve     serve the API (/api/v1, /api/ui), OIDC sign-in (/login, /logout),
 //	                 SCIM provisioning (/scim/v2), the MCP gateway (/mcp) and the
 //	                 web UI (everything else, from the embedded web/dist), and
@@ -174,6 +177,9 @@
 //	                             in-memory fake gitdb, for development
 //	HAGANE_GITDB_TOKEN           the forge service account's gitdb credential
 //	HAGANE_GITDB_INSECURE        "1" dials gRPC without TLS
+//	HAGANE_GITDB_CA_FILE         a PEM bundle gitdb's router certificate
+//	                             chains to (gRPC and smart HTTP), in place of
+//	                             the system roots
 //	HAGANE_GITDB_FORGE_ID        the forge service account's gitdb principal id
 //	HAGANE_GITEA_HOST            a second host name (with its port, if it has
 //	                             one) whose root serves the part of Gitea's API
@@ -401,7 +407,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: hagane notices | licence install <file> | licence status | support bundle | airgap check | migrate | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | idp add <slug> ... | idp secret <slug> ... | secrets keygen <file> | maintenance on|off|status | upgrade check|plan | enterprise-owner <enterprise> <login> | ip-allowlist disable <enterprise> [<org>] | graph create-login ... | graph add-model ...")
+		fmt.Fprintln(os.Stderr, "usage: hagane notices | licence install <file> | licence status | support bundle | airgap check | migrate | setup-roles ... | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | idp add <slug> ... | idp secret <slug> ... | secrets keygen <file> | maintenance on|off|status [--json] | upgrade check|plan | enterprise-owner <enterprise> <login> | ip-allowlist disable <enterprise> [<org>] | graph create-login ... | graph add-model ...")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -445,6 +451,8 @@ func main() {
 		err = secretsCmd(ctx, os.Args[2:])
 	case "graph":
 		err = graphCmd(ctx, os.Args[2:])
+	case "setup-roles":
+		err = setupRolesCmd(ctx, os.Args[2:], os.Stdout)
 	case "backup":
 		err = backupCmd(ctx, os.Args[2:])
 	case "maintenance":
@@ -1228,7 +1236,17 @@ func serve(ctx context.Context, args []string) error {
 		if err != nil || target.Scheme == "" || target.Host == "" {
 			return fmt.Errorf("HAGANE_GITDB_GIT_URL: %q isn't a URL", u)
 		}
-		gp := srv.GitProxy(target)
+		var rt http.RoundTripper
+		if ca := os.Getenv("HAGANE_GITDB_CA_FILE"); ca != "" && target.Scheme == "https" {
+			tc, err := gitdb.TLSConfig(ca)
+			if err != nil {
+				return err
+			}
+			t := http.DefaultTransport.(*http.Transport).Clone()
+			t.TLSClientConfig = tc
+			rt = t
+		}
+		gp := srv.GitProxy(target, rt)
 		mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if server.IsGitPath(r) {
 				gp.ServeHTTP(w, r)
@@ -1502,7 +1520,8 @@ func dialGitdb(results *cache.Results) (*gitdb.Git, error) {
 		return nil, err
 	}
 	return gitdb.New(gitdb.Config{Addr: a,
-		Token: os.Getenv("HAGANE_GITDB_TOKEN"), Insecure: os.Getenv("HAGANE_GITDB_INSECURE") == "1", Results: results})
+		Token: os.Getenv("HAGANE_GITDB_TOKEN"), Insecure: os.Getenv("HAGANE_GITDB_INSECURE") == "1",
+		CAFile: os.Getenv("HAGANE_GITDB_CA_FILE"), Results: results})
 }
 
 // serveAuthz serves gitdb's AuthzProvider on l until stopped.

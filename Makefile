@@ -160,6 +160,24 @@ runners: ## Build forgejo-runner and gitea-runner into bin/runners, for the Acti
 	mv $(RUNNERS)/gitea/runner $(RUNNERS)/gitea-runner
 	rmdir $(RUNNERS)/forgejo $(RUNNERS)/gitea
 
+# The release image (deploy/image): IMAGE names it, PLATFORMS builds others
+# (buildx), PUSH=1 pushes instead of loading. Needs ../gitdb.
+IMAGE ?= hagane:dev
+PLATFORMS ?=
+HAGANE_RELEASE ?= dev
+HAGANE_UPGRADES_FROM ?=
+
+.PHONY: image
+image: ## Build the release image ghcr.io/hyperspike/hagane (IMAGE, PLATFORMS, PUSH=1, HAGANE_RELEASE, HAGANE_UPGRADES_FROM); needs ../gitdb.
+	docker buildx build -f deploy/image/Dockerfile --build-context gitdb=../gitdb \
+		--build-arg HAGANE_RELEASE=$(HAGANE_RELEASE) --build-arg HAGANE_UPGRADES_FROM=$(HAGANE_UPGRADES_FROM) \
+		$(if $(PLATFORMS),--platform $(PLATFORMS)) $(if $(PUSH),--push,--load) -t $(IMAGE) .
+
+.PHONY: image-postgres
+image-postgres: ## Build the CloudNativePG Postgres image (pgvector, pgGraph) forge-operator's Clusters run (IMAGE_PG, PLATFORMS, PUSH=1).
+	docker buildx build --target cnpg $(if $(PLATFORMS),--platform $(PLATFORMS)) $(if $(PUSH),--push,--load) \
+		-t $(or $(IMAGE_PG),hagane-postgres:18) deploy/graph-postgres
+
 DEMO := docker compose -f deploy/compose/docker-compose.yml
 
 .PHONY: demo

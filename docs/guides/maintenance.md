@@ -22,6 +22,11 @@ hagane maintenance off
   merges, imports or is delivered. Running jobs finish and report.
 - With `--wait`, the command waits until the cell is read-only. That is as
   soon as no Actions job runs, or at the drain's end.
+- `status --json` prints the same as JSON, for tools: `mode` (`off`,
+  `draining` or `read-only`), `reason`, `started_by`, `started_at`,
+  `read_only_from` while draining, `writes_back_by`, and, when
+  `HAGANE_GITDB_ADDR` is set, `gitdb` with its `read_only`, `source`,
+  `reason` and `since` (or an `error` when gitdb couldn't say).
 - `--until` is when you expect writes back. It's shown to people and sent
   as `Retry-After`. It ends nothing: `off` does.
 - Every enterprise's audit log gets `system.maintenance.started` and

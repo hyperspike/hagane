@@ -15,6 +15,8 @@ WORKDIR /src
 COPY package.json package-lock.json .npmrc ./
 RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
 COPY web web
+# The SPA's messages are the catalogue Go shares (web/src/lib/i18n.ts).
+COPY internal/i18n/messages internal/i18n/messages
 RUN node_modules/.bin/vite build --config web/vite.config.ts
 
 FROM golang:1.27.5-alpine AS build
