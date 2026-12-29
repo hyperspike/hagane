@@ -42,6 +42,8 @@ hags pr evidence publish 57 "Test report" --body-file report.md                 
 hags pr evidence list 57 --commit all                # outdated ones too
 hags issue evidence view 42 "Rollout plan"           # its versions, and the latest
 hags issue evidence download 42 "Rollout plan" --version 1
+hags pr evidence publish 57 "Security review" --body-file review.md --sign   # signed by Hagane (a job's and an agent's always are)
+hags pr evidence verify 57 "Security review"        # checked here, against the published key; exits 1 if it isn't
 hags run list --branch main
 hags run view 311                                    # exits 1 if the run failed
 hags workflow lint                                   # the checkout's workflows, by Hagane's parser; exits 1 on an error
@@ -76,6 +78,22 @@ source <(hags completion bash)                       # in ~/.bashrc
 source <(hags completion zsh)                        # in ~/.zshrc, after compinit
 hags completion fish > ~/.config/fish/completions/hags.fish
 ```
+
+## Verifying evidence
+
+`hags issue evidence verify` and `hags pr evidence verify NUMBER NAME [--version N]` check a signed version on your machine rather than asking Hagane whether it is signed. They download the version's bundle, its content and the keys Hagane publishes (`/.well-known/hagane/attestation-keys.pem`), and check:
+
+- the bundle's DSSE signature, with one of those keys;
+- that the statement's subject is the SHA-256 of the content as downloaded (for a link, of its URL);
+- that the predicate (`https://hagane.dev/evidence/v1`) names this repository, issue or pull request, evidence, version and commit.
+
+It then prints who wrote the version, for whom, and from which run, job or agent task, as Hagane's records had it. It exits 1 when any check fails, or the version isn't signed.
+
+- `--key FILE` verifies with a key you hold (a PEM, one key or several), not the ones the server publishes now. Use it for evidence imported from another Hagane, which that Hagane's key signed, or to check against a key you fetched once and trust.
+- `--bundle FILE` checks a bundle you saved (`hags api /repos/{owner}/{repo}/issues/42/artifacts/Review/versions/2/signature`).
+- `--json` prints the statement and its predicate.
+
+A signature proves which Hagane recorded the version and what it recorded about who wrote it. It doesn't prove that what the version says is true, and there is no trusted timestamp ([attestations](../design/attestations.md#8-what-it-does-not-prove)).
 
 ## hags and hagsd
 

@@ -198,7 +198,7 @@ Pushes' audit records (`package.published`) are as before. Webhooks aren't told:
 
 ## 10. Where it lives
 
-- `internal/attest`: statements, SLSA predicates, DSSE, bundles, verifying, and the keyring (database and file), with no SQL of its own beyond its queries.
+- `internal/attest`: statements, SLSA predicates, DSSE, bundles, verifying and key files, with only the standard library, so a client (`hags evidence verify`) can use it; `internal/attest/attestkey`: the keyring (database and file). Evidence's predicate is in `internal/attest/evidence.go` ([evidence](evidence.md) decision 14).
 - `internal/server/attest.go`: the push's hook, signing and storing referrers, the worker, the API and the well-known keys.
 - `cmd/hagane/attest.go`: `hagane attest-key generate | public | list | rotate | revoke`.
 - `00300_attestations.sql`: the tables and functions; `attestations` in `permissions:` (`internal/actions/permissions.go`); `repo.attestations.write`, `attestations.keys.read` and the scope `attestations:write` in `spec/permissions.yaml`.
