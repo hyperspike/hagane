@@ -222,7 +222,8 @@ func (q *Queries) SCIMGroupsCount(ctx context.Context, arg SCIMGroupsCountParams
 }
 
 const sCIMInsertToken = `-- name: SCIMInsertToken :one
-INSERT INTO scim_tokens (provider_id, secret_hash, created_at) VALUES ($1, $2, $3)
+INSERT INTO scim_tokens (provider_id, secret_hash, created_at, holder)
+VALUES ($1, $2, $3, $4::text)
 RETURNING id
 `
 
@@ -230,10 +231,16 @@ type SCIMInsertTokenParams struct {
 	ProviderID uuid.UUID
 	SecretHash []byte
 	At         time.Time
+	Holder     string
 }
 
 func (q *Queries) SCIMInsertToken(ctx context.Context, arg SCIMInsertTokenParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, sCIMInsertToken, arg.ProviderID, arg.SecretHash, arg.At)
+	row := q.db.QueryRow(ctx, sCIMInsertToken,
+		arg.ProviderID,
+		arg.SecretHash,
+		arg.At,
+		arg.Holder,
+	)
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
@@ -302,18 +309,19 @@ func (q *Queries) SCIMReplaceUser(ctx context.Context, arg SCIMReplaceUserParams
 
 const sCIMRetireTokens = `-- name: SCIMRetireTokens :exec
 UPDATE scim_tokens SET expires_at = least(coalesce(expires_at, $1::timestamptz), $1::timestamptz)
-WHERE provider_id = $2
+WHERE provider_id = $2 AND holder = $3::text
 `
 
 type SCIMRetireTokensParams struct {
 	Until      time.Time
 	ProviderID uuid.UUID
+	Holder     string
 }
 
-// A newer token replaces these; they work a day more, so the IdP can be
-// given the new one.
+// A newer token of the same holder replaces these; they work a day more,
+// so the holder can be given the new one.
 func (q *Queries) SCIMRetireTokens(ctx context.Context, arg SCIMRetireTokensParams) error {
-	_, err := q.db.Exec(ctx, sCIMRetireTokens, arg.Until, arg.ProviderID)
+	_, err := q.db.Exec(ctx, sCIMRetireTokens, arg.Until, arg.ProviderID, arg.Holder)
 	return err
 }
 

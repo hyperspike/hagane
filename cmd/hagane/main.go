@@ -75,7 +75,7 @@
 //	hagane kms status
 //	                 every enterprise with its own key, and whether Hagane
 //	                 can use it, as the schema owner
-//	hagane scim-token <idp>
+//	hagane scim-token <idp> [--holder <name>] [--out <file>]
 //	hagane operator-token <enterprise> [--out <file>]
 //	                 mint the identity provider's SCIM token, as the schema
 //	                 owner; its earlier tokens work for a day more
@@ -441,7 +441,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: hagane notices | licence install <file> | licence status | support bundle | airgap check | migrate | setup-roles ... | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | operator-token <enterprise> | enterprise create <slug> | idp add <slug> ... | idp secret <slug> ... | idp set <slug> ... | secrets keygen <file> | kms status | maintenance on|off|status [--json] | upgrade check|plan | enterprise-owner <enterprise> <login> | passkeys reset <enterprise> <login> | ip-allowlist disable <enterprise> [<org>] | freezes list|thaw <enterprise> ... | graph create-login ... | graph add-model ...")
+		fmt.Fprintln(os.Stderr, "usage: hagane notices | licence install <file> | licence status | support bundle | airgap check | migrate | setup-roles ... | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> [--holder <name>] [--out <file>] | operator-token <enterprise> | enterprise create <slug> | idp add <slug> ... | idp secret <slug> ... | idp set <slug> ... | secrets keygen <file> | kms status | maintenance on|off|status [--json] | upgrade check|plan | enterprise-owner <enterprise> <login> | passkeys reset <enterprise> <login> | ip-allowlist disable <enterprise> [<org>] | freezes list|thaw <enterprise> ... | graph create-login ... | graph add-model ...")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -1722,8 +1722,18 @@ func syncUsers(ctx context.Context) error {
 }
 
 func scimToken(ctx context.Context, args []string) error {
-	if len(args) != 1 {
-		return errors.New("usage: hagane scim-token <idp-slug>")
+	fs := flag.NewFlagSet("scim-token", flag.ContinueOnError)
+	holder := fs.String("holder", "", "who the token is for, when not the IdP itself (such as forge-operator); minting retires only this holder's earlier tokens")
+	out := fs.String("out", "", "write the token alone to this file instead of printing the base URL and token")
+	const usage = "usage: hagane scim-token <idp-slug> [--holder <name>] [--out <file>]"
+	if len(args) < 1 || strings.HasPrefix(args[0], "-") {
+		return errors.New(usage)
+	}
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New(usage)
 	}
 	dsn, err := env("HAGANE_MIGRATE_DATABASE_URL")
 	if err != nil {
@@ -1734,9 +1744,12 @@ func scimToken(ctx context.Context, args []string) error {
 		return err
 	}
 	defer pool.Close()
-	tok, err := scim.MintToken(ctx, pool, args[0], time.Now().UTC())
+	tok, err := scim.MintToken(ctx, pool, args[0], *holder, time.Now().UTC())
 	if err != nil {
 		return err
+	}
+	if *out != "" {
+		return os.WriteFile(*out, []byte(tok+"\n"), 0o600)
 	}
 	fmt.Printf("SCIM base URL: %s/scim/v2\nToken: %s\n", baseURL(listenAddr()), tok)
 	return nil

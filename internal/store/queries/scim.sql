@@ -61,11 +61,12 @@ SELECT hagane_scim_delete_group(sqlc.arg(provider)::uuid, sqlc.arg(id)::uuid, sq
 SELECT id, enterprise_id FROM identity_providers WHERE slug = sqlc.arg(slug) AND disabled_at IS NULL;
 
 -- name: SCIMRetireTokens :exec
--- A newer token replaces these; they work a day more, so the IdP can be
--- given the new one.
+-- A newer token of the same holder replaces these; they work a day more,
+-- so the holder can be given the new one.
 UPDATE scim_tokens SET expires_at = least(coalesce(expires_at, sqlc.arg(until)::timestamptz), sqlc.arg(until)::timestamptz)
-WHERE provider_id = sqlc.arg(provider_id);
+WHERE provider_id = sqlc.arg(provider_id) AND holder = sqlc.arg(holder)::text;
 
 -- name: SCIMInsertToken :one
-INSERT INTO scim_tokens (provider_id, secret_hash, created_at) VALUES (sqlc.arg(provider_id), sqlc.arg(secret_hash), sqlc.arg(at))
+INSERT INTO scim_tokens (provider_id, secret_hash, created_at, holder)
+VALUES (sqlc.arg(provider_id), sqlc.arg(secret_hash), sqlc.arg(at), sqlc.arg(holder)::text)
 RETURNING id;

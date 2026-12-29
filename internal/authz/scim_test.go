@@ -32,7 +32,7 @@ func TestSCIMDeprovision(t *testing.T) {
 		VALUES ($1, 'sub-alice', $2)`, idp, fixture.Alice); err != nil {
 		t.Fatal(err)
 	}
-	tok, err := scim.MintToken(ctx, st.db.Super, "acme", time.Now())
+	tok, err := scim.MintToken(ctx, st.db.Super, "acme", "", time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

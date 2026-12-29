@@ -2902,6 +2902,7 @@ type ScimToken struct {
 	SecretHash []byte
 	CreatedAt  time.Time
 	ExpiresAt  *time.Time
+	Holder     string
 }
 
 type ScimUser struct {

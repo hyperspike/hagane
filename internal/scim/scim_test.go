@@ -100,10 +100,10 @@ func newHarness(t *testing.T) *harness {
 	}
 	h := &harness{t: t, db: d, git: &fakeGitdb{}}
 	var err error
-	if h.tok, err = scim.MintToken(ctx, d.Super, "acme", time.Now()); err != nil {
+	if h.tok, err = scim.MintToken(ctx, d.Super, "acme", "", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if h.other, err = scim.MintToken(ctx, d.Super, "other", time.Now()); err != nil {
+	if h.other, err = scim.MintToken(ctx, d.Super, "other", "", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
@@ -189,7 +189,7 @@ func TestAuth(t *testing.T) {
 
 	// A new token leaves the old one working for a while.
 	old := h.tok
-	if _, err := scim.MintToken(ctx, h.db.Super, "acme", time.Now()); err != nil {
+	if _, err := scim.MintToken(ctx, h.db.Super, "acme", "", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	h.want(h.do(old, "GET", "/Users", nil), 200, "the previous token, within the overlap")
@@ -197,6 +197,27 @@ func TestAuth(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.want(h.do(old, "GET", "/Users", nil), 401, "the previous token, after the overlap")
+
+	// Another holder's token neither retires the IdP's nor is retired by it.
+	idp, err := scim.MintToken(ctx, h.db.Super, "acme", "", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	op, err := scim.MintToken(ctx, h.db.Super, "acme", "forge-operator", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := scim.MintToken(ctx, h.db.Super, "acme", "forge-operator", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.db.Super.Exec(ctx, `UPDATE scim_tokens SET expires_at = now() - interval '1 second' WHERE expires_at IS NOT NULL`); err != nil {
+		t.Fatal(err)
+	}
+	h.want(h.do(idp, "GET", "/Users", nil), 200, "the IdP's token, after the operator's mints")
+	h.want(h.do(op, "GET", "/Users", nil), 401, "the operator's first token, after its second")
+	if _, err := scim.MintToken(ctx, h.db.Super, "acme", "Not Valid", time.Now()); err == nil {
+		t.Error("a holder that isn't a slug was taken")
+	}
 }
 
 func TestUsers(t *testing.T) {
