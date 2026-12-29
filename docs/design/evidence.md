@@ -1,0 +1,121 @@
+# Evidence: artifacts on issues and pull requests (design, 2026-12-29)
+
+*Proposed 2026-12-29. Dan decided on 2026-12-29: a new artifact type, not a view over what Hagane already has ([forge gaps](../research/forge-gaps.md#open-questions)); it is called **Evidence**; only the base repo's writers meet a required artifact; versions are kept for an audit window of 13 months by default ([Decided](#decided-dan-2026-12-29)). Migrations claimed: 00710–00719.*
+
+People, CI jobs and agents produce things about a piece of work that are neither a comment nor a file in the repo: a plan, test evidence, a visual diff, a security review, a link to the thread where it was decided. Today they go into comments, where they scroll away, get edited without trace, and can't be found by the next agent. GitHub made these a resource of their own: [issue artifacts](https://blog.github.com/changelog/2026-12-10-issue-artifacts-ga/) (GA 2026-12-10) and [pull request artifacts](https://blog.github.com/changelog/2026-12-15-pull-request-artifacts-public-preview/) (preview 2026-12-15).
+
+This design adds them to Hagane as **Evidence**, with GitHub's model and API, and then goes further where Hagane's strengths are: every version kept and attributed from Hagane's own records, artifacts as confidential as their issue, agents governed by the same policy as everywhere else, versions signed as evidence, and a ruleset rule that requires them. That last part is what the [compliance frameworks](../roadmap.md) work will build on.
+
+## What GitHub has (read 2026-12-29)
+
+Sources: the changelogs above, [using artifacts with issues](https://docs.github.com/issues/tracking-your-work-with-issues/using-issues/using-artifacts-with-issues), [pull request artifacts](https://docs.github.com/en/pull-requests/reference/pull-request-artifacts), and the REST pages for [issues](https://docs.github.com/en/rest/issues/artifacts) and [pulls](https://docs.github.com/en/rest/pulls/artifacts).
+
+- **Issue artifacts** have four types: `generic` (Markdown), `plan` (Markdown), `link`, and `embedded_html` ("a self-contained HTML document"). Each has a number scoped to its issue, a name, a description, a creator and a version history. They have no commit.
+- **Pull request artifacts** have two types, `generic` and `embedded_html`, and each version may name a commit (`commit_oid`, by default the head). `PUT …/artifacts/{name}` creates the artifact or adds a version, and the list filters by `commit_oid=current|<oid>|all`.
+- **Who:** writing needs write access, or the permission to update the issue; reading needs the issue's or pull request's read permission. Apps, workflows (`pull-requests: write`) and agents write them, and GitHub's MCP server has tools for both kinds, off by default.
+- **HTML** is shown in a sandboxed frame on `viewscreen.githubusercontent.com`, reportedly with `connect-src 'none'`. Whether scripts may run is still undecided at GitHub: users report that it differs between issues and pull requests.
+- **Missing at GitHub:** webhooks, GraphQL, a size limit that is written down, retention, audit-log entries, any link to rulesets or required checks, any link to attestations, comments on artifacts, and support for GHES (issue artifacts come in 3.25). Deleting an artifact deletes its history for good.
+
+## Decisions
+
+1. **One resource for issues and pull requests.** A pull request is an issue in Hagane (00620), so an artifact belongs to an issue, and one on a pull request is the same row. The API has both paths, as GitHub does: `/repos/{owner}/{repo}/issues/{number}/artifacts` and `/repos/{owner}/{repo}/pulls/{number}/artifacts`. On the pulls path, the pull request's permissions apply (`x-permission-pull`), as they do for its comments.
+2. **The name is Evidence; the paths are GitHub's.** The SPA, `hags`, the docs, the tables, the events and the audit say "evidence", so nothing is confused with Actions' artifacts (`/actions/runs/{n}/artifacts`, 00061). The REST paths and their fields stay GitHub's (`…/issues/{number}/artifacts`), so a tool written for GitHub needs only a different base URL. The operations are named for the paths (`listIssueArtifacts`), and each one's summary says "evidence", which is what the MCP tools show an agent.
+3. **GitHub's types, with GitHub's names:** `generic` (Markdown), `plan` (Markdown, shown with its checkboxes as progress), `link` (a name and a URL), and `embedded_html`. Using GitHub's names means a tool written for GitHub needs only a different base URL. The type is set at creation and can't change.
+4. **Identified by number and by name.** Each artifact has a number scoped to its issue, and a name unique on that issue (GitHub's name rules: 1–231 characters, letters, digits, combining marks, spaces, `.`, `-` and `_`, starting with a letter or digit, not all digits). `PUT …/artifacts/{name}` creates the artifact or adds a version, so a CI job can publish "Visual diff" on every push without remembering a number.
+5. **Every change is a new version, and versions are never edited.** A version has its body, an optional commit, who wrote it, on whose behalf, and from which job, run or agent task, all taken from the token and never from the request (as attestations do, [attestations](attestations.md) §1). Restoring an old version writes it again as a new one. Versions are kept for the audit window (decision 13).
+6. **Who may add a version.** Its creator may always. Anyone else needs `repo.issues.triage` (on a pull request, `repo.pulls.triage`). That way a bot's evidence can't be quietly replaced by another bot with the same write access, which GitHub allows by number.
+7. **Commits, on both kinds.** A version may name a commit, which must be one gitdb has in the repo. On a pull request it defaults to the head at the time of writing, as on GitHub. When the head moves, versions for older commits are shown as **outdated**, as review threads are. The list takes GitHub's `commit_oid=current|<sha>|all`. On an issue the commit is optional and never defaults, but it can say what a plan or report was about.
+8. **Permissions follow the issue.** Reading needs `repo.issues.read` (on a pull request, `repo.pulls.read`), through the issue's row-security policy. So a confidential issue's artifacts are as confidential as the issue, and a public repo's can be read signed out, as its issues can. Creating one needs `repo.issues.create` (`repo.pulls.create`), the same as a comment. A locked issue takes artifacts only from those who may still comment.
+9. **Agents.** Writes are `x-agent: allow`, so agents publish under the same intersection of grants as any write. Reads are `x-agent-taint: untrusted`, as comments are, because anyone who can comment can write one. On a repo whose files are hidden from agents ([agent-hidden-files](agent-hidden-files.md)), an agent may read only the versions written by people, by itself, or by its own runs. This is the rule that step summaries follow (`hagane_agent_ci_hidden`), because a person's job can print a hidden file into its evidence. An agent task's token may publish on its own issue and its pull request.
+10. **HTML is never part of the SPA's page.** An `embedded_html` version is served on its own URL with `Content-Security-Policy: sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:` and `nosniff`, the headers that raw files and attachments have. The SPA shows it in an `<iframe sandbox>` with no `allow-` tokens at all.
+    - It has no scripts, no network, no forms and no navigation, and an opaque origin, so it needs no user-content domain (which Hagane still lacks: README §4.7, open question 5).
+    - Images must be `data:` URLs, so an artifact can't load a tracking pixel or send what it shows elsewhere.
+    - Scripts would need the user-content origin and are left out (see [Not doing](#not-doing)). GitHub hasn't settled this either.
+11. **Markdown** is rendered by `internal/markup` with `render=html` and the one SafeHtml path, as issue bodies are, with Mermaid and maths. A Markdown artifact can show images through attachments (C4): `attachment_links` gains a link to an artifact version, so an image is as readable as the artifact it's in.
+12. **Limits:**
+    - a body: 1 MiB of Markdown or 2 MiB of HTML (GitHub's viewer is reported to time out near 250 KB);
+    - a link's URL: `https` or `http`, 2,000 characters;
+    - a description: 1,000 characters;
+    - 100 pieces of evidence an issue. There is no cap on versions: the audit window and the org's quota bound them.
+
+    Bodies are kept in Postgres, compressed, and identical bodies within an artifact are stored once. They count towards the org's storage quota under `attachments` (00510).
+13. **Kept for an audit window, 13 months by default.**
+    - An enterprise sets `evidence_retention_months`, 13 by default, between 1 and 120. An org may lengthen it for its own repos, but not shorten it: the longer window wins, as the most restrictive rule does elsewhere.
+    - A version older than the window goes, except the latest version of a piece of evidence that hasn't been deleted: what a pull request shows today is never dropped, however old it is.
+    - A delete hides the evidence and all its versions at once, and they are purged when the window has passed since the delete, not after the repo's shorter soft-delete window. Deleting needs the creator, or `repo.issues.triage`, and is audited with the name and the number of versions.
+    - A legal hold over the repo (on it, its org or its enterprise) stops all of this, as it stops audit pruning.
+    - A daily job, run by the leader, does the pruning and audits what it dropped, in counts per repo.
+    - GitHub deletes for good, and keeps no window. Evidence that can vanish without trace is no evidence.
+14. **Signed versions, as evidence.** Each version can be signed by Hagane with the attestations key (ECDSA P-256, [attestations](attestations.md) §2). The signature is a DSSE envelope over an in-toto v1 statement whose subject is the body's SHA-256, and whose predicate (`https://hagane.dev/evidence/v1`) holds the repo, issue, artifact, version, commit, writer, on-behalf-of, job, run and agent task, all from Hagane's own records. `hags evidence verify` checks it offline against the published key. Signing is automatic for versions written by jobs and agent tasks, and on request for people. A failure to sign never fails the write; the attestations worker tries again.
+15. **Required evidence, a ruleset rule.** `required_evidence` names evidence by name, each with who may write it (people, teams, bots or agents) and whether it must be signed. A pull request into a matching branch merges only when each named piece has a version for its current head, written by one of them. Only writers from the base repo count: a version written by a fork's job, or by a principal acting only through the fork, never meets the rule, so a fork can't vouch for itself. It refuses no write. The merge box shows what's missing, as it does for required checks. This is the piece that [compliance frameworks](../roadmap.md) bundle: "a security review by the review agent, signed, on the head".
+16. **Events, webhooks, MCP.**
+    - The outbox gets `issue.evidence.created`, `.versioned` and `.deleted`, named per pull request too.
+    - Webhooks deliver an `issue_artifact` or `pull_request_artifact` event, with action `created`, `updated` or `deleted`, in GitHub's payload style. GitHub has no such event, so this is Hagane's own, written so that GitHub can adopt the same shape later.
+    - The MCP tools come from the spec, as every tool does.
+17. **On the page.**
+    - An issue gets an **Evidence** section under its description.
+    - A pull request gets an **Evidence** tab, with a count, and a line under its description, as on GitHub.
+    - An artifact opens in a side panel, or full screen, with its versions, who wrote each and from what, a diff between two Markdown versions, a commit badge (outdated or not), and the signature's state.
+    - The timeline shows an artifact being created or deleted, but not each new version, so a job that publishes on every push doesn't flood it. No one is notified unless they're mentioned in the body.
+18. **Export and audit.** Artifacts, their versions and their signatures go into the org export and back in on import (the [format](../reference/export-format.md) gains `evidence.jsonl`), in the same slice that adds the table. That way the export doesn't fall behind again, as it has for approval rules. Creating, versioning, deleting, restoring and purging are audited.
+
+## API
+
+| Operation | Path | Permission | Notes |
+|---|---|---|---|
+| `listIssueArtifacts` | `GET /repos/{owner}/{repo}/issues/{number}/artifacts` | `repo.issues.read` | `?type=`, `?commit_oid=current\|<sha>\|all`, cursor pages of up to 100 |
+| `createIssueArtifact` | `POST …/issues/{number}/artifacts` | `repo.issues.create` | `type`, `name`, `description`, `body` or `url`, `commit_oid` |
+| `getIssueArtifact` | `GET …/issues/{number}/artifacts/{artifact}` | `repo.issues.read` | by number or by name; `versions` listed, bodies not |
+| `putIssueArtifact` | `PUT …/issues/{number}/artifacts/{name}` | `repo.issues.create` | creates the artifact, or adds a version (decision 6); `If-Match` on the latest version |
+| `updateIssueArtifact` | `PATCH …/issues/{number}/artifacts/{artifact}` | as `put` | a new version, or only the description |
+| `deleteIssueArtifact` | `DELETE …/issues/{number}/artifacts/{artifact}` | creator or `repo.issues.triage` | soft delete |
+| `getIssueArtifactVersion` | `GET …/artifacts/{artifact}/versions/{version}` | `repo.issues.read` | `body`, `body_html` for Markdown, provenance, signature state |
+| `getIssueArtifactContent` | `GET …/artifacts/{artifact}/versions/{version}/content` | `repo.issues.read` | the raw body; HTML with decision 10's headers |
+| `getIssueArtifactSignature` | `GET …/artifacts/{artifact}/versions/{version}/signature` | `repo.issues.read` | the DSSE bundle |
+| `restoreIssueArtifactVersion` | `POST …/artifacts/{artifact}/versions/{version}/restore` | as `put` | writes it again as the newest |
+
+The `/pulls/{number}/artifacts` operations are the same and use the pull request's permissions. `hags` gets `hags issue evidence` and `hags pr evidence` (`list`, `view`, `publish`, `download`, `delete`, `verify`). `publish` takes a file, and `--commit`, as `gh pr-artifact publish` does.
+
+For Actions, a job's token writes them under `issues: write` or `pull-requests: write`, the scopes GitHub's sample workflow uses. No new scope is needed.
+
+## Tables (00710)
+
+- `evidence`:
+  - `id`, `repo_id`, `issue_id`, `number` (per issue), `name`, `type`, `description`;
+  - `creator_id`, `created_at`, `deleted_at`, `deleted_by`;
+  - `latest_version`.
+  - Unique `(issue_id, number)` and `(issue_id, lower(name))` where not deleted.
+- `evidence_versions`:
+  - `artifact_id`, `version`;
+  - `body_id` (into `evidence_bodies`), `url` for links, `commit_sha`;
+  - `writer_id`, `on_behalf_of`, `job_id`, `run_id`, `agent_task_id`;
+  - `signature` (bytea; null until signed), `sign_tries`, `sign_error`;
+  - `created_at`.
+- `evidence_bodies`: `id`, `sha256`, `size`, `content` (compressed), shared by an artifact's versions.
+
+Row security comes from the issue's policy, as comments' does. `attachment_links` gains `evidence_version_id`. `enterprises` and `orgs` gain `evidence_retention_months`. The storage triggers count bodies under `attachments`.
+
+## Slices
+
+| Slice | What | Migration |
+|---|---|---|
+| **A1** | The tables, the API for issues and pull requests, versions and restore, Markdown, plans and links, permissions, agents' taint and the hidden-files rule, the audit window and its pruning, the outbox and webhooks, audit, the org export and import, `hags` | 00710 |
+| **A2** | The SPA: the Evidence section and tab, the side panel, versions and their diff, outdated commits; `embedded_html` in its sandboxed frame; images through attachments | 00711 |
+| **A3** | Signed versions and `hags evidence verify`; the attestations worker signs them | 00712 |
+| **A4** | `required_evidence` in rulesets and the merge box; the reviewer agent publishes its findings as a signed artifact | 00713 |
+
+A1 and A2 are what GitHub has. A3 and A4 are what it doesn't, and what the compliance frameworks design will rely on.
+
+## Not doing
+
+- **Scripts in HTML artifacts.** They need a user-content origin, which Hagane doesn't have, and even then a script could show anything to a reader. Revisit once the user-content domain exists.
+- **Comments on artifacts.** GitHub is still deciding. For now, a comment on the issue links to the artifact by its URL.
+- **Files of any kind.** An artifact is a document; files belong in attachments, Actions artifacts, releases or packages, and an artifact links to them.
+- **Moving them between issues**, and changing a type.
+- **A `/compat/github` path.** Hagane's API is its own; using GitHub's field and type names is the compatibility.
+
+## Decided (Dan, 2026-12-29)
+
+1. **The name is Evidence**, in the SPA and everywhere else but the REST paths, which stay GitHub's (decision 2).
+2. **Forks don't meet required evidence:** only the base repo's writers count (decision 15).
+3. **Retention is an audit window, 13 months by default**, not a count of versions (decision 13).

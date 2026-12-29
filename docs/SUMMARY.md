@@ -37,6 +37,7 @@
 - [Collaboration](design/collaboration.md)
 - [Planning](design/planning.md)
 - [Everyday gaps](design/everyday.md)
+- [Evidence: artifacts on issues and pull requests](design/evidence.md)
 - [Stacked pull requests](design/stacks.md)
 - [Importers](design/importers.md)
 - [Confidential issues](design/confidential-issues.md)
