@@ -2,6 +2,28 @@
 
 `hags` is Hagane's own CLI. You run it from a checkout. It works out the repository from the git remote on Hagane's host, or from `--repo owner/repo` or `HAGANE_REPO`.
 
+## Installing
+
+`make cli-dist` builds `hags` and `hagsd` for Linux and macOS, on amd64 and arm64, into `dist/cli/<version>/`. The version is `HAGANE_RELEASE`, or `0.1.0-dev.<commit>` without one; `CLI_VERSION` overrides it. Nothing is uploaded. `SHA256SUMS` lists every file.
+
+- **Homebrew.** `hags.rb` downloads its archive from `CLI_DIST_URL/<version>/`. The default URL is a placeholder: copy the directory to your own server and build with `CLI_DIST_URL` set to it, or install from the build itself. Homebrew installs formulae only from a tap, so put it in a local one:
+
+  ```sh
+  make cli-dist CLI_DIST_URL="file://$PWD/dist/cli"
+  brew tap-new --no-git local/hags
+  cp dist/cli/<version>/hags.rb "$(brew --repository local/hags)/Formula/"
+  brew install local/hags/hags
+  ```
+
+  The formula also installs completions for bash, zsh and fish, from `hags completion`. `brew tap-new` turns on Homebrew's developer mode; `brew developer off` turns it off.
+- **Debian, Ubuntu.** `sudo dpkg -i hags_<version>_amd64.deb` (or `_arm64`).
+- **Fedora, RHEL.** `sudo rpm -i hags-<version>-1.x86_64.rpm` (or `.aarch64`). In both packages' names, a development version's `-` is `~`, which sorts it before the release.
+- **A tarball.** `hags_<version>_<os>_<arch>.tar.gz` holds both binaries, with the licence and notices. Put `hags` and `hagsd` in one directory on your `PATH`.
+
+The packages install `/usr/bin/hags` and `/usr/bin/hagsd`, and the licence and third-party notices in `/usr/share/doc/hags/`.
+
+## Commands
+
 ```sh
 echo "$TOKEN" | hags auth login --url https://hagane.example   # a personal access token
 hags issue list --label bug

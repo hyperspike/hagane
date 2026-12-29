@@ -6,7 +6,11 @@
 #   - ./cmd/hagane-reviewer, the reviewer agent's image
 #     (docs/design/reviewer-agent.md): docs/licences-reviewer.csv and
 #     cmd/hagane-reviewer/THIRD_PARTY_NOTICES.txt (hagane-reviewer notices,
-#     and /usr/share/doc/hagane-reviewer/ in its image).
+#     and /usr/share/doc/hagane-reviewer/ in its image);
+#   - ./cmd/hagsd, the CLI hags and its daemon (make cli-dist; hags links a
+#     subset of hagsd): docs/licences-hags.csv and
+#     packaging/THIRD_PARTY_NOTICES-hags.txt (in the archives and packages).
+# ONLY=<name> does one of them (hagane's needs npm ci; the others don't).
 # For each:
 #   1. go-licenses over what ships, with docs/licence-overrides.csv for the
 #      modules it misreads: no forbidden or restricted (GPL, LGPL, AGPL, SSPL,
@@ -28,6 +32,7 @@ status=0
 # notices NAME PKG RECORD NOTICES NPM TITLE
 notices() {
 	local name=$1 pkg=$2 record=$3 out=$4 npm=$5 title=$6 dir="$work/$1"
+	if [ -n "${ONLY:-}" ] && [ "$ONLY" != "$name" ]; then return; fi
 	mkdir -p "$dir"
 	"${lic[@]}" report "$pkg" --ignore github.com/hyperspike/hagane 2> >(quiet) >"$dir/go.csv"
 	NOTICES_PKG=$pkg NOTICES_NPM=$npm NOTICES_TITLE=$title NOTICES_RECORD=$record \
@@ -51,6 +56,8 @@ notices() {
 notices hagane ./cmd/hagane docs/licences.csv internal/notices/THIRD_PARTY_NOTICES.txt 1 "Hagane"
 notices hagane-reviewer ./cmd/hagane-reviewer docs/licences-reviewer.csv cmd/hagane-reviewer/THIRD_PARTY_NOTICES.txt 0 \
 	"Hagane's reviewer (hagane-reviewer)"
+notices hags ./cmd/hagsd docs/licences-hags.csv packaging/THIRD_PARTY_NOTICES-hags.txt 0 \
+	"Hagane's CLI (hags and hagsd)"
 if [ $status != 0 ]; then
 	echo "licences changed: review the diff, then UPDATE=1 make notices" >&2
 	exit 1
