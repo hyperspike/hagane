@@ -36,7 +36,7 @@ func (s *Server) InviteLocalAccount(ctx context.Context, req api.InviteLocalAcco
 	if email != "" && (len(email) > 254 || !strings.Contains(email, "@") || strings.ContainsAny(email, " \r\n<>")) {
 		return nil, invalid("email", "an email address")
 	}
-	out, err := s.localInvite(ctx, eid, strings.TrimSpace(b.Login), name, email, false)
+	out, err := s.localInvite(ctx, eid, strings.TrimSpace(b.Login), name, email, b.Owner, false)
 	if err != nil {
 		return nil, err
 	}
@@ -48,27 +48,30 @@ func (s *Server) ResetLocalAccount(ctx context.Context, req api.ResetLocalAccoun
 	if err != nil {
 		return nil, err
 	}
-	out, err := s.localInvite(ctx, eid, req.Login, "", "", true)
+	out, err := s.localInvite(ctx, eid, req.Login, "", "", false, true)
 	if err != nil {
 		return nil, err
 	}
 	return api.ResetLocalAccount201JSONResponse(out), nil
 }
 
-// localInvite makes an invitation for login (a reset of its account, with
-// reset), mails it after the request commits when it can, and answers its
-// link: the only time it's shown.
-func (s *Server) localInvite(ctx context.Context, eid uuid.UUID, login, name, email string, reset bool) (api.LocalInvitation, error) {
+// localInvite makes an invitation for login (to be an owner, with owner; a
+// reset of its account, with reset), mails it after the request commits
+// when it can, and answers its link: the only time it's shown.
+func (s *Server) localInvite(ctx context.Context, eid uuid.UUID, login, name, email string, owner, reset bool) (api.LocalInvitation, error) {
 	token, hash := localaccount.NewToken()
 	now := s.now()
 	row, err := q(ctx).LocalInvite(ctx, db.LocalInviteParams{EnterpriseID: eid, Login: login, DisplayName: name, Email: email,
-		Reset: reset, TokenHash: hash, Ttl: pgtype.Interval{Microseconds: localaccount.InvitationTTL.Microseconds(), Valid: true}, At: now})
+		Owner: owner, Reset: reset, TokenHash: hash, Ttl: pgtype.Interval{Microseconds: localaccount.InvitationTTL.Microseconds(), Valid: true}, At: now})
 	if err != nil {
 		return api.LocalInvitation{}, internalError(err)
 	}
 	switch row.Outcome {
 	case "invited":
 	case "forbidden":
+		if owner {
+			return api.LocalInvitation{}, problem(http.StatusForbidden, "forbidden", "Only the enterprise's owners invite someone to be one.")
+		}
 		return api.LocalInvitation{}, problem(http.StatusForbidden, "forbidden", "Only the enterprise's owners invite people to local accounts.")
 	case "yourself":
 		return api.LocalInvitation{}, problem(http.StatusConflict, "yourself", "Not your own: ask another owner to reset yours.")
@@ -78,7 +81,7 @@ func (s *Server) localInvite(ctx context.Context, eid uuid.UUID, login, name, em
 		return api.LocalInvitation{}, invalid("login", localaccount.Refusal(row.Outcome, login))
 	case "off":
 		return api.LocalInvitation{}, problem(http.StatusConflict, "local_accounts_off", localaccount.Refusal(row.Outcome, login))
-	case "owners_only", "taken":
+	case "owners_only", "taken", "owner_cap":
 		return api.LocalInvitation{}, problem(http.StatusConflict, row.Outcome, localaccount.Refusal(row.Outcome, login))
 	default:
 		return api.LocalInvitation{}, internalError(errors.New("local invite: " + row.Outcome))
@@ -130,7 +133,7 @@ func (s *Server) GetLocalAccountPolicy(ctx context.Context, req api.GetLocalAcco
 }
 
 func (s *Server) localPolicy(ctx context.Context, eid uuid.UUID) (api.LocalAccountPolicy, error) {
-	row, err := q(ctx).LocalPolicy(ctx, eid)
+	row, err := q(ctx).LocalPolicy(ctx, db.LocalPolicyParams{EnterpriseID: eid, At: s.now()})
 	if store.IsCode(err, "42501") {
 		return api.LocalAccountPolicy{}, problem(http.StatusForbidden, "forbidden", "Only the enterprise's owners see its local-account policy.")
 	}
@@ -142,7 +145,7 @@ func (s *Server) localPolicy(ctx context.Context, eid uuid.UUID) (api.LocalAccou
 		return api.LocalAccountPolicy{}, internalError(err)
 	}
 	return api.LocalAccountPolicy{LocalAccounts: api.LocalAccountsMode(row.LocalAccounts), LocalCredentials: api.LocalCredentialsMode(creds),
-		Provider: row.ProviderSlug}, nil
+		Provider: row.ProviderSlug, BreakGlass: row.BreakGlass, OwnerAccounts: int(row.OwnerAccounts), MaxOwnerAccounts: localaccount.MaxBreakGlassOwners}, nil
 }
 
 func (s *Server) UpdateLocalAccountPolicy(ctx context.Context, req api.UpdateLocalAccountPolicyRequestObject) (api.UpdateLocalAccountPolicyResponseObject, error) {

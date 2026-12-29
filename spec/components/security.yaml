@@ -120,9 +120,9 @@ SecurityRuleMatch:
       maxItems: 10
       items:
         type: string
-        enum: [git.access, git.refused, lfs.download, registry.pull, archive.download, api.refused, credential.use, repo.created, repo.exposed, credential.created, auth.grant, workflow.changed, tag.moved]
+        enum: [git.access, git.refused, lfs.download, registry.pull, archive.download, api.refused, credential.use, repo.created, repo.exposed, credential.created, auth.grant, workflow.changed, tag.moved, auth.break_glass]
         x-enum-varnames: [MatchGitAccess, MatchGitRefused, MatchLFSDownload, MatchRegistryPull, MatchArchiveDownload, MatchAPIRefused,
-          MatchCredentialUse, MatchRepoCreated, MatchRepoExposed, MatchCredentialCreated, MatchAuthGrant, MatchWorkflowChanged, MatchTagMoved]
+          MatchCredentialUse, MatchRepoCreated, MatchRepoExposed, MatchCredentialCreated, MatchAuthGrant, MatchWorkflowChanged, MatchTagMoved, MatchAuthBreakGlass]
     outcome: {type: string, enum: [allowed, refused, error]}
     detail:
       type: object
@@ -349,7 +349,7 @@ SecurityNotice:
         mode: {$ref: '../openapi.yaml#/components/schemas/ImpersonationMode'}
         reason: {type: string}
         ends_at: {type: string, format: date-time}
-    passkey_event: {type: string, enum: ['', registered, removed, reset, approval, local_reset, local_reset_owner, local_recovery_used, local_recovery_used_owner, local_failures], description: 'For reason passkey: a passkey of yours was added or removed, an owner reset yours, another admin''s request waits on your approval, an owner reset your local account (local_reset), or one of the enterprise''s (local_reset_owner); a recovery code of your local account was used to sign in (local_recovery_used), or one of a local account of the enterprise (local_recovery_used_owner); or your local account''s password sign-in failed 10 times in a row (local_failures).'}
+    passkey_event: {type: string, enum: ['', registered, removed, reset, approval, local_reset, local_reset_owner, local_recovery_used, local_recovery_used_owner, local_failures, local_break_glass, local_idp_added], description: 'For reason passkey: a passkey of yours was added or removed, an owner reset yours, another admin''s request waits on your approval, an owner reset your local account (local_reset), or one of the enterprise''s (local_reset_owner); a recovery code of your local account was used to sign in (local_recovery_used), or one of a local account of the enterprise (local_recovery_used_owner); your local account''s password sign-in failed 10 times in a row (local_failures); a break-glass owner signed in with their local account (local_break_glass, actor); or the enterprise''s first identity provider was added while local accounts are on for anyone (local_idp_added, actor).'}
     actor: {type: string, description: 'Who did it: the owner who reset your passkeys or a local account, or who asks for approval.'}
     passkey_check_id: {type: string, description: 'For approval: the request, a uuid.'}
 SecurityAppeal:

@@ -54,7 +54,7 @@ type LimitDef struct {
 // Classes are the signal classes a rule can read.
 var Classes = []string{signals.GitAccess, signals.GitRefused, signals.LFSDownload, signals.RegistryPull, signals.ArchiveDownload,
 	signals.APIRefused, signals.CredentialUse, signals.RepoCreated, signals.RepoExposed, signals.CredentialCreated,
-	signals.WorkflowChanged, signals.TagMoved}
+	signals.WorkflowChanged, signals.TagMoved, signals.BreakGlass}
 
 var (
 	ruleID    = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,62}$`)

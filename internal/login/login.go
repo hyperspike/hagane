@@ -47,6 +47,7 @@ import (
 	"github.com/hyperspike/hagane/internal/licence"
 	"github.com/hyperspike/hagane/internal/localpw"
 	"github.com/hyperspike/hagane/internal/secrets"
+	"github.com/hyperspike/hagane/internal/signals"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 	"github.com/hyperspike/hagane/internal/window"
@@ -82,6 +83,9 @@ type Options struct {
 	// Passwords range API when its URL is set
 	// (HAGANE_PWNED_PASSWORDS_URL).
 	Breach localpw.Breach
+	// Signal, when set, records a security signal (server.RecordSignal):
+	// a break-glass owner's sign-in is one (auth.break_glass).
+	Signal func(ctx context.Context, g signals.Signal)
 }
 
 // Handler serves the sign-in routes.
@@ -404,6 +408,11 @@ type profile struct {
 	// samlNameID and samlSessionIndex are a SAML sign-in's, kept on the
 	// session for single logout.
 	samlNameID, samlSessionIndex string
+	// breakGlass is a local sign-in by a break-glass owner (local.go):
+	// told to every owner and raised as a signal; its session ends
+	// within localaccount.BreakGlassSession (the database keeps to that
+	// for a session it holds).
+	breakGlass bool
 }
 
 // finish signs p in, after the provider's answer verified: the session,
@@ -474,9 +483,16 @@ func (h *Handler) finish(w http.ResponseWriter, r *http.Request, ev *event, idp 
 			slog.Error("login: session authenticated", "idp", ev.idp, "err", err)
 		}
 	}
-	if err := ev.record("auth.login", map[string]any{"outcome": res.Outcome}); err != nil {
+	detail := map[string]any{"outcome": res.Outcome}
+	if p.breakGlass {
+		detail["break_glass"] = true
+	}
+	if err := ev.record("auth.login", detail); err != nil {
 		fail(w, err)
 		return false
+	}
+	if p.breakGlass {
+		h.breakGlassSignal(r, ev, res.EnterpriseID, res.PrincipalID, res.CredentialID, false)
 	}
 	if h.opt.GitAccount != nil {
 		h.opt.GitAccount(r.Context(), res.PrincipalID)

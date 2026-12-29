@@ -16,7 +16,9 @@ Signal:
         auth.grant (an outside agent's request for a token by a workload
         authorization grant), workflow.changed (a push that committed
         adds or changes a workflow file), tag.moved (a push that committed
-        sets a tag that existed to another commit).
+        sets a tag that existed to another commit), auth.break_glass (an
+        owner signed in with their local account beside the enterprise's
+        identity provider).
     outcome: {type: string, enum: [allowed, refused, error]}
     actor: {type: string, description: 'The principal''s login now; empty for an anonymous caller, or one since erased.'}
     actor_id: {type: string, format: uuid, nullable: true}
@@ -59,7 +61,9 @@ Signal:
         for a refusal reason (issuer, aud_tenant, signature, typ, aud,
         time, unbound, pending, rejected, binding, jti, replay, resource,
         scope, policy,
-        store) and code (the OAuth error). Any class,
+        store) and code (the OAuth error). auth.break_glass: login,
+        provider (the local provider's slug), maintenance (signed in
+        during a maintenance window). Any class,
         with an ASN database: asn_name, and network_tags (hosting, vpn,
         tor).
 SignalPage:

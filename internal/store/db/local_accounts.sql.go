@@ -15,7 +15,7 @@ import (
 
 const localAccount = `-- name: LocalAccount :one
 SELECT outcome::text AS outcome, coalesce(login, '')::text AS login, coalesce(display_name, '')::text AS display_name,
-  coalesce(email, '')::text AS email
+  coalesce(email, '')::text AS email, coalesce(break_glass, false)::boolean AS break_glass
 FROM hagane_local_account($1::uuid, $2::uuid)
 `
 
@@ -29,6 +29,7 @@ type LocalAccountRow struct {
 	Login       string
 	DisplayName string
 	Email       string
+	BreakGlass  bool
 }
 
 func (q *Queries) LocalAccount(ctx context.Context, arg LocalAccountParams) (LocalAccountRow, error) {
@@ -39,6 +40,7 @@ func (q *Queries) LocalAccount(ctx context.Context, arg LocalAccountParams) (Loc
 		&i.Login,
 		&i.DisplayName,
 		&i.Email,
+		&i.BreakGlass,
 	)
 	return i, err
 }
@@ -140,8 +142,8 @@ SELECT outcome::text AS outcome,
   coalesce(email, '')::text AS email, coalesce(is_owner, false)::boolean AS is_owner,
   coalesce(expires_at, 'epoch')::timestamptz AS expires_at
 FROM hagane_local_invite($1::uuid, $2::text, $3::text,
-  $4::text, $5::boolean, $6::bytea, $7::interval,
-  $8::timestamptz)
+  $4::text, $5::boolean, $6::boolean, $7::bytea,
+  $8::interval, $9::timestamptz)
 `
 
 type LocalInviteParams struct {
@@ -149,6 +151,7 @@ type LocalInviteParams struct {
 	Login        string
 	DisplayName  string
 	Email        string
+	Owner        bool
 	Reset        bool
 	TokenHash    []byte
 	Ttl          pgtype.Interval
@@ -175,6 +178,7 @@ func (q *Queries) LocalInvite(ctx context.Context, arg LocalInviteParams) (Local
 		arg.Login,
 		arg.DisplayName,
 		arg.Email,
+		arg.Owner,
 		arg.Reset,
 		arg.TokenHash,
 		arg.Ttl,
@@ -266,19 +270,32 @@ func (q *Queries) LocalPasskeys(ctx context.Context, arg LocalPasskeysParams) ([
 }
 
 const localPolicy = `-- name: LocalPolicy :one
-SELECT local_accounts::text AS local_accounts, provider_slug::text AS provider_slug
-FROM hagane_local_policy($1::uuid)
+SELECT local_accounts::text AS local_accounts, provider_slug::text AS provider_slug,
+  break_glass::boolean AS break_glass, owner_accounts::int AS owner_accounts
+FROM hagane_local_policy($1::uuid, $2::timestamptz)
 `
+
+type LocalPolicyParams struct {
+	EnterpriseID uuid.UUID
+	At           time.Time
+}
 
 type LocalPolicyRow struct {
 	LocalAccounts string
 	ProviderSlug  string
+	BreakGlass    bool
+	OwnerAccounts int32
 }
 
-func (q *Queries) LocalPolicy(ctx context.Context, enterpriseID uuid.UUID) (LocalPolicyRow, error) {
-	row := q.db.QueryRow(ctx, localPolicy, enterpriseID)
+func (q *Queries) LocalPolicy(ctx context.Context, arg LocalPolicyParams) (LocalPolicyRow, error) {
+	row := q.db.QueryRow(ctx, localPolicy, arg.EnterpriseID, arg.At)
 	var i LocalPolicyRow
-	err := row.Scan(&i.LocalAccounts, &i.ProviderSlug)
+	err := row.Scan(
+		&i.LocalAccounts,
+		&i.ProviderSlug,
+		&i.BreakGlass,
+		&i.OwnerAccounts,
+	)
 	return i, err
 }
 

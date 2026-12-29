@@ -46,6 +46,10 @@ const (
 	// (wag.md §4): detail issuer, agent_id, workspace, scope, verified, and
 	// the reason and code of a refusal.
 	AuthGrant = "auth.grant"
+	// BreakGlass is a break-glass owner's sign-in with their local account,
+	// beside the enterprise's identity provider (local-accounts.md §4):
+	// detail login, provider, and maintenance when during a window.
+	BreakGlass = "auth.break_glass"
 	// From the API's audit records, once the change commits (slice 3):
 	RepoCreated       = "repo.created"       // a repo made
 	RepoExposed       = "repo.exposed"       // a repo made public (detail.how visibility), or a transfer out begun (transfer)

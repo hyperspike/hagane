@@ -26,6 +26,15 @@ import (
 // InvitationTTL is how long an invitation may be used.
 const InvitationTTL = 7 * 24 * time.Hour
 
+// Break-glass owners (local-accounts.md §4): in an enterprise with an
+// identity provider, at most MaxBreakGlassOwners local accounts are
+// owners, and their sessions last BreakGlassSession at most. 00630 keeps
+// to both; these are for what is said.
+const (
+	MaxBreakGlassOwners = 3
+	BreakGlassSession   = 8 * time.Hour
+)
+
 // NewToken is a fresh invitation token and its hash, what is kept.
 func NewToken() (token string, hash []byte) {
 	b := make([]byte, 32)
@@ -59,6 +68,9 @@ func Refusal(outcome, login string) string {
 		return "The name " + login + " is taken by a user, bot, agent or org."
 	case "unknown":
 		return "The enterprise has no local account " + login + "."
+	case "owner_cap":
+		return fmt.Sprintf("The enterprise has an identity provider, so its owners' local accounts are break-glass, and it has %d "+
+			"already (open invitations counted), the most it may have.", MaxBreakGlassOwners)
 	}
 	return ""
 }

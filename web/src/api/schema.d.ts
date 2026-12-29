@@ -4992,10 +4992,16 @@ export interface paths {
          *     one-time invitation, valid 7 days, for a new account named `login`:
          *     the answer's `url` enrols it, and is mailed to `email` when the server
          *     has mail. A newer invitation for the same login replaces an earlier
-         *     one. Never an owner's: the first owner of an install is invited with
+         *     one. With `owner`, enrolling makes them an enterprise owner (only an
+         *     owner may ask for that: 403 otherwise); in an enterprise with an
+         *     identity provider they are a break-glass owner (§4), and at most 3
+         *     local accounts may be owners, open invitations counted (409
+         *     `owner_cap`). The first owner of an install is invited with
          *     `hagane local-account invite --owner`. 409 `taken` when a user, bot,
          *     agent or org has the name, `local_accounts_off` while the enterprise's
          *     local accounts are off, and `owners_only` while they are for owners.
+         *     Two-person with the enterprise's two-person rule on, since an
+         *     invitation makes someone who signs in without the IdP.
          */
         post: operations["inviteLocalAccount"];
         delete?: never;
@@ -25023,7 +25029,9 @@ export interface components {
              *     auth.grant (an outside agent's request for a token by a workload
              *     authorization grant), workflow.changed (a push that committed
              *     adds or changes a workflow file), tag.moved (a push that committed
-             *     sets a tag that existed to another commit).
+             *     sets a tag that existed to another commit), auth.break_glass (an
+             *     owner signed in with their local account beside the enterprise's
+             *     identity provider).
              */
             class: string;
             /** @enum {string} */
@@ -25079,7 +25087,9 @@ export interface components {
              *     for a refusal reason (issuer, aud_tenant, signature, typ, aud,
              *     time, unbound, pending, rejected, binding, jti, replay, resource,
              *     scope, policy,
-             *     store) and code (the OAuth error). Any class,
+             *     store) and code (the OAuth error). auth.break_glass: login,
+             *     provider (the local provider's slug), maintenance (signed in
+             *     during a maintenance window). Any class,
              *     with an ASN database: asn_name, and network_tags (hosting, vpn,
              *     tor).
              */
@@ -25638,7 +25648,7 @@ export interface components {
         /** @description Which signals a rule reads. A signal matches when its class is one of classes, and every condition given holds. */
         SecurityRuleMatch: {
             /** @description At least one for a custom rule; none for a built-in sequence whose first step is a finding. */
-            classes: ("git.access" | "git.refused" | "lfs.download" | "registry.pull" | "archive.download" | "api.refused" | "credential.use" | "repo.created" | "repo.exposed" | "credential.created" | "auth.grant" | "workflow.changed" | "tag.moved")[];
+            classes: ("git.access" | "git.refused" | "lfs.download" | "registry.pull" | "archive.download" | "api.refused" | "credential.use" | "repo.created" | "repo.exposed" | "credential.created" | "auth.grant" | "workflow.changed" | "tag.moved" | "auth.break_glass")[];
             /** @enum {string} */
             outcome?: "allowed" | "refused" | "error";
             /** @description Each detail key's value must be one of these. */
@@ -25980,6 +25990,12 @@ export interface components {
             local_credentials: components["schemas"]["LocalCredentialsMode"];
             /** @description The local provider's slug, where local accounts sign in (/login/{slug}); "" before the first invitation makes it. */
             provider: string;
+            /** @description The enterprise has an identity provider, so its owners' local accounts are break-glass: at most max_owner_accounts of them, each sign-in told to every owner, sessions of 8 hours at most. */
+            break_glass: boolean;
+            /** @description Local accounts that are owners, and open invitations to be one: what counts towards max_owner_accounts. */
+            owner_accounts: number;
+            /** @description How many local accounts may be owners while break_glass: 3. */
+            max_owner_accounts: number;
         };
         UpdateLocalAccountPolicy: {
             local_accounts?: components["schemas"]["LocalAccountsMode"];
@@ -25991,6 +26007,8 @@ export interface components {
             name?: string;
             /** @description Where to mail the invitation, and later their notices; none when empty. */
             email?: string;
+            /** @description Enrolling makes them an enterprise owner: a break-glass owner when the enterprise has an identity provider. Only an owner invites one. */
+            owner?: boolean;
         };
         LocalInvitation: {
             login: string;
@@ -26087,10 +26105,10 @@ export interface components {
                 ends_at: string;
             };
             /**
-             * @description For reason passkey: a passkey of yours was added or removed, an owner reset yours, another admin's request waits on your approval, an owner reset your local account (local_reset), or one of the enterprise's (local_reset_owner); a recovery code of your local account was used to sign in (local_recovery_used), or one of a local account of the enterprise (local_recovery_used_owner); or your local account's password sign-in failed 10 times in a row (local_failures).
+             * @description For reason passkey: a passkey of yours was added or removed, an owner reset yours, another admin's request waits on your approval, an owner reset your local account (local_reset), or one of the enterprise's (local_reset_owner); a recovery code of your local account was used to sign in (local_recovery_used), or one of a local account of the enterprise (local_recovery_used_owner); your local account's password sign-in failed 10 times in a row (local_failures); a break-glass owner signed in with their local account (local_break_glass, actor); or the enterprise's first identity provider was added while local accounts are on for anyone (local_idp_added, actor).
              * @enum {string}
              */
-            passkey_event: "" | "registered" | "removed" | "reset" | "approval" | "local_reset" | "local_reset_owner" | "local_recovery_used" | "local_recovery_used_owner" | "local_failures";
+            passkey_event: "" | "registered" | "removed" | "reset" | "approval" | "local_reset" | "local_reset_owner" | "local_recovery_used" | "local_recovery_used_owner" | "local_failures" | "local_break_glass" | "local_idp_added";
             /** @description Who did it: the owner who reset your passkeys or a local account, or who asks for approval. */
             actor: string;
             /** @description For approval: the request, a uuid. */

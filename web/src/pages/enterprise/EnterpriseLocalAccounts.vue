@@ -2,9 +2,10 @@
 // Enterprise settings › Local accounts (docs/design/local-accounts.md):
 // who may have one and what they sign in with (the policy), inviting
 // someone, and resetting the account of someone who lost their passkeys
-// or authenticator app. Each change asks for your
-// passkey through the passkey dialog; the policy and a reset, with the
-// two-person rule on, another owner's too. An invitation's link is shown
+// or authenticator app. Each change asks for your passkey through the
+// passkey dialog; with the two-person rule on, another owner's too. An
+// owner may invite an owner: beside an identity provider, a break-glass
+// one (at most 3). An invitation's link is shown
 // once: Hagane keeps only its hash.
 import { ref, watch } from "vue";
 import { api } from "@/api/client";
@@ -39,7 +40,7 @@ watch(
   },
   { immediate: true },
 );
-const invite = ref({ login: "", name: "", email: "" });
+const invite = ref({ login: "", name: "", email: "", owner: false });
 const resetLogin = ref("");
 const made = ref<Invitation>();
 const busy = ref(false);
@@ -78,13 +79,13 @@ const sendInvite = () =>
       call(
         api.POST("/enterprises/{enterprise}/local-accounts", {
           params: { path: { enterprise: slug.value } },
-          body: { login: invite.value.login.trim(), name: invite.value.name.trim(), email: invite.value.email.trim() },
+          body: { login: invite.value.login.trim(), name: invite.value.name.trim(), email: invite.value.email.trim(), owner: invite.value.owner },
         }),
       ),
     (inv) => {
       made.value = inv;
-      invite.value = { login: "", name: "", email: "" };
-      return `Invited ${inv.login}.`;
+      invite.value = { login: "", name: "", email: "", owner: false };
+      return inv.owner ? `Invited ${inv.login}, to be an owner.` : `Invited ${inv.login}.`;
     },
   );
 const sendReset = () =>
@@ -142,6 +143,11 @@ const sendReset = () =>
           <span class="small secondary">Owners always sign in with a passkey, which can't be phished.</span>
         </fieldset>
         <p v-if="policy.data.provider" class="small secondary">They sign in at <code>/login/{{ policy.data.provider }}</code>, on the sign-in page.</p>
+        <p v-if="policy.data.break_glass" class="small secondary">
+          The enterprise has an identity provider, so owners' local accounts are break-glass: for when it is down or misconfigured. At most
+          {{ policy.data.max_owner_accounts }} of them ({{ policy.data.owner_accounts }} now, open invitations counted); each sign-in with one is
+          told to every owner, and its session ends within 8 hours.
+        </p>
         <div v-if="can('enterprise.idps.write')">
           <button
             type="submit"
@@ -168,6 +174,10 @@ const sendReset = () =>
         <label class="field">
           <span class="small">Email, to mail the link to (optional)</span>
           <input v-model="invite.email" class="input" type="email" maxlength="254" autocomplete="off" />
+        </label>
+        <label>
+          <input v-model="invite.owner" type="checkbox" />
+          An enterprise owner<template v-if="policy.data?.break_glass">: a break-glass owner, who signs in past the identity provider</template>
         </label>
         <div><button type="submit" class="btn btn-primary" :disabled="busy || !invite.login.trim()">Invite</button></div>
       </form>

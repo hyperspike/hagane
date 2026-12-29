@@ -9,15 +9,21 @@ post:
     one-time invitation, valid 7 days, for a new account named `login`:
     the answer's `url` enrols it, and is mailed to `email` when the server
     has mail. A newer invitation for the same login replaces an earlier
-    one. Never an owner's: the first owner of an install is invited with
+    one. With `owner`, enrolling makes them an enterprise owner (only an
+    owner may ask for that: 403 otherwise); in an enterprise with an
+    identity provider they are a break-glass owner (§4), and at most 3
+    local accounts may be owners, open invitations counted (409
+    `owner_cap`). The first owner of an install is invited with
     `hagane local-account invite --owner`. 409 `taken` when a user, bot,
     agent or org has the name, `local_accounts_off` while the enterprise's
     local accounts are off, and `owners_only` while they are for owners.
+    Two-person with the enterprise's two-person rule on, since an
+    invitation makes someone who signs in without the IdP.
   tags: [local-accounts]
   x-permission: enterprise.idps.write
   x-surface: both
   x-agent: deny
-  x-passkey: required
+  x-passkey: two-person
   x-audit: {event: localaccount.invited}
   requestBody:
     required: true

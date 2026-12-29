@@ -2441,7 +2441,8 @@
                           "credential.created",
                           "auth.grant",
                           "workflow.changed",
-                          "tag.moved"
+                          "tag.moved",
+                          "auth.break_glass"
                         ],
                         "type": "string"
                       },
@@ -2567,7 +2568,8 @@
                           "credential.created",
                           "auth.grant",
                           "workflow.changed",
-                          "tag.moved"
+                          "tag.moved",
+                          "auth.break_glass"
                         ],
                         "type": "string"
                       },
@@ -3732,7 +3734,8 @@
                           "credential.created",
                           "auth.grant",
                           "workflow.changed",
-                          "tag.moved"
+                          "tag.moved",
+                          "auth.break_glass"
                         ],
                         "type": "string"
                       },
@@ -3858,7 +3861,8 @@
                           "credential.created",
                           "auth.grant",
                           "workflow.changed",
-                          "tag.moved"
+                          "tag.moved",
+                          "auth.break_glass"
                         ],
                         "type": "string"
                       },

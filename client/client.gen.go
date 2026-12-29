@@ -4555,7 +4555,9 @@ func (e SecurityFindingState) Valid() bool {
 const (
 	SecurityNoticePasskeyEventApproval               SecurityNoticePasskeyEvent = "approval"
 	SecurityNoticePasskeyEventEmpty                  SecurityNoticePasskeyEvent = ""
+	SecurityNoticePasskeyEventLocalBreakGlass        SecurityNoticePasskeyEvent = "local_break_glass"
 	SecurityNoticePasskeyEventLocalFailures          SecurityNoticePasskeyEvent = "local_failures"
+	SecurityNoticePasskeyEventLocalIdpAdded          SecurityNoticePasskeyEvent = "local_idp_added"
 	SecurityNoticePasskeyEventLocalRecoveryUsed      SecurityNoticePasskeyEvent = "local_recovery_used"
 	SecurityNoticePasskeyEventLocalRecoveryUsedOwner SecurityNoticePasskeyEvent = "local_recovery_used_owner"
 	SecurityNoticePasskeyEventLocalReset             SecurityNoticePasskeyEvent = "local_reset"
@@ -4572,7 +4574,11 @@ func (e SecurityNoticePasskeyEvent) Valid() bool {
 		return true
 	case SecurityNoticePasskeyEventEmpty:
 		return true
+	case SecurityNoticePasskeyEventLocalBreakGlass:
+		return true
 	case SecurityNoticePasskeyEventLocalFailures:
+		return true
+	case SecurityNoticePasskeyEventLocalIdpAdded:
 		return true
 	case SecurityNoticePasskeyEventLocalRecoveryUsed:
 		return true
@@ -4870,6 +4876,7 @@ func (e SecurityRuleLimitBodyResponse) Valid() bool {
 const (
 	MatchAPIRefused        SecurityRuleMatchClasses = "api.refused"
 	MatchArchiveDownload   SecurityRuleMatchClasses = "archive.download"
+	MatchAuthBreakGlass    SecurityRuleMatchClasses = "auth.break_glass"
 	MatchAuthGrant         SecurityRuleMatchClasses = "auth.grant"
 	MatchCredentialCreated SecurityRuleMatchClasses = "credential.created"
 	MatchCredentialUse     SecurityRuleMatchClasses = "credential.use"
@@ -4889,6 +4896,8 @@ func (e SecurityRuleMatchClasses) Valid() bool {
 	case MatchAPIRefused:
 		return true
 	case MatchArchiveDownload:
+		return true
+	case MatchAuthBreakGlass:
 		return true
 	case MatchAuthGrant:
 		return true
@@ -14061,6 +14070,9 @@ type InviteLocalAccount struct {
 
 	// Name Their display name.
 	Name *string `json:"name,omitempty"`
+
+	// Owner Enrolling makes them an enterprise owner: a break-glass owner when the enterprise has an identity provider. Only an owner invites one.
+	Owner *bool `json:"owner,omitempty"`
 }
 
 // Issue defines model for Issue.
@@ -15013,11 +15025,20 @@ type LintWorkflowFile struct {
 
 // LocalAccountPolicy defines model for LocalAccountPolicy.
 type LocalAccountPolicy struct {
+	// BreakGlass The enterprise has an identity provider, so its owners' local accounts are break-glass: at most max_owner_accounts of them, each sign-in told to every owner, sessions of 8 hours at most.
+	BreakGlass bool `json:"break_glass"`
+
 	// LocalAccounts Who may have a local account: anyone the owners invite, enterprise owners only, or nobody.
 	LocalAccounts LocalAccountsMode `json:"local_accounts"`
 
 	// LocalCredentials How local accounts sign in: with a passkey, or a password with a TOTP code (owners always with a passkey); or with passkeys only, when existing passwords stop working at the next sign-in.
 	LocalCredentials LocalCredentialsMode `json:"local_credentials"`
+
+	// MaxOwnerAccounts How many local accounts may be owners while break_glass: 3.
+	MaxOwnerAccounts int `json:"max_owner_accounts"`
+
+	// OwnerAccounts Local accounts that are owners, and open invitations to be one: what counts towards max_owner_accounts.
+	OwnerAccounts int `json:"owner_accounts"`
 
 	// Provider The local provider's slug, where local accounts sign in (/login/{slug}); "" before the first invitation makes it.
 	Provider string `json:"provider"`
@@ -18676,7 +18697,7 @@ type SecurityNotice struct {
 	// PasskeyCheckId For approval: the request, a uuid.
 	PasskeyCheckId *string `json:"passkey_check_id,omitempty"`
 
-	// PasskeyEvent For reason passkey: a passkey of yours was added or removed, an owner reset yours, another admin's request waits on your approval, an owner reset your local account (local_reset), or one of the enterprise's (local_reset_owner); a recovery code of your local account was used to sign in (local_recovery_used), or one of a local account of the enterprise (local_recovery_used_owner); or your local account's password sign-in failed 10 times in a row (local_failures).
+	// PasskeyEvent For reason passkey: a passkey of yours was added or removed, an owner reset yours, another admin's request waits on your approval, an owner reset your local account (local_reset), or one of the enterprise's (local_reset_owner); a recovery code of your local account was used to sign in (local_recovery_used), or one of a local account of the enterprise (local_recovery_used_owner); your local account's password sign-in failed 10 times in a row (local_failures); a break-glass owner signed in with their local account (local_break_glass, actor); or the enterprise's first identity provider was added while local accounts are on for anyone (local_idp_added, actor).
 	PasskeyEvent SecurityNoticePasskeyEvent `json:"passkey_event"`
 	Read         bool                       `json:"read"`
 
@@ -18686,7 +18707,7 @@ type SecurityNotice struct {
 	Severity string               `json:"severity"`
 }
 
-// SecurityNoticePasskeyEvent For reason passkey: a passkey of yours was added or removed, an owner reset yours, another admin's request waits on your approval, an owner reset your local account (local_reset), or one of the enterprise's (local_reset_owner); a recovery code of your local account was used to sign in (local_recovery_used), or one of a local account of the enterprise (local_recovery_used_owner); or your local account's password sign-in failed 10 times in a row (local_failures).
+// SecurityNoticePasskeyEvent For reason passkey: a passkey of yours was added or removed, an owner reset yours, another admin's request waits on your approval, an owner reset your local account (local_reset), or one of the enterprise's (local_reset_owner); a recovery code of your local account was used to sign in (local_recovery_used), or one of a local account of the enterprise (local_recovery_used_owner); your local account's password sign-in failed 10 times in a row (local_failures); a break-glass owner signed in with their local account (local_break_glass, actor); or the enterprise's first identity provider was added while local accounts are on for anyone (local_idp_added, actor).
 type SecurityNoticePasskeyEvent string
 
 // SecurityNoticeReason Why you were told: you own the scope, it's about you, about your agent, an appeal to you, an admin saw Hagane as you, or your passkeys (or a request waiting on your passkey).
@@ -19269,7 +19290,9 @@ type Signal struct {
 	// auth.grant (an outside agent's request for a token by a workload
 	// authorization grant), workflow.changed (a push that committed
 	// adds or changes a workflow file), tag.moved (a push that committed
-	// sets a tag that existed to another commit).
+	// sets a tag that existed to another commit), auth.break_glass (an
+	// owner signed in with their local account beside the enterprise's
+	// identity provider).
 	Class string `json:"class"`
 
 	// Country ISO 3166-1 alpha-2, when the enterprise keeps countries (signals geo country or city).
@@ -19300,7 +19323,9 @@ type Signal struct {
 	// for a refusal reason (issuer, aud_tenant, signature, typ, aud,
 	// time, unbound, pending, rejected, binding, jti, replay, resource,
 	// scope, policy,
-	// store) and code (the OAuth error). Any class,
+	// store) and code (the OAuth error). auth.break_glass: login,
+	// provider (the local provider's slug), maintenance (signed in
+	// during a maintenance window). Any class,
 	// with an ASN database: asn_name, and network_tags (hosting, vpn,
 	// tor).
 	Detail map[string]any `json:"detail"`
@@ -27228,10 +27253,16 @@ type ClientInterface interface {
 	// one-time invitation, valid 7 days, for a new account named `login`:
 	// the answer's `url` enrols it, and is mailed to `email` when the server
 	// has mail. A newer invitation for the same login replaces an earlier
-	// one. Never an owner's: the first owner of an install is invited with
+	// one. With `owner`, enrolling makes them an enterprise owner (only an
+	// owner may ask for that: 403 otherwise); in an enterprise with an
+	// identity provider they are a break-glass owner (§4), and at most 3
+	// local accounts may be owners, open invitations counted (409
+	// `owner_cap`). The first owner of an install is invited with
 	// `hagane local-account invite --owner`. 409 `taken` when a user, bot,
 	// agent or org has the name, `local_accounts_off` while the enterprise's
 	// local accounts are off, and `owners_only` while they are for owners.
+	// Two-person with the enterprise's two-person rule on, since an
+	// invitation makes someone who signs in without the IdP.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -27245,10 +27276,16 @@ type ClientInterface interface {
 	// one-time invitation, valid 7 days, for a new account named `login`:
 	// the answer's `url` enrols it, and is mailed to `email` when the server
 	// has mail. A newer invitation for the same login replaces an earlier
-	// one. Never an owner's: the first owner of an install is invited with
+	// one. With `owner`, enrolling makes them an enterprise owner (only an
+	// owner may ask for that: 403 otherwise); in an enterprise with an
+	// identity provider they are a break-glass owner (§4), and at most 3
+	// local accounts may be owners, open invitations counted (409
+	// `owner_cap`). The first owner of an install is invited with
 	// `hagane local-account invite --owner`. 409 `taken` when a user, bot,
 	// agent or org has the name, `local_accounts_off` while the enterprise's
 	// local accounts are off, and `owners_only` while they are for owners.
+	// Two-person with the enterprise's two-person rule on, since an
+	// invitation makes someone who signs in without the IdP.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -39836,10 +39873,16 @@ func (c *Client) UpdateLocalAccountPolicy(ctx context.Context, enterprise Enterp
 // one-time invitation, valid 7 days, for a new account named `login`:
 // the answer's `url` enrols it, and is mailed to `email` when the server
 // has mail. A newer invitation for the same login replaces an earlier
-// one. Never an owner's: the first owner of an install is invited with
+// one. With `owner`, enrolling makes them an enterprise owner (only an
+// owner may ask for that: 403 otherwise); in an enterprise with an
+// identity provider they are a break-glass owner (§4), and at most 3
+// local accounts may be owners, open invitations counted (409
+// `owner_cap`). The first owner of an install is invited with
 // `hagane local-account invite --owner`. 409 `taken` when a user, bot,
 // agent or org has the name, `local_accounts_off` while the enterprise's
 // local accounts are off, and `owners_only` while they are for owners.
+// Two-person with the enterprise's two-person rule on, since an
+// invitation makes someone who signs in without the IdP.
 //
 // Takes any type of body and a specified content type.
 //
@@ -39863,10 +39906,16 @@ func (c *Client) InviteLocalAccountWithBody(ctx context.Context, enterprise Ente
 // one-time invitation, valid 7 days, for a new account named `login`:
 // the answer's `url` enrols it, and is mailed to `email` when the server
 // has mail. A newer invitation for the same login replaces an earlier
-// one. Never an owner's: the first owner of an install is invited with
+// one. With `owner`, enrolling makes them an enterprise owner (only an
+// owner may ask for that: 403 otherwise); in an enterprise with an
+// identity provider they are a break-glass owner (§4), and at most 3
+// local accounts may be owners, open invitations counted (409
+// `owner_cap`). The first owner of an install is invited with
 // `hagane local-account invite --owner`. 409 `taken` when a user, bot,
 // agent or org has the name, `local_accounts_off` while the enterprise's
 // local accounts are off, and `owners_only` while they are for owners.
+// Two-person with the enterprise's two-person rule on, since an
+// invitation makes someone who signs in without the IdP.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -113542,10 +113591,16 @@ type ClientWithResponsesInterface interface {
 	// one-time invitation, valid 7 days, for a new account named `login`:
 	// the answer's `url` enrols it, and is mailed to `email` when the server
 	// has mail. A newer invitation for the same login replaces an earlier
-	// one. Never an owner's: the first owner of an install is invited with
+	// one. With `owner`, enrolling makes them an enterprise owner (only an
+	// owner may ask for that: 403 otherwise); in an enterprise with an
+	// identity provider they are a break-glass owner (§4), and at most 3
+	// local accounts may be owners, open invitations counted (409
+	// `owner_cap`). The first owner of an install is invited with
 	// `hagane local-account invite --owner`. 409 `taken` when a user, bot,
 	// agent or org has the name, `local_accounts_off` while the enterprise's
 	// local accounts are off, and `owners_only` while they are for owners.
+	// Two-person with the enterprise's two-person rule on, since an
+	// invitation makes someone who signs in without the IdP.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -113559,10 +113614,16 @@ type ClientWithResponsesInterface interface {
 	// one-time invitation, valid 7 days, for a new account named `login`:
 	// the answer's `url` enrols it, and is mailed to `email` when the server
 	// has mail. A newer invitation for the same login replaces an earlier
-	// one. Never an owner's: the first owner of an install is invited with
+	// one. With `owner`, enrolling makes them an enterprise owner (only an
+	// owner may ask for that: 403 otherwise); in an enterprise with an
+	// identity provider they are a break-glass owner (§4), and at most 3
+	// local accounts may be owners, open invitations counted (409
+	// `owner_cap`). The first owner of an install is invited with
 	// `hagane local-account invite --owner`. 409 `taken` when a user, bot,
 	// agent or org has the name, `local_accounts_off` while the enterprise's
 	// local accounts are off, and `owners_only` while they are for owners.
+	// Two-person with the enterprise's two-person rule on, since an
+	// invitation makes someone who signs in without the IdP.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -182025,10 +182086,16 @@ func (c *ClientWithResponses) UpdateLocalAccountPolicyWithResponse(ctx context.C
 // one-time invitation, valid 7 days, for a new account named `login`:
 // the answer's `url` enrols it, and is mailed to `email` when the server
 // has mail. A newer invitation for the same login replaces an earlier
-// one. Never an owner's: the first owner of an install is invited with
+// one. With `owner`, enrolling makes them an enterprise owner (only an
+// owner may ask for that: 403 otherwise); in an enterprise with an
+// identity provider they are a break-glass owner (§4), and at most 3
+// local accounts may be owners, open invitations counted (409
+// `owner_cap`). The first owner of an install is invited with
 // `hagane local-account invite --owner`. 409 `taken` when a user, bot,
 // agent or org has the name, `local_accounts_off` while the enterprise's
 // local accounts are off, and `owners_only` while they are for owners.
+// Two-person with the enterprise's two-person rule on, since an
+// invitation makes someone who signs in without the IdP.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -182048,10 +182115,16 @@ func (c *ClientWithResponses) InviteLocalAccountWithBodyWithResponse(ctx context
 // one-time invitation, valid 7 days, for a new account named `login`:
 // the answer's `url` enrols it, and is mailed to `email` when the server
 // has mail. A newer invitation for the same login replaces an earlier
-// one. Never an owner's: the first owner of an install is invited with
+// one. With `owner`, enrolling makes them an enterprise owner (only an
+// owner may ask for that: 403 otherwise); in an enterprise with an
+// identity provider they are a break-glass owner (§4), and at most 3
+// local accounts may be owners, open invitations counted (409
+// `owner_cap`). The first owner of an install is invited with
 // `hagane local-account invite --owner`. 409 `taken` when a user, bot,
 // agent or org has the name, `local_accounts_off` while the enterprise's
 // local accounts are off, and `owners_only` while they are for owners.
+// Two-person with the enterprise's two-person rule on, since an
+// invitation makes someone who signs in without the IdP.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

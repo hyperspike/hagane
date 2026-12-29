@@ -1283,7 +1283,8 @@ func serve(ctx context.Context, args []string) error {
 			if err := srv.UserInGitdb(ctx, id, "login"); err != nil {
 				slog.WarnContext(ctx, "login: the person's gitdb account", "principal", id, "err", err)
 			}
-		}}).Register(mux)
+		},
+		Signal: srv.RecordSignal}).Register(mux)
 	so := scim.Options{BaseURL: base, Issuer: base, Refusing: func() (string, time.Duration, bool) {
 		st := maint.State()
 		return st.Message(), st.RetryAfter(time.Now()), !st.Writable() && !st.KeepDatabase

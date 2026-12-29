@@ -94,6 +94,10 @@ func (s *Server) enrich(ctx context.Context, g *signals.Signal) {
 	}
 }
 
+// RecordSignal is recordSignal, for what records signals outside the API
+// (internal/login's break-glass sign-ins).
+func (s *Server) RecordSignal(ctx context.Context, g signals.Signal) { s.recordSignal(ctx, g) }
+
 // recordSignal enriches g and queues it.
 func (s *Server) recordSignal(ctx context.Context, g signals.Signal) {
 	if s.signals == nil || g.EnterpriseID == uuid.Nil {

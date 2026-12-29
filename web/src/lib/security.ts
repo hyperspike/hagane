@@ -204,6 +204,8 @@ export function describeSignal(g: Signal): string {
       return `Made ${repo} public`;
     case "credential.created":
       return "Made a credential";
+    case "auth.break_glass":
+      return `Signed in with the break-glass local account ${String(g.detail.login ?? "")}`.trimEnd();
     case "auth.grant": {
       // An outside agent's token request (wag.md §4).
       const agent = String(g.detail.agent_id ?? "") || "an outside agent";
@@ -222,6 +224,7 @@ export function signalIcon(g: Signal): IconName {
   if (g.outcome === "refused") return "stop";
   if (g.class === "credential.use") return "globe";
   if (g.class === "auth.grant") return "cpu";
+  if (g.class === "auth.break_glass") return "key";
   if (g.class.startsWith("git.")) return "git-branch";
   if (g.class === "credential.created") return "key";
   if (g.class.startsWith("repo.")) return "repo";

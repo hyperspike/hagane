@@ -1,6 +1,6 @@
 # Local accounts (design, 2026-12-29)
 
-Status: LA1 built (00628, 2026-12-29); LA2 built (00629, 2026-12-29); LA3–LA5 not started. Roadmap, Enterprise and identity: "Local accounts with
+Status: LA1 built (00628, 2026-12-29); LA2 built (00629, 2026-12-29); LA3 built (00630, 2026-12-29); LA4 and LA5 not started. Roadmap, Enterprise and identity: "Local accounts with
 passkeys, for installs without an IdP". Dan, 2026-12-29: local accounts are
 for **installs without an IdP** and for **break-glass owners**, and sign in
 with **a passkey, or a password with TOTP**; owners always with a
@@ -84,8 +84,9 @@ password by another name.
   password and TOTP (as the enterprise allows), and gets recovery codes.
   It is made by:
   - an enterprise owner, `POST /enterprises/{e}/local-accounts`
-    (`{login, name, email}`), which answers with the link and mails it
-    when mail is set up; marked `x-passkey: required`;
+    (`{login, name, email, owner}`), which answers with the link and
+    mails it when mail is set up; marked `x-passkey: two-person` (LA3,
+    since `owner` makes a break-glass owner);
   - the CLI, for the first owner of an install with nobody in it:
     `hagane local-account invite <enterprise> <login> [--owner] [--out FILE]`.
     `--owner` makes the account an enterprise owner once enrolled.
@@ -341,6 +342,76 @@ from, or settles, what is above:
   the enterprise takes passwords).
 - **Not in LA2:** a notice when a password changes, and ending other
   sessions when it does; the CLI (`hags`) has no commands for these.
+
+## LA3 as built (2026-12-29)
+
+Break-glass owners, in migration 00630. Where it settles what is above:
+
+- **What break-glass is:** a local account that is an enterprise owner,
+  in an enterprise that has an identity provider not of kind `local`
+  (disabled or not), whatever `local_accounts` says. Without an IdP there
+  is nothing to break past, so an install's local owners are just owners:
+  no cap, no notices, 12-hour sessions as before.
+- **At most 3** (`localaccount.MaxBreakGlassOwners`), counting the
+  enterprise's local accounts that are owners and its open, unexpired
+  invitations to be one (a login's own open invitation aside, since a new
+  one replaces it). Refused with `owner_cap` when an invitation is made
+  (API 409 `owner_cap`, the CLI's error), when one is used (an invitation
+  made before the IdP was added; the enrolment page says why), and by a
+  trigger on `enterprise_members` when a local account is made an owner
+  some other way (`hagane enterprise owner`, raising `local_owner_cap`).
+  Accounts over the cap when the IdP arrives stay; nobody new joins them.
+  The invitation locks the enterprise row, so two can't take the last
+  place.
+- **The API invites owners:** `inviteLocalAccount` takes `owner`; only an
+  enterprise owner may set it (`hagane_local_invite` checks
+  `hagane_local_owner`, so a custom role with `enterprise.idps.write`
+  doesn't make owners; 403 otherwise). The operation is now
+  `x-passkey: two-person` (was `required`): x-passkey is per operation, and
+  a handler can't raise a check the gate already took, so every
+  invitation needs a second owner when the enterprise's two-person rule
+  is on, and only a passkey otherwise. `resetLocalAccount` never sets
+  `owner`: a reset keeps what the account is.
+- **Told, every time:** a trigger on `credentials` (sessions only) tells
+  every owner of the enterprise, the account itself among them, with a
+  security notice `local_break_glass` (mailed; `actor_login` and
+  `subject_login` are the account's login) as a break-glass session is
+  written. During a maintenance window the session is in Valkey, so they
+  are told when the window's flush writes it (once, however often it is
+  flushed). The audit's `auth.login` carries `break_glass: true`.
+- **The signal** is `auth.break_glass` (detail `login`, `provider`, and
+  `maintenance` during a window), raised by `internal/login` through
+  `Options.Signal` (`server.RecordSignal`, so it is enriched with the
+  network like any other) once the session exists. Custom rules may match
+  it (`detect.Classes`, the rule spec's enum). There is no built-in rule
+  for it, since every owner is told anyway, and it isn't an audit stream
+  class yet (that needs its OCSF mapping).
+- **8 hours** (`localaccount.BreakGlassSession`): the same trigger keeps
+  `expires_at` at most `created_at + 8 hours` on insert and on any update
+  of either, so nothing extends one; a window session is made with the
+  same cap. Adding the IdP caps the local owners' sessions already open.
+  The idle timeout is the provider's, as before.
+- **Single sign-on:** `hagane_sso_satisfied` (00245's) takes a
+  break-glass owner's session, or window session, as meeting an org's
+  required IdP. Only sessions: a break-glass owner's tokens have no
+  identity at the IdP, so they don't, nor does git (gitdb unchanged).
+- **The first IdP** (an `identity_providers` trigger, kinds other than
+  `local`): with local accounts `on` and nobody holding one or invited to
+  one, the setting becomes `owners`, the default with an IdP, and nobody
+  is told; with `on` and some, it stays, and every owner gets
+  `local_idp_added` (`subject_login` is the IdP's slug; `actor_login` who
+  added it, or `hagane` for the CLI) asking them to choose. `owners` and
+  `off` stay as they are; a second IdP does nothing.
+- **`owners`** now also revokes open invitations for people who wouldn't
+  be owners (they could no longer be used).
+- **The policy** (`getLocalAccountPolicy`) says `break_glass`,
+  `owner_accounts` and `max_owner_accounts`; the settings page shows them
+  and has an owner checkbox for invitations.
+- **Not in LA3:** a UI for security notices of `reason: passkey` (they
+  are mailed, and in the notices API, as LA1's are); a built-in detection
+  rule and an audit stream class for `auth.break_glass`; the step-up of
+  a break-glass session is LA1's (a fresh passkey) and isn't capped
+  further.
 
 ## Decided (Dan, 2026-12-29)
 

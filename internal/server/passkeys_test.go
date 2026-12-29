@@ -759,7 +759,7 @@ func TestPasskeyGatedOperations(t *testing.T) {
 		"setEnterpriseStorage": "required", "setOrgStorageQuota": "required", "deleteOrgStorageQuota": "required",
 
 		// Local accounts (docs/design/local-accounts.md).
-		"inviteLocalAccount": "required", "resetLocalAccount": "two-person", "updateLocalAccountPolicy": "two-person",
+		"inviteLocalAccount": "two-person", "resetLocalAccount": "two-person", "updateLocalAccountPolicy": "two-person",
 		"setLocalPassword": "required", "confirmLocalTotp": "required", "createLocalRecoveryCodes": "required", "deleteLocalPassword": "required",
 	}
 	got := map[string]string{}

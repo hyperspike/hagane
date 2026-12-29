@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -19,6 +20,7 @@ import (
 	"github.com/hyperspike/hagane/internal/licence"
 	"github.com/hyperspike/hagane/internal/localaccount"
 	"github.com/hyperspike/hagane/internal/passkey"
+	"github.com/hyperspike/hagane/internal/signals"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -237,10 +239,13 @@ type localSignInRequest struct {
 	Credential json.RawMessage `json:"credential"`
 }
 
-// localAccount is who a local sign-in is, as hagane_local_account says.
+// localAccount is who a local sign-in is, as hagane_local_account says:
+// breakGlass, an owner of an enterprise that has an identity provider
+// (local-accounts.md §4).
 type localAccount struct {
 	principal                  uuid.UUID
 	outcome, login, name, mail string
+	breakGlass                 bool
 }
 
 // localSignIn finishes a passkey sign-in (or step-up) begun with
@@ -300,13 +305,30 @@ func (h *Handler) localSignedIn(w http.ResponseWriter, r *http.Request, ev *even
 		return false
 	}
 	p := profile{subject: acct.principal.String(), login: acct.login, name: acct.name, email: acct.mail,
-		amr: amr, acr: acr, authTime: h.now()}
+		amr: amr, acr: acr, authTime: h.now(), breakGlass: acct.breakGlass}
 	ev.amr, ev.acr = amr, acr
 	if st.StepUpCredential != uuid.Nil {
 		h.finishStepUp(w, r, ev, idp, st, p, http.StatusSeeOther)
 		return false
 	}
 	return h.finish(w, r, ev, idp, st.ReturnTo, p, redirect)
+}
+
+// breakGlassSignal raises auth.break_glass for a break-glass owner's
+// sign-in (local-accounts.md §4), once it has its session: every owner is
+// told of it too, by the database (00630), as the session is kept.
+func (h *Handler) breakGlassSignal(r *http.Request, ev *event, enterprise, principal, credential uuid.UUID, maintenance bool) {
+	slog.InfoContext(r.Context(), "login: a break-glass owner signed in", "login", ev.login, "idp", ev.idp)
+	if h.opt.Signal == nil || enterprise == uuid.Nil {
+		return
+	}
+	g := signals.Signal{At: h.now(), EnterpriseID: enterprise, Class: signals.BreakGlass, PrincipalID: &principal,
+		PrincipalKind: "user", CredentialID: &credential, SourceIP: sourceIP(r), UserAgent: r.UserAgent(),
+		Outcome: signals.Allowed, Detail: map[string]any{"login": ev.login, "provider": ev.idp}}
+	if maintenance {
+		g.Detail["maintenance"] = true
+	}
+	h.opt.Signal(r.Context(), g)
 }
 
 // localUser is an account as go-webauthn sees it, with its passkeys.
@@ -348,7 +370,8 @@ func (h *Handler) verifyLocalPasskey(ctx context.Context, idp db.IdentityProvide
 		if a.Outcome == "unknown" {
 			return nil, errNotLocal
 		}
-		acct = localAccount{principal: pid, outcome: a.Outcome, login: a.Login, name: a.DisplayName, mail: a.Email}
+		acct = localAccount{principal: pid, outcome: a.Outcome, login: a.Login, name: a.DisplayName, mail: a.Email,
+			breakGlass: a.BreakGlass}
 		keys, err := h.q.LocalPasskeys(ctx, db.LocalPasskeysParams{ProviderID: idp.ID, PrincipalID: pid})
 		if err != nil {
 			return nil, err
@@ -428,6 +451,9 @@ func invitationRefused(outcome string) string {
 		return "That account was deleted. Ask an owner for a new invitation."
 	case "passkey_only":
 		return "This account signs in with a passkey only: an owner's does, and so does every account where the enterprise takes passkeys only."
+	case "owner_cap":
+		return fmt.Sprintf("The enterprise has %d break-glass owners already, the most it may have, so this invitation can't be used. "+
+			"Ask an owner to remove one first.", localaccount.MaxBreakGlassOwners)
 	}
 	return "This isn't an invitation to this Hagane. Check the link."
 }
@@ -591,7 +617,8 @@ func (h *Handler) localEnrol(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	acct := localAccount{principal: res.PrincipalID, outcome: a.Outcome, login: a.Login, name: a.DisplayName, mail: a.Email}
+	acct := localAccount{principal: res.PrincipalID, outcome: a.Outcome, login: a.Login, name: a.DisplayName, mail: a.Email,
+		breakGlass: a.BreakGlass}
 	h.localSignedIn(w, r, &ev, idp, db.LoginTakeRow{ProviderID: st.ProviderID, ReturnTo: "/", ExpiresAt: st.ExpiresAt},
 		acct, localAMR(c.Flags.BackupEligible), localACR, http.StatusSeeOther)
 }

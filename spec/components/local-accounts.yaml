@@ -10,11 +10,14 @@ LocalCredentialsMode:
   description: 'How local accounts sign in: with a passkey, or a password with a TOTP code (owners always with a passkey); or with passkeys only, when existing passwords stop working at the next sign-in.'
 LocalAccountPolicy:
   type: object
-  required: [local_accounts, local_credentials, provider]
+  required: [local_accounts, local_credentials, provider, break_glass, owner_accounts, max_owner_accounts]
   properties:
     local_accounts: {$ref: '#/LocalAccountsMode'}
     local_credentials: {$ref: '#/LocalCredentialsMode'}
     provider: {type: string, description: 'The local provider''s slug, where local accounts sign in (/login/{slug}); "" before the first invitation makes it.'}
+    break_glass: {type: boolean, description: 'The enterprise has an identity provider, so its owners'' local accounts are break-glass: at most max_owner_accounts of them, each sign-in told to every owner, sessions of 8 hours at most.'}
+    owner_accounts: {type: integer, description: 'Local accounts that are owners, and open invitations to be one: what counts towards max_owner_accounts.'}
+    max_owner_accounts: {type: integer, description: 'How many local accounts may be owners while break_glass: 3.'}
 UpdateLocalAccountPolicy:
   type: object
   minProperties: 1
@@ -28,6 +31,7 @@ InviteLocalAccount:
     login: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'}
     name: {type: string, maxLength: 200, description: 'Their display name.'}
     email: {type: string, maxLength: 254, description: 'Where to mail the invitation, and later their notices; none when empty.'}
+    owner: {type: boolean, description: 'Enrolling makes them an enterprise owner: a break-glass owner when the enterprise has an identity provider. Only an owner invites one.'}
 LocalInvitation:
   type: object
   required: [login, owner, reset, url, expires_at, mailed]

@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/hyperspike/hagane/internal/localaccount"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 	"github.com/hyperspike/hagane/internal/window"
@@ -115,8 +116,12 @@ func (h *Handler) finishWindow(w http.ResponseWriter, r *http.Request, ev *event
 	}
 	now := h.now()
 	secret := random()
+	ttl := interval(res.SessionTtl)
+	if p.breakGlass {
+		ttl = min(ttl, localaccount.BreakGlassSession)
+	}
 	s := window.Session{ID: uuid.New(), PrincipalID: res.PrincipalID, ProviderID: idp.ID, SecretHash: hash(secret),
-		CreatedAt: now, ExpiresAt: now.Add(interval(res.SessionTtl)), IdleTimeout: interval(res.IdleTimeout),
+		CreatedAt: now, ExpiresAt: now.Add(ttl), IdleTimeout: interval(res.IdleTimeout),
 		LastUsedAt: now, AMR: nonNil(p.amr), ACR: p.acr, SourceIP: sourceIP(r),
 		UserAgent: strings.ToValidUTF8(r.UserAgent(), ""), SAMLNameID: p.samlNameID, SAMLSessionIndex: p.samlSessionIndex}
 	if err := h.opt.Window.PutSession(r.Context(), s); err != nil {
@@ -124,9 +129,16 @@ func (h *Handler) finishWindow(w http.ResponseWriter, r *http.Request, ev *event
 		return
 	}
 	ev.login, ev.credential = res.PrincipalLogin, s.ID
-	if err := ev.record("auth.login", map[string]any{"outcome": res.Outcome, "maintenance": true}); err != nil {
+	detail := map[string]any{"outcome": res.Outcome, "maintenance": true}
+	if p.breakGlass {
+		detail["break_glass"] = true
+	}
+	if err := ev.record("auth.login", detail); err != nil {
 		h.windowDown(w, err)
 		return
+	}
+	if p.breakGlass {
+		h.breakGlassSignal(r, ev, res.EnterpriseID, res.PrincipalID, s.ID, true)
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: secret, Path: "/", Secure: true, HttpOnly: true,
 		SameSite: http.SameSiteLaxMode})

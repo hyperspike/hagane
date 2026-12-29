@@ -10,8 +10,8 @@ SELECT outcome::text AS outcome,
   coalesce(email, '')::text AS email, coalesce(is_owner, false)::boolean AS is_owner,
   coalesce(expires_at, 'epoch')::timestamptz AS expires_at
 FROM hagane_local_invite(sqlc.arg(enterprise_id)::uuid, sqlc.arg(login)::text, sqlc.arg(display_name)::text,
-  sqlc.arg(email)::text, sqlc.arg(reset)::boolean, sqlc.arg(token_hash)::bytea, sqlc.arg(ttl)::interval,
-  sqlc.arg(at)::timestamptz);
+  sqlc.arg(email)::text, sqlc.arg(owner)::boolean, sqlc.arg(reset)::boolean, sqlc.arg(token_hash)::bytea,
+  sqlc.arg(ttl)::interval, sqlc.arg(at)::timestamptz);
 
 -- name: LocalInvitation :one
 SELECT outcome::text AS outcome,
@@ -31,7 +31,7 @@ FROM hagane_local_enrol(sqlc.arg(token_hash)::bytea, sqlc.arg(provider_id)::uuid
 
 -- name: LocalAccount :one
 SELECT outcome::text AS outcome, coalesce(login, '')::text AS login, coalesce(display_name, '')::text AS display_name,
-  coalesce(email, '')::text AS email
+  coalesce(email, '')::text AS email, coalesce(break_glass, false)::boolean AS break_glass
 FROM hagane_local_account(sqlc.arg(provider_id)::uuid, sqlc.arg(principal_id)::uuid);
 
 -- name: LocalPasskeys :many
@@ -46,8 +46,9 @@ SELECT hagane_local_passkey_used(sqlc.arg(provider_id)::uuid, sqlc.arg(principal
 SELECT hagane_local_me()::boolean AS local;
 
 -- name: LocalPolicy :one
-SELECT local_accounts::text AS local_accounts, provider_slug::text AS provider_slug
-FROM hagane_local_policy(sqlc.arg(enterprise_id)::uuid);
+SELECT local_accounts::text AS local_accounts, provider_slug::text AS provider_slug,
+  break_glass::boolean AS break_glass, owner_accounts::int AS owner_accounts
+FROM hagane_local_policy(sqlc.arg(enterprise_id)::uuid, sqlc.arg(at)::timestamptz);
 
 -- name: SetLocalPolicy :one
 SELECT hagane_local_set_policy(sqlc.arg(enterprise_id)::uuid, sqlc.arg(mode)::text, sqlc.arg(at)::timestamptz)::text AS was;
