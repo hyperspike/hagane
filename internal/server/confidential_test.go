@@ -489,6 +489,8 @@ var checkedFunctions = map[string]string{
 	"hagane_export_review_comments": "a worker's: the org export, for org.export",
 	"hagane_export_files":           "a worker's: the org export, for org.export",
 	"hagane_export_evidence":        "a worker's: the org export, for org.export; issue numbers of the org's own repos",
+	"hagane_evidence_sign_claim":    "a worker's: signs a version with its issue's number and kind; the bundle is read through the version's row security",
+	"hagane_evidence_signed":        "a worker's: audits a signing with numbers only, never a confidential issue's title or the evidence's name",
 	"hagane_export_agent_tasks":     "a worker's: the org export, for org.export; issue numbers of the org's own repos",
 	"hagane_export_conversations":   "a worker's: the org export, for org.export; issue numbers of the org's own repos",
 	"hagane_export_project_items":   "a worker's: the org export, for org.export; only issues in the org's own repos",
