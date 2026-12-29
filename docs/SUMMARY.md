@@ -44,6 +44,7 @@
 - [Security advisories](design/security-advisories.md)
 - [Security overview](design/security-overview.md)
 - [Licence compliance](design/licence-compliance.md)
+- [Compliance frameworks](design/compliance-frameworks.md)
 - [Tools made for Gitea](design/tool-compat.md)
 - [Token policy and rate limits](design/token-policy.md)
 - [Agent tasks](design/agent-tasks.md)
