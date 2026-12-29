@@ -19,8 +19,14 @@
 -- +goose StatementBegin
 CREATE FUNCTION hagane_issue_kind_perms(kind text, level text) RETURNS text[]
 LANGUAGE sql IMMUTABLE AS $$
-  SELECT CASE WHEN kind = 'pull' THEN ARRAY['repo.issues.' || level, 'repo.pulls.' || level]
-    ELSE ARRAY['repo.issues.' || level] END
+  SELECT CASE WHEN kind = 'pull' THEN CASE level
+      WHEN 'read' THEN '{repo.issues.read,repo.pulls.read}'::text[]
+      WHEN 'create' THEN '{repo.issues.create,repo.pulls.create}'::text[]
+      WHEN 'triage' THEN '{repo.issues.triage,repo.pulls.triage}'::text[] END
+    ELSE CASE level
+      WHEN 'read' THEN '{repo.issues.read}'::text[]
+      WHEN 'create' THEN '{repo.issues.create}'::text[]
+      WHEN 'triage' THEN '{repo.issues.triage}'::text[] END END
 $$;
 -- +goose StatementEnd
 
@@ -47,15 +53,15 @@ LANGUAGE sql IMMUTABLE AS $$
 $$;
 -- +goose StatementEnd
 
--- 00156's: $13 is now the repos whose pull requests the request reads (an
+-- 00193's: $13 is now the repos whose pull requests the request reads (an
 -- issue or a pull request permission), $14 those whose issues it reads.
 -- +goose StatementBegin
-CREATE OR REPLACE FUNCTION hagane_search_issues(text_ text, kind_ text, state_ text, merged_ boolean, draft_ boolean,
-  repos_ text[], orgs_ text[], author_ uuid, assignee_ uuid, labels_ text[], sort_ text, descending_ boolean,
-  off_ integer, lim_ integer, only_ uuid[], confidential_ boolean, parent_ uuid, has_sub_ boolean, blocked_ boolean,
-  blocking_ boolean, types_ text[], fields_ jsonb, project_ uuid)
-RETURNS TABLE (id uuid, score float8, total integer)
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+CREATE OR REPLACE FUNCTION public.hagane_search_issues(text_ text, kind_ text, state_ text, merged_ boolean, draft_ boolean, repos_ text[], orgs_ text[], author_ uuid, assignee_ uuid, labels_ text[], sort_ text, descending_ boolean, off_ integer, lim_ integer, only_ uuid[], confidential_ boolean, parent_ uuid, has_sub_ boolean, blocked_ boolean, blocking_ boolean, types_ text[], fields_ jsonb, project_ uuid)
+ RETURNS TABLE(id uuid, score double precision, total integer)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
 DECLARE
   ids uuid[];
   issue_ids uuid[];
@@ -84,7 +90,7 @@ BEGIN
       AND hagane_issue_search(i.title, i.body) @@ websearch_to_tsquery('simple', $1)
     UNION
     SELECT c.issue_id FROM issue_comments c
-    WHERE $1 <> '' AND c.deleted_at IS NULL AND c.repo_id = ANY($13)
+    WHERE $1 <> '' AND c.deleted_at IS NULL AND NOT c.confidential AND c.repo_id = ANY($13)
       AND hagane_comment_search(c.body) @@ websearch_to_tsquery('simple', $1)
   ),
   hits AS (
@@ -132,7 +138,8 @@ BEGIN
   $q$ USING text_, kind_, state_, merged_, draft_, author_, assignee_, labels_, sort_, descending_, off_, lim_, ids, issue_ids, only_,
     confidential_, parent_, coalesce(has_sub_, false), coalesce(blocked_, false), coalesce(blocking_, false),
     coalesce(types_, '{}'), fields_, project_;
-END $$;
+END $function$
+;
 -- +goose StatementEnd
 
 -- 00140's, by kind.
@@ -163,27 +170,30 @@ GRANT EXECUTE ON FUNCTION hagane_issue_assignee_on(uuid, text) TO hagane_app;
 -- 00193's, by the issue's kind.
 DROP POLICY issue_comments_read ON issue_comments;
 CREATE POLICY issue_comments_read ON issue_comments FOR SELECT TO hagane_app
-  USING (hagane_request_on_issue(issue_id, 'read') AND hagane_sees_issue(issue_id)
+  USING (('repo.issues.read' = ANY(hagane_request_repo_perms(repo_id)) OR hagane_request_on_issue(issue_id, 'read'))
+    AND hagane_sees_issue(issue_id)
     AND (NOT confidential OR hagane_request_sees_confidential_comment(repo_id, author_id, on_behalf_of)));
 DROP POLICY issue_comments_update ON issue_comments;
 CREATE POLICY issue_comments_update ON issue_comments FOR UPDATE TO hagane_app
-  USING (hagane_request_on_issue(issue_id, 'read') AND hagane_sees_issue(issue_id)
+  USING (('repo.issues.read' = ANY(hagane_request_repo_perms(repo_id)) OR hagane_request_on_issue(issue_id, 'read'))
+    AND hagane_sees_issue(issue_id)
     AND (NOT confidential OR hagane_request_sees_confidential_comment(repo_id, author_id, on_behalf_of)));
 DROP POLICY issue_comments_insert ON issue_comments;
 CREATE POLICY issue_comments_insert ON issue_comments FOR INSERT TO hagane_app
-  WITH CHECK (hagane_request_on_issue(issue_id, 'create')
+  WITH CHECK (('repo.issues.create' = ANY(hagane_request_repo_perms(repo_id)) OR hagane_request_on_issue(issue_id, 'create'))
     AND EXISTS (SELECT 1 FROM issues i WHERE i.id = issue_comments.issue_id AND i.repo_id = issue_comments.repo_id)
     AND (NOT confidential OR hagane_request_sees_confidential_comment(repo_id, author_id, on_behalf_of)));
 
 -- 00193's and 00036's, by the issue's kind.
 DROP POLICY reactions_read ON reactions;
 CREATE POLICY reactions_read ON reactions FOR SELECT TO hagane_app
-  USING (hagane_request_on_issue(issue_id, 'read') AND hagane_sees_issue(issue_id)
-    AND (comment_id IS NULL OR hagane_sees_comment(comment_id)));
+  USING (('repo.issues.read' = ANY(hagane_request_repo_perms(repo_id)) OR hagane_request_on_issue(issue_id, 'read'))
+    AND hagane_sees_issue(issue_id) AND (comment_id IS NULL OR hagane_sees_comment(comment_id)));
 DROP POLICY reactions_own ON reactions;
 CREATE POLICY reactions_own ON reactions FOR ALL TO hagane_app
   USING (principal_id = hagane_current_principal())
-  WITH CHECK (principal_id = hagane_current_principal() AND hagane_request_on_issue(issue_id, 'create')
+  WITH CHECK (principal_id = hagane_current_principal()
+    AND ('repo.issues.create' = ANY(hagane_request_repo_perms(repo_id)) OR hagane_request_on_issue(issue_id, 'create'))
     AND EXISTS (SELECT 1 FROM issues i WHERE i.id = issue_id AND i.repo_id = reactions.repo_id));
 
 -- 00036's, by the issue's kind (issues' own row security, 00570, still
@@ -227,7 +237,27 @@ CREATE POLICY pull_review_team_requests_write ON pull_review_team_requests FOR A
     AND (hagane_request_repo_perms(p.repo_id) && hagane_issue_kind_perms('pull', 'triage')
       OR (i.author_id = hagane_current_principal() AND 'repo.pulls.create' = ANY(hagane_request_repo_perms(p.repo_id))))));
 
+-- 00570's, the same with the issue permission checked first: a request
+-- that has it (most) needs no per-row lookup of the issue's kind.
+DROP POLICY issue_events_read ON issue_events;
+CREATE POLICY issue_events_read ON issue_events FOR SELECT TO hagane_app
+  USING (('repo.issues.read' = ANY(hagane_request_repo_perms(repo_id)) OR hagane_request_reads_issue_events(issue_id))
+    AND hagane_sees_issue(issue_id)
+    AND (project_id IS NULL OR 'project.read' = ANY(hagane_request_project_perms(project_id))));
+DROP POLICY issue_events_insert ON issue_events;
+CREATE POLICY issue_events_insert ON issue_events FOR INSERT TO hagane_app
+  WITH CHECK (('repo.issues.read' = ANY(hagane_request_repo_perms(repo_id)) OR hagane_request_reads_issue_events(issue_id))
+    AND EXISTS (SELECT 1 FROM issues i WHERE i.id = issue_id AND i.repo_id = issue_events.repo_id));
+
 -- +goose Down
+DROP POLICY issue_events_insert ON issue_events;
+CREATE POLICY issue_events_insert ON issue_events FOR INSERT TO hagane_app
+  WITH CHECK (hagane_request_reads_issue_events(issue_id)
+    AND EXISTS (SELECT 1 FROM issues i WHERE i.id = issue_id AND i.repo_id = issue_events.repo_id));
+DROP POLICY issue_events_read ON issue_events;
+CREATE POLICY issue_events_read ON issue_events FOR SELECT TO hagane_app
+  USING (hagane_request_reads_issue_events(issue_id) AND hagane_sees_issue(issue_id)
+    AND (project_id IS NULL OR 'project.read' = ANY(hagane_request_project_perms(project_id))));
 DROP POLICY pull_review_team_requests_write ON pull_review_team_requests;
 CREATE POLICY pull_review_team_requests_write ON pull_review_team_requests FOR ALL TO hagane_app
   USING (EXISTS (SELECT 1 FROM pulls p WHERE p.issue_id = pull_review_team_requests.issue_id
@@ -252,12 +282,12 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 $$;
 -- +goose StatementEnd
 -- +goose StatementBegin
-CREATE OR REPLACE FUNCTION hagane_search_issues(text_ text, kind_ text, state_ text, merged_ boolean, draft_ boolean,
-  repos_ text[], orgs_ text[], author_ uuid, assignee_ uuid, labels_ text[], sort_ text, descending_ boolean,
-  off_ integer, lim_ integer, only_ uuid[], confidential_ boolean, parent_ uuid, has_sub_ boolean, blocked_ boolean,
-  blocking_ boolean, types_ text[], fields_ jsonb, project_ uuid)
-RETURNS TABLE (id uuid, score float8, total integer)
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+CREATE OR REPLACE FUNCTION public.hagane_search_issues(text_ text, kind_ text, state_ text, merged_ boolean, draft_ boolean, repos_ text[], orgs_ text[], author_ uuid, assignee_ uuid, labels_ text[], sort_ text, descending_ boolean, off_ integer, lim_ integer, only_ uuid[], confidential_ boolean, parent_ uuid, has_sub_ boolean, blocked_ boolean, blocking_ boolean, types_ text[], fields_ jsonb, project_ uuid)
+ RETURNS TABLE(id uuid, score double precision, total integer)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
 DECLARE
   ids uuid[];
   pull_ids uuid[];
@@ -286,7 +316,7 @@ BEGIN
       AND hagane_issue_search(i.title, i.body) @@ websearch_to_tsquery('simple', $1)
     UNION
     SELECT c.issue_id FROM issue_comments c
-    WHERE $1 <> '' AND c.deleted_at IS NULL AND c.repo_id = ANY($13)
+    WHERE $1 <> '' AND c.deleted_at IS NULL AND NOT c.confidential AND c.repo_id = ANY($13)
       AND hagane_comment_search(c.body) @@ websearch_to_tsquery('simple', $1)
   ),
   hits AS (
@@ -334,7 +364,8 @@ BEGIN
   $q$ USING text_, kind_, state_, merged_, draft_, author_, assignee_, labels_, sort_, descending_, off_, lim_, ids, pull_ids, only_,
     confidential_, parent_, coalesce(has_sub_, false), coalesce(blocked_, false), coalesce(blocking_, false),
     coalesce(types_, '{}'), fields_, project_;
-END $$;
+END $function$
+;
 -- +goose StatementEnd
 DROP POLICY milestones_read ON milestones;
 CREATE POLICY milestones_read ON milestones FOR SELECT TO hagane_app
