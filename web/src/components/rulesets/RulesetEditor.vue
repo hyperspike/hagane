@@ -208,6 +208,31 @@ const bypassHelp = { user: "A user or bot, by login", team: "A team of the repos
                   <button type="button" class="btn btn-small" @click="form.required.push({ repository: '', path: '.github/workflows/', ref: '' })">Add a workflow</button>
                 </p>
               </div>
+              <div v-if="r.type === 'required_evidence' && form.rules.required_evidence" class="params stack-sm">
+                <p class="small secondary">
+                  Each piece by its name on the pull request's Evidence tab. Only its latest version counts: it must name the head, be written by one of its
+                  writers from this repository (never a fork's job, or someone with no part in the repository), and, if it must be signed, verify. The
+                  reviewer agent publishes its findings as <span class="mono">Agent review</span>, signed.
+                </p>
+                <div v-for="(e, i) in form.evidence" :key="i" class="ev">
+                  <div class="field">
+                    <label :for="`re-ev-name-${i}`">Evidence</label>
+                    <input :id="`re-ev-name-${i}`" v-model="e.name" class="input" placeholder="Agent review" maxlength="231" autocomplete="off" />
+                  </div>
+                  <div class="field">
+                    <label :for="`re-ev-w-${i}`">Writers</label>
+                    <textarea :id="`re-ev-w-${i}`" v-model="e.writers" class="input mono" rows="2" placeholder="agent:reviewer&#10;team:qa" spellcheck="false" :aria-describedby="`re-ev-wh-${i}`" />
+                    <p :id="`re-ev-wh-${i}`" class="help small secondary">One a line: <span class="mono">user:</span>, <span class="mono">team:</span>, <span class="mono">bot:</span> or <span class="mono">agent:</span> and a login or slug. A job writes as the enterprise's Actions bot.</p>
+                  </div>
+                  <label class="choice"><input v-model="e.signed" type="checkbox" /> Signed</label>
+                  <button v-if="form.evidence.length > 1" type="button" class="btn btn-small rw-x" :aria-label="`Remove required evidence ${i + 1}`" @click="form.evidence.splice(i, 1)">
+                    Remove
+                  </button>
+                </div>
+                <p v-if="form.evidence.length < 20">
+                  <button type="button" class="btn btn-small" @click="form.evidence.push({ name: '', writers: '', signed: false })">Add evidence</button>
+                </p>
+              </div>
               <div v-if="r.type === 'review_tier' && form.rules.review_tier" class="params stack-sm">
                 <p class="small secondary">
                   A pull request's tier is the highest its changed paths match, or higher when the code graph finds it reaches widely: many dependents, several
@@ -492,5 +517,18 @@ legend.label {
 
 .rw-x {
   margin-bottom: 4px;
+}
+
+.ev {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto auto;
+  gap: var(--space-2);
+  align-items: start;
+}
+
+@media (max-width: 767.98px) {
+  .ev {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

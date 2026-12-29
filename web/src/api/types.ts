@@ -50,6 +50,7 @@ export type IssueArtifact = S["IssueArtifact"];
 export type IssueArtifactType = S["IssueArtifactType"];
 export type IssueArtifactVersion = S["IssueArtifactVersion"];
 export type IssueArtifactDetail = S["IssueArtifactDetail"];
+export type MissingEvidence = S["MissingEvidence"];
 export type ReactionContent = S["ReactionContent"];
 export type Pull = S["Pull"];
 export type PullReview = S["PullReview"];

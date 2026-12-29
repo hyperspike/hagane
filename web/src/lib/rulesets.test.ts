@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TIER_DEFAULTS, blankForm, fromForm, summary, toForm } from "./rulesets.ts";
+import { TIER_DEFAULTS, blankForm, fromForm, parseWriters, summary, toForm } from "./rulesets.ts";
 import type { Ruleset } from "@/api/types";
 
 const rs = {
@@ -121,4 +121,36 @@ test("workflow lockfile: round trip; no workflows is every workflow", () => {
   assert.deepEqual(fromForm(f, true).rules, [{ type: "workflow_lockfile", parameters: { lockfile_workflows: [".github/workflows/release.yml", "deploy/**"] } }]);
   assert.deepEqual(fromForm({ ...f, lockfileWorkflows: " \n" }, true).rules, [{ type: "workflow_lockfile" }]);
   assert.equal(summary({ ...p, conditions: { ref_name: { include: ["~ALL"] } } } as Ruleset), "Require workflow lockfile · every branch");
+});
+
+test("required evidence: round trip, writers as kind:name lines, blank pieces dropped", () => {
+  const r = {
+    ...rs,
+    rules: [
+      {
+        type: "required_evidence",
+        parameters: {
+          required_evidence: [
+            { name: "Agent review", writers: [{ kind: "agent", name: "reviewer" }], signed: true },
+            { name: "Test plan", writers: [{ kind: "user", name: "bob" }, { kind: "team", name: "qa" }] },
+          ],
+        },
+      },
+    ],
+  } as Ruleset;
+  const f = toForm(r);
+  assert.equal(f.evidence[1]!.writers, "user:bob\nteam:qa");
+  f.evidence.push({ name: " ", writers: "", signed: false });
+  const out = fromForm(f, true);
+  assert.deepEqual(out.rules[0]!.parameters!.required_evidence, [
+    { name: "Agent review", writers: [{ kind: "agent", name: "reviewer" }], signed: true },
+    { name: "Test plan", writers: [{ kind: "user", name: "bob" }, { kind: "team", name: "qa" }] },
+  ]);
+  assert.deepEqual(parseWriters("@carol, Bot:ci\nteam:core\nnobody:x"), [
+    { kind: "user", name: "carol" },
+    { kind: "bot", name: "ci" },
+    { kind: "team", name: "core" },
+    { kind: "user", name: "nobody:x" },
+  ]);
+  assert.equal(summary(r).startsWith("Require evidence"), true);
 });

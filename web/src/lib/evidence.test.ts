@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { commitState, contentURL, evidenceFromHash, evidenceHash, lineDiff, MAX_EDITS, planProgress, provenanceParts, SIGNATURE_WORDS, signatureShown } from "./evidence.ts";
+import { commitState, contentURL, evidenceFromHash, evidenceHash, lineDiff, MAX_EDITS, MISSING_WORDS, missingEvidence, planProgress, provenanceParts, SIGNATURE_WORDS, signatureShown } from "./evidence.ts";
 
 test("the hash that opens evidence, both ways", () => {
   assert.equal(evidenceHash(3), "#evidence-3");
@@ -37,6 +37,31 @@ test("signatureShown: signed only when verified", () => {
   assert.equal(signatureShown({ state: "pending", verified: false }), "pending");
   assert.equal(signatureShown({ state: "failed", verified: false }), "failed");
   assert.equal(signatureShown({ state: "unsigned", verified: false }), "unsigned");
+});
+
+test("missingEvidence: each piece of each evidence blocker, with its rule", () => {
+  const got = missingEvidence([
+    { kind: "approvals", ruleset: "review", ruleset_id: "1", evaluate: false, bypassed: false },
+    {
+      kind: "evidence",
+      ruleset: "evidence",
+      ruleset_id: "2",
+      evaluate: true,
+      bypassed: false,
+      evidence: [
+        { name: "Agent review", reason: "pending", signed: true, number: 3, version: 1 },
+        { name: "Test plan", reason: "missing", signed: false },
+      ],
+    },
+  ]);
+  assert.deepEqual(
+    got.map((x) => [x.key, x.item.name, x.item.reason, x.ruleset, x.evaluate]),
+    [
+      ["2:Agent review", "Agent review", "pending", "evidence", true],
+      ["2:Test plan", "Test plan", "missing", "evidence", true],
+    ],
+  );
+  assert.equal(MISSING_WORDS.pending, "waiting for signature");
 });
 
 test("commitState", () => {

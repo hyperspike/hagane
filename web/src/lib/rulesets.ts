@@ -4,6 +4,7 @@ import type { BypassActor, CreateRuleset, Ruleset, RulesetRule } from "@/api/typ
 import type { components } from "@/api/schema";
 
 type RequiredWorkflow = components["schemas"]["RequiredWorkflow"];
+type EvidenceWriter = components["schemas"]["EvidenceWriter"];
 
 type RuleType = RulesetRule["type"];
 
@@ -37,6 +38,11 @@ export const RULES: { type: RuleType; label: string; help: string }[] = [
   { type: "update", label: "Block updates", help: "Nobody may move a matching ref, merging included." },
   { type: "agents", label: "Keep agents out", help: "Agents may not create, update or delete a matching ref." },
   { type: "required_workflows", label: "Require workflows", help: "Pinned workflows, from any repository in the enterprise, run on every push and pull request here, and must pass to merge." },
+  {
+    type: "required_evidence",
+    label: "Require evidence",
+    help: "A pull request merges only once each named piece of evidence is on its head, written by one of its writers from this repository, and signed where it says. It blocks no push.",
+  },
   { type: "review_tier", label: "Review tiers", help: "A pull request gets a tier, low, medium or high, from the paths it changes and what the code graph says it reaches; higher tiers need more approvals to merge. It blocks no push." },
   { type: "max_file_size", label: "Limit file size", help: "No commit may add or change a file over the limit. Large files belong in LFS." },
   { type: "file_path_restriction", label: "Restrict paths", help: "No commit may change, add or delete a file at these paths." },
@@ -100,6 +106,8 @@ export interface RulesetForm {
   /** review_tier: the graph's thresholds; empty is the default's. */
   tierThresholds: Thresholds;
   required: RequiredWorkflow[];
+  /** required_evidence: each piece by name, its writers one a line (kind:name), and whether it must be signed. */
+  evidence: EvidenceForm[];
   /** The push rules'. */
   maxFileSize: number;
   restrictedPaths: string;
@@ -108,6 +116,29 @@ export interface RulesetForm {
   patterns: Record<PatternRule, PatternForm>;
   bypass: BypassActor[];
 }
+
+/** A piece of evidence a required_evidence rule needs, as the form has it. */
+export interface EvidenceForm {
+  name: string;
+  /** One a line, or comma-separated: user:login, team:slug, bot:login or agent:login; a bare login is a user. */
+  writers: string;
+  signed: boolean;
+}
+const WRITER_KINDS = ["user", "team", "bot", "agent"] as const;
+
+/** "agent:reviewer\nteam:qa" as the API's writers. */
+export function parseWriters(s: string): EvidenceWriter[] {
+  return lines(s).map((w) => {
+    const i = w.indexOf(":");
+    const kind = w.slice(0, i).trim().toLowerCase();
+    return i > 0 && (WRITER_KINDS as readonly string[]).includes(kind)
+      ? { kind: kind as EvidenceWriter["kind"], name: w.slice(i + 1).trim() }
+      : { kind: "user", name: w.replace(/^@/, "") };
+  });
+}
+
+/** The API's writers as the form's text. */
+export const writersText = (ws: readonly EvidenceWriter[] | undefined) => (ws ?? []).map((w) => `${w.kind}:${w.name}`).join("\n");
 
 // A pinned ref: a full sha as it is, a tag as refs/tags/NAME (a bare name is taken as a tag's).
 export const refOf = (s: string) => {
@@ -147,6 +178,7 @@ export function blankForm(org: boolean): RulesetForm {
     tierApprovalsHigh: 2,
     tierThresholds: blankThresholds(),
     required: [{ repository: "", path: ".github/workflows/", ref: "" }],
+    evidence: [{ name: "", writers: "", signed: false }],
     maxFileSize: 100,
     restrictedPaths: "",
     restrictedExtensions: "",
@@ -194,6 +226,7 @@ export function toForm(r: Ruleset): RulesetForm {
       high: { ...f.tierThresholds.high, ...rt.tier_thresholds?.high },
     },
     required: rw.workflows?.length ? rw.workflows.map((w) => ({ ...w })) : f.required,
+    evidence: param("required_evidence").required_evidence?.map((e) => ({ name: e.name, writers: writersText(e.writers), signed: !!e.signed })) ?? f.evidence,
     maxFileSize: param("max_file_size").max_file_size ?? f.maxFileSize,
     restrictedPaths: join(param("file_path_restriction").restricted_file_paths),
     restrictedExtensions: join(param("file_extension_restriction").restricted_file_extensions),
@@ -230,6 +263,15 @@ export function fromForm(f: RulesetForm, org: boolean): CreateRuleset {
       return {
         type: r.type,
         parameters: { workflows: f.required.filter((w) => w.repository.trim()).map((w) => ({ repository: w.repository.trim(), path: w.path.trim(), ref: refOf(w.ref) })) },
+      };
+    if (r.type === "required_evidence")
+      return {
+        type: r.type,
+        parameters: {
+          required_evidence: f.evidence
+            .filter((e) => e.name.trim())
+            .map((e) => ({ name: e.name.trim(), writers: parseWriters(e.writers), ...(e.signed ? { signed: true } : {}) })),
+        },
       };
     if (r.type === "workflow_lockfile") {
       const ws = lines(f.lockfileWorkflows);

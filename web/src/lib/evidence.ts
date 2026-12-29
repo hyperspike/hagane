@@ -3,7 +3,7 @@
 // (evidenceCalls.ts): its type, a plan's progress, where a version came
 // from, the anchor that opens one, its content's URL, and a line diff
 // between two Markdown versions.
-import type { IssueArtifact, IssueArtifactType, IssueArtifactVersion } from "@/api/types";
+import type { IssueArtifact, IssueArtifactType, IssueArtifactVersion, MissingEvidence } from "@/api/types";
 import type { IconName } from "@/icons.gen";
 import type { DiffRow } from "./diff";
 import type { RepoRef } from "./links";
@@ -73,6 +73,29 @@ export const SIGNATURE_WORDS: Record<SignatureShown, string> = {
   unverified: "Signature not verified",
   failed: "Signing failed, trying again",
 };
+
+/**
+ * Why a required_evidence rule (A4) doesn't count a piece yet, as the
+ * merge box says it. A rule needs the latest version, on the head, by one
+ * of its writers from this repository, and signed where it says so.
+ */
+export const MISSING_WORDS: Record<MissingEvidence["reason"], string> = {
+  missing: "missing",
+  outdated: "not on the head: publish it again for this commit",
+  writer: "not written by one of the rule's writers from this repository",
+  pending: "waiting for signature",
+  unsigned: "unsigned: the rule needs it signed",
+  unverified: "its signature doesn't verify",
+};
+
+/** The pieces a pull request's merge blockers still need, each with its rule. */
+export function missingEvidence(
+  blockers: readonly { kind: string; ruleset: string; ruleset_id: string; evaluate: boolean; bypassed: boolean; evidence?: MissingEvidence[] }[],
+): { key: string; item: MissingEvidence; ruleset: string; evaluate: boolean; bypassed: boolean }[] {
+  return blockers
+    .filter((b) => b.kind === "evidence")
+    .flatMap((b) => (b.evidence ?? []).map((item) => ({ key: `${b.ruleset_id}:${item.name}`, item, ruleset: b.ruleset, evaluate: b.evaluate, bypassed: b.bypassed })));
+}
 
 /** Where a version came from, in Hagane's records: the run and job, the agent task. */
 export function provenanceParts(v: Pick<IssueArtifactVersion, "provenance">): { run?: number; job?: string; task?: number; agent: boolean } {

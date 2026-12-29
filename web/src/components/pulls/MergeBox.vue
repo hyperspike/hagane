@@ -11,7 +11,8 @@ import Byline from "@/components/Byline.vue";
 import Icon from "@/components/Icon.vue";
 import RelTime from "@/components/RelTime.vue";
 import { shortSha } from "@/lib/format";
-import { commitLink, conflictsLink, queueLink, type RepoRef } from "@/lib/links";
+import { commitLink, conflictsLink, pullLink, queueLink, type RepoRef } from "@/lib/links";
+import { evidenceHash, MISSING_WORDS, missingEvidence } from "@/lib/evidence";
 import { useRepo } from "@/lib/repo";
 import { call, useLoad } from "@/lib/load";
 import { plural } from "@/lib/format";
@@ -65,7 +66,12 @@ const approvalRules = useLoad(
   () => `${props.repo.owner}/${props.repo.repo}#${p.value.number}@${pullRound.value}`,
   () => call(api.GET("/repos/{owner}/{repo}/pulls/{number}/approval-rules", { params: { path: { ...props.repo, number: p.value.number } } })),
 );
-const rulesetBlockers = computed(() => (p.value.merge_blockers ?? []).filter((b) => b.kind !== "approval_rule" || !approvalRules.data));
+const rulesetBlockers = computed(() =>
+  (p.value.merge_blockers ?? []).filter((b) => (b.kind !== "approval_rule" || !approvalRules.data) && (b.kind !== "evidence" || !b.evidence?.length)),
+);
+// Required evidence (A4): each piece a required_evidence rule still needs,
+// and why, linked to the piece (or the Evidence tab, when there's none).
+const evidenceNeeded = computed(() => missingEvidence(p.value.merge_blockers ?? []));
 const ruleWho = (r: { users: { login: string }[]; teams: { name: string }[] }) =>
   [...r.users.map((u) => `@${u.login}`), ...r.teams.map((t) => `${t.name} (team)`)].join(", ");
 // The head's checks, read again whenever the page reloads the pull request.
@@ -164,6 +170,17 @@ function merge() {
                 >, not {{ r.pushers_excluded.map((a) => a.login).join(", ") }}, who pushed {{ r.pusher_approvals === "except_last_pusher" ? "the head" : "to it" }}</template
               ><template v-if="r.bypassed && !r.satisfied">; you may bypass it</template>.</span
             >
+          </p>
+        </li>
+      </ul>
+      <ul v-if="evidenceNeeded.length" class="blockers" aria-label="Required evidence">
+        <li v-for="e in evidenceNeeded" :key="e.key" class="row">
+          <Icon :name="e.evaluate || e.bypassed ? 'alert' : e.item.reason === 'pending' ? 'clock' : 'x'" :class="e.evaluate || e.bypassed ? 'muted' : e.item.reason === 'pending' ? 'muted' : 'text-danger'" />
+          <p>
+            Required evidence
+            <RouterLink :to="pullLink(repo, p.number, 'evidence', e.item.number ? evidenceHash(e.item.number) : '')"><strong>{{ e.item.name }}</strong></RouterLink
+            ><template v-if="e.item.signed">, signed</template>: {{ MISSING_WORDS[e.item.reason] ?? e.item.reason }}.
+            <span class="secondary small">({{ e.ruleset }}<template v-if="e.evaluate">, evaluate only</template><template v-if="e.bypassed">, you may bypass it</template>)</span>
           </p>
         </li>
       </ul>
