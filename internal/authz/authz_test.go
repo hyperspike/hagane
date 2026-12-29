@@ -493,14 +493,20 @@ func TestGitTokens(t *testing.T) {
 	if _, err := st.g.LsRemote(t, bobs, "acme/gadgets"); err == nil {
 		t.Error("bob reads without a grant")
 	}
-	// Agents don't get git tokens; nor do accounts gitdb doesn't have.
+	// Agents don't get git tokens.
 	if _, code := gitToken(fixture.TokenAgentBob, client.CreateGitTokenJSONRequestBody{}); code != 403 {
 		t.Errorf("agent: %d", code)
 	}
+	// A person gitdb doesn't know yet gets their account with their first git
+	// token, as at sign-in.
 	if _, err := st.db.Super.Exec(ctx, `UPDATE principals SET gitdb_id = NULL WHERE id = $1`, fixture.Dave); err != nil {
 		t.Fatal(err)
 	}
-	if _, code := gitToken(fixture.TokenDave, client.CreateGitTokenJSONRequestBody{}); code != 409 {
-		t.Errorf("unsynced account: %d", code)
+	if body, code := gitToken(fixture.TokenDave, client.CreateGitTokenJSONRequestBody{}); code != 201 {
+		t.Errorf("unsynced account: %d %s", code, body)
+	}
+	var linked bool
+	if err := st.db.Super.QueryRow(ctx, `SELECT gitdb_id IS NOT NULL FROM principals WHERE id = $1`, fixture.Dave).Scan(&linked); err != nil || !linked {
+		t.Errorf("unsynced account isn't linked after its first git token: %v %v", linked, err)
 	}
 }

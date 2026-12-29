@@ -146,10 +146,29 @@ func Start(ctx context.Context) (_ *Server, err error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err = s.admin.Exec(ctx, fmt.Sprintf("ALTER ROLE hagane_app LOGIN PASSWORD '%s'", Password)); err != nil {
+	if err = setAppLogin(ctx, s.admin); err != nil {
 		return nil, err
 	}
 	return s, nil
+}
+
+// setAppLogin gives hagane_app its test password. Roles are cluster-wide, so
+// on a shared server every test binary alters the same pg_authid row, and two
+// at once fail with "tuple concurrently updated"; an advisory lock in the
+// admin database, which they all connect to, takes them one at a time.
+func setAppLogin(ctx context.Context, admin *pgxpool.Pool) error {
+	tx, err := admin.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('hagane pgtest app login'))`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, fmt.Sprintf("ALTER ROLE hagane_app LOGIN PASSWORD '%s'", Password)); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func runContainer(ctx context.Context, image string) (ctr *postgres.PostgresContainer, err error) {
