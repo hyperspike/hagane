@@ -42,6 +42,17 @@ hags run view 311                                    # exits 1 if the run failed
 hags workflow lint                                   # the checkout's workflows, by Hagane's parser; exits 1 on an error
 hags release create v1.4.0 --notes-file CHANGES.md --target main
 hags release view v1.4.0
+hags project list                                    # the repository owner's projects, or --owner LOGIN's
+hags project view 3                                  # its items, in columns by Status (--field another)
+hags project item-add 3 --issue 42 --field Status=Todo
+hags project item-add 3 --title "Write it up"        # a draft
+hags chat list                                       # your channels and direct conversations, with unread counts
+hags chat read 42                                    # #42's chat thread, the newest 30 messages
+hags chat send 42 --body "Looking now."
+hags chat send --channel releases --body-file note.md   # a channel of the repository's org, or --org ORG's
+hags wiki list
+hags wiki view guides/Setup
+hags wiki edit guides/Setup --file setup.md          # one commit to the wiki; --file - reads stdin
 hags api /repos/{owner}/{repo}/labels                # any API path, as you
 hags api -X POST /repos/{owner}/{repo}/branches -f name=spike -f from=main
 ```
@@ -49,6 +60,17 @@ hags api -X POST /repos/{owner}/{repo}/branches -f name=spike -f from=main
 - **JSON.** Lists and views take `--json`, which prints the API's own JSON.
 - **Stdin.** A body or notes flag of `-` reads stdin, as does `api --input -`.
 - **Exit codes.** A failed request exits 1. `hags api` prints the error's body as it does any other answer.
+- **Chat.** `chat read` and `chat send` take an issue's or pull request's number for its thread, or `--channel` with a channel's name or any conversation's id (from `chat list`).
+
+## Shell completion
+
+`hags completion bash|zsh|fish` prints a script that completes commands, subcommands and flags:
+
+```sh
+source <(hags completion bash)                       # in ~/.bashrc
+source <(hags completion zsh)                        # in ~/.zshrc, after compinit
+hags completion fish > ~/.config/fish/completions/hags.fish
+```
 
 ## hags and hagsd
 

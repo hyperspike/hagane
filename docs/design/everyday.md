@@ -260,14 +260,20 @@ Each slice has its spec, permissions, audit, SPA screens, tests and roadmap row.
   - pull requests: list, view, create, merge, checkout;
   - runs: list, view;
   - releases: list, view, create;
-  - `repo view`, `api` and `auth`.
+  - projects: list, view, item-add; chat: list, read, send; the wiki: list, view, edit;
+  - `repo view`, `api`, `auth` and `completion`.
 
   They call the REST API directly and decode into the generated client's types. Settings are the shim's variables over the daemon's defaults. `auth login` checks the token on `/user`, then saves it and the URL as the defaults, in `client.json`, mode 0600. An agent's merge that needs approval says so, and takes `--approval` when it is repeated.
 - **Tested** against the seeded server, through a real daemon's socket: login kept and used, a shim's token winning over the kept one, output of 180 KB arriving whole. The built binaries were tried by hand against a stand-in API: the daemon starting itself, login, status, the in-process fallback, and a refused token.
+- **As built later: projects, chat, the wiki and completion.**
+  - `project list|view|item-add`: `listOrgProjects`, falling back to `listUserProjects` for a user; `getProject`, `listProjectFields` and `listProjectItems`, shown in columns by Status; `addProjectItem`, an issue or a draft, with `--field Name=value`.
+  - `chat list|read|send`: `listUserConversations`; `listIssueChatMessages` and `createIssueChatMessage` for a thread; `listOrgChannels` to find a channel by name, then `listConversationMessages` and `createConversationMessage`.
+  - `wiki list|view|edit`: `listWikiPages`, `getWikiPage` and `saveWikiPage`. An edit doesn't send `expected_commit_id`, since a file from disk didn't start from the wiki's commit.
+  - The commands are one table (`internal/hags/commands.go`). `hags completion bash|zsh|fish` is made from it: commands, subcommands, and flags read from each command's own flag set. A test checks that every command is in Usage and in each script, checks the scripts with `bash -n` and `zsh -n` (fish wasn't installed), and runs bash's completion. The new commands are tested against the seeded server.
+  - Every operation used is on `/api/v1` (`x-surface: both`). Left out on purpose: deleting wiki pages, and managing projects, fields, views and channels, which `hags api` reaches.
 - **Left out.**
   - Publishing the packages. `make cli-dist` builds them locally: tarballs for Linux and macOS on amd64 and arm64, a `.deb` and an `.rpm` for each Linux arch (nfpm, `packaging/nfpm.yaml`), a Homebrew formula from `packaging/homebrew/hags.rb.tmpl`, and `SHA256SUMS`. Nothing is uploaded, and the formula's `CLI_DIST_URL` is a placeholder. Their third-party notices are `docs/licences-hags.csv` and `packaging/THIRD_PARTY_NOTICES-hags.txt`, from `make notices`.
-  - Shell completion.
-  - Commands for projects, chat and the wiki.
+  - Completion of values, such as numbers and page names. The .deb and .rpm carry no completions yet; the formula makes them.
   - `codeboard-shim` stays for Codeboard's own installs.
 
 ## As built (D13 follow-up: signing in in a browser)
