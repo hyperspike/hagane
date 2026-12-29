@@ -34,6 +34,7 @@ const Usage = `usage: hags <command> [flags]
 
   issue list|view|create|close|reopen|comment
   pr list|view|create|merge|checkout
+  issue evidence|pr evidence list|view|publish|download|delete NUMBER [NAME]
   run list|view
   workflow lint [--ref REF] [FILE]...
   release list|view|create

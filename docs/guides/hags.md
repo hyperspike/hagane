@@ -37,6 +37,11 @@ hags pr list --state all
 hags pr view 57
 hags pr checkout 57
 hags pr merge 57 --method squash --delete-branch
+hags issue evidence publish 42 "Rollout plan" --type plan --body-file plan.md   # a new version, or new evidence
+hags pr evidence publish 57 "Test report" --body-file report.md                   # about the head, unless --commit
+hags pr evidence list 57 --commit all                # outdated ones too
+hags issue evidence view 42 "Rollout plan"           # its versions, and the latest
+hags issue evidence download 42 "Rollout plan" --version 1
 hags run list --branch main
 hags run view 311                                    # exits 1 if the run failed
 hags workflow lint                                   # the checkout's workflows, by Hagane's parser; exits 1 on an error

@@ -271,3 +271,51 @@ func TestWorkflowLint(t *testing.T) {
 		t.Errorf("--json: %v %s", err, out)
 	}
 }
+
+// TestEvidence: hags issue evidence and hags pr evidence, as bob.
+func TestEvidence(t *testing.T) {
+	t.Parallel()
+	s := servertest.New(t)
+	ts := httptest.NewServer(server.New(s.Server))
+	t.Cleanup(ts.Close)
+	r := &runner{t: t, dir: t.TempDir(), set: map[string]string{},
+		env: map[string]string{"HAGANE_URL": ts.URL, "HAGANE_TOKEN": fixture.TokenBob, "HAGANE_REPO": "acme/widgets"}}
+
+	n := lastNumber(t, r.ok("", "issue", "create", "--title", "Has evidence", "--body", "b"))
+	if out := r.ok("# Plan\n\n- [ ] one\n", "issue", "evidence", "publish", n, "Rollout plan", "--type", "plan", "--body-file", "-"); !strings.Contains(out, "Rollout plan version 1") {
+		t.Errorf("publish: %q", out)
+	}
+	if out := r.ok("", "issue", "evidence", "publish", n, "Rollout plan", "--body", "# Plan\n\n- [x] one\n"); !strings.Contains(out, "version 2") {
+		t.Errorf("publish again: %q", out)
+	}
+	r.ok("", "issue", "evidence", "publish", n, "Dashboard", "--url", "https://example.com/d")
+	if out := r.ok("", "issue", "evidence", "list", n); !strings.Contains(out, "Rollout plan") || !strings.Contains(out, "v2") || !strings.Contains(out, "Dashboard") {
+		t.Errorf("list: %q", out)
+	}
+	if out := r.ok("", "issue", "evidence", "view", n, "Rollout plan"); !strings.Contains(out, "version 2 of 2") || !strings.Contains(out, "- [x] one") {
+		t.Errorf("view: %q", out)
+	}
+	if out := r.ok("", "issue", "evidence", "download", n, "Rollout plan", "--version", "1"); out != "# Plan\n\n- [ ] one\n" {
+		t.Errorf("download v1: %q", out)
+	}
+	if out := r.ok("", "issue", "evidence", "download", n, "Dashboard"); strings.TrimSpace(out) != "https://example.com/d" {
+		t.Errorf("download a link: %q", out)
+	}
+	r.ok("", "issue", "evidence", "delete", n, "Dashboard")
+	if out := r.ok("", "issue", "evidence", "list", n); strings.Contains(out, "Dashboard") {
+		t.Errorf("list after delete: %q", out)
+	}
+
+	// A pull request's evidence names its head; an issue isn't one.
+	r.ok("", "api", "-X", "POST", "/repos/{owner}/{repo}/branches", "-f", "name=ev-feature", "-f", "from=main")
+	s.Git.PushAs(fixture.RepoWidgets, "ev-feature", "a change", map[string]string{"ev.txt": "hi"}, 0)
+	pr := lastNumber(t, r.ok("", "pr", "create", "--title", "With evidence", "--head", "ev-feature"))
+	r.ok("Tests pass.", "pr", "evidence", "publish", pr, "Test report", "--body-file", "-")
+	var got []map[string]any
+	if err := json.Unmarshal([]byte(r.ok("", "pr", "evidence", "list", pr, "--json")), &got); err != nil || len(got) != 1 || got[0]["commit_oid"] == "" {
+		t.Errorf("pr evidence list --json: %v %v", got, err)
+	}
+	if _, errs, code := r.run("", "pr", "evidence", "list", n); code != 1 || !strings.Contains(errs, "no pull request") {
+		t.Errorf("an issue on the pulls path: %d %q", code, errs)
+	}
+}

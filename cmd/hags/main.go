@@ -33,6 +33,8 @@ const usage = `usage: hags <command> [flags]
 
   issue list|view|create|close|reopen|comment
   pr list|view|create|merge|checkout
+  issue evidence|pr evidence list|view|publish|download|delete NUMBER [NAME]
+             an issue's or pull request's evidence; publish writes a version
   run list|view
   workflow lint [FILE]...
              check workflows before pushing them, with Hagane's parser
