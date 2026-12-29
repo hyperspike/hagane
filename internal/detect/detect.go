@@ -159,6 +159,11 @@ type Rule struct {
 	// Evidence are detail keys copied from the signal that made a hit into
 	// its summary, for a finding's reader.
 	Evidence []string
+	// Collect, for a threshold rule, is a detail key whose values in the
+	// window a hit lists: the first maxCollected distinct ones, in the order
+	// they came, as summary[Collect+"s"], and how many distinct there were
+	// as summary[Collect+"s_total"] (release-tag-burst's tags).
+	Collect string
 	// Enterprise and Org scope a custom rule: it reads only that
 	// enterprise's signals, and an org's rule only the org's. Built-ins
 	// have neither.
@@ -284,6 +289,9 @@ type bucket struct {
 	n      int
 	values map[string]struct{}
 	ids    []int64
+	// collected are the bucket's distinct values of the rule's Collect
+	// key, in the order they came, at most maxEvidence.
+	collected []string
 }
 
 type state struct {
@@ -297,6 +305,9 @@ type state struct {
 
 // maxEvidence is how many signal ids a hit carries.
 const maxEvidence = 100
+
+// maxCollected is how many of a Collect key's values a hit lists.
+const maxCollected = 20
 
 // New is an engine for rules.
 func New(rules []Rule) *Engine {
@@ -593,6 +604,9 @@ func (e *Engine) count(r *Rule, set Settings, g signals.Signal) []Hit {
 			e.states[k] = st
 		}
 		st.add(g, value, threshold)
+		if r.Collect != "" {
+			st.collect(g, detailString(g, r.Collect))
+		}
 		n, ids, values := st.window(g.At, l.Window, r.Kind == Distinct)
 		if n < threshold {
 			st.count = 0
@@ -614,6 +628,10 @@ func (e *Engine) count(r *Rule, set Settings, g signals.Signal) []Hit {
 			h.Summary["values"] = values
 		}
 		r.evidence(&h, g)
+		if r.Collect != "" {
+			list, total := st.collected()
+			h.Summary[r.Collect+"s"], h.Summary[r.Collect+"s_total"] = list, total
+		}
 		if st.orgMixed || st.org == uuid.Nil {
 			h.OrgID = nil
 		} else {
@@ -837,6 +855,36 @@ func (st *state) add(g signals.Signal, value string, threshold int) {
 	case st.org != *g.OrgID:
 		st.orgMixed = true
 	}
+}
+
+// collect notes v, a value of the rule's Collect key, in g's bucket.
+func (st *state) collect(g signals.Signal, v string) {
+	b := st.buckets[g.At.Unix()/60]
+	if v == "" || b == nil || len(b.collected) >= maxEvidence || slices.Contains(b.collected, v) {
+		return
+	}
+	b.collected = append(b.collected, v)
+}
+
+// collected are the distinct collected values of the buckets left (call
+// it after window, which drops those older than the window), in the order
+// they came: the first maxCollected, and how many there are.
+func (st *state) collected() ([]string, int) {
+	minutes := slices.Sorted(maps.Keys(st.buckets))
+	out := []string{}
+	seen := map[string]struct{}{}
+	for _, m := range minutes {
+		for _, v := range st.buckets[m].collected {
+			if _, ok := seen[v]; ok {
+				continue
+			}
+			seen[v] = struct{}{}
+			if len(out) < maxCollected {
+				out = append(out, v)
+			}
+		}
+	}
+	return out, len(seen)
 }
 
 // window is the count (of signals, or of distinct values) in the window

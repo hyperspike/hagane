@@ -3323,6 +3323,15 @@ type SsfTxReceiver struct {
 	LastUsedAt         *time.Time
 	TokenRevokedAt     *time.Time
 	TokenRevokedReason string
+	SigningAlg         string
+}
+
+type SsfTxRisk struct {
+	StreamID     uuid.UUID
+	PrincipalID  uuid.UUID
+	EnterpriseID uuid.UUID
+	Findings     []byte
+	Told         string
 }
 
 type SsfTxStream struct {

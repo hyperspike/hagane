@@ -211,11 +211,12 @@ SSFTransmitterReceiverList:
       description: The CAEP and RISC event types Hagane sends.
 SSFTransmitterReceiver:
   type: object
-  required: [id, name, audience, created_at, streams]
+  required: [id, name, audience, signing_alg, created_at, streams]
   properties:
     id: {type: string, format: uuid}
     name: {type: string}
     audience: {type: string, description: 'Each SET''s aud; "" for each push stream''s endpoint URL.'}
+    signing_alg: {$ref: '#/SSFSigningAlg'}
     created_at: {type: string, format: date-time}
     last_used_at: {type: string, format: date-time, description: 'When its token last reached the stream management API.'}
     token_revoked_at: {type: string, format: date-time, description: 'When its token was revoked, if it was: found in a push (leaked-token-push), it opens nothing until an owner issues a new one. Its push streams still deliver.'}
@@ -229,6 +230,16 @@ CreateSSFTransmitterReceiver:
   properties:
     name: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9 ._-]{0,99}$'}
     audience: {type: string, maxLength: 500, description: 'Each SET''s aud, if the receiver wants one; else each push stream''s endpoint URL.'}
+    signing_alg: {allOf: [{$ref: '#/SSFSigningAlg'}], description: 'What its SETs are signed with; ES256 when absent.'}
+UpdateSSFTransmitterReceiver:
+  type: object
+  required: [signing_alg]
+  properties:
+    signing_alg: {allOf: [{$ref: '#/SSFSigningAlg'}], x-go-type-skip-optional-pointer: false}
+SSFSigningAlg:
+  type: string
+  enum: [ES256, ES384]
+  description: 'What a receiver''s SETs are signed with: ES256 (P-256, the default) or ES384 (P-384), for a receiver leaving P-256. Both keys are in jwks_uri; a change applies to SETs queued from then on.'
 SSFTransmitterReceiverCreated:
   type: object
   required: [receiver, token]

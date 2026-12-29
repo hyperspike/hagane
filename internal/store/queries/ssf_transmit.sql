@@ -7,15 +7,20 @@
 -- ---- receivers ----
 
 -- name: ListSSFTxReceivers :many
-SELECT id, name, audience, created_at, coalesce(last_used_at, 'epoch')::timestamptz AS last_used_at,
+SELECT id, name, audience, signing_alg, created_at, coalesce(last_used_at, 'epoch')::timestamptz AS last_used_at,
   coalesce(token_revoked_at, 'epoch')::timestamptz AS token_revoked_at, token_revoked_reason
 FROM ssf_tx_receivers WHERE enterprise_id = sqlc.arg(enterprise_id)
 ORDER BY lower(name), id;
 
 -- name: CreateSSFTxReceiver :exec
-INSERT INTO ssf_tx_receivers (id, enterprise_id, name, token_hash, audience, created_by, created_at)
-VALUES (sqlc.arg(id), sqlc.arg(enterprise_id), sqlc.arg(name), sqlc.arg(token_hash), sqlc.arg(audience),
+INSERT INTO ssf_tx_receivers (id, enterprise_id, name, token_hash, audience, signing_alg, created_by, created_at)
+VALUES (sqlc.arg(id), sqlc.arg(enterprise_id), sqlc.arg(name), sqlc.arg(token_hash), sqlc.arg(audience), sqlc.arg(signing_alg),
   hagane_current_principal(), sqlc.arg(at));
+
+-- name: SetSSFTxReceiverAlg :one
+-- The algorithm a receiver's SETs are signed with from now on (00646).
+UPDATE ssf_tx_receivers SET signing_alg = sqlc.arg(signing_alg) WHERE id = sqlc.arg(id) AND enterprise_id = sqlc.arg(enterprise_id)
+RETURNING name;
 
 -- name: DeleteSSFTxReceiver :one
 DELETE FROM ssf_tx_receivers WHERE id = sqlc.arg(id) AND enterprise_id = sqlc.arg(enterprise_id)
@@ -25,11 +30,11 @@ RETURNING name;
 -- The receiver a live bearer token is, noting that it was used.
 UPDATE ssf_tx_receivers SET last_used_at = sqlc.arg(at)::timestamptz
 WHERE token_hash = sqlc.arg(token_hash) AND token_revoked_at IS NULL
-RETURNING id, enterprise_id, audience;
+RETURNING id, enterprise_id, audience, signing_alg;
 
 -- name: SSFTxAuthenticateReadOnly :one
 -- SSFTxAuthenticate while the database is read-only: not noted.
-SELECT id, enterprise_id, audience FROM ssf_tx_receivers
+SELECT id, enterprise_id, audience, signing_alg FROM ssf_tx_receivers
 WHERE token_hash = sqlc.arg(token_hash) AND token_revoked_at IS NULL;
 
 -- name: RotateSSFTxReceiverToken :one
@@ -153,7 +158,7 @@ DELETE FROM ssf_tx_events WHERE created_at < sqlc.arg(before);
 
 -- name: SSFTxAllStreams :many
 SELECT s.id, s.enterprise_id, s.delivery, s.endpoint_url, s.authorization_header, s.events_requested, s.status,
-  s.include_email, coalesce(s.retry_after, 'epoch')::timestamptz AS retry_after, r.audience
+  s.include_email, coalesce(s.retry_after, 'epoch')::timestamptz AS retry_after, r.audience, r.signing_alg
 FROM ssf_tx_streams s JOIN ssf_tx_receivers r ON r.id = s.receiver_id
 ORDER BY s.id;
 
@@ -166,8 +171,19 @@ FROM hagane_ssf_tx_window(sqlc.arg(id)::uuid, sqlc.arg(lim)::int);
 SELECT seq::bigint AS seq, at::timestamptz AS at, event::text AS event, operation::text AS operation,
   actor_kind::text AS actor_kind, detail::jsonb AS detail, in_org::boolean AS in_org,
   coalesce(principal_id, '00000000-0000-0000-0000-000000000000')::uuid AS principal_id, email::text AS email,
-  credential_kind::text AS credential_kind, severity::text AS severity, rule::text AS rule, excluded::boolean AS excluded
+  credential_kind::text AS credential_kind, severity::text AS severity, rule::text AS rule, excluded::boolean AS excluded,
+  coalesce(finding_id, '00000000-0000-0000-0000-000000000000')::uuid AS finding_id
 FROM hagane_ssf_tx_batch(sqlc.arg(id)::uuid, sqlc.arg(from_seq)::bigint, sqlc.arg(through)::bigint);
+
+-- name: SSFTxRisk :many
+-- What a stream knows of a person's risk (00645): their findings' levels,
+-- and the level it last told; no row, nothing yet.
+SELECT findings, told FROM ssf_tx_risk WHERE stream_id = sqlc.arg(stream_id) AND principal_id = sqlc.arg(principal_id);
+
+-- name: SSFTxSetRisk :exec
+INSERT INTO ssf_tx_risk (stream_id, principal_id, enterprise_id, findings, told)
+VALUES (sqlc.arg(stream_id), sqlc.arg(principal_id), sqlc.arg(enterprise_id), sqlc.arg(findings)::jsonb, sqlc.arg(told))
+ON CONFLICT (stream_id, principal_id) DO UPDATE SET findings = excluded.findings, told = excluded.told;
 
 -- name: SSFTxAdvance :exec
 UPDATE ssf_tx_streams SET delivered_seq = greatest(delivered_seq, sqlc.arg(through)::bigint) WHERE id = sqlc.arg(id);

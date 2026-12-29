@@ -59,7 +59,8 @@ func (s *Server) ssfOneStream(ctx context.Context, eid, id uuid.UUID) (api.SSFTr
 }
 
 func ssfReceiverAPI(r db.ListSSFTxReceiversRow, streams []api.SSFTransmitterStream) api.SSFTransmitterReceiver {
-	out := api.SSFTransmitterReceiver{Id: r.ID, Name: r.Name, Audience: r.Audience, CreatedAt: r.CreatedAt.UTC(), Streams: []api.SSFTransmitterStream{}}
+	out := api.SSFTransmitterReceiver{Id: r.ID, Name: r.Name, Audience: r.Audience, SigningAlg: api.SSFSigningAlg(r.SigningAlg),
+		CreatedAt: r.CreatedAt.UTC(), Streams: []api.SSFTransmitterStream{}}
 	if r.LastUsedAt.After(time.Unix(0, 0)) {
 		out.LastUsedAt = r.LastUsedAt.UTC()
 	}
@@ -102,13 +103,17 @@ func (s *Server) CreateSsfTransmitterReceiver(ctx context.Context, req api.Creat
 		return nil, err
 	}
 	b := req.Body
+	alg, err := ssfAlg(b.SigningAlg)
+	if err != nil {
+		return nil, err
+	}
 	tok, hash, err := ssf.NewToken()
 	if err != nil {
 		return nil, internalError(err)
 	}
 	id := uuid.New()
 	err = q(ctx).CreateSSFTxReceiver(ctx, db.CreateSSFTxReceiverParams{ID: id, EnterpriseID: eid, Name: b.Name, TokenHash: hash,
-		Audience: b.Audience, At: s.now()})
+		Audience: b.Audience, SigningAlg: alg, At: s.now()})
 	switch {
 	case store.IsUniqueViolation(err, "ssf_tx_receivers_name"):
 		return nil, problem(http.StatusConflict, "name_taken", "Another receiver has that name.")
@@ -119,7 +124,7 @@ func (s *Server) CreateSsfTransmitterReceiver(ctx context.Context, req api.Creat
 	}
 	st := stateFrom(ctx)
 	st.resource = "ssf_receiver:" + id.String()
-	st.detail = map[string]any{"name": b.Name, "audience": b.Audience}
+	st.detail = map[string]any{"name": b.Name, "audience": b.Audience, "signing_alg": alg}
 	rows, err := q(ctx).ListSSFTxReceivers(ctx, eid)
 	if err != nil {
 		return nil, internalError(err)
@@ -130,6 +135,59 @@ func (s *Server) CreateSsfTransmitterReceiver(ctx context.Context, req api.Creat
 		}
 	}
 	return nil, internalError(errors.New("ssf: the new receiver isn't listed"))
+}
+
+// ssfAlg is a receiver's signing algorithm, ES256 when none is given.
+func ssfAlg(a api.SSFSigningAlg) (string, error) {
+	switch string(a) {
+	case "":
+		return ssf.AlgES256, nil
+	case ssf.AlgES256, ssf.AlgES384:
+		return string(a), nil
+	}
+	return "", problem(http.StatusBadRequest, "invalid_signing_alg", "signing_alg is ES256 or ES384.")
+}
+
+// UpdateSsfTransmitterReceiver changes what a receiver's SETs are signed
+// with, from the next one queued.
+func (s *Server) UpdateSsfTransmitterReceiver(ctx context.Context, req api.UpdateSsfTransmitterReceiverRequestObject) (api.UpdateSsfTransmitterReceiverResponseObject, error) {
+	eid, err := enterpriseID(ctx, req.Enterprise)
+	if err != nil {
+		return nil, err
+	}
+	if req.Body.SigningAlg == "" {
+		return nil, problem(http.StatusBadRequest, "invalid_signing_alg", "signing_alg is ES256 or ES384.")
+	}
+	alg, err := ssfAlg(req.Body.SigningAlg)
+	if err != nil {
+		return nil, err
+	}
+	name, err := q(ctx).SetSSFTxReceiverAlg(ctx, db.SetSSFTxReceiverAlgParams{ID: req.ReceiverId, EnterpriseID: eid, SigningAlg: alg})
+	switch {
+	case store.NotFound(err):
+		return nil, problem(http.StatusNotFound, "not_found", "No such receiver.")
+	case store.IsCode(err, "42501"):
+		return nil, problem(http.StatusForbidden, "forbidden", "You need enterprise.ssf.write.")
+	case err != nil:
+		return nil, internalError(err)
+	}
+	st := stateFrom(ctx)
+	st.resource = "ssf_receiver:" + req.ReceiverId.String()
+	st.detail = map[string]any{"name": name, "signing_alg": alg}
+	rows, err := q(ctx).ListSSFTxReceivers(ctx, eid)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	streams, err := s.ssfStreams(ctx, eid, &req.ReceiverId, nil)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		if r.ID == req.ReceiverId {
+			return api.UpdateSsfTransmitterReceiver200JSONResponse(ssfReceiverAPI(r, streams)), nil
+		}
+	}
+	return nil, problem(http.StatusNotFound, "not_found", "No such receiver.")
 }
 
 func (s *Server) DeleteSsfTransmitterReceiver(ctx context.Context, req api.DeleteSsfTransmitterReceiverRequestObject) (api.DeleteSsfTransmitterReceiverResponseObject, error) {

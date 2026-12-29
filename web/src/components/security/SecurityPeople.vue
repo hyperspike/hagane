@@ -14,7 +14,7 @@ import { plural } from "@/lib/format";
 import { ApiError, useLoad } from "@/lib/load";
 import { failure } from "@/lib/mutate";
 import { usePaged } from "@/lib/paged";
-import { activity, cities, describeSignal, places, signalIcon, sparkPath } from "@/lib/security";
+import { activity, cities, describeSignal, placeDetail, places, placesByCredential, signalIcon, sparkPath } from "@/lib/security";
 import WorldMap from "@/components/security/WorldMap.vue";
 import { memberCredentials, memberSightings, memberSignals, revokeCredential, scopeKey, setFrozen, type SecurityScope } from "@/lib/securityCalls";
 
@@ -47,17 +47,8 @@ const councilMode = computed(
 const lines = computed(() => activity(signals.items));
 const placeList = computed(() => places(sightings.data?.items ?? []));
 const cityList = computed(() => cities(sightings.data?.items ?? []));
-// Each credential's places, by provider: on the org page, the org's.
-const placesOf = computed(() => {
-  const by = new Map<string, string[]>();
-  for (const s of sightings.data?.items ?? []) {
-    const name = s.asn_name || (s.asn ? `AS${s.asn}` : s.network);
-    const list = by.get(s.credential_id) ?? [];
-    if (!list.includes(name)) list.push(name);
-    by.set(s.credential_id, list);
-  }
-  return by;
-});
+// Each credential's places (cities, else providers): on the org page, the org's.
+const placesOf = computed(() => placesByCredential(sightings.data?.items ?? []));
 const total = (hours: readonly number[]) => hours.reduce((a, b) => a + b, 0);
 
 function look() {
@@ -176,9 +167,7 @@ const kinds: Record<string, string> = { session: "Session", token: "Token", ssh_
                   <strong>{{ p.name }}</strong>
                   <span v-for="t in p.tags" :key="t" class="tag tag-outline small">{{ t }}</span>
                 </p>
-                <p class="small secondary">
-                  {{ p.networks.length === 1 ? p.networks[0] : plural(p.networks.length, "network") }}<template v-if="p.country"> · {{ p.country }}</template>
-                </p>
+                <p v-if="placeDetail(p)" class="small secondary">{{ placeDetail(p) }}</p>
                 <p class="small secondary">First <RelTime :at="p.firstSeen" /> · last <RelTime :at="p.lastSeen" /></p>
                 <p class="small secondary">{{ plural(p.credentials.length, "credential") }} · {{ plural(p.seen, "hour") }}</p>
               </li>

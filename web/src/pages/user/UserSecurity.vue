@@ -16,7 +16,7 @@ import { plural } from "@/lib/format";
 import { call, useLoad } from "@/lib/load";
 import { done, failure } from "@/lib/mutate";
 import { usePaged } from "@/lib/paged";
-import { activity, alone, cities, countOf, describeSignal, placeKey, places, signalIcon, sparkPath } from "@/lib/security";
+import { activity, alone, cities, countOf, describeSignal, placeDetail, places, placesByCredential, signalIcon, sparkPath } from "@/lib/security";
 import WorldMap from "@/components/security/WorldMap.vue";
 import { session } from "@/lib/session";
 import { describeUserAgent } from "@/lib/useragent";
@@ -61,7 +61,7 @@ function boundary(f: Finding): { text: string; approval: string } | null {
 
 const counts = computed(() => summary.data?.counts ?? []);
 const numbers = computed(() => [
-  { label: "places", value: places(sightings.data?.items ?? []).length, hint: "Networks and providers your credentials were used from" },
+  { label: "places", value: places(sightings.data?.items ?? []).length, hint: "Cities and network providers your credentials were used from" },
   { label: "clones and fetches", value: countOf(counts.value, "git.access", "allowed"), hint: "In the last 30 days, yours and your agents'" },
   {
     label: "refusals",
@@ -91,16 +91,7 @@ interface Row {
   places: string[];
 }
 const hoursOf = computed(() => new Map((summary.data?.credentials ?? []).map((c) => [c.credential_id, c.hours])));
-const placesOf = computed(() => {
-  const by = new Map<string, string[]>();
-  for (const s of sightings.data?.items ?? []) {
-    const name = s.asn_name || (s.asn ? `AS${s.asn}` : s.network);
-    const list = by.get(s.credential_id) ?? [];
-    if (!list.includes(name)) list.push(name);
-    by.set(s.credential_id, list);
-  }
-  return by;
-});
+const placesOf = computed(() => placesByCredential(sightings.data?.items ?? []));
 const empty = computed(() => new Array(summary.data?.days ?? 30).fill(0));
 const rows = computed<Row[]>(() => {
   const out: Row[] = [];
@@ -318,18 +309,16 @@ const impersonations = computed(() => (me.data?.notices ?? []).filter((n) => n.r
       <p v-else-if="!placeList.length" class="box box-empty">Nowhere yet: places show once a credential of yours is used.</p>
       <WorldMap v-if="cityList.length" :cities="cityList" />
       <ul v-if="placeList.length" class="places">
-        <li v-for="p in placeList" :key="p.key" class="box place" :class="{ alone: lonelyPlaces.has(p.key) }">
+        <li v-for="p in placeList" :key="p.key" class="box place" :class="{ alone: lonelyPlaces.has(p.network) }">
           <p class="place-name">
             <Icon :name="p.tags.length ? 'shield' : 'globe'" class="muted" />
             <strong>{{ p.name }}</strong>
             <span v-for="t in p.tags" :key="t" class="tag tag-outline small">{{ t }}</span>
           </p>
-          <p class="small secondary">
-            {{ p.networks.length === 1 ? p.networks[0] : plural(p.networks.length, "network") }}<template v-if="p.country"> · {{ p.country }}</template>
-          </p>
+          <p v-if="placeDetail(p)" class="small secondary">{{ placeDetail(p) }}</p>
           <p class="small secondary">First <RelTime :at="p.firstSeen" /> · last <RelTime :at="p.lastSeen" /></p>
           <p class="small secondary">{{ plural(p.credentials.length, "credential") }} · {{ plural(p.seen, "hour") }}</p>
-          <p v-if="lonelyPlaces.has(p.key)" class="small text-attention"><Icon name="alert" /> Only one credential was used from here</p>
+          <p v-if="lonelyPlaces.has(p.network)" class="small text-attention"><Icon name="alert" /> Only one credential was used from {{ p.city ? p.provider : "here" }}</p>
         </li>
       </ul>
     </section>

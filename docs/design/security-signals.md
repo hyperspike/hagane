@@ -529,10 +529,12 @@ The pages were tried in Playwright's Chromium 159 (headless, build 1255) at 1440
   - Finding titles came from rule ids, so "leaked-token-push" was not the rules list's "Token pushed". Findings now carry `rule_name`.
   - Impossible travel's count was the speed in km/h, shown as "6,209 signals". Rows raised before the fix keep it.
   - `/settings/security` was 250 px wider than a 390 px screen, because of key fingerprints.
+- **Fixed after, on branch signals-fixes:**
+  - Place cards are cities. With city geo, a card is one city on one provider, titled "Berlin, Germany", with the provider and its networks beneath. Without a city it is the provider, as before. A provider spans many cities, and a city many providers. "Only one credential was used from here" still compares providers, so a laptop seen in two cities on one carrier isn't flagged. A credential's "from" list names cities where it has them.
+  - `release-tag-burst` lists the tags it moved, not only the last. A threshold rule's `Collect` key gathers a detail value across the window: the first 20 distinct, in order, as `refs`, and how many as `refs_total`. The finding reads "tags: v1.0, v1.1, … and 4 more". The list is the detector's window in memory, so a finding added to after a restart lists only the tags since.
+  - `/settings/keys` at 390 px: a key's title row (an address or host name, then Unconfirmed and Expired tags) didn't wrap, nor did the key proof's three buttons. Both wrap now. `.form-actions` wraps everywhere.
 - **Left:**
-  - At 390 px the Shared Signals streams table widens the enterprise page by about 180 px, and `/settings/keys` is 22 px too wide.
-  - Place cards name the ASN, not the city.
-  - Evidence for `release-tag-burst` shows only the last ref.
+  - At 390 px the Shared Signals streams table widens the enterprise page by about 180 px (ssf-polish has the fix).
   - A merged first-seen finding counts 1 while its evidence has 5 signals.
   - A receiver name that fails the pattern (such as one with parentheses) is refused with no hint.
 

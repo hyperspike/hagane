@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto"
 	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/base64"
@@ -18,7 +19,8 @@ import (
 )
 
 // TransitSigner signs with a key in OpenBao's Transit engine: ecdsa-p256
-// (ES256), or rsa-2048 with PKCS#1 v1.5 signatures (RS256). The private
+// (ES256), ecdsa-p384 (ES384), or rsa-2048 with PKCS#1 v1.5 signatures
+// (RS256). The private
 // key never leaves OpenBao. Each version of the key is one signing key;
 // rotating adds a version. The token needs create and read on the key,
 // update on sign/<key>, and for Rotate update on keys/<key>/rotate.
@@ -31,6 +33,7 @@ type TransitSigner struct {
 // Transit key types a TransitSigner signs with.
 const (
 	ECDSAP256 = "ecdsa-p256"
+	ECDSAP384 = "ecdsa-p384"
 	RSA2048   = "rsa-2048"
 )
 
@@ -41,6 +44,11 @@ func (t *Transit) Signer(key string) *TransitSigner {
 		key = "hagane-issuer"
 	}
 	return &TransitSigner{t: t, key: key, kind: ECDSAP256}
+}
+
+// P384Signer is an ecdsa-p384 TransitSigner with key, which must be named.
+func (t *Transit) P384Signer(key string) *TransitSigner {
+	return &TransitSigner{t: t, key: key, kind: ECDSAP384}
 }
 
 // RSASigner is an rsa-2048 TransitSigner with key, which must be named.
@@ -111,8 +119,8 @@ func (s *TransitSigner) Keys(ctx context.Context) ([]SigningKey, error) {
 		}
 		switch k := pub.(type) {
 		case *ecdsa.PublicKey:
-			if s.kind != ECDSAP256 {
-				return nil, fmt.Errorf("secrets: transit key %s v%d isn't RSA", s.key, n)
+			if (s.kind != ECDSAP256 || k.Curve != elliptic.P256()) && (s.kind != ECDSAP384 || k.Curve != elliptic.P384()) {
+				return nil, fmt.Errorf("secrets: transit key %s v%d isn't %s", s.key, n, s.kind)
 			}
 		case *rsa.PublicKey:
 			if s.kind != RSA2048 || k.N.BitLen() != 2048 {
@@ -127,9 +135,10 @@ func (s *TransitSigner) Keys(ctx context.Context) ([]SigningKey, error) {
 	return keys, nil
 }
 
-// Sign signs input (SHA-256, by Transit) with version of the key, and
-// returns the signature as JWS wants it: r || s (64 bytes) for ES256, the
-// PKCS#1 v1.5 signature (256 bytes) for RS256.
+// Sign signs input (SHA-256, by Transit; SHA-384 for ES384) with version
+// of the key, and returns the signature as JWS wants it: r || s (64 bytes)
+// for ES256, (96 bytes) for ES384, the PKCS#1 v1.5 signature (256 bytes)
+// for RS256.
 func (s *TransitSigner) Sign(ctx context.Context, version int, input []byte) ([]byte, error) {
 	var out struct {
 		Data struct {
@@ -139,8 +148,11 @@ func (s *TransitSigner) Sign(ctx context.Context, version int, input []byte) ([]
 	req := map[string]any{"input": base64.StdEncoding.EncodeToString(input), "key_version": version,
 		"hash_algorithm": "sha2-256", "marshaling_algorithm": "jws"}
 	size := 64
-	if s.kind == RSA2048 {
+	switch s.kind {
+	case RSA2048:
 		req["signature_algorithm"], size = "pkcs1v15", 256
+	case ECDSAP384:
+		req["hash_algorithm"], size = "sha2-384", 96
 	}
 	if err := s.t.call(ctx, http.MethodPost, "sign/"+s.key, req, &out); err != nil {
 		return nil, err

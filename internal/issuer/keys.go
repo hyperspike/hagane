@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/x509"
 	"errors"
 	"fmt"
@@ -26,8 +27,8 @@ import (
 
 // DBKeys keeps the keys in signing_keys: for development, where there is
 // no OpenBao. A key handed over to Transit is published but doesn't sign.
-// Each issuer's keys have a purpose of their own: Hagane's (ES256) and
-// the Actions issuer's (RS256).
+// Each issuer's keys have a purpose of their own: Hagane's (ES256), the
+// Actions issuer's (RS256), and the SSF transmitter's two (ES256, ES384).
 type DBKeys struct {
 	q       *db.Queries
 	now     func() time.Time
@@ -46,6 +47,8 @@ const (
 	PurposeRegistry = "registry"
 	// PurposeSSF's sign the Shared Signals transmitter's SETs.
 	PurposeSSF = "ssf"
+	// PurposeSSFES384's sign them ES384, for receivers that asked (00646).
+	PurposeSSFES384 = "ssf-es384"
 )
 
 // NewDBKeys is Hagane's ES256 DBKeys on pool (as hagane_app).
@@ -53,7 +56,8 @@ func NewDBKeys(pool *pgxpool.Pool, now func() time.Time) *DBKeys {
 	return NewDBKeysFor(pool, now, PurposeHagane, jose.ES256)
 }
 
-// NewDBKeysFor is DBKeys for purpose's keys, of alg (ES256 or RS256).
+// NewDBKeysFor is DBKeys for purpose's keys, of alg (ES256, ES384 or
+// RS256).
 func NewDBKeysFor(pool *pgxpool.Pool, now func() time.Time, purpose string, alg jose.SignatureAlgorithm) *DBKeys {
 	if now == nil {
 		now = time.Now
@@ -98,9 +102,12 @@ func (k *DBKeys) Rotate(ctx context.Context) error {
 func (k *DBKeys) add(ctx context.Context) error {
 	var priv crypto.Signer
 	var err error
-	if k.alg == jose.RS256 {
+	switch k.alg {
+	case jose.RS256:
 		priv, err = rsa.GenerateKey(rand.Reader, 2048)
-	} else {
+	case jose.ES384:
+		priv, err = ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	default:
 		priv, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	}
 	if err != nil {
@@ -147,7 +154,8 @@ func (k *DBKeys) Keys(ctx context.Context) ([]PublicKey, error) {
 }
 
 // parseRow is a row's public key, and its private key if it still has
-// one; both must be alg's (ECDSA P-256 for ES256, RSA for RS256).
+// one; both must be alg's (ECDSA P-256 for ES256, P-384 for ES384, RSA
+// for RS256).
 func parseRow(r db.SigningKeysRow, alg jose.SignatureAlgorithm) (crypto.PublicKey, crypto.Signer, error) {
 	if r.PrivateKey != nil {
 		key, err := x509.ParsePKCS8PrivateKey(r.PrivateKey)
@@ -173,7 +181,7 @@ func parseRow(r db.SigningKeysRow, alg jose.SignatureAlgorithm) (crypto.PublicKe
 func ofAlg(pub crypto.PublicKey, alg jose.SignatureAlgorithm) bool {
 	switch k := pub.(type) {
 	case *ecdsa.PublicKey:
-		return alg == jose.ES256 && k.Curve == elliptic.P256()
+		return (alg == jose.ES256 && k.Curve == elliptic.P256()) || (alg == jose.ES384 && k.Curve == elliptic.P384())
 	case *rsa.PublicKey:
 		return alg == jose.RS256 && k.N.BitLen() >= 2048
 	}
@@ -188,22 +196,34 @@ func (k *DBKeys) Sign(_ context.Context, kid string, input []byte) ([]byte, erro
 	if p == nil {
 		return nil, fmt.Errorf("issuer: no private key for %s", kid)
 	}
-	sum := sha256.Sum256(input)
 	if rk, ok := p.(*rsa.PrivateKey); ok {
+		sum := sha256.Sum256(input)
 		return rsa.SignPKCS1v15(rand.Reader, rk, crypto.SHA256, sum[:])
 	}
-	r, s, err := ecdsa.Sign(rand.Reader, p.(*ecdsa.PrivateKey), sum[:])
+	ek := p.(*ecdsa.PrivateKey)
+	// JWS's ECDSA signature is r || s, each the curve's size: SHA-256 and
+	// 32 bytes for P-256 (ES256), SHA-384 and 48 for P-384 (ES384).
+	var digest []byte
+	size := (ek.Curve.Params().BitSize + 7) / 8
+	if ek.Curve == elliptic.P384() {
+		sum := sha512.Sum384(input)
+		digest = sum[:]
+	} else {
+		sum := sha256.Sum256(input)
+		digest = sum[:]
+	}
+	r, s, err := ecdsa.Sign(rand.Reader, ek, digest)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]byte, 64)
-	r.FillBytes(out[:32])
-	s.FillBytes(out[32:])
+	out := make([]byte, 2*size)
+	r.FillBytes(out[:size])
+	s.FillBytes(out[size:])
 	return out, nil
 }
 
 // TransitKeys signs with a key in OpenBao Transit (ecdsa-p256 for ES256,
-// rsa-2048 for RS256). The newest two versions are published (the newest
+// ecdsa-p384 for ES384, rsa-2048 for RS256). The newest two versions are published (the newest
 // signs), and so, until tokens they signed have expired, are the keys
 // signing_keys held before for its purpose.
 type TransitKeys struct {

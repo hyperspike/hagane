@@ -14,6 +14,9 @@ import { call, useLoad } from "@/lib/load";
 import { done, failure } from "@/lib/mutate";
 
 type Stream = components["schemas"]["SSFTransmitterStream"];
+type Alg = components["schemas"]["SSFSigningAlg"];
+// ES384 is for a receiver leaving P-256; both keys are in the JWKS.
+const algs: Record<Alg, string> = { ES256: "ES256 (P-256)", ES384: "ES384 (P-384)" };
 
 const props = defineProps<{ enterprise: string; write: boolean }>();
 const path = () => ({ params: { path: { enterprise: props.enterprise } } });
@@ -22,7 +25,7 @@ const list = useLoad(() => props.enterprise, load);
 const busy = ref(false);
 const error = ref("");
 const token = ref<{ name: string; token: string } | null>(null);
-const form = reactive({ name: "", audience: "" });
+const form = reactive({ name: "", audience: "", signing_alg: "ES256" as Alg });
 // The push stream being made, by receiver.
 const pushing = ref("");
 const push = reactive({ endpoint_url: "https://", authorization_header: "", include_email: false });
@@ -50,12 +53,17 @@ const addReceiver = () =>
     const r = await call(
       api.POST("/enterprises/{enterprise}/ssf/receivers", {
         ...path(),
-        body: { name: form.name.trim(), ...(form.audience.trim() ? { audience: form.audience.trim() } : {}) },
+        body: { name: form.name.trim(), signing_alg: form.signing_alg, ...(form.audience.trim() ? { audience: form.audience.trim() } : {}) },
       }),
     );
     token.value = { name: r.receiver.name, token: r.token };
-    Object.assign(form, { name: "", audience: "" });
+    Object.assign(form, { name: "", audience: "", signing_alg: "ES256" });
   });
+// What a receiver's SETs are signed with, from the next one queued.
+const setAlg = (id: string, signing_alg: Alg) =>
+  act(() =>
+    call(api.PATCH("/enterprises/{enterprise}/ssf/receivers/{receiver_id}", { params: { path: { enterprise: props.enterprise, receiver_id: id } }, body: { signing_alg } })),
+  );
 const removeReceiver = (id: string) =>
   act(() => done(api.DELETE("/enterprises/{enterprise}/ssf/receivers/{receiver_id}", { params: { path: { enterprise: props.enterprise, receiver_id: id } } })));
 const addStream = (id: string) =>
@@ -124,6 +132,17 @@ const removeStream = (s: Stream) =>
             <strong>{{ r.name }}</strong>
             <span class="small secondary">token last used {{ when(r.last_used_at) }}</span>
             <span v-if="r.audience" class="small secondary mono">aud {{ r.audience }}</span>
+            <select
+              v-if="write"
+              class="input alg"
+              :value="r.signing_alg"
+              :disabled="busy"
+              :aria-label="`What ${r.name}'s signals are signed with`"
+              @change="setAlg(r.id, ($event.target as HTMLSelectElement).value as Alg)"
+            >
+              <option v-for="(label, a) in algs" :key="a" :value="a">{{ label }}</option>
+            </select>
+            <span v-else class="small secondary">signed {{ r.signing_alg }}</span>
             <span class="end row">
               <button v-if="write" type="button" class="btn btn-small" :disabled="busy" @click="rotate(r.id)">New token</button>
               <button v-if="write" type="button" class="btn btn-small btn-danger" :disabled="busy" @click="removeReceiver(r.id)">Remove</button>
@@ -235,6 +254,12 @@ const removeStream = (s: Stream) =>
             <label for="ssft-aud">Audience <span class="muted">(optional: each push stream's URL)</span></label>
             <input id="ssft-aud" v-model="form.audience" class="input mono" maxlength="500" spellcheck="false" />
           </div>
+          <div class="field">
+            <label for="ssft-alg">Signed with</label>
+            <select id="ssft-alg" v-model="form.signing_alg" class="input">
+              <option v-for="(label, a) in algs" :key="a" :value="a">{{ label }}</option>
+            </select>
+          </div>
           <div class="form-actions">
             <button type="submit" class="btn btn-primary">Add receiver</button>
           </div>
@@ -246,6 +271,10 @@ const removeStream = (s: Stream) =>
 </template>
 
 <style scoped>
+.alg {
+  width: auto;
+}
+
 .plain {
   margin: 0;
   border: 0;

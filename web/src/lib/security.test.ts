@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activity, alone, cities, countOf, describeSignal, mapPoint, places, sparkPath } from "./security.ts";
+import { activity, alone, cities, countOf, describeSignal, evidenceLines, mapPoint, placeDetail, places, placesByCredential, sparkPath } from "./security.ts";
 
 const sighting = (credential: string, network: string, asn: number, last: string, extra: Record<string, unknown> = {}) => ({
   credential_id: credential,
@@ -33,6 +33,29 @@ test("places group by provider, newest first", () => {
     ],
   );
   assert.equal(ps[1].lastSeen, "2026-12-22T00:00:00Z");
+});
+
+test("with cities, places are cities, with their provider second", () => {
+  const ps = places([
+    sighting("a", "91.64.12.0/24", 3320, "2026-12-24T00:00:00Z", { city: "Berlin", country: "DE" }),
+    sighting("b", "91.64.13.0/24", 3320, "2026-12-23T00:00:00Z", { city: "Berlin", country: "DE" }),
+    sighting("a", "85.243.7.0/24", 3243, "2026-12-22T00:00:00Z", { city: "Lisbon", country: "PT", asn_name: "" }),
+    // Another provider in the same city is another place.
+    sighting("b", "3.208.44.0/24", 14618, "2026-12-21T00:00:00Z", { city: "Berlin", country: "DE" }),
+    // No city: the provider, with its country.
+    sighting("a", "192.0.2.0/24", 64500, "2026-12-20T00:00:00Z", { country: "US" }),
+  ]);
+  assert.deepEqual(
+    ps.map((p) => [p.name, placeDetail(p), p.network, p.credentials.join(",")]),
+    [
+      ["Berlin, Germany", "Net 3320 · 2 networks", "AS3320", "a,b"],
+      ["Lisbon, Portugal", "AS3243 · 85.243.7.0/24", "AS3243", "a"],
+      ["Berlin, Germany", "Net 14618 · 3.208.44.0/24", "AS14618", "b"],
+      ["Net 64500", "192.0.2.0/24 · United States", "AS64500", "a"],
+    ],
+  );
+  const s = [sighting("a", "91.64.12.0/24", 3320, "2026-12-24T00:00:00Z", { city: "Berlin", country: "DE" }), sighting("a", "192.0.2.0/24", 0, "2026-12-24T00:00:00Z")];
+  assert.deepEqual([...placesByCredential(s)], [["a", ["Berlin", "192.0.2.0/24"]]]);
 });
 
 test("a credential alone in a place", () => {
@@ -147,4 +170,13 @@ test("cities group located sightings, newest first", () => {
     ],
   );
   assert.deepEqual(mapPoint({ lat: 52.4, lon: 4.9 }), { x: 184.9, y: 37.6 });
+});
+
+test("evidence in words", () => {
+  assert.deepEqual(
+    evidenceLines({ window: "10m0s", count: 31, refs: ["refs/tags/v1.0", "refs/tags/v1.1"], refs_total: 24, withheld: false }),
+    ["window: 10m0s", "count: 31", "tags: v1.0, v1.1 and 22 more"],
+  );
+  assert.deepEqual(evidenceLines({ refs: ["refs/tags/v2"], refs_total: 1 }), ["tags: v2"]);
+  assert.deepEqual(evidenceLines({ field: "asn", value: "AS3320", baseline: "AS3320", values: ["a", "b"] }), ["field: asn", "value: AS3320", "values: a, b"]);
 });

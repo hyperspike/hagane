@@ -4554,6 +4554,24 @@ func (e RunnerScaleSetScope) Valid() bool {
 	}
 }
 
+// Defines values for SSFSigningAlg.
+const (
+	ES256 SSFSigningAlg = "ES256"
+	ES384 SSFSigningAlg = "ES384"
+)
+
+// Valid indicates whether the value is a known member of the SSFSigningAlg enum.
+func (e SSFSigningAlg) Valid() bool {
+	switch e {
+	case ES256:
+		return true
+	case ES384:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SSFTransmitterStreamStatusBy.
 const (
 	SSFTransmitterStreamStatusByOwner    SSFTransmitterStreamStatusBy = "owner"
@@ -11309,6 +11327,9 @@ type CreateSSFTransmitterReceiver struct {
 	// Audience Each SET's aud, if the receiver wants one; else each push stream's endpoint URL.
 	Audience *string `json:"audience,omitempty"`
 	Name     string  `json:"name"`
+
+	// SigningAlg What its SETs are signed with; ES256 when absent.
+	SigningAlg *SSFSigningAlg `json:"signing_alg,omitempty"`
 }
 
 // CreateSSFTransmitterStream defines model for CreateSSFTransmitterStream.
@@ -18985,6 +19006,9 @@ type SSFReceiver struct {
 	UpdatedAt    time.Time `json:"updated_at"`
 }
 
+// SSFSigningAlg What a receiver's SETs are signed with: ES256 (P-256, the default) or ES384 (P-384), for a receiver leaving P-256. Both keys are in jwks_uri; a change applies to SETs queued from then on.
+type SSFSigningAlg string
+
 // SSFTransmitterReceiver defines model for SSFTransmitterReceiver.
 type SSFTransmitterReceiver struct {
 	// Audience Each SET's aud; "" for each push stream's endpoint URL.
@@ -18993,8 +19017,11 @@ type SSFTransmitterReceiver struct {
 	Id        openapi_types.UUID `json:"id"`
 
 	// LastUsedAt When its token last reached the stream management API.
-	LastUsedAt *time.Time             `json:"last_used_at,omitempty"`
-	Name       string                 `json:"name"`
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+	Name       string     `json:"name"`
+
+	// SigningAlg What a receiver's SETs are signed with: ES256 (P-256, the default) or ES384 (P-384), for a receiver leaving P-256. Both keys are in jwks_uri; a change applies to SETs queued from then on.
+	SigningAlg SSFSigningAlg          `json:"signing_alg"`
 	Streams    []SSFTransmitterStream `json:"streams"`
 
 	// TokenRevokedAt When its token was revoked, if it was: found in a push (leaked-token-push), it opens nothing until an owner issues a new one. Its push streams still deliver.
@@ -21345,6 +21372,11 @@ type UpdateRuleset struct {
 	Name         *string             `json:"name,omitempty"`
 	Rules        *[]RulesetRule      `json:"rules,omitempty"`
 	Target       *RulesetTarget      `json:"target,omitempty"`
+}
+
+// UpdateSSFTransmitterReceiver defines model for UpdateSSFTransmitterReceiver.
+type UpdateSSFTransmitterReceiver struct {
+	SigningAlg SSFSigningAlg `json:"signing_alg"`
 }
 
 // UpdateSSFTransmitterStream defines model for UpdateSSFTransmitterStream.
@@ -25707,6 +25739,9 @@ type UpdateSignalSettingsJSONRequestBody = UpdateSignalSettings
 // CreateSsfTransmitterReceiverJSONRequestBody defines body for CreateSsfTransmitterReceiver for application/json ContentType.
 type CreateSsfTransmitterReceiverJSONRequestBody = CreateSSFTransmitterReceiver
 
+// UpdateSsfTransmitterReceiverJSONRequestBody defines body for UpdateSsfTransmitterReceiver for application/json ContentType.
+type UpdateSsfTransmitterReceiverJSONRequestBody = UpdateSSFTransmitterReceiver
+
 // CreateSsfTransmitterStreamJSONRequestBody defines body for CreateSsfTransmitterStream for application/json ContentType.
 type CreateSsfTransmitterStreamJSONRequestBody = CreateSSFTransmitterStream
 
@@ -29169,6 +29204,28 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /enterprises/{enterprise}/ssf/receivers/{receiver_id} (the `DeleteSsfTransmitterReceiver` operationId).
 	DeleteSsfTransmitterReceiver(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateSsfTransmitterReceiverWithBody Change what a receiver's Shared Signals are signed with
+	//
+	// ES256 or ES384 (docs/design/step-up-ssf-dbsc.md §2, Transmitting,
+	// Keys): SETs queued from now on are signed with it; those already
+	// queued keep their signatures, and both keys stay in /ssf/jwks.json.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/ssf/receivers/{receiver_id} (the `UpdateSsfTransmitterReceiver` operationId).
+	UpdateSsfTransmitterReceiverWithBody(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateSsfTransmitterReceiver Change what a receiver's Shared Signals are signed with
+	//
+	// ES256 or ES384 (docs/design/step-up-ssf-dbsc.md §2, Transmitting,
+	// Keys): SETs queued from now on are signed with it; those already
+	// queued keep their signatures, and both keys stay in /ssf/jwks.json.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/ssf/receivers/{receiver_id} (the `UpdateSsfTransmitterReceiver` operationId).
+	UpdateSsfTransmitterReceiver(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, body UpdateSsfTransmitterReceiverJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateSsfTransmitterStreamWithBody Push Shared Signals to a receiver
 	//
@@ -43198,6 +43255,48 @@ func (c *Client) CreateSsfTransmitterReceiver(ctx context.Context, enterprise En
 // Corresponds with DELETE /enterprises/{enterprise}/ssf/receivers/{receiver_id} (the `DeleteSsfTransmitterReceiver` operationId).
 func (c *Client) DeleteSsfTransmitterReceiver(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDeleteSsfTransmitterReceiverRequest(c.Server, enterprise, receiverId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateSsfTransmitterReceiverWithBody Change what a receiver's Shared Signals are signed with
+//
+// ES256 or ES384 (docs/design/step-up-ssf-dbsc.md §2, Transmitting,
+// Keys): SETs queued from now on are signed with it; those already
+// queued keep their signatures, and both keys stay in /ssf/jwks.json.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/ssf/receivers/{receiver_id} (the `UpdateSsfTransmitterReceiver` operationId).
+func (c *Client) UpdateSsfTransmitterReceiverWithBody(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateSsfTransmitterReceiverRequestWithBody(c.Server, enterprise, receiverId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateSsfTransmitterReceiver Change what a receiver's Shared Signals are signed with
+//
+// ES256 or ES384 (docs/design/step-up-ssf-dbsc.md §2, Transmitting,
+// Keys): SETs queued from now on are signed with it; those already
+// queued keep their signatures, and both keys stay in /ssf/jwks.json.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/ssf/receivers/{receiver_id} (the `UpdateSsfTransmitterReceiver` operationId).
+func (c *Client) UpdateSsfTransmitterReceiver(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, body UpdateSsfTransmitterReceiverJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateSsfTransmitterReceiverRequest(c.Server, enterprise, receiverId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -71444,6 +71543,60 @@ func NewDeleteSsfTransmitterReceiverRequest(server string, enterprise Enterprise
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewUpdateSsfTransmitterReceiverRequest calls the generic UpdateSsfTransmitterReceiver builder with application/json body
+func NewUpdateSsfTransmitterReceiverRequest(server string, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, body UpdateSsfTransmitterReceiverJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateSsfTransmitterReceiverRequestWithBody(server, enterprise, receiverId, "application/json", bodyReader)
+}
+
+// NewUpdateSsfTransmitterReceiverRequestWithBody constructs an http.Request for the UpdateSsfTransmitterReceiver method, with any body, and a specified content type
+func NewUpdateSsfTransmitterReceiverRequestWithBody(server string, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "receiver_id", receiverId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/ssf/receivers/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -118784,6 +118937,28 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /enterprises/{enterprise}/ssf/receivers/{receiver_id} (the `DeleteSsfTransmitterReceiver` operationId).
 	DeleteSsfTransmitterReceiverWithResponse(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, reqEditors ...RequestEditorFn) (*DeleteSsfTransmitterReceiverResponse, error)
 
+	// UpdateSsfTransmitterReceiverWithBodyWithResponse Change what a receiver's Shared Signals are signed with
+	//
+	// ES256 or ES384 (docs/design/step-up-ssf-dbsc.md §2, Transmitting,
+	// Keys): SETs queued from now on are signed with it; those already
+	// queued keep their signatures, and both keys stay in /ssf/jwks.json.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/ssf/receivers/{receiver_id} (the `UpdateSsfTransmitterReceiver` operationId).
+	UpdateSsfTransmitterReceiverWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSsfTransmitterReceiverResponse, error)
+
+	// UpdateSsfTransmitterReceiverWithResponse Change what a receiver's Shared Signals are signed with
+	//
+	// ES256 or ES384 (docs/design/step-up-ssf-dbsc.md §2, Transmitting,
+	// Keys): SETs queued from now on are signed with it; those already
+	// queued keep their signatures, and both keys stay in /ssf/jwks.json.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/ssf/receivers/{receiver_id} (the `UpdateSsfTransmitterReceiver` operationId).
+	UpdateSsfTransmitterReceiverWithResponse(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, body UpdateSsfTransmitterReceiverJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSsfTransmitterReceiverResponse, error)
+
 	// CreateSsfTransmitterStreamWithBodyWithResponse Push Shared Signals to a receiver
 	//
 	// A push stream (RFC 8935) for a receiver that doesn't make its own
@@ -139845,6 +140020,68 @@ func (r DeleteSsfTransmitterReceiverResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r DeleteSsfTransmitterReceiverResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateSsfTransmitterReceiverResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SSFTransmitterReceiver
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateSsfTransmitterReceiverResponse) GetJSON200() *SSFTransmitterReceiver {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateSsfTransmitterReceiverResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateSsfTransmitterReceiverResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateSsfTransmitterReceiverResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateSsfTransmitterReceiverResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateSsfTransmitterReceiverResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateSsfTransmitterReceiverResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateSsfTransmitterReceiverResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -190198,6 +190435,40 @@ func (c *ClientWithResponses) DeleteSsfTransmitterReceiverWithResponse(ctx conte
 	return ParseDeleteSsfTransmitterReceiverResponse(rsp)
 }
 
+// UpdateSsfTransmitterReceiverWithBodyWithResponse Change what a receiver's Shared Signals are signed with
+//
+// ES256 or ES384 (docs/design/step-up-ssf-dbsc.md §2, Transmitting,
+// Keys): SETs queued from now on are signed with it; those already
+// queued keep their signatures, and both keys stay in /ssf/jwks.json.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/ssf/receivers/{receiver_id} (the `UpdateSsfTransmitterReceiver` operationId).
+func (c *ClientWithResponses) UpdateSsfTransmitterReceiverWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSsfTransmitterReceiverResponse, error) {
+	rsp, err := c.UpdateSsfTransmitterReceiverWithBody(ctx, enterprise, receiverId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateSsfTransmitterReceiverResponse(rsp)
+}
+
+// UpdateSsfTransmitterReceiverWithResponse Change what a receiver's Shared Signals are signed with
+//
+// ES256 or ES384 (docs/design/step-up-ssf-dbsc.md §2, Transmitting,
+// Keys): SETs queued from now on are signed with it; those already
+// queued keep their signatures, and both keys stay in /ssf/jwks.json.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/ssf/receivers/{receiver_id} (the `UpdateSsfTransmitterReceiver` operationId).
+func (c *ClientWithResponses) UpdateSsfTransmitterReceiverWithResponse(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, body UpdateSsfTransmitterReceiverJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSsfTransmitterReceiverResponse, error) {
+	rsp, err := c.UpdateSsfTransmitterReceiver(ctx, enterprise, receiverId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateSsfTransmitterReceiverResponse(rsp)
+}
+
 // CreateSsfTransmitterStreamWithBodyWithResponse Push Shared Signals to a receiver
 //
 // A push stream (RFC 8935) for a receiver that doesn't make its own
@@ -214694,6 +214965,53 @@ func ParseDeleteSsfTransmitterReceiverResponse(rsp *http.Response) (*DeleteSsfTr
 	switch {
 	case rsp.StatusCode == 204:
 		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateSsfTransmitterReceiverResponse parses an HTTP response from a UpdateSsfTransmitterReceiverWithResponse call
+func ParseUpdateSsfTransmitterReceiverResponse(rsp *http.Response) (*UpdateSsfTransmitterReceiverResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateSsfTransmitterReceiverResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SSFTransmitterReceiver
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse

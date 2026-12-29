@@ -5,7 +5,8 @@
 //	GET /.well-known/openid-configuration
 //	GET /.well-known/jwks.json
 //
-// Keys are ES256 (RS256 for the Actions issuer, Options.Alg), in a
+// Keys are ES256 (RS256 for the Actions issuer, ES384 for the SSF
+// transmitter's second key: Options.Alg), in a
 // Keyring: OpenBao's Transit engine in production
 // (TransitKeys: the private key never leaves OpenBao), or signing_keys in
 // development (DBKeys). The newest key signs; every published key is in
@@ -43,8 +44,8 @@ type Options struct {
 	Now func() time.Time
 	// Keys is where the signing keys live; signing_keys (DBKeys) if nil.
 	Keys Keyring
-	// Alg is the signing algorithm: ES256 (the default) or RS256. Keys
-	// must hold keys of its type.
+	// Alg is the signing algorithm: ES256 (the default), ES384 or RS256.
+	// Keys must hold keys of its type.
 	Alg jose.SignatureAlgorithm
 	// Claims are the claims the discovery document lists, beyond the
 	// registered ones; preferred_username and gitdb_scope by default.
@@ -72,7 +73,7 @@ type Issuer struct {
 // PublicKey is a published key.
 type PublicKey struct {
 	Kid string
-	Key crypto.PublicKey // *ecdsa.PublicKey (ES256) or *rsa.PublicKey (RS256)
+	Key crypto.PublicKey // *ecdsa.PublicKey (ES256, ES384) or *rsa.PublicKey (RS256)
 	// Signs: the keyring has its private half too.
 	Signs bool
 }
@@ -83,8 +84,8 @@ type Keyring interface {
 	Init(ctx context.Context) error
 	// Keys are the published keys, the signing key first.
 	Keys(ctx context.Context) ([]PublicKey, error)
-	// Sign signs input (the JWS signing input) with key kid: for ES256,
-	// r || s; for RS256, the PKCS#1 v1.5 signature.
+	// Sign signs input (the JWS signing input) with key kid: for ES256
+	// and ES384, r || s; for RS256, the PKCS#1 v1.5 signature.
 	Sign(ctx context.Context, kid string, input []byte) ([]byte, error)
 	// Rotate makes a new signing key, keeping the one before published.
 	Rotate(ctx context.Context) error
@@ -129,8 +130,8 @@ func New(pool *pgxpool.Pool, opt Options) *Issuer {
 	if opt.Alg == "" {
 		opt.Alg = jose.ES256
 	}
-	if opt.Alg != jose.ES256 && opt.Alg != jose.RS256 {
-		panic("issuer: ES256 or RS256")
+	if opt.Alg != jose.ES256 && opt.Alg != jose.ES384 && opt.Alg != jose.RS256 {
+		panic("issuer: ES256, ES384 or RS256")
 	}
 	if opt.Keys == nil {
 		opt.Keys = NewDBKeys(pool, opt.Now)
@@ -276,6 +277,9 @@ func (i *Issuer) SignSET(ctx context.Context, claims map[string]any) (string, er
 	}
 	return jwt.Signed(signer).Claims(claims).Serialize()
 }
+
+// Alg is what the issuer signs with.
+func (i *Issuer) Alg() jose.SignatureAlgorithm { return i.alg }
 
 // Register adds the discovery document and the JWKS to mux.
 func (i *Issuer) Register(mux *http.ServeMux) { i.RegisterAt(mux, "") }

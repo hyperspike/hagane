@@ -3894,6 +3894,10 @@ components:
       $ref: components/sso.yaml#/CreateSSFTransmitterReceiver
     SSFTransmitterReceiverCreated:
       $ref: components/sso.yaml#/SSFTransmitterReceiverCreated
+    UpdateSSFTransmitterReceiver:
+      $ref: components/sso.yaml#/UpdateSSFTransmitterReceiver
+    SSFSigningAlg:
+      $ref: components/sso.yaml#/SSFSigningAlg
     SSFTransmitterStream:
       $ref: components/sso.yaml#/SSFTransmitterStream
     SSFTransmitterStreamStatus:

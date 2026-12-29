@@ -24,9 +24,9 @@ func (q *Queries) CountSSFTxStreams(ctx context.Context, receiverID uuid.UUID) (
 }
 
 const createSSFTxReceiver = `-- name: CreateSSFTxReceiver :exec
-INSERT INTO ssf_tx_receivers (id, enterprise_id, name, token_hash, audience, created_by, created_at)
-VALUES ($1, $2, $3, $4, $5,
-  hagane_current_principal(), $6)
+INSERT INTO ssf_tx_receivers (id, enterprise_id, name, token_hash, audience, signing_alg, created_by, created_at)
+VALUES ($1, $2, $3, $4, $5, $6,
+  hagane_current_principal(), $7)
 `
 
 type CreateSSFTxReceiverParams struct {
@@ -35,6 +35,7 @@ type CreateSSFTxReceiverParams struct {
 	Name         string
 	TokenHash    []byte
 	Audience     string
+	SigningAlg   string
 	At           time.Time
 }
 
@@ -45,6 +46,7 @@ func (q *Queries) CreateSSFTxReceiver(ctx context.Context, arg CreateSSFTxReceiv
 		arg.Name,
 		arg.TokenHash,
 		arg.Audience,
+		arg.SigningAlg,
 		arg.At,
 	)
 	return err
@@ -160,7 +162,7 @@ func (q *Queries) FindingRevokeSSFToken(ctx context.Context, arg FindingRevokeSS
 const listSSFTxReceivers = `-- name: ListSSFTxReceivers :many
 
 
-SELECT id, name, audience, created_at, coalesce(last_used_at, 'epoch')::timestamptz AS last_used_at,
+SELECT id, name, audience, signing_alg, created_at, coalesce(last_used_at, 'epoch')::timestamptz AS last_used_at,
   coalesce(token_revoked_at, 'epoch')::timestamptz AS token_revoked_at, token_revoked_reason
 FROM ssf_tx_receivers WHERE enterprise_id = $1
 ORDER BY lower(name), id
@@ -170,6 +172,7 @@ type ListSSFTxReceiversRow struct {
 	ID                 uuid.UUID
 	Name               string
 	Audience           string
+	SigningAlg         string
 	CreatedAt          time.Time
 	LastUsedAt         time.Time
 	TokenRevokedAt     time.Time
@@ -195,6 +198,7 @@ func (q *Queries) ListSSFTxReceivers(ctx context.Context, enterpriseID uuid.UUID
 			&i.ID,
 			&i.Name,
 			&i.Audience,
+			&i.SigningAlg,
 			&i.CreatedAt,
 			&i.LastUsedAt,
 			&i.TokenRevokedAt,
@@ -379,7 +383,7 @@ func (q *Queries) SSFTxAdvance(ctx context.Context, arg SSFTxAdvanceParams) erro
 const sSFTxAllStreams = `-- name: SSFTxAllStreams :many
 
 SELECT s.id, s.enterprise_id, s.delivery, s.endpoint_url, s.authorization_header, s.events_requested, s.status,
-  s.include_email, coalesce(s.retry_after, 'epoch')::timestamptz AS retry_after, r.audience
+  s.include_email, coalesce(s.retry_after, 'epoch')::timestamptz AS retry_after, r.audience, r.signing_alg
 FROM ssf_tx_streams s JOIN ssf_tx_receivers r ON r.id = s.receiver_id
 ORDER BY s.id
 `
@@ -395,6 +399,7 @@ type SSFTxAllStreamsRow struct {
 	IncludeEmail        bool
 	RetryAfter          time.Time
 	Audience            string
+	SigningAlg          string
 }
 
 // ---- the worker's ----
@@ -418,6 +423,7 @@ func (q *Queries) SSFTxAllStreams(ctx context.Context) ([]SSFTxAllStreamsRow, er
 			&i.IncludeEmail,
 			&i.RetryAfter,
 			&i.Audience,
+			&i.SigningAlg,
 		); err != nil {
 			return nil, err
 		}
@@ -432,7 +438,7 @@ func (q *Queries) SSFTxAllStreams(ctx context.Context) ([]SSFTxAllStreamsRow, er
 const sSFTxAuthenticate = `-- name: SSFTxAuthenticate :one
 UPDATE ssf_tx_receivers SET last_used_at = $1::timestamptz
 WHERE token_hash = $2 AND token_revoked_at IS NULL
-RETURNING id, enterprise_id, audience
+RETURNING id, enterprise_id, audience, signing_alg
 `
 
 type SSFTxAuthenticateParams struct {
@@ -444,18 +450,24 @@ type SSFTxAuthenticateRow struct {
 	ID           uuid.UUID
 	EnterpriseID uuid.UUID
 	Audience     string
+	SigningAlg   string
 }
 
 // The receiver a live bearer token is, noting that it was used.
 func (q *Queries) SSFTxAuthenticate(ctx context.Context, arg SSFTxAuthenticateParams) (SSFTxAuthenticateRow, error) {
 	row := q.db.QueryRow(ctx, sSFTxAuthenticate, arg.At, arg.TokenHash)
 	var i SSFTxAuthenticateRow
-	err := row.Scan(&i.ID, &i.EnterpriseID, &i.Audience)
+	err := row.Scan(
+		&i.ID,
+		&i.EnterpriseID,
+		&i.Audience,
+		&i.SigningAlg,
+	)
 	return i, err
 }
 
 const sSFTxAuthenticateReadOnly = `-- name: SSFTxAuthenticateReadOnly :one
-SELECT id, enterprise_id, audience FROM ssf_tx_receivers
+SELECT id, enterprise_id, audience, signing_alg FROM ssf_tx_receivers
 WHERE token_hash = $1 AND token_revoked_at IS NULL
 `
 
@@ -463,13 +475,19 @@ type SSFTxAuthenticateReadOnlyRow struct {
 	ID           uuid.UUID
 	EnterpriseID uuid.UUID
 	Audience     string
+	SigningAlg   string
 }
 
 // SSFTxAuthenticate while the database is read-only: not noted.
 func (q *Queries) SSFTxAuthenticateReadOnly(ctx context.Context, tokenHash []byte) (SSFTxAuthenticateReadOnlyRow, error) {
 	row := q.db.QueryRow(ctx, sSFTxAuthenticateReadOnly, tokenHash)
 	var i SSFTxAuthenticateReadOnlyRow
-	err := row.Scan(&i.ID, &i.EnterpriseID, &i.Audience)
+	err := row.Scan(
+		&i.ID,
+		&i.EnterpriseID,
+		&i.Audience,
+		&i.SigningAlg,
+	)
 	return i, err
 }
 
@@ -477,7 +495,8 @@ const sSFTxBatch = `-- name: SSFTxBatch :many
 SELECT seq::bigint AS seq, at::timestamptz AS at, event::text AS event, operation::text AS operation,
   actor_kind::text AS actor_kind, detail::jsonb AS detail, in_org::boolean AS in_org,
   coalesce(principal_id, '00000000-0000-0000-0000-000000000000')::uuid AS principal_id, email::text AS email,
-  credential_kind::text AS credential_kind, severity::text AS severity, rule::text AS rule, excluded::boolean AS excluded
+  credential_kind::text AS credential_kind, severity::text AS severity, rule::text AS rule, excluded::boolean AS excluded,
+  coalesce(finding_id, '00000000-0000-0000-0000-000000000000')::uuid AS finding_id
 FROM hagane_ssf_tx_batch($1::uuid, $2::bigint, $3::bigint)
 `
 
@@ -501,6 +520,7 @@ type SSFTxBatchRow struct {
 	Severity       string
 	Rule           string
 	Excluded       bool
+	FindingID      uuid.UUID
 }
 
 func (q *Queries) SSFTxBatch(ctx context.Context, arg SSFTxBatchParams) ([]SSFTxBatchRow, error) {
@@ -526,6 +546,7 @@ func (q *Queries) SSFTxBatch(ctx context.Context, arg SSFTxBatchParams) ([]SSFTx
 			&i.Severity,
 			&i.Rule,
 			&i.Excluded,
+			&i.FindingID,
 		); err != nil {
 			return nil, err
 		}
@@ -717,6 +738,67 @@ func (q *Queries) SSFTxRequestVerification(ctx context.Context, arg SSFTxRequest
 	return id, err
 }
 
+const sSFTxRisk = `-- name: SSFTxRisk :many
+SELECT findings, told FROM ssf_tx_risk WHERE stream_id = $1 AND principal_id = $2
+`
+
+type SSFTxRiskParams struct {
+	StreamID    uuid.UUID
+	PrincipalID uuid.UUID
+}
+
+type SSFTxRiskRow struct {
+	Findings []byte
+	Told     string
+}
+
+// What a stream knows of a person's risk (00645): their findings' levels,
+// and the level it last told; no row, nothing yet.
+func (q *Queries) SSFTxRisk(ctx context.Context, arg SSFTxRiskParams) ([]SSFTxRiskRow, error) {
+	rows, err := q.db.Query(ctx, sSFTxRisk, arg.StreamID, arg.PrincipalID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SSFTxRiskRow{}
+	for rows.Next() {
+		var i SSFTxRiskRow
+		if err := rows.Scan(&i.Findings, &i.Told); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const sSFTxSetRisk = `-- name: SSFTxSetRisk :exec
+INSERT INTO ssf_tx_risk (stream_id, principal_id, enterprise_id, findings, told)
+VALUES ($1, $2, $3, $4::jsonb, $5)
+ON CONFLICT (stream_id, principal_id) DO UPDATE SET findings = excluded.findings, told = excluded.told
+`
+
+type SSFTxSetRiskParams struct {
+	StreamID     uuid.UUID
+	PrincipalID  uuid.UUID
+	EnterpriseID uuid.UUID
+	Findings     []byte
+	Told         string
+}
+
+func (q *Queries) SSFTxSetRisk(ctx context.Context, arg SSFTxSetRiskParams) error {
+	_, err := q.db.Exec(ctx, sSFTxSetRisk,
+		arg.StreamID,
+		arg.PrincipalID,
+		arg.EnterpriseID,
+		arg.Findings,
+		arg.Told,
+	)
+	return err
+}
+
 const sSFTxSubject = `-- name: SSFTxSubject :one
 
 SELECT coalesce(hagane_ssf_tx_subject($1::uuid, $2::text, $3::text),
@@ -760,6 +842,25 @@ func (q *Queries) SSFTxWindow(ctx context.Context, arg SSFTxWindowParams) (SSFTx
 	var i SSFTxWindowRow
 	err := row.Scan(&i.EnterpriseID, &i.FromSeq, &i.Through)
 	return i, err
+}
+
+const setSSFTxReceiverAlg = `-- name: SetSSFTxReceiverAlg :one
+UPDATE ssf_tx_receivers SET signing_alg = $1 WHERE id = $2 AND enterprise_id = $3
+RETURNING name
+`
+
+type SetSSFTxReceiverAlgParams struct {
+	SigningAlg   string
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+}
+
+// The algorithm a receiver's SETs are signed with from now on (00646).
+func (q *Queries) SetSSFTxReceiverAlg(ctx context.Context, arg SetSSFTxReceiverAlgParams) (string, error) {
+	row := q.db.QueryRow(ctx, setSSFTxReceiverAlg, arg.SigningAlg, arg.ID, arg.EnterpriseID)
+	var name string
+	err := row.Scan(&name)
+	return name, err
 }
 
 const setSSFTxStreamIncludeEmail = `-- name: SetSSFTxStreamIncludeEmail :execrows

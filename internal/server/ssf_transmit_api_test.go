@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/secretscan"
@@ -196,5 +198,48 @@ func TestLeakedSSFToken(t *testing.T) {
 	_ = h.srv.DB.Super.QueryRow(ctx, `SELECT hagane_live_token_count(ARRAY[$1::bytea, $2::bytea])`, hash[:], fresh[:]).Scan(&live)
 	if live != 1 {
 		t.Fatalf("after a new token, %d live, want the new one", live)
+	}
+}
+
+// An owner chooses what a receiver's SETs are signed with: ES256 unless
+// they say, ES384 at creation or later.
+func TestSSFTransmitterReceiverAlg(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	alice := h.as(fixture.TokenAlice)
+	c, err := alice.CreateSsfTransmitterReceiverWithResponse(ctx, "acme", client.CreateSSFTransmitterReceiver{Name: "idp"})
+	want(t, "create", c, err, 201)
+	if c.JSON201.Receiver.SigningAlg != "ES256" {
+		t.Fatalf("default alg %q", c.JSON201.Receiver.SigningAlg)
+	}
+	c, err = alice.CreateSsfTransmitterReceiverWithResponse(ctx, "acme", client.CreateSSFTransmitterReceiver{Name: "siem", SigningAlg: ptr(client.ES384)})
+	want(t, "create ES384", c, err, 201)
+	if c.JSON201.Receiver.SigningAlg != "ES384" {
+		t.Fatalf("alg %q", c.JSON201.Receiver.SigningAlg)
+	}
+	rid := c.JSON201.Receiver.Id
+	u, err := alice.UpdateSsfTransmitterReceiverWithResponse(ctx, "acme", rid, client.UpdateSSFTransmitterReceiver{SigningAlg: "ES256"})
+	want(t, "update", u, err, 200)
+	if u.JSON200.SigningAlg != "ES256" || u.JSON200.Name != "siem" {
+		t.Fatalf("updated %+v", u.JSON200)
+	}
+	var alg string
+	_ = h.srv.DB.Super.QueryRow(ctx, `SELECT signing_alg FROM ssf_tx_receivers WHERE id = $1`, rid).Scan(&alg)
+	if alg != "ES256" {
+		t.Fatalf("stored %q", alg)
+	}
+	if b, err := alice.UpdateSsfTransmitterReceiverWithResponse(ctx, "acme", rid, client.UpdateSSFTransmitterReceiver{SigningAlg: "RS256"}); err != nil || b.StatusCode() != 400 {
+		t.Fatalf("RS256: %v %d", err, b.StatusCode())
+	}
+	if b, err := h.as(fixture.TokenBob).UpdateSsfTransmitterReceiverWithResponse(ctx, "acme", rid, client.UpdateSSFTransmitterReceiver{SigningAlg: "ES384"}); err != nil || b.StatusCode() != 403 {
+		t.Fatalf("bob: %v %d", err, b.StatusCode())
+	}
+	if b, err := alice.UpdateSsfTransmitterReceiverWithResponse(ctx, "acme", uuid.New(), client.UpdateSSFTransmitterReceiver{SigningAlg: "ES384"}); err != nil || b.StatusCode() != 404 {
+		t.Fatalf("no such receiver: %v %d", err, b.StatusCode())
+	}
+	var n int
+	_ = h.srv.DB.Super.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE event = 'ssf.receiver.updated' AND detail->>'signing_alg' = 'ES256'`).Scan(&n)
+	if n != 1 {
+		t.Fatalf("%d audit records of the change", n)
 	}
 }

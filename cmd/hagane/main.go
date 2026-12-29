@@ -31,7 +31,8 @@
 //	                 registry the new registry-jwks, and restart it, between
 //	                 the two. --retire-all retires every other key at once,
 //	                 as a restore does: every token signed before stops
-//	                 verifying
+//	                 verifying. With ssf, both the ES256 and the ES384 keys
+//	                 rotate
 //	hagane sync-gitdb-users
 //	                 create Hagane's users and bots in gitdb and link them to
 //	                 Hagane's issuer (HAGANE_BASE_URL), as the schema owner
@@ -1298,11 +1299,16 @@ func serve(ctx context.Context, args []string) error {
 	ssf.New(pool, ssf.Options{BaseURL: base, HTTPClient: egress.Client(false, 10*time.Second), Refusing: signInRefused(maint)}).Register(mux)
 	// Hagane's own Shared Signals, to receivers the enterprises' owners
 	// let have them: SETs signed with keys of their own (purpose ssf).
+	// ES256, and ES384 for receivers leaving P-256 (00646).
 	ssfKeys := issuer.New(pool, issuer.Options{URL: base, Keys: ssfSigningKeys(base0, pool)})
 	if err := ssfKeys.Init(ctx); err != nil {
 		return err
 	}
-	ssfTx := ssf.NewTransmitter(pool, ssf.TransmitterOptions{BaseURL: base, Keys: ssfKeys, Secrets: seal,
+	ssfKeys384 := issuer.New(pool, issuer.Options{URL: base, Keys: ssfSigningKeysES384(base0, pool), Alg: jose.ES384})
+	if err := ssfKeys384.Init(ctx); err != nil {
+		return err
+	}
+	ssfTx := ssf.NewTransmitter(pool, ssf.TransmitterOptions{BaseURL: base, Keys: ssfKeys, KeysES384: ssfKeys384, Secrets: seal,
 		HTTPClient: egress.Client(os.Getenv("HAGANE_SSF_ALLOW_PRIVATE") == "1", 10*time.Second), Refusing: signInRefused(maint)})
 	ssfTx.Register(mux)
 	go ssfTx.Run(ctx, 5*time.Second)
@@ -1880,6 +1886,7 @@ func rotateKey(ctx context.Context, args []string) error {
 		retireAll, args = true, args[:len(args)-1]
 	}
 	is := issuer.New(pool, issuer.Options{Keys: issuerKeys(seal, pool)})
+	var also *issuer.Issuer // ssf's second key: both rotate together
 	switch {
 	case len(args) == 1 && args[0] == "actions":
 		is = actions.NewOIDCIssuer(pool, "", actionsKeys(seal, pool), nil)
@@ -1887,21 +1894,27 @@ func rotateKey(ctx context.Context, args []string) error {
 		is = issuer.New(pool, issuer.Options{Keys: registryKeys(seal, pool)})
 	case len(args) == 1 && args[0] == "ssf":
 		is = issuer.New(pool, issuer.Options{Keys: ssfSigningKeys(seal, pool)})
+		also = issuer.New(pool, issuer.Options{Keys: ssfSigningKeysES384(seal, pool), Alg: jose.ES384})
 	case len(args) > 0:
 		return errors.New("usage: hagane rotate-signing-key [actions|registry|ssf] [--retire-all]")
 	}
-	if retireAll {
-		if err := is.RetireAll(ctx); err != nil {
+	for _, k := range []*issuer.Issuer{is, also} {
+		if k == nil {
+			continue
+		}
+		if retireAll {
+			if err := k.RetireAll(ctx); err != nil {
+				return err
+			}
+			slog.Warn("retired every signing key but a new one: every token signed before no longer verifies once servers reload (within a minute)",
+				"keys", k.Backend())
+			continue
+		}
+		if err := k.Rotate(ctx); err != nil {
 			return err
 		}
-		slog.Warn("retired every signing key but a new one: every token signed before no longer verifies once servers reload (within a minute)",
-			"keys", is.Backend())
-		return nil
+		slog.Info("rotated the signing key; servers pick it up within a minute", "keys", k.Backend())
 	}
-	if err := is.Rotate(ctx); err != nil {
-		return err
-	}
-	slog.Info("rotated the signing key; servers pick it up within a minute", "keys", is.Backend())
 	return nil
 }
 
@@ -1958,6 +1971,22 @@ func ssfSigningKeys(seal secrets.Sealer, pool *pgxpool.Pool) issuer.Keyring {
 		key = "hagane-ssf"
 	}
 	return issuer.NewTransitKeysFor(t.Signer(key), pool, nil, issuer.PurposeSSF, jose.ES256)
+}
+
+// ssfSigningKeysES384 sign the SETs of receivers that chose ES384:
+// OpenBao Transit's ecdsa-p384 key HAGANE_BAO_SSF_ES384_KEY (default
+// hagane-ssf-es384) when the secret store is OpenBao, else signing_keys's
+// 'ssf-es384'.
+func ssfSigningKeysES384(seal secrets.Sealer, pool *pgxpool.Pool) issuer.Keyring {
+	t, ok := seal.(*secrets.Transit)
+	if !ok {
+		return issuer.NewDBKeysFor(pool, nil, issuer.PurposeSSFES384, jose.ES384)
+	}
+	key := os.Getenv("HAGANE_BAO_SSF_ES384_KEY")
+	if key == "" {
+		key = "hagane-ssf-es384"
+	}
+	return issuer.NewTransitKeysFor(t.P384Signer(key), pool, nil, issuer.PurposeSSFES384, jose.ES384)
 }
 
 // graphMetrics is the code graph's metrics (codeboard_), served with

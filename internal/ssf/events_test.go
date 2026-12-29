@@ -24,10 +24,10 @@ func TestEventFor(t *testing.T) {
 		key  string // a claim the body must have
 		val  any
 	}{
-		{"finding raised", row("security.finding.raised", "detect", "", `{}`, false), RiskLevelChange, "current_level", "HIGH"},
+		{"finding raised", row("security.finding.raised", "detect", "", `{}`, false), RiskLevelChange, "risk_reason", "impossible-travel"},
 		{"finding confirmed, a token's", row("security.finding.confirmed", "confirmEnterpriseSecurityFinding", "token", `{}`, false), CredentialCompromise, "credential_type", "hagane-api-token"},
-		{"finding confirmed, a session's", row("security.finding.confirmed", "confirmEnterpriseSecurityFinding", "session", `{}`, false), RiskLevelChange, "current_level", "HIGH"},
-		{"finding dismissed", row("security.finding.dismissed", "dismissOrgSecurityFinding", "", `{}`, false), RiskLevelChange, "current_level", "LOW"},
+		{"finding confirmed, a session's", row("security.finding.confirmed", "confirmEnterpriseSecurityFinding", "session", `{}`, false), RiskLevelChange, "principal", "USER"},
+		{"finding dismissed", row("security.finding.dismissed", "dismissOrgSecurityFinding", "", `{}`, false), RiskLevelChange, "risk_reason", "impossible-travel"},
 		{"person frozen by the detector", row("security.frozen", "detect", "", `{}`, false), AccountDisabled, "reason", "hijacking"},
 		{"person frozen by an owner", row("security.frozen", "freezeEnterpriseMember", "", `{"login":"alice"}`, false), AccountDisabled, "event_timestamp", at.Unix()},
 		{"person frozen in one org", row("security.frozen", "freezeOrgMember", "", `{}`, true), "", "", nil},
@@ -70,5 +70,63 @@ func TestEventFor(t *testing.T) {
 	}
 	if got := Delivered([]string{SessionRevoked, "https://x.example/e", SessionRevoked}); len(got) != 1 {
 		t.Errorf("delivered %v", got)
+	}
+}
+
+// A person's risk level is their open findings' highest; a change is sent
+// only when it is not what the receiver was last told.
+func TestRiskLevels(t *testing.T) {
+	t.Parallel()
+	f1, f2 := uuid.New(), uuid.New()
+	rec := func(event string, f uuid.UUID, sev string) db.SSFTxBatchRow {
+		return db.SSFTxBatchRow{Event: event, FindingID: f, Severity: sev}
+	}
+	var k Risk
+	step := func(r db.SSFTxBatchRow) map[string]any {
+		t.Helper()
+		k.Read(r)
+		body := map[string]any{}
+		if !k.Change(body) {
+			return nil
+		}
+		return body
+	}
+	same := func(got map[string]any, cur, prev string) bool {
+		if cur == "" {
+			return got == nil
+		}
+		p, has := got["previous_level"]
+		return got != nil && got["current_level"] == cur && ((prev == "" && !has) || p == prev)
+	}
+	for i, c := range []struct {
+		r         db.SSFTxBatchRow
+		cur, prev string // "" cur: nothing sent
+	}{
+		// A low finding, never told: LOW is no news.
+		{rec("security.finding.raised", f1, "low"), "", ""},
+		// Medium: MEDIUM, and the previous level is unknown.
+		{rec("security.finding.raised", f2, "medium"), "MEDIUM", ""},
+		// Confirmed, the medium one is HIGH.
+		{rec("security.finding.confirmed", f2, "medium"), "HIGH", "MEDIUM"},
+		// Confirmed again (or another confirmed at HIGH): no change.
+		{rec("security.finding.confirmed", f2, "medium"), "", ""},
+		// The low one dismissed: still HIGH.
+		{rec("security.finding.dismissed", f1, "low"), "", ""},
+		// The high one resolved: LOW, from HIGH.
+		{rec("security.finding.resolved", f2, "medium"), "LOW", "HIGH"},
+		// A finding the stream never read dismissed: no change.
+		{rec("security.finding.dismissed", uuid.New(), "high"), "", ""},
+	} {
+		if got := step(c.r); !same(got, c.cur, c.prev) {
+			t.Fatalf("step %d (%s): %v, want %q from %q", i, c.r.Event, got, c.cur, c.prev)
+		}
+	}
+	// A high finding confirmed: raised at HIGH, confirming it is no change.
+	k = Risk{}
+	if got := step(rec("security.finding.raised", f1, "high")); !same(got, "HIGH", "") {
+		t.Fatalf("raised high: %v", got)
+	}
+	if got := step(rec("security.finding.confirmed", f1, "high")); got != nil {
+		t.Fatalf("confirmed high: %v, want nothing", got)
 	}
 }

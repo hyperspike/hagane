@@ -29,14 +29,16 @@ const peer = "77777777-7777-4777-8777-777777777777"
 // signals (the acme enterprise's identity provider "peer", whose SSF
 // transmitter is Hagane), on one TLS server.
 type txHarness struct {
-	t     *testing.T
-	db    *pgtest.DB
-	ts    *httptest.Server
-	tx    *ssf.Transmitter
-	keys  *issuer.Issuer
-	token string
-	recv  string // the receiver's id
-	now   atomic.Pointer[time.Time]
+	t    *testing.T
+	db   *pgtest.DB
+	ts   *httptest.Server
+	tx   *ssf.Transmitter
+	keys *issuer.Issuer
+	// keys384 sign the SETs of receivers that chose ES384.
+	keys384 *issuer.Issuer
+	token   string
+	recv    string // the receiver's id
+	now     atomic.Pointer[time.Time]
 	// fails is how many pushes /fail has refused; failCode its answer.
 	fails    atomic.Int64
 	failCode atomic.Int64
@@ -64,7 +66,11 @@ func newTxHarness(t *testing.T) *txHarness {
 	if err := h.keys.Init(ctx); err != nil {
 		t.Fatal(err)
 	}
-	h.tx = ssf.NewTransmitter(d.App, ssf.TransmitterOptions{BaseURL: h.ts.URL, Keys: h.keys, HTTPClient: h.ts.Client(),
+	h.keys384 = issuer.New(d.App, issuer.Options{URL: h.ts.URL, Keys: issuer.NewDBKeysFor(d.App, nil, issuer.PurposeSSFES384, jose.ES384), Alg: jose.ES384})
+	if err := h.keys384.Init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	h.tx = ssf.NewTransmitter(d.App, ssf.TransmitterOptions{BaseURL: h.ts.URL, Keys: h.keys, KeysES384: h.keys384, HTTPClient: h.ts.Client(),
 		Now: func() time.Time {
 			if p := h.now.Load(); p != nil {
 				return *p
@@ -648,5 +654,174 @@ func TestTransmitCredentialCompromiseSubject(t *testing.T) {
 		if !strings.Contains(string(js), fixture.Alice) || strings.Contains(string(js), fixture.Bob) {
 			t.Fatalf("sub_id %s, want alice's", js)
 		}
+	}
+}
+
+// polled is what a poll of stream gives: each SET's events, verified with
+// the published keys as alg, acknowledged.
+func (h *txHarness) polled(stream string, alg jose.SignatureAlgorithm) []map[string]any {
+	h.t.Helper()
+	code, out := h.call("POST", "/ssf/streams/"+stream+"/poll", map[string]any{})
+	if code != 200 {
+		h.t.Fatalf("poll: %d %v", code, out)
+	}
+	resp, err := h.ts.Client().Get(h.ts.URL + "/ssf/jwks.json")
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var jwks jose.JSONWebKeySet
+	_ = json.NewDecoder(resp.Body).Decode(&jwks)
+	var evs []map[string]any
+	var acks []string
+	for jti, s := range out.(map[string]any)["sets"].(map[string]any) {
+		tok, err := jwt.ParseSigned(s.(string), []jose.SignatureAlgorithm{alg})
+		if err != nil {
+			h.t.Fatalf("%s: %v", alg, err)
+		}
+		keys := jwks.Key(tok.Headers[0].KeyID)
+		if len(keys) != 1 || keys[0].Algorithm != string(alg) {
+			h.t.Fatalf("kid %s: %+v", tok.Headers[0].KeyID, keys)
+		}
+		var c map[string]any
+		if err := tok.Claims(keys[0].Key, &c); err != nil {
+			h.t.Fatal(err)
+		}
+		evs = append(evs, c["events"].(map[string]any))
+		acks = append(acks, jti)
+	}
+	if len(acks) > 0 {
+		if code, _ := h.call("POST", "/ssf/streams/"+stream+"/poll", map[string]any{"ack": acks, "maxEvents": 0}); code != 200 {
+			h.t.Fatalf("ack: %d", code)
+		}
+	}
+	return evs
+}
+
+// finding makes one of alice's findings, at severity.
+func (h *txHarness) finding(severity string) string {
+	h.t.Helper()
+	var id string
+	if err := h.db.Super.QueryRow(ctx, `INSERT INTO security_findings (enterprise_id, rule_id, severity, group_key, mode, principal_id,
+		first_at, last_at) VALUES ($1, 'impossible-travel', $2, $3, 'notify', $4, now(), now()) RETURNING id`,
+		fixture.EnterpriseAcme, severity, "principal:"+fixture.Alice+"|"+uuid.NewString(), fixture.Alice).Scan(&id); err != nil {
+		h.t.Fatal(err)
+	}
+	return id
+}
+
+// A risk-level-change says how a person's level changed from what the
+// receiver was told: a high finding confirmed is no change, and sends
+// nothing.
+func TestTransmitRiskLevels(t *testing.T) {
+	t.Parallel()
+	h := newTxHarness(t)
+	poll := h.createStream(map[string]any{"method": ssf.DeliveryPoll})
+	risk := func(what string, cur, prev string) {
+		t.Helper()
+		h.deliver()
+		evs := h.polled(poll, jose.ES256)
+		if cur == "" {
+			if len(evs) != 0 {
+				t.Fatalf("%s: %v, want nothing", what, evs)
+			}
+			return
+		}
+		if len(evs) != 1 {
+			t.Fatalf("%s: %d SETs %v", what, len(evs), evs)
+		}
+		e, _ := evs[0][ssf.RiskLevelChange].(map[string]any)
+		p, has := e["previous_level"]
+		if e == nil || e["current_level"] != cur || (prev == "" && has) || (prev != "" && p != prev) || e["principal"] != "USER" {
+			t.Fatalf("%s: %v, want %s from %q", what, evs[0], cur, prev)
+		}
+	}
+	high := h.finding("high")
+	h.audit("security.finding.raised", "detect", "finding:"+high, nil)
+	risk("a high finding", "HIGH", "")
+	h.audit("security.finding.confirmed", "confirmEnterpriseSecurityFinding", "security_finding:"+high, nil)
+	risk("the high finding confirmed", "", "")
+	// A medium one too: alice is still HIGH.
+	medium := h.finding("medium")
+	h.audit("security.finding.raised", "detect", "finding:"+medium, nil)
+	risk("a medium finding beside it", "", "")
+	h.audit("security.finding.resolved", "resolveEnterpriseSecurityFinding", "security_finding:"+high, nil)
+	risk("the high one resolved", "MEDIUM", "HIGH")
+	h.audit("security.finding.confirmed", "confirmEnterpriseSecurityFinding", "security_finding:"+medium, nil)
+	risk("the medium one confirmed", "HIGH", "MEDIUM")
+	h.audit("security.finding.dismissed", "dismissEnterpriseSecurityFinding", "security_finding:"+medium, nil)
+	risk("the medium one dismissed", "LOW", "HIGH")
+	// Removed from the stream, alice's change isn't sent, nor counted as
+	// told: added again, the next says it changed from what was told.
+	if code, _ := h.call("POST", "/ssf/subjects:remove", map[string]any{"stream_id": poll,
+		"subject": map[string]any{"format": "iss_sub", "iss": h.ts.URL, "sub": fixture.Alice}}); code != 204 {
+		t.Fatalf("remove: %d", code)
+	}
+	again := h.finding("medium")
+	h.audit("security.finding.raised", "detect", "finding:"+again, nil)
+	risk("removed", "", "")
+	if code, _ := h.call("POST", "/ssf/subjects:add", map[string]any{"stream_id": poll,
+		"subject": map[string]any{"format": "iss_sub", "iss": h.ts.URL, "sub": fixture.Alice}}); code != 200 {
+		t.Fatalf("add: %d", code)
+	}
+	h.audit("security.finding.confirmed", "confirmEnterpriseSecurityFinding", "security_finding:"+again, nil)
+	risk("added again, confirmed", "HIGH", "LOW")
+}
+
+// A receiver that chose ES384 gets SETs signed ES384, verification
+// included; both keys are published, and the metadata says so.
+func TestTransmitES384(t *testing.T) {
+	t.Parallel()
+	h := newTxHarness(t)
+	resp, err := h.ts.Client().Get(h.ts.URL + "/.well-known/ssf-configuration")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var meta map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&meta)
+	resp.Body.Close()
+	if algs, _ := meta["signing_alg_values_supported"].([]any); len(algs) != 2 || algs[0] != "ES256" || algs[1] != "ES384" {
+		t.Fatalf("metadata algs %v", meta["signing_alg_values_supported"])
+	}
+	resp, err = h.ts.Client().Get(h.ts.URL + "/ssf/jwks.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var jwks jose.JSONWebKeySet
+	_ = json.NewDecoder(resp.Body).Decode(&jwks)
+	resp.Body.Close()
+	algs := map[string]int{}
+	for _, k := range jwks.Keys {
+		algs[k.Algorithm]++
+	}
+	if algs["ES256"] != 1 || algs["ES384"] != 1 {
+		t.Fatalf("jwks algs %v", algs)
+	}
+
+	poll := h.createStream(map[string]any{"method": ssf.DeliveryPoll})
+	// An existing stream's receiver changes to ES384: SETs from then on.
+	h.audit("user.sessions.revoked", "revokeOtherUserSessions", "principal:"+fixture.Alice, nil)
+	h.deliver()
+	if evs := h.polled(poll, jose.ES256); len(evs) != 1 {
+		t.Fatalf("ES256: %v", evs)
+	}
+	if _, err := h.db.Super.Exec(ctx, `UPDATE ssf_tx_receivers SET signing_alg = 'ES384' WHERE id = $1`, h.recv); err != nil {
+		t.Fatal(err)
+	}
+	h.audit("user.sessions.revoked", "revokeOtherUserSessions", "principal:"+fixture.Alice, nil)
+	h.deliver()
+	if code, _ := h.call("POST", "/ssf/verify", map[string]any{"stream_id": poll, "state": "s1"}); code != 204 {
+		t.Fatalf("verify: %d", code)
+	}
+	evs := h.polled(poll, jose.ES384)
+	if len(evs) != 2 {
+		t.Fatalf("ES384: %v", evs)
+	}
+
+	// Without ES384 keys, such a receiver's SETs aren't signed at all.
+	tx := ssf.NewTransmitter(h.db.App, ssf.TransmitterOptions{BaseURL: h.ts.URL, Keys: h.keys, HTTPClient: h.ts.Client()})
+	h.audit("user.sessions.revoked", "revokeOtherUserSessions", "principal:"+fixture.Alice, nil)
+	if _, err := tx.Deliver(ctx); err == nil || !strings.Contains(err.Error(), "ES384") {
+		t.Fatalf("deliver without ES384 keys: %v", err)
 	}
 }

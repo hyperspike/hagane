@@ -47,6 +47,66 @@ func riskLevel(severity string) string {
 	return "LOW"
 }
 
+var levelRank = map[string]int{"LOW": 1, "MEDIUM": 2, "HIGH": 3}
+
+// Risk is what a stream knows of a person's risk (ssf_tx_risk, 00645):
+// the level of each of their findings it has read and that is still open
+// or confirmed, and the level it last told the receiver ("" for none).
+type Risk struct {
+	Findings map[string]string
+	Told     string
+}
+
+// Level is the person's risk level: their findings' highest, LOW with
+// none.
+func (k Risk) Level() string {
+	level := "LOW"
+	for _, l := range k.Findings {
+		if levelRank[l] > levelRank[level] {
+			level = l
+		}
+	}
+	return level
+}
+
+// Read takes a finding's record into k: raised, the finding is at its
+// severity's level; confirmed, HIGH; dismissed or resolved, it is gone.
+func (k *Risk) Read(r db.SSFTxBatchRow) {
+	if r.FindingID == uuid.Nil {
+		return
+	}
+	if k.Findings == nil {
+		k.Findings = map[string]string{}
+	}
+	id := r.FindingID.String()
+	switch r.Event {
+	case "security.finding.raised":
+		k.Findings[id] = riskLevel(r.Severity)
+	case "security.finding.confirmed":
+		k.Findings[id] = "HIGH"
+	case "security.finding.dismissed", "security.finding.resolved":
+		delete(k.Findings, id)
+	}
+}
+
+// Change is CAEP risk-level-change's levels for body, now that k has read
+// a record: ok false when the person's level is what the receiver was
+// last told, so there is no change to send (nor, never told, when it is
+// LOW: the receiver assumes nothing else). previous_level is the level
+// told before; never told, it is omitted, which CAEP says is unknown.
+func (k *Risk) Change(body map[string]any) bool {
+	level := k.Level()
+	if level == k.Told || (k.Told == "" && level == "LOW") {
+		return false
+	}
+	body["current_level"] = level
+	if k.Told != "" {
+		body["previous_level"] = k.Told
+	}
+	k.Told = level
+	return true
+}
+
 // credentialType is a credential's kind as CAEP's credential_type: a
 // session isn't one (its events are session-revoked), and API tokens and
 // SSH keys have no registered type, so they're named as Hagane's, which
@@ -96,9 +156,9 @@ func eventFor(r db.SSFTxBatchRow) (typ string, body map[string]any, ok bool) {
 		return CredentialChange, body, true
 	}
 	switch r.Event {
-	case "security.finding.raised":
-		body["principal"], body["current_level"] = "USER", riskLevel(r.Severity)
-		body["risk_reason"] = r.Rule
+	case "security.finding.raised", "security.finding.dismissed", "security.finding.resolved":
+		// The levels are the person's, which the stream keeps (risk).
+		body["principal"], body["risk_reason"] = "USER", r.Rule
 		return RiskLevelChange, body, true
 	case "security.finding.confirmed":
 		if t := credentialType(r.CredentialKind); t != "" {
@@ -106,12 +166,7 @@ func eventFor(r db.SSFTxBatchRow) (typ string, body map[string]any, ok bool) {
 			return CredentialCompromise, map[string]any{"credential_type": t, "event_timestamp": r.At.Unix(),
 				"reason_admin": map[string]any{"en": "A security finding (" + r.Rule + ") about this credential was confirmed."}}, true
 		}
-		body["principal"], body["current_level"], body["previous_level"] = "USER", "HIGH", riskLevel(r.Severity)
-		body["risk_reason"] = r.Rule
-		return RiskLevelChange, body, true
-	case "security.finding.dismissed", "security.finding.resolved":
-		body["principal"], body["current_level"], body["previous_level"] = "USER", "LOW", riskLevel(r.Severity)
-		body["risk_reason"] = r.Rule
+		body["principal"], body["risk_reason"] = "USER", r.Rule
 		return RiskLevelChange, body, true
 	case "security.frozen":
 		if r.InOrg {

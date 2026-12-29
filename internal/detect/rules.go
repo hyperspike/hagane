@@ -67,9 +67,9 @@ var Builtins = []Rule{
 		ID: "release-tag-burst", Name: "Release tags moved",
 		Description: "One principal moves several tags that existed in a few minutes, wherever they point.",
 		Kind:        Threshold, Severity: Medium, Response: NotifyOnly, DefaultMode: Notify,
-		Match:    Match{Classes: []string{signals.TagMoved}},
-		Limits:   []Limit{{Group: GroupPrincipal, Window: 10 * time.Minute, Threshold: 5}},
-		Evidence: []string{"ref"},
+		Match:   Match{Classes: []string{signals.TagMoved}},
+		Limits:  []Limit{{Group: GroupPrincipal, Window: 10 * time.Minute, Threshold: 5}},
+		Collect: "ref",
 	},
 	{
 		ID: "new-network", Name: "New network",

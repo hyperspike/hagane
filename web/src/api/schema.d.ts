@@ -4079,7 +4079,13 @@ export interface paths {
         delete: operations["deleteSsfTransmitterReceiver"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change what a receiver's Shared Signals are signed with
+         * @description ES256 or ES384 (docs/design/step-up-ssf-dbsc.md §2, Transmitting,
+         *     Keys): SETs queued from now on are signed with it; those already
+         *     queued keep their signatures, and both keys stay in /ssf/jwks.json.
+         */
+        patch: operations["updateSsfTransmitterReceiver"];
         trace?: never;
     };
     "/enterprises/{enterprise}/ssf/receivers/{receiver_id}/streams": {
@@ -26066,6 +26072,7 @@ export interface components {
             name: string;
             /** @description Each SET's aud; "" for each push stream's endpoint URL. */
             audience: string;
+            signing_alg: components["schemas"]["SSFSigningAlg"];
             /** Format: date-time */
             created_at: string;
             /**
@@ -26086,12 +26093,22 @@ export interface components {
             name: string;
             /** @description Each SET's aud, if the receiver wants one; else each push stream's endpoint URL. */
             audience?: string;
+            /** @description What its SETs are signed with; ES256 when absent. */
+            signing_alg?: components["schemas"]["SSFSigningAlg"];
         };
         SSFTransmitterReceiverCreated: {
             receiver: components["schemas"]["SSFTransmitterReceiver"];
             /** @description The receiver's bearer token for the stream management API. It is kept only as a hash: this is the one time it is shown. */
             token: string;
         };
+        UpdateSSFTransmitterReceiver: {
+            signing_alg: components["schemas"]["SSFSigningAlg"];
+        };
+        /**
+         * @description What a receiver's SETs are signed with: ES256 (P-256, the default) or ES384 (P-384), for a receiver leaving P-256. Both keys are in jwks_uri; a change applies to SETs queued from then on.
+         * @enum {string}
+         */
+        SSFSigningAlg: "ES256" | "ES384";
         SSFTransmitterStream: {
             /** Format: uuid */
             id: string;
@@ -36096,6 +36113,37 @@ export interface operations {
                 };
                 content?: never;
             };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateSsfTransmitterReceiver: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                receiver_id: components["parameters"]["SSFReceiverIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSSFTransmitterReceiver"];
+            };
+        };
+        responses: {
+            /** @description The receiver. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SSFTransmitterReceiver"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };

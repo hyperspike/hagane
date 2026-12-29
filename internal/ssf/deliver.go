@@ -106,14 +106,19 @@ func (t *Transmitter) fill(ctx context.Context, q *db.Queries, s db.SSFTxAllStre
 			}
 			now := t.opt.Now()
 			for _, r := range rows {
-				if r.Excluded {
-					continue
-				}
 				typ, body, ok := eventFor(r)
-				if !ok || !slices.Contains(want, typ) {
+				send := ok && !r.Excluded && slices.Contains(want, typ)
+				if ok && typ == RiskLevelChange {
+					// The person's level, whether or not it is sent: a change
+					// only when it isn't what the receiver was last told.
+					if send, err = t.risk(ctx, q, s, r, body, send); err != nil {
+						return err
+					}
+				}
+				if !send {
 					continue
 				}
-				if err := t.queue(ctx, q, s.ID, s.EnterpriseID, aud, typ, subjectFor(t.base, r.PrincipalID, r.Email, s.IncludeEmail), body, now); err != nil {
+				if err := t.queue(ctx, q, s.ID, s.EnterpriseID, aud, s.SigningAlg, typ, subjectFor(t.base, r.PrincipalID, r.Email, s.IncludeEmail), body, now); err != nil {
 					return err
 				}
 			}
@@ -126,6 +131,36 @@ func (t *Transmitter) fill(ctx context.Context, q *db.Queries, s db.SSFTxAllStre
 		}
 	}
 	return nil
+}
+
+// risk reads a finding's record into what the stream knows of the
+// person's risk, and fills body's levels: whether there is a change to
+// send. Unless sending (the person removed, or the event not requested),
+// the level told stays as it was.
+func (t *Transmitter) risk(ctx context.Context, q *db.Queries, s db.SSFTxAllStreamsRow, r db.SSFTxBatchRow, body map[string]any, sending bool) (bool, error) {
+	rows, err := q.SSFTxRisk(ctx, db.SSFTxRiskParams{StreamID: s.ID, PrincipalID: r.PrincipalID})
+	if err != nil {
+		return false, err
+	}
+	k := Risk{Findings: map[string]string{}}
+	if len(rows) > 0 {
+		if err := json.Unmarshal(rows[0].Findings, &k.Findings); err != nil || k.Findings == nil {
+			k.Findings = map[string]string{}
+		}
+		k.Told = rows[0].Told
+	}
+	k.Read(r)
+	told := k.Told
+	change := k.Change(body)
+	if !sending {
+		k.Told, change = told, false
+	}
+	js, err := json.Marshal(k.Findings)
+	if err != nil {
+		return false, err
+	}
+	return change, q.SSFTxSetRisk(ctx, db.SSFTxSetRiskParams{StreamID: s.ID, PrincipalID: r.PrincipalID, EnterpriseID: s.EnterpriseID,
+		Findings: js, Told: k.Told})
 }
 
 // push sends the stream's queue, in order (RFC 8935): a SET the receiver

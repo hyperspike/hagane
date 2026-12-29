@@ -2,6 +2,7 @@ package detect
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -90,12 +91,49 @@ func TestReleaseTagMoved(t *testing.T) {
 		t.Fatalf("hits %d, want release-tag-moved and release-tag-burst", len(hs))
 	}
 	for _, h := range hs {
-		if h.Summary["ref"] != "refs/tags/v1.5" || h.Response != NotifyOnly {
+		if h.Response != NotifyOnly {
 			t.Fatalf("%s: %+v", h.Rule.ID, h.Summary)
 		}
 	}
-	if hs[0].Rule.ID != "release-tag-moved" || hs[0].Summary["after"] != "b" || hs[1].Rule.ID != "release-tag-burst" || hs[1].Count != 5 {
+	if hs[0].Rule.ID != "release-tag-moved" || hs[0].Summary["ref"] != "refs/tags/v1.5" || hs[0].Summary["after"] != "b" ||
+		hs[1].Rule.ID != "release-tag-burst" || hs[1].Count != 5 {
 		t.Fatalf("hits %s %+v, %s %+v", hs[0].Rule.ID, hs[0].Summary, hs[1].Rule.ID, hs[1].Summary)
+	}
+	// The burst's evidence is every tag it moved, not only the last.
+	want := []string{"refs/tags/v1.1", "refs/tags/v1.2", "refs/tags/v1.3", "refs/tags/v1.4", "refs/tags/v1.5"}
+	if got := hs[1].Summary["refs"]; !slices.Equal(got.([]string), want) || hs[1].Summary["refs_total"] != 5 {
+		t.Fatalf("burst refs %v (%v)", got, hs[1].Summary["refs_total"])
+	}
+}
+
+// A burst lists its first tags, each once, and says how many there were.
+func TestReleaseTagBurstEvidenceBounded(t *testing.T) {
+	t.Parallel()
+	e := New(rules("release-tag-burst"))
+	var gs []signals.Signal
+	for i := range 50 {
+		// Each tag moved twice, ten seconds apart: v1.0, v1.0, v1.1, ...
+		ref := fmt.Sprintf("refs/tags/v1.%d", i/2)
+		gs = append(gs, push(int64(i+1), signals.TagMoved, t0.Add(time.Duration(i)*10*time.Second), nil, map[string]any{"ref": ref}, 1))
+	}
+	hs := observe(t, e, none, gs...)
+	if len(hs) < 2 {
+		t.Fatalf("%d hits", len(hs))
+	}
+	// The last, at the 47th move, has moved 24 tags.
+	h := hs[len(hs)-1]
+	refs := h.Summary["refs"].([]string)
+	if len(refs) != maxCollected || refs[0] != "refs/tags/v1.0" || refs[1] != "refs/tags/v1.1" || h.Summary["refs_total"] != 24 {
+		t.Fatalf("refs %v, total %v", refs, h.Summary["refs_total"])
+	}
+	// An hour on, the window has only the new moves.
+	var late []signals.Signal
+	for i := range 5 {
+		late = append(late, push(int64(100+i), signals.TagMoved, t0.Add(time.Hour+time.Duration(i)*time.Second), nil, map[string]any{"ref": "refs/tags/v9"}, 1))
+	}
+	hs = observe(t, e, none, late...)
+	if len(hs) != 1 || hs[0].Summary["refs_total"] != 1 || !slices.Equal(hs[0].Summary["refs"].([]string), []string{"refs/tags/v9"}) {
+		t.Fatalf("after the window: %+v", hs)
 	}
 }
 

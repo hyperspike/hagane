@@ -1,6 +1,33 @@
 parameters:
   - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
   - $ref: '../openapi.yaml#/components/parameters/SSFReceiverIDParam'
+patch:
+  operationId: updateSsfTransmitterReceiver
+  summary: Change what a receiver's Shared Signals are signed with
+  description: |
+    ES256 or ES384 (docs/design/step-up-ssf-dbsc.md §2, Transmitting,
+    Keys): SETs queued from now on are signed with it; those already
+    queued keep their signatures, and both keys stay in /ssf/jwks.json.
+  tags: [security]
+  x-permission: enterprise.ssf.write
+  x-surface: both
+  x-agent: deny
+  x-step-up: true
+  x-audit: {event: ssf.receiver.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateSSFTransmitterReceiver'}
+  responses:
+    '200':
+      description: The receiver.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SSFTransmitterReceiver'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
 delete:
   operationId: deleteSsfTransmitterReceiver
   summary: Stop sending a receiver Shared Signals

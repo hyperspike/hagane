@@ -271,8 +271,16 @@ async function remove(id: string) {
 
 .titles {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+}
+
+/* A key's title is often an address or a host name: one long word, which
+   on a phone wraps rather than widening the page, and its tags go under it. */
+.titles strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .tag.text-attention {

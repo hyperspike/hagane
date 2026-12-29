@@ -13,6 +13,7 @@ import RelTime from "@/components/RelTime.vue";
 import { plural } from "@/lib/format";
 import { failure } from "@/lib/mutate";
 import { usePaged } from "@/lib/paged";
+import { evidenceLines } from "@/lib/security";
 import { decide, getFinding, listFindings, scopeKey, type Decision, type FindingQuery, type SecurityScope } from "@/lib/securityCalls";
 
 type Finding = components["schemas"]["SecurityFinding"];
@@ -72,11 +73,7 @@ const responses: Record<string, string> = {
 };
 const title = (f: Finding) => f.rule_name || f.rule.replaceAll("-", " ").replace(/^./, (c) => c.toUpperCase());
 const severityClass = (s: string) => (s === "critical" || s === "high" ? "text-danger" : s === "medium" ? "text-attention" : "muted");
-// A first_seen finding's baseline is its value, said once.
-const summaryLines = (f: Finding) =>
-  Object.entries(f.evidence.summary)
-    .filter(([k, v]) => k !== "withheld" && !(k === "baseline" && v === f.evidence.summary.value))
-    .map(([k, v]) => `${k.replaceAll("_", " ")}: ${Array.isArray(v) ? v.join(", ") : typeof v === "object" ? JSON.stringify(v) : String(v)}`);
+const summaryLines = (f: Finding) => evidenceLines(f.evidence.summary);
 const withheld = computed(() => findings.items.some((f) => f.evidence.summary.withheld === true));
 </script>
 

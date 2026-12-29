@@ -63,8 +63,11 @@ const (
 type TransmitterOptions struct {
 	// BaseURL is Hagane's external URL: the transmitter's issuer.
 	BaseURL string
-	// Keys sign the SETs: an issuer on the ssf purpose's keys.
+	// Keys sign the SETs: an issuer on the ssf purpose's keys (ES256).
 	Keys *issuer.Issuer
+	// KeysES384 sign the SETs of receivers that chose ES384: an issuer on
+	// the ssf-es384 purpose's keys. Without it, only ES256 is offered.
+	KeysES384 *issuer.Issuer
 	// Secrets seals and opens streams' authorization headers.
 	Secrets secrets.Sealer
 	// HTTPClient pushes; it should be an egress client, as endpoints are a
@@ -178,14 +181,53 @@ func (t *Transmitter) metadata(w http.ResponseWriter, _ *http.Request) {
 		"verification_endpoint":      t.base + "/ssf/verify",
 		"authorization_schemes":      []map[string]string{{"spec_urn": "urn:ietf:rfc:6750"}},
 		"default_subjects":           "ALL",
+		// Not SSF's (which allows other claims): what SETs may be signed
+		// with, as OAuth's metadata names it. Each key in jwks_uri has its alg.
+		"signing_alg_values_supported": t.algs(),
 	})
 }
 
+// algs are the algorithms a receiver's SETs may be signed with.
+func (t *Transmitter) algs() []string {
+	if t.opt.KeysES384 == nil {
+		return []string{AlgES256}
+	}
+	return []string{AlgES256, AlgES384}
+}
+
+// Algorithms SETs are signed with: a receiver's signing_alg (00646).
+const (
+	AlgES256 = "ES256"
+	AlgES384 = "ES384"
+)
+
+// keys are what signs a receiver's SETs, as its signing_alg says.
+func (t *Transmitter) keys(alg string) (*issuer.Issuer, error) {
+	switch alg {
+	case "", AlgES256:
+		return t.opt.Keys, nil
+	case AlgES384:
+		if t.opt.KeysES384 != nil {
+			return t.opt.KeysES384, nil
+		}
+	}
+	return nil, fmt.Errorf("ssf: no %s keys to sign with", alg)
+}
+
+// jwks publishes both algorithms' keys: a receiver picks by kid and alg.
 func (t *Transmitter) jwks(w http.ResponseWriter, r *http.Request) {
 	set, err := t.opt.Keys.JWKS(r.Context())
 	if err != nil {
 		http.Error(w, "no keys", http.StatusServiceUnavailable)
 		return
+	}
+	if t.opt.KeysES384 != nil {
+		more, err := t.opt.KeysES384.JWKS(r.Context())
+		if err != nil {
+			http.Error(w, "no keys", http.StatusServiceUnavailable)
+			return
+		}
+		set.Keys = append(set.Keys, more.Keys...)
 	}
 	w.Header().Set("Cache-Control", "public, max-age=300")
 	writeJSON(w, http.StatusOK, set)
@@ -194,7 +236,7 @@ func (t *Transmitter) jwks(w http.ResponseWriter, r *http.Request) {
 // receiver is the authenticated caller of the stream management API.
 type receiver struct {
 	id, enterprise uuid.UUID
-	audience       string
+	audience, alg  string
 }
 
 type handler func(w http.ResponseWriter, r *http.Request, rc receiver)
@@ -228,7 +270,7 @@ func (t *Transmitter) auth(next handler) http.HandlerFunc {
 			internal(w, "authenticate", err)
 			return
 		}
-		next(w, r, receiver{id: row.ID, enterprise: row.EnterpriseID, audience: row.Audience})
+		next(w, r, receiver{id: row.ID, enterprise: row.EnterpriseID, audience: row.Audience, alg: row.SigningAlg})
 	}
 }
 
@@ -763,17 +805,22 @@ func (t *Transmitter) verify(w http.ResponseWriter, r *http.Request, rc receiver
 		body["state"] = b.State
 	}
 	aud := Audience(t.base, s.Audience, s.Delivery, s.EndpointUrl, s.ID)
-	if err := t.queue(r.Context(), t.q, s.ID, rc.enterprise, aud, Verification, map[string]any{"format": "opaque", "id": s.ID.String()}, body, now); err != nil {
+	if err := t.queue(r.Context(), t.q, s.ID, rc.enterprise, aud, rc.alg, Verification, map[string]any{"format": "opaque", "id": s.ID.String()}, body, now); err != nil {
 		internal(w, "verify", err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// queue signs a SET of one event and queues it on stream sid.
-func (t *Transmitter) queue(ctx context.Context, q *db.Queries, sid, eid uuid.UUID, aud, event string, subject, body map[string]any, now time.Time) error {
+// queue signs a SET of one event with alg's keys and queues it on stream
+// sid.
+func (t *Transmitter) queue(ctx context.Context, q *db.Queries, sid, eid uuid.UUID, aud, alg, event string, subject, body map[string]any, now time.Time) error {
+	keys, err := t.keys(alg)
+	if err != nil {
+		return err
+	}
 	jti := uuid.NewString()
-	set, err := t.opt.Keys.SignSET(ctx, map[string]any{"iss": t.base, "aud": aud, "iat": now.Unix(), "jti": jti,
+	set, err := keys.SignSET(ctx, map[string]any{"iss": t.base, "aud": aud, "iat": now.Unix(), "jti": jti,
 		"sub_id": subject, "events": map[string]any{event: body}})
 	if err != nil {
 		return err

@@ -472,6 +472,7 @@ fieldset.field > legend {
 
 .form-actions {
   display: flex;
+  flex-wrap: wrap; /* on a phone, buttons go to a second line, not past the edge */
   align-items: center;
   gap: var(--space-3);
 }

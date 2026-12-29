@@ -8,13 +8,21 @@ type Sighting = components["schemas"]["Sighting"];
 type Signal = components["schemas"]["Signal"];
 type SignalCount = components["schemas"]["SignalCount"];
 
-/** A place your credentials were used from: one network provider (an ASN),
- * or, without an ASN database, one network. */
+/** A place your credentials were used from: a city with the geo database,
+ * on one network provider (an ASN); without a city, the provider; without
+ * an ASN database, one network. */
 export interface Place {
   key: string;
-  /** What to call it: the provider, or the network. */
+  /** What to call it: the city and country, else the provider, else the
+   * network. */
   name: string;
+  /** Whose network it is, when the name is the city's: the provider, else
+   * the ASN or the network. */
+  provider: string;
+  /** The provider's (or the network's) key, placeKey: what alone compares. */
+  network: string;
   asn: number;
+  city: string;
   tags: string[];
   networks: string[];
   credentials: string[];
@@ -28,23 +36,49 @@ export interface Place {
 
 export const placeKey = (s: Sighting) => (s.asn ? `AS${s.asn}` : s.network);
 
+/** Whose network a sighting is from, in words. */
+export const providerName = (s: Sighting) => s.asn_name || (s.asn ? `AS${s.asn}` : s.network);
+
+let regionNames: Intl.DisplayNames | undefined;
+/** A country's name for its ISO code (DE: Germany); the code if unknown. */
+export function countryName(code: string): string {
+  if (!code) return "";
+  try {
+    regionNames ??= new Intl.DisplayNames(["en"], { type: "region" });
+    return regionNames.of(code.toUpperCase()) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+/** A sighting's place in a few words, for a list: the city, else the
+ * provider. */
+export const placeLabel = (s: Sighting) => s.city || providerName(s);
+
 const earlier = (a: string, b: string) => (a < b ? a : b);
 const later = (a: string, b: string) => (a > b ? a : b);
 const add = (list: string[], v: string) => {
   if (v && !list.includes(v)) list.push(v);
 };
 
-/** The places in sightings, the most recently seen first. */
+/** The places in sightings, the most recently seen first: by city and
+ * provider where the geo database names a city (a provider spans many
+ * cities, and a city many providers), else by provider. */
 export function places(sightings: readonly Sighting[]): Place[] {
   const by = new Map<string, Place>();
   for (const s of sightings) {
-    const key = placeKey(s);
+    const network = placeKey(s);
+    const key = s.city ? `${network}|${s.country}|${s.city}` : network;
     let p = by.get(key);
     if (!p) {
+      const country = countryName(s.country);
       p = {
         key,
-        name: s.asn_name || (s.asn ? `AS${s.asn}` : s.network),
+        name: s.city ? (country ? `${s.city}, ${country}` : s.city) : providerName(s),
+        provider: s.city ? providerName(s) : "",
+        network,
         asn: s.asn,
+        city: s.city,
         tags: [],
         networks: [],
         credentials: [],
@@ -65,6 +99,26 @@ export function places(sightings: readonly Sighting[]): Place[] {
     p.country ||= s.country;
   }
   return [...by.values()].sort((a, b) => (a.lastSeen < b.lastSeen ? 1 : a.lastSeen > b.lastSeen ? -1 : 0));
+}
+
+/** Each credential's places in sightings, as placeLabel names them. */
+export function placesByCredential(sightings: readonly Sighting[]): Map<string, string[]> {
+  const by = new Map<string, string[]>();
+  for (const s of sightings) {
+    const list = by.get(s.credential_id) ?? [];
+    add(list, placeLabel(s));
+    by.set(s.credential_id, list);
+  }
+  return by;
+}
+
+/** A place's second line: the provider (when the name is the city's), and
+ * its network, or how many; the country when the name doesn't say it. */
+export function placeDetail(p: Place): string {
+  const nets = p.networks.length === 1 ? p.networks[0] : `${p.networks.length} networks`;
+  const parts = [p.provider, nets].filter((x, i, all) => x && x !== p.name && all.indexOf(x) === i);
+  if (!p.city && p.country) parts.push(countryName(p.country));
+  return parts.join(" · ");
 }
 
 /** The credentials used from a place none of your other credentials were:
@@ -278,3 +332,28 @@ export function cities(sightings: readonly Sighting[]): City[] {
 
 /** A city's point on the map: x is longitude + 180, y is 90 - latitude. */
 export const mapPoint = (c: { lat: number; lon: number }) => ({ x: c.lon + 180, y: 90 - c.lat });
+
+/** A finding's evidence summary as lines to read. A first_seen finding's
+ * baseline is its value, said once; a list with a <key>_total (a burst's
+ * tags) says how many more there were rather than the total on a line of
+ * its own; refs that are all tags are tags, named without refs/tags/. */
+export function evidenceLines(summary: Record<string, unknown>): string[] {
+  const out: string[] = [];
+  for (const [k, v] of Object.entries(summary)) {
+    if (k === "withheld" || (k === "baseline" && v === summary.value)) continue;
+    if (k.endsWith("_total") && Array.isArray(summary[k.slice(0, -"_total".length)])) continue;
+    let text: string;
+    let label = k.replaceAll("_", " ");
+    if (Array.isArray(v)) {
+      if (k === "refs" && v.length && v.every((x) => String(x).startsWith("refs/tags/"))) label = "tags";
+      const items = v.map((x) => String(x).replace(/^refs\/tags\//, ""));
+      const total = summary[`${k}_total`];
+      const more = typeof total === "number" && total > items.length ? total - items.length : 0;
+      text = items.join(", ") + (more ? ` and ${more} more` : "");
+    } else {
+      text = typeof v === "object" && v !== null ? JSON.stringify(v) : String(v);
+    }
+    out.push(`${label}: ${text}`);
+  }
+  return out;
+}

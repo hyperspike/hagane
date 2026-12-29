@@ -7503,6 +7503,40 @@ paths:
     parameters:
       - $ref: '#/components/parameters/EnterpriseParam'
       - $ref: '#/components/parameters/SSFReceiverIDParam'
+    patch:
+      operationId: updateSsfTransmitterReceiver
+      summary: Change what a receiver's Shared Signals are signed with
+      description: |
+        ES256 or ES384 (docs/design/step-up-ssf-dbsc.md §2, Transmitting,
+        Keys): SETs queued from now on are signed with it; those already
+        queued keep their signatures, and both keys stay in /ssf/jwks.json.
+      tags:
+        - security
+      x-permission: enterprise.ssf.write
+      x-surface: both
+      x-agent: deny
+      x-step-up: true
+      x-audit:
+        event: ssf.receiver.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSSFTransmitterReceiver'
+      responses:
+        '200':
+          description: The receiver.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SSFTransmitterReceiver'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
     delete:
       operationId: deleteSsfTransmitterReceiver
       summary: Stop sending a receiver Shared Signals
@@ -50607,6 +50641,7 @@ components:
         - id
         - name
         - audience
+        - signing_alg
         - created_at
         - streams
       properties:
@@ -50618,6 +50653,8 @@ components:
         audience:
           type: string
           description: Each SET's aud; "" for each push stream's endpoint URL.
+        signing_alg:
+          $ref: '#/components/schemas/SSFSigningAlg'
         created_at:
           type: string
           format: date-time
@@ -50648,6 +50685,10 @@ components:
           type: string
           maxLength: 500
           description: Each SET's aud, if the receiver wants one; else each push stream's endpoint URL.
+        signing_alg:
+          allOf:
+            - $ref: '#/components/schemas/SSFSigningAlg'
+          description: What its SETs are signed with; ES256 when absent.
     SSFTransmitterReceiverCreated:
       type: object
       required:
@@ -50659,6 +50700,21 @@ components:
         token:
           type: string
           description: 'The receiver''s bearer token for the stream management API. It is kept only as a hash: this is the one time it is shown.'
+    UpdateSSFTransmitterReceiver:
+      type: object
+      required:
+        - signing_alg
+      properties:
+        signing_alg:
+          allOf:
+            - $ref: '#/components/schemas/SSFSigningAlg'
+          x-go-type-skip-optional-pointer: false
+    SSFSigningAlg:
+      type: string
+      enum:
+        - ES256
+        - ES384
+      description: 'What a receiver''s SETs are signed with: ES256 (P-256, the default) or ES384 (P-384), for a receiver leaving P-256. Both keys are in jwks_uri; a change applies to SETs queued from then on.'
     SSFTransmitterStream:
       type: object
       required:
