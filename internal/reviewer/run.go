@@ -99,6 +99,9 @@ func Run(ctx context.Context, c Config, h *Hagane, newModel func(context.Context
 		if err := h.review(ctx, n, head, body, nil); err != nil {
 			return fail(err)
 		}
+		if err := h.evidence(ctx, c, n, head, Findings(body, nil, head)); err != nil {
+			return fail(err)
+		}
 		h.complete(ctx, c.Task, true, "nothing to review")
 		return nil
 	}
@@ -133,6 +136,9 @@ func Run(ctx context.Context, c Config, h *Hagane, newModel func(context.Context
 	keep, off := Place(r, in.Shown)
 	body := Body(r.Summary, off, in, signature(c, task.JSON200.Number))
 	if err := h.review(ctx, n, head, body, keep); err != nil {
+		return fail(err)
+	}
+	if err := h.evidence(ctx, c, n, head, Findings(body, keep, head)); err != nil {
 		return fail(err)
 	}
 	summary := fmt.Sprintf("Reviewed #%d: %d line comments, %d files read, %d left out.", n, len(keep), len(in.Shown), len(in.Skipped)+in.Hidden)
@@ -202,6 +208,25 @@ func (h *Hagane) review(ctx context.Context, n int64, head, body string, comment
 	}
 	if err != nil || res.StatusCode() != http.StatusCreated {
 		return fmt.Errorf("posting the review of #%d: %w", n, apiErr(err, res))
+	}
+	return nil
+}
+
+// evidence publishes the findings as c.Evidence on pull request n, about
+// head: a new version each review, so a ruleset's required_evidence sees
+// the latest. An agent's versions are signed always, so nothing asks for
+// it. The review is posted first: evidence that can't be published (the
+// name is someone else's, say) fails the task, but leaves the review.
+func (h *Hagane) evidence(ctx context.Context, c Config, n int64, head, body string) error {
+	if c.Evidence == "" {
+		return nil
+	}
+	typ := client.ArtifactGeneric
+	desc := fmt.Sprintf("Hagane's reviewer's findings, task #%d, %s/%s.", c.Task, c.Provider, c.Model)
+	res, err := h.c.PutPullArtifactWithResponse(ctx, h.owner, h.repo, n, c.Evidence, nil,
+		client.PutIssueArtifact{Type: &typ, Body: &body, CommitOid: &head, Description: &desc})
+	if err != nil || (res.StatusCode() != http.StatusCreated && res.StatusCode() != http.StatusOK) {
+		return fmt.Errorf("publishing the findings of #%d as evidence %q: %w", n, c.Evidence, apiErr(err, res))
 	}
 	return nil
 }

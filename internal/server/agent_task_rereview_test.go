@@ -10,13 +10,19 @@ import (
 	"github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/reviewer"
+	"github.com/hyperspike/hagane/internal/secrets"
 )
 
 // reviewHarness is a harness whose acme/widgets has agent-bob as its
 // review agent, named by alice.
 func reviewHarness(t *testing.T) *harness {
 	t.Helper()
-	h := newHarness(t)
+	return reviewing(t, newHarness(t))
+}
+
+// reviewing makes h's acme/widgets have agent-bob as its review agent.
+func reviewing(t *testing.T, h *harness) *harness {
+	t.Helper()
 	if _, err := h.srv.DB.Super.Exec(ctx, `INSERT INTO agent_task_limits (agent_id, max_running, updated_at) VALUES ($1, 100, now())`,
 		fixture.AgentBob); err != nil {
 		t.Fatal(err)
@@ -286,4 +292,57 @@ func TestAgentTaskReviewFork(t *testing.T) {
 	if task, _ := alice.GetRepoAgentTaskWithResponse(ctx, "acme", "widgets", 1); task.JSON200.State != "succeeded" {
 		t.Fatalf("the task: %s", task.Body)
 	}
+	// Its findings are evidence on the pull request, about the fork's head,
+	// by the agent through its task; waiting for a signature here, which
+	// has no key.
+	ev, err := alice.GetPullArtifactVersionWithResponse(ctx, "acme", "widgets", n, reviewer.DefaultEvidence, 1, nil)
+	want(t, "the findings", ev, err, 200)
+	if v := ev.JSON200; val(v.CommitOid) != tip || v.Actor.Login != "agent-bob" || !v.Provenance.Agent || val(v.Provenance.AgentTask) != 1 ||
+		v.Signature.State != client.SignaturePending || !strings.Contains(val(v.Body), "`fix.go:3` (right): b() is undefined.") {
+		t.Fatalf("the findings: %s", ev.Body)
+	}
+}
+
+// The reviewer's findings, signed as an agent's always are, meet a
+// required_evidence rule that asks for them: the merge box shows them
+// missing until the reviewer has run, and then nothing.
+func TestAgentTaskReviewEvidence(t *testing.T) {
+	t.Parallel()
+	h := reviewing(t, newSignedHarness(t, secrets.RandomKey()))
+	alice, bob, agent := h.as(fixture.TokenAlice), h.as(fixture.TokenBob), h.as(fixture.TokenAgentBob)
+	signed := true
+	rs, err := alice.CreateRepoRulesetWithResponse(ctx, "acme", "widgets", evidenceRuleset("review",
+		client.RequiredEvidence{Name: reviewer.DefaultEvidence, Signed: &signed, Writers: []client.EvidenceWriter{{Kind: client.EvidenceWriterAgent, Name: "agent-bob"}}}))
+	want(t, "the ruleset", rs, err, 201)
+	n := h.openPull(t, bob, "fix", false)
+	same(t, "the review task", h.tasksOf(t), fmt.Sprintf("#1 review agent-bob queued issue=%d", n))
+	need, _ := evidenceNeeded(t, bob, "widgets", n)
+	sameNeeds(t, "before the review", need, map[string]string{"review/" + reviewer.DefaultEvidence: "missing"})
+
+	claim, err := agent.ClaimRepoAgentTaskWithResponse(ctx, "acme", "widgets", 1, client.ClaimAgentTask{})
+	want(t, "claim", claim, err, 200)
+	c, err := reviewer.FromEnv(func(k string) (string, bool) {
+		v, ok := map[string]string{"HAGANE_URL": h.ts.URL, "HAGANE_AGENT_TOKEN": claim.JSON200.Token, "GITHUB_REPOSITORY": "acme/widgets",
+			"REVIEWER_TASK": "1", "REVIEWER_PROVIDER": "anthropic", "REVIEWER_PRICE_INPUT": "1", "REVIEWER_PRICE_OUTPUT": "1"}[k]
+		return v, ok
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hg, err := reviewer.NewHagane(c.URL, c.Token, c.Owner, c.Repo, h.ts.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := &fakeModel{reply: `{"summary": "Looks right.", "comments": []}`}
+	var log strings.Builder
+	if err := reviewer.Run(ctx, c, hg, func(context.Context, reviewer.Config) (reviewer.Model, error) { return m, nil }, &log); err != nil {
+		t.Fatalf("%v\n%s", err, log.String())
+	}
+	ev, err := bob.GetPullArtifactVersionWithResponse(ctx, "acme", "widgets", n, reviewer.DefaultEvidence, 1, nil)
+	want(t, "the findings", ev, err, 200)
+	if s := ev.JSON200.Signature; s.State != client.SignatureSigned || !s.Verified {
+		t.Fatalf("the findings' signature: %+v", s)
+	}
+	need, _ = evidenceNeeded(t, bob, "widgets", n)
+	sameNeeds(t, "after the review", need, map[string]string{})
 }

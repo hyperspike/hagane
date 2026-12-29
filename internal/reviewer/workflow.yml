@@ -47,6 +47,10 @@ jobs:
           REVIEWER_EFFORT: high
           REVIEWER_MAX_FILES: "100"
           REVIEWER_MAX_BYTES: "400000"
+          # The findings are published, signed, as this evidence on the pull
+          # request, which a ruleset's required_evidence can require; none
+          # publishes none.
+          # REVIEWER_EVIDENCE: Agent review
           # A gateway that checks the job's ID token (agentgateway's jwtAuth):
           # REVIEWER_GATEWAY_AUDIENCE: agentgateway
           # A granted secret, for option 3 (the provider's own variable):

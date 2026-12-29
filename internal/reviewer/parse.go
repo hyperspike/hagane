@@ -129,3 +129,18 @@ func Body(summary string, off []Comment, in Input, note string) string {
 	fmt.Fprintf(&b, "\n\n<sub>%s</sub>", note)
 	return b.String()
 }
+
+// Findings is the review as evidence: what it is about (head), the
+// review's text, and its line comments, which the evidence keeps whether
+// or not they could be posted on their lines.
+func Findings(review string, comments []Comment, head string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Of `%s`.\n\n%s", strings.ReplaceAll(head, "`", "'"), review)
+	if len(comments) > 0 {
+		b.WriteString("\n\n**Line comments:**\n")
+		for _, c := range comments {
+			fmt.Fprintf(&b, "\n- `%s:%d` (%s): %s", strings.ReplaceAll(c.Path, "`", "'"), c.Line, c.Side, Defuse(cut(oneLine(c.Body), 1_000)))
+		}
+	}
+	return b.String()
+}

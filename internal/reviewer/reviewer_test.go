@@ -29,6 +29,10 @@ type fakeHagane struct {
 	reviews []map[string]any
 	usage   []map[string]any
 	done    []map[string]any
+	// evidence are the findings published, by name; evidenceStatus
+	// answers them, 201 when 0.
+	evidence       map[string][]map[string]any
+	evidenceStatus int
 	// state is the task's after a usage report.
 	stateAfterUsage string
 	conflictOnce    bool
@@ -115,6 +119,17 @@ func (f *fakeHagane) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.reviews = append(f.reviews, body)
+		j(201, map[string]any{})
+	case r.Method == http.MethodPut && strings.HasPrefix(p, "/pulls/12/artifacts/"):
+		if f.evidenceStatus != 0 {
+			j(f.evidenceStatus, map[string]any{"title": "not yours"})
+			return
+		}
+		if f.evidence == nil {
+			f.evidence = map[string][]map[string]any{}
+		}
+		name := strings.TrimPrefix(p, "/pulls/12/artifacts/")
+		f.evidence[name] = append(f.evidence[name], body)
 		j(201, map[string]any{})
 	case r.Method == http.MethodPost && p == "/agent-tasks/7/usage":
 		f.usage = append(f.usage, body)
@@ -274,8 +289,35 @@ func checkReview(t *testing.T, h *fakeHagane, wantModel string) {
 	if len(h.usage) != 1 || h.usage[0]["model"] != wantModel {
 		t.Fatalf("usage: %v", h.usage)
 	}
+	checkFindings(t, h)
 	if len(h.done) != 1 || h.done[0]["success"] != true {
 		t.Fatalf("completion: %v", h.done)
+	}
+}
+
+// checkFindings checks the evidence the review is published as: once, as
+// DefaultEvidence, about the head compared, with the review's text and its
+// line comments, mentions defused; never asking to be signed (an agent's
+// always is).
+func checkFindings(t *testing.T, h *fakeHagane) {
+	t.Helper()
+	ev := h.evidence[DefaultEvidence]
+	if len(ev) != 1 || len(h.evidence) != 1 {
+		t.Fatalf("evidence: %v", h.evidence)
+	}
+	e := ev[0]
+	if e["commit_oid"] != "h1" || e["type"] != "generic" || e["sign"] != nil || !strings.Contains(e["description"].(string), "task #7") {
+		t.Fatalf("the findings: %v", e)
+	}
+	body := e["body"].(string)
+	for _, want := range []string{"Of `h1`.", "b() can panic.", "`go.sum`: generated or a lockfile", "**Line comments:**",
+		"`fix.go:2` (right): b() isn't checked; cc @\u2060carol", "`fix.go:2` (left): The old a() was a no-op.", "`fix.go:99`", "task #7"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("the findings lack %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "@bob") || strings.Contains(body, "@carol") {
+		t.Fatalf("the findings mention someone:\n%s", body)
 	}
 }
 
@@ -584,8 +626,40 @@ func TestReviewHeadMovedAndNote(t *testing.T) {
 		!strings.Contains(h.reviews[0]["body"].(string), "`fix.go:2`") {
 		t.Fatalf("after the head moved: %v", h.reviews)
 	}
+	// The findings are of the head compared, with their line comments.
+	checkFindings(t, h)
 	if _, u := anthropicAsk(t, m); !strings.Contains(u, "look at the error paths") {
 		t.Fatalf("the mention's note wasn't given:\n%s", u)
+	}
+}
+
+// Findings that can't be published (the name is another's evidence) fail
+// the task, after the review is posted; REVIEWER_EVIDENCE=none publishes
+// none, and another name publishes under it.
+func TestReviewEvidence(t *testing.T) {
+	t.Parallel()
+	m := &fakeAnthropic{}
+	ms := httptest.NewServer(m)
+	defer ms.Close()
+	o := Options{BaseURL: ms.URL, APIKey: "sk-test", HTTPClient: ms.Client()}
+	h := &fakeHagane{evidenceStatus: http.StatusForbidden}
+	err := run(t, h, config(Anthropic, ""), o)
+	if err == nil || !strings.Contains(err.Error(), `as evidence "Agent review"`) || !strings.Contains(err.Error(), "403") {
+		t.Fatalf("refused evidence: %v", err)
+	}
+	if len(h.reviews) != 1 || len(h.done) != 1 || h.done[0]["success"] != false {
+		t.Fatalf("after refused evidence: reviews %v done %v", h.reviews, h.done)
+	}
+	c := config(Anthropic, "")
+	c.Evidence = ""
+	h = &fakeHagane{}
+	if err := run(t, h, c, o); err != nil || len(h.evidence) != 0 || len(h.reviews) != 1 || h.done[0]["success"] != true {
+		t.Fatalf("no evidence: %v %v %v", err, h.evidence, h.done)
+	}
+	c.Evidence = "Security review"
+	h = &fakeHagane{}
+	if err := run(t, h, c, o); err != nil || len(h.evidence["Security review"]) != 1 {
+		t.Fatalf("another name: %v %v", err, h.evidence)
 	}
 }
 
@@ -632,8 +706,17 @@ func TestFromEnv(t *testing.T) {
 		t.Fatalf("openai without a model: %v", err)
 	}
 	base := map[string]string{"HAGANE_URL": "x", "HAGANE_AGENT_TOKEN": "t", "GITHUB_REPOSITORY": "a/b", "REVIEWER_TASK": "1"}
-	if c, err := FromEnv(envOf(base)); err != nil || c.Allowed != nil {
-		t.Fatalf("HAGANE_ALLOWED_MODELS unset: %v %v", c.Allowed, err)
+	if c, err := FromEnv(envOf(base)); err != nil || c.Allowed != nil || c.Evidence != DefaultEvidence {
+		t.Fatalf("HAGANE_ALLOWED_MODELS and REVIEWER_EVIDENCE unset: %v %q %v", c.Allowed, c.Evidence, err)
+	}
+	for v, want := range map[string]string{"none": "", "NONE": "", " Security review ": "Security review"} {
+		e := map[string]string{"REVIEWER_EVIDENCE": v}
+		for k, x := range base {
+			e[k] = x
+		}
+		if c, err := FromEnv(envOf(e)); err != nil || c.Evidence != want {
+			t.Fatalf("REVIEWER_EVIDENCE=%q: %q %v", v, c.Evidence, err)
+		}
 	}
 	base["HAGANE_ALLOWED_MODELS"] = ""
 	if c, err := FromEnv(envOf(base)); err != nil || c.Allowed == nil || *c.Allowed != "" {

@@ -48,6 +48,10 @@ const (
 	DefaultMaxFiles     = 100
 	DefaultMaxBytes     = 400_000
 	DefaultMaxTokens    = 32_000
+	// DefaultEvidence is the evidence the reviewer publishes its findings
+	// as, on the pull request it reviews: what a ruleset's
+	// required_evidence names to require its review.
+	DefaultEvidence = "Agent review"
 )
 
 // Config is what a run is told, from its environment.
@@ -68,6 +72,11 @@ type Config struct {
 	// Bearer, for a gateway that checks it (agentgateway's jwtAuth).
 	GatewayAudience string
 	Allowed         *string // HAGANE_ALLOWED_MODELS: provider/model globs, comma-separated; nil when unset
+
+	// Evidence (REVIEWER_EVIDENCE) is the name its findings are published
+	// under as evidence on the pull request, signed as an agent's always
+	// are; "" (REVIEWER_EVIDENCE=none) publishes none.
+	Evidence string
 
 	// What it reads.
 	MaxFiles int // REVIEWER_MAX_FILES: files of the diff given to the model
@@ -100,6 +109,10 @@ func FromEnv(lookup func(string) (string, bool)) (Config, error) {
 		GatewayAudience: getenv("REVIEWER_GATEWAY_AUDIENCE"),
 		OIDCAudience:    getenv("REVIEWER_OIDC_AUDIENCE"),
 		OIDCFile:        getenv("REVIEWER_OIDC_TOKEN_FILE"),
+		Evidence:        strings.TrimSpace(first(getenv("REVIEWER_EVIDENCE"), DefaultEvidence)),
+	}
+	if strings.EqualFold(c.Evidence, "none") {
+		c.Evidence = ""
 	}
 	if v, ok := lookup("HAGANE_ALLOWED_MODELS"); ok {
 		c.Allowed = &v
