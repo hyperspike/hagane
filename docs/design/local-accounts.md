@@ -1,0 +1,205 @@
+# Local accounts (design, 2026-12-29)
+
+Status: proposed. Roadmap, Enterprise and identity: "Local accounts with
+passkeys, for installs without an IdP". Dan, 2026-12-29: local accounts are
+for **installs without an IdP** and for **break-glass owners**, and sign in
+with **a passkey, or a password with TOTP**; owners always with a
+passkey, and the breached-password check configurable. Migrations
+00800–00809.
+
+Today every person comes from an identity provider: they are linked to an
+IdP subject (`external_identities`) by SCIM or at first sign-in, and Hagane
+keeps no passwords. That makes the smallest install, one pod on one
+Postgres, need an IdP before anyone can sign in, and leaves an enterprise
+with nobody able to sign in while its IdP is down.
+
+## 1. What a local account is
+
+A local account is a person whose sign-in Hagane checks itself. It is
+everything else a person is: a principal, a login, org memberships, seats.
+
+- **A provider of kind `local`.** Each enterprise has at most one,
+  slug `local`, made when local accounts are turned on (§5). A local
+  account is linked to it through `external_identities` like any person,
+  with the principal's id as the subject. Sessions, `hagane_login`,
+  sign-out, the list of sessions, the audit records and the licence's seat
+  check stay as they are; only how the person proves who they are is new.
+- **A person has one provider.** A local account isn't also an IdP
+  person. An owner who should be able to break the glass (§4) has a local
+  account of their own, beside their IdP account, with another login
+  (`ann-local`).
+- **SCIM never touches one.** SCIM's view is per provider, so an IdP's
+  SCIM can't see, change or deactivate a local account.
+
+## 2. Credentials
+
+A local account has at least one of:
+
+- **Passkeys**, as built for the second factor (00540, go-webauthn,
+  `userVerification: required`), now also used to sign in: a
+  discoverable-credential assertion (`residentKey: required` for a local
+  account's passkeys) names the person, so sign-in asks for nothing else.
+- **A password with TOTP.** The two together; neither alone signs in.
+  - The password: 12 to 256 characters, any characters, normalised to NFC;
+    no composition rules (NIST SP 800-63B). Refused when it is the login,
+    a breached password, or one of the account's last 5. Breached means
+    in Hagane's bundled list (the top 100,000, in the binary), and, when
+    the install sets `HAGANE_PWNED_PASSWORDS_URL`, in a Pwned Passwords
+    range API there: Have I Been Pwned's
+    (`https://api.pwnedpasswords.com`) or a mirror of it inside the
+    network. Only the first 5 hex digits of the password's SHA-1 leave
+    Hagane (k-anonymity), with padding on. Unset, as by default, Hagane
+    makes no call; when the API doesn't answer within 2 seconds, the
+    bundled list decides alone, and the miss is logged and counted. Hashed with argon2id (m=64 MiB, t=3, p=2, a 16-byte
+    salt), the parameters stored with each hash so they can be raised;
+    a sign-in with old parameters rehashes.
+  - TOTP: RFC 6238, SHA-1, 6 digits, 30 seconds, ±1 step; the secret
+    sealed as other secrets are (`secrets.Seal`, so it follows the
+    enterprise's KMS). A code is accepted once (the last used step is
+    kept).
+  - Recovery codes: 10, shown once at enrolment, each usable once in place
+    of a TOTP code, hashed like passwords. Using one tells the person and
+    their owners.
+- **Never for Git or the API.** Git over HTTPS, the API and the CLI take
+  tokens, as today; Basic auth with a password is refused, as GitHub does.
+
+An enterprise can require passkeys only (§5); then the password form isn't
+offered, and existing passwords stop working at the next sign-in.
+
+**Owners always use a passkey.** A local account that is an enterprise
+owner, or is invited as one, enrols and signs in with a passkey only,
+whatever `local_credentials` says; it has no password. So the first owner
+of an install without an IdP enrols with a passkey, and an owner can't be
+made of an account that has only a password until it adds one. The admin
+policy of 00540 (passkeys required of admins) holds for local owners
+without being turned on.
+
+## 3. Enrolment and recovery
+
+There is no sign-up and no self-service reset: a reset by email is a
+password by another name.
+
+- **An invitation** is a one-time link, valid 7 days, for one login. It
+  makes the account on first use: the person picks a passkey, or a
+  password and TOTP (as the enterprise allows), and gets recovery codes.
+  It is made by:
+  - an enterprise owner, `POST /enterprises/{e}/local-accounts`
+    (`{login, name, email}`), which answers with the link and mails it
+    when mail is set up; marked `x-passkey: required`;
+  - the CLI, for the first owner of an install with nobody in it:
+    `hagane local-account invite <enterprise> <login> [--owner] [--out FILE]`.
+    `--owner` makes the account an enterprise owner once enrolled.
+- **Recovery** is a new invitation for the same account (`POST
+  .../local-accounts/{login}/reset`, `x-passkey: two-person`): enrolling
+  with it replaces every credential and signs out every session. The
+  person and every owner are told. The CLI's
+  `hagane local-account reset <enterprise> <login>` is the last resort
+  for the last owner, as `hagane passkeys reset` is today.
+- **forge-operator:** on a Hagane with no identity provider, a person's
+  User is a local account: the operator invites them and writes the link
+  to the Secret `<user>-invite` (and Hagane mails it if it can), and
+  `loginName` isn't needed. With an IdP, people stay SCIM's.
+
+## 4. Break-glass owners
+
+With an IdP, local accounts are for owners only (§5 `owners`), so the
+enterprise can be reached while its IdP is down or misconfigured.
+
+- Only enterprise owners may hold one, at most 3 per enterprise.
+- Signing in with one is an event every owner is told of, by mail and in
+  their security notices, and is a security signal of its own.
+- Its sessions last 8 hours and can't be extended.
+- It signs in with a passkey only, which can't be phished (§2: owners
+  always do).
+
+## 5. Policy
+
+An enterprise setting, `local_accounts`:
+
+| Value | Who may have a local account | Default when |
+| --- | --- | --- |
+| `on` | anyone the owners invite | the enterprise has no identity provider |
+| `owners` | enterprise owners only (§4) | it has one |
+| `off` | nobody | never by default |
+
+And `local_credentials`: `passkey_or_password` (default) or `passkey`.
+
+- Adding the first identity provider doesn't change the setting by
+  itself: the owners are told that `on` lets people bypass the IdP, and
+  asked to choose.
+- Changing either setting is `x-passkey: two-person`. Turning local
+  accounts off disables the accounts (it doesn't delete them), and their
+  sessions end.
+
+## 6. Signing in
+
+The sign-in page offers the enterprise's providers, `local` among them.
+The local form is Hagane's own page in the SPA:
+
+- **A passkey:** one button; the browser offers the person's passkeys for
+  the relying party.
+- **A password:** the login, the password, then the TOTP code, in one
+  form. A wrong answer says only that the sign-in failed, never which part
+  was wrong or whether the login exists.
+- **Guessing is limited in Postgres**, not only in the rate limiter,
+  because the single pod has no Valkey and the limiter's in-process buckets
+  don't add up across replicas: each account counts failed attempts
+  (00801, `local_sign_in_failures`). After 5, it waits 1 minute, doubling to at most 1 hour, and the
+  person is told after 10. An account is never locked out for good, since
+  that would let anyone lock out an owner. Per address, the rate limiter's
+  login bucket applies as today.
+- **Step-up** (`step_up_required`) for a local session is a fresh passkey
+  assertion, or the password and a TOTP code again; the session's
+  `authenticated_at` moves as it does after an IdP step-up.
+- **The maintenance window** treats local sign-in as IdP sign-in.
+
+## 7. Lifecycle
+
+Nothing outside Hagane deprovisions a local account, so:
+
+- Enterprise settings › People lists local accounts with their last
+  sign-in, and owners get a notice naming accounts unused for 90 days. Owners disable or delete them by hand, as they would a bot.
+- An account can be disabled (`disabled_at`), which ends its sessions,
+  and deleted, which removes its credentials and follows the existing
+  rules for a person's data.
+- Local accounts take seats like any person.
+
+## 8. Data
+
+Each slice has its own migration, so slices built at once don't collide:
+
+- 00800 (LA1): `identity_providers.kind` gains `local`;
+  `enterprises.local_accounts`; `local_invitations` (hash of the token,
+  enterprise, login, owner flag, expiry, `used_at`, who made it).
+- 00801 (LA2): `enterprises.local_credentials`; `local_passwords`
+  (principal, argon2id hash and parameters, `changed_at`, the last 5
+  hashes); `local_totp` (principal, sealed secret, last step);
+  `local_recovery_codes` (principal, hash, `used_at`);
+  `local_sign_in_failures` (principal, count, `until`).
+- 00802 (LA3): what break-glass needs beyond the policy value `owners`
+  (the session cap, the signal), if any.
+- 00803 (LA5): what lifecycle needs (`disabled_at`, if people lack one).
+- Row security as for other per-person tables.
+- Passkeys stay in `passkeys` (00540).
+
+## 9. Slices
+
+| Slice | What |
+| --- | --- |
+| **LA1** | The `local` provider, invitations (API and CLI), passkey sign-in and enrolment, policy `on`/`off`. Enough for one pod without an IdP. |
+| **LA2** | Passwords with TOTP and recovery codes, `local_credentials`, the failure counter. |
+| **LA3** | Break-glass: policy `owners`, the limits and notices of §4. |
+| **LA4** | forge-operator: person Users as local accounts on a Hagane without an IdP. |
+| **LA5** | Lifecycle: the People list, the inactivity notice. |
+
+## Decided (Dan, 2026-12-29)
+
+1. Local accounts are for installs without an IdP and for break-glass
+   owners.
+2. A local account signs in with a passkey, or a password with TOTP.
+3. A break-glass sign-in is a passkey (§4).
+4. Owners' local accounts always use passkeys, with or without an IdP
+   (§2).
+5. The breached-password check is configurable: the bundled list always,
+   and a Pwned Passwords range API (HIBP or a mirror) when
+   `HAGANE_PWNED_PASSWORDS_URL` is set (§2).

@@ -68,6 +68,7 @@
 - [Emergency override](design/emergency-override.md)
 - [Admin impersonation, and abuse reports](design/impersonation-and-abuse.md)
 - [Passkeys as a second factor for admins](design/passkey-admin-approval.md)
+- [Local accounts](design/local-accounts.md)
 - [Step-up, Shared Signals and device-bound sessions](design/step-up-ssf-dbsc.md)
 - [Customers' own keys](design/customer-kms.md)
 - [Audit log as Iceberg tables, and crypto-shred](design/audit-iceberg-and-shred.md)
