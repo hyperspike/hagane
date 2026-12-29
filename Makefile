@@ -126,10 +126,10 @@ airgap-bundle: ## Save the images, OSV's advisories and the notices an air-gappe
 	scripts/airgap-bundle.sh
 
 .PHONY: notices check-notices
-notices: ## Regenerate docs/licences.csv, docs/licences-reviewer.csv and the third-party notices the binaries embed (after reviewing a licence change).
+notices: ## Regenerate docs/licences.csv, docs/licences-reviewer.csv, docs/licences-hags.csv and the third-party notices the binaries embed or ship with (after reviewing a licence change).
 	UPDATE=1 scripts/notices.sh
 
-check-notices: ## Fail if what ships (hagane, hagane-reviewer) has a licence not allowed, or one not recorded in docs/licences*.csv (needs npm ci).
+check-notices: ## Fail if what ships (hagane, hagane-reviewer, hags) has a licence not allowed, or one not recorded in docs/licences*.csv (needs npm ci).
 	scripts/notices.sh
 
 .PHONY: test-graph
@@ -242,6 +242,18 @@ serve: dev-db ## Run hagane on :8080 against the dev database, seeding the fixtu
 	@if docker exec $(DEV_PG) psql -tAU postgres -d hagane -c "SELECT 1 FROM enterprises LIMIT 1" | grep -q 1; then \
 		HAGANE_DATABASE_URL='$(DEV_APP_DSN)' go run ./cmd/hagane serve; else \
 		HAGANE_MIGRATE_DATABASE_URL='$(DEV_OWNER_DSN)' HAGANE_DATABASE_URL='$(DEV_APP_DSN)' go run ./cmd/hagane serve -fixture; fi
+
+# make cli-dist: the version the CLI's archives and packages carry (a
+# release's HAGANE_RELEASE, else a development version with the commit), the
+# base URL its Homebrew formula downloads from (nothing is uploaded there),
+# and the packages' maintainer.
+CLI_VERSION ?= $(if $(filter-out dev,$(HAGANE_RELEASE)),$(HAGANE_RELEASE),0.1.0-dev.$(shell git rev-parse --short HEAD))
+CLI_DIST_URL ?= https://downloads.hagane.example/hags
+CLI_MAINTAINER ?= Hyperspike <packages@hagane.example>
+
+.PHONY: cli-dist
+cli-dist: ## Build hags and hagsd for linux and darwin (amd64, arm64) into dist/cli/CLI_VERSION: tarballs, .deb, .rpm, a Homebrew formula under CLI_DIST_URL, SHA256SUMS.
+	CLI_VERSION='$(CLI_VERSION)' CLI_DIST_URL='$(CLI_DIST_URL)' CLI_MAINTAINER='$(CLI_MAINTAINER)' scripts/cli-dist.sh
 
 .PHONY: build
 build: web ## Build bin/hagane, with the SPA, the CLI's bin/hags and bin/hagsd, the reviewer's bin/hagane-reviewer, and the code graph's bin/codeboard and bin/codeboard-shim.

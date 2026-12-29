@@ -265,7 +265,7 @@ Each slice has its spec, permissions, audit, SPA screens, tests and roadmap row.
   They call the REST API directly and decode into the generated client's types. Settings are the shim's variables over the daemon's defaults. `auth login` checks the token on `/user`, then saves it and the URL as the defaults, in `client.json`, mode 0600. An agent's merge that needs approval says so, and takes `--approval` when it is repeated.
 - **Tested** against the seeded server, through a real daemon's socket: login kept and used, a shim's token winning over the kept one, output of 180 KB arriving whole. The built binaries were tried by hand against a stand-in API: the daemon starting itself, login, status, the in-process fallback, and a refused token.
 - **Left out.**
-  - Packaging: Homebrew, and `.deb`/`.rpm` files.
+  - Publishing the packages. `make cli-dist` builds them locally: tarballs for Linux and macOS on amd64 and arm64, a `.deb` and an `.rpm` for each Linux arch (nfpm, `packaging/nfpm.yaml`), a Homebrew formula from `packaging/homebrew/hags.rb.tmpl`, and `SHA256SUMS`. Nothing is uploaded, and the formula's `CLI_DIST_URL` is a placeholder. Their third-party notices are `docs/licences-hags.csv` and `packaging/THIRD_PARTY_NOTICES-hags.txt`, from `make notices`.
   - Shell completion.
   - Browser login (OAuth device flow).
   - Commands for projects, chat and the wiki.

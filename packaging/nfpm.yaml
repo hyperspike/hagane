@@ -1,0 +1,35 @@
+# The .deb and .rpm of hags and hagsd, for make cli-dist
+# (scripts/cli-dist.sh), which runs nfpm in the directory with that arch's
+# binaries and notices. nfpm expands the environment in the fields here, but
+# not in contents' paths: CLI_ARCH is the GOARCH (nfpm names it amd64/arm64
+# for deb, x86_64/aarch64 for rpm).
+name: hags
+arch: ${CLI_ARCH}
+platform: linux
+version: ${CLI_VERSION}
+section: devel
+priority: optional
+maintainer: ${CLI_MAINTAINER}
+vendor: Hyperspike
+homepage: ${CLI_DIST_URL}
+license: LicenseRef-Hyperspike-Proprietary
+description: |
+  hags, Hagane's command line, and hagsd, its per-user daemon.
+  hags starts hagsd when it isn't running.
+contents:
+  - src: ./hags
+    dst: /usr/bin/hags
+    file_info:
+      mode: 0755
+  - src: ./hagsd
+    dst: /usr/bin/hagsd
+    file_info:
+      mode: 0755
+  - src: ./LICENSE
+    dst: /usr/share/doc/hags/LICENSE
+  - src: ./LICENSE.codeboard
+    dst: /usr/share/doc/hags/LICENSE.codeboard
+  - src: ./NOTICE.codeboard
+    dst: /usr/share/doc/hags/NOTICE.codeboard
+  - src: ./THIRD_PARTY_NOTICES.txt
+    dst: /usr/share/doc/hags/THIRD_PARTY_NOTICES.txt
