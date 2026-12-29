@@ -100,6 +100,12 @@ func TestRegex(t *testing.T) {
 		"gpt-4x1":                                      false,
 		"gpt-4.1-mini":                                 false,
 		"x-claude-sonnet-4-5":                          false,
+		// A provider in front, as a gateway's model names may have it.
+		"anthropic/claude-sonnet-4-5":                          true,
+		"bedrock/us.anthropic.claude-sonnet-4-5-20250929-v1:0": true,
+		"openai/gpt-4.1": true,
+		"a/b/gpt-4.1":    false,
+		"/gpt-4.1":       false,
 	} {
 		if got := re.MatchString(model); got != want {
 			t.Errorf("Regex matches %q = %v, want %v", model, got, want)

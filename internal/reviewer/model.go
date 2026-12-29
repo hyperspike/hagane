@@ -59,22 +59,33 @@ type Options struct {
 	// VertexCredentials, for tests, replaces Google's default credentials.
 	VertexCredentials *google.Credentials
 	VertexProject     string
+	// GatewayTokenFile holds the job's ID token for the gateway
+	// (IDTokens, for REVIEWER_GATEWAY_AUDIENCE). Read for each call, as
+	// it's refreshed, and sent as Authorization: Bearer.
+	GatewayTokenFile string
 }
 
 // NewModel makes the model c names. Through a gateway (MODEL_GATEWAY_URL)
 // it sends Anthropic-shaped providers' requests to <gateway>/v1/messages
 // and OpenAI-shaped ones' to <gateway>/v1/chat/completions, with no key:
-// the gateway adds the provider's credentials.
+// the gateway adds the provider's credentials. With o.GatewayTokenFile,
+// each call carries the job's ID token as Authorization: Bearer.
 func NewModel(ctx context.Context, c Config, o Options) (Model, error) {
 	if c.Gateway != "" {
 		if Messages(c.Provider) {
 			opts := []aoption.RequestOption{aoption.WithoutEnvironmentDefaults(), aoption.WithBaseURL(c.Gateway + "/")}
 			opts = append(opts, httpOpt(o)...)
+			if o.GatewayTokenFile != "" {
+				opts = append(opts, aoption.WithMiddleware(bearerFrom(o.GatewayTokenFile)))
+			}
 			return claude{svc: anthropic.NewClient(opts...).Messages, c: c}, nil
 		}
 		opts := []ooption.RequestOption{ooption.WithBaseURL(c.Gateway + "/v1/"), ooption.WithAPIKey("")}
 		if o.HTTPClient != nil {
 			opts = append(opts, ooption.WithHTTPClient(o.HTTPClient))
+		}
+		if o.GatewayTokenFile != "" {
+			opts = append(opts, ooption.WithMiddleware(bearerFrom(o.GatewayTokenFile)))
 		}
 		cl := openai.NewClient(opts...)
 		return gpt{svc: cl.Chat.Completions, c: c}, nil
@@ -179,6 +190,21 @@ func NewModel(ctx context.Context, c Config, o Options) (Model, error) {
 		return gpt{svc: cl.Chat.Completions, c: c}, nil
 	}
 	return nil, fmt.Errorf("no such provider %q", c.Provider)
+}
+
+// bearerFrom sets Authorization: Bearer to the token in file, read for
+// each request (it's refreshed while the run lasts), in place of any
+// credential header. Both SDKs' middleware have this type.
+func bearerFrom(file string) aoption.Middleware {
+	return func(req *http.Request, next aoption.MiddlewareNext) (*http.Response, error) {
+		b, err := os.ReadFile(file) //nolint:gosec // G304: the token file IDTokens writes
+		if err != nil {
+			return nil, fmt.Errorf("the gateway's ID token: %w", err)
+		}
+		req.Header.Del("X-Api-Key")
+		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(b)))
+		return next(req)
+	}
 }
 
 func httpOpt(o Options) []aoption.RequestOption {

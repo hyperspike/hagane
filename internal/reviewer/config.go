@@ -58,12 +58,16 @@ type Config struct {
 	Task        int64  // REVIEWER_TASK, or github.event.agent_task.number
 
 	// The model.
-	Provider  string  // REVIEWER_PROVIDER, default anthropic
-	Model     string  // REVIEWER_MODEL
-	Effort    string  // REVIEWER_EFFORT: low, medium, high, xhigh, max
-	MaxTokens int64   // REVIEWER_MAX_TOKENS: the reply's cap
-	Gateway   string  // MODEL_GATEWAY_URL: the runner's model gateway, which holds the keys
-	Allowed   *string // HAGANE_ALLOWED_MODELS: provider/model globs, comma-separated; nil when unset
+	Provider  string // REVIEWER_PROVIDER, default anthropic
+	Model     string // REVIEWER_MODEL
+	Effort    string // REVIEWER_EFFORT: low, medium, high, xhigh, max
+	MaxTokens int64  // REVIEWER_MAX_TOKENS: the reply's cap
+	Gateway   string // MODEL_GATEWAY_URL: the runner's model gateway, which holds the keys
+	// GatewayAudience (REVIEWER_GATEWAY_AUDIENCE): an Actions ID token for
+	// this audience goes to the gateway with each call, as Authorization:
+	// Bearer, for a gateway that checks it (agentgateway's jwtAuth).
+	GatewayAudience string
+	Allowed         *string // HAGANE_ALLOWED_MODELS: provider/model globs, comma-separated; nil when unset
 
 	// What it reads.
 	MaxFiles int // REVIEWER_MAX_FILES: files of the diff given to the model
@@ -87,14 +91,15 @@ type Config struct {
 func FromEnv(lookup func(string) (string, bool)) (Config, error) {
 	getenv := func(k string) string { v, _ := lookup(k); return v }
 	c := Config{
-		URL:          first(getenv("HAGANE_URL"), getenv("GITHUB_SERVER_URL")),
-		Token:        getenv("HAGANE_AGENT_TOKEN"),
-		Provider:     strings.ToLower(first(getenv("REVIEWER_PROVIDER"), Anthropic)),
-		Model:        getenv("REVIEWER_MODEL"),
-		Effort:       strings.ToLower(first(getenv("REVIEWER_EFFORT"), DefaultEffort)),
-		Gateway:      strings.TrimRight(getenv("MODEL_GATEWAY_URL"), "/"),
-		OIDCAudience: getenv("REVIEWER_OIDC_AUDIENCE"),
-		OIDCFile:     getenv("REVIEWER_OIDC_TOKEN_FILE"),
+		URL:             first(getenv("HAGANE_URL"), getenv("GITHUB_SERVER_URL")),
+		Token:           getenv("HAGANE_AGENT_TOKEN"),
+		Provider:        strings.ToLower(first(getenv("REVIEWER_PROVIDER"), Anthropic)),
+		Model:           getenv("REVIEWER_MODEL"),
+		Effort:          strings.ToLower(first(getenv("REVIEWER_EFFORT"), DefaultEffort)),
+		Gateway:         strings.TrimRight(getenv("MODEL_GATEWAY_URL"), "/"),
+		GatewayAudience: getenv("REVIEWER_GATEWAY_AUDIENCE"),
+		OIDCAudience:    getenv("REVIEWER_OIDC_AUDIENCE"),
+		OIDCFile:        getenv("REVIEWER_OIDC_TOKEN_FILE"),
 	}
 	if v, ok := lookup("HAGANE_ALLOWED_MODELS"); ok {
 		c.Allowed = &v
@@ -127,6 +132,9 @@ func FromEnv(lookup func(string) (string, bool)) (Config, error) {
 		c.Task = n
 	} else {
 		errs = append(errs, errors.New("no task: set REVIEWER_TASK, or run from an agent_task workflow (GITHUB_EVENT_PATH)"))
+	}
+	if c.GatewayAudience != "" && c.Gateway == "" {
+		errs = append(errs, errors.New("REVIEWER_GATEWAY_AUDIENCE is set but MODEL_GATEWAY_URL isn't"))
 	}
 	if !contains(Providers, c.Provider) {
 		errs = append(errs, fmt.Errorf("REVIEWER_PROVIDER %q is not one of %s", c.Provider, strings.Join(Providers, ", ")))

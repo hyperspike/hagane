@@ -62,17 +62,18 @@ Dated snapshots aren't folded into their family: `anthropic/claude-sonnet-4-5` d
   - `hagane_agent`: the agent's login.
   - `hagane_task`: the task's number in the repo, as a string, as GitHub's numbers are.
   - `hagane_models`: the task's list, `["*/*"]` for every model, `[]` for none.
-  - `hagane_model_regex`: the same as one RE2 expression over the model a gateway is asked for, case-insensitive. It ignores providers, since a gateway's routes choose those. It allows Bedrock's prefixes and version, and Vertex's `@`. `^.*$` for every model; one that matches nothing for none.
+  - `hagane_model_regex`: the same as one RE2 expression over the model a gateway is asked for, case-insensitive. It ignores providers, since a gateway's routes choose those, and allows any one `provider/` in front of the name. It allows Bedrock's prefixes and version, and Vertex's `@`. `^.*$` for every model; one that matches nothing for none.
   The discovery document lists the four claims.
+- **The reviewer sends the token to the gateway** when `REVIEWER_GATEWAY_AUDIENCE` is set with `MODEL_GATEWAY_URL`: it fetches an ID token for that audience, refreshes it every 4 minutes, and sends it as `Authorization: Bearer` with each call, in both shapes. Before, it sent no credential, so a gateway checking tokens refused it.
 - **A running task keeps the list it was given** in its environment. A token asked for later carries the list as it is then. A report is checked against the list as it is when it arrives.
 - **Org export:** the org's list isn't exported. `left_out` counts it (`agent_model_allowlists`), with why: it's a policy for this Hagane's agents and gateway, as budgets are. An agent's list goes with the agent, and agents aren't exported either.
 - **The SPA:** Org settings › Agent models, for owners: the list, one entry a line, with the rules. Org settings › Agents › an agent: its own list, for whoever manages it.
 
 ## agentgateway
 
-A recipe, for agentgateway's standalone config. It's what the docs describe; it hasn't been run (see [Not checked](#not-checked)).
+A recipe for agentgateway's standalone config, tried against agentgateway 1.8.1 (darwin-arm64) on 2026-12-28, with tokens from a real Hagane Actions issuer and fake providers behind it (see [Tried](#tried-against-agentgateway-181)).
 
-**The job** asks Hagane for a token for the gateway, and sends it with each model call. The workflow needs `permissions: id-token: write`, on an agent runner whose `modelGateway` is set:
+**The job** asks Hagane for a token for the gateway, and sends it with each model call as `Authorization: Bearer`. The workflow needs `permissions: id-token: write`, the org's Actions policy must set `agent_oidc` for the repo, and the runner's `modelGateway` must be set:
 
 ```yaml
 on: agent_task
@@ -90,9 +91,9 @@ jobs:
       - run: ./run-agent   # calls $MODEL_GATEWAY_URL with Authorization: Bearer $GATEWAY_TOKEN
 ```
 
-A token lasts 10 minutes, so a long run asks again.
+A token lasts 10 minutes, so a long run asks again. Claude Code sends `ANTHROPIC_AUTH_TOKEN` as `Authorization: Bearer`; `ANTHROPIC_API_KEY` goes in `x-api-key`, where the gateway doesn't look. The shipped reviewer does it itself with `REVIEWER_GATEWAY_AUDIENCE: agentgateway` ([reviewer](reviewer-agent.md#through-a-gateway)).
 
-**The gateway** checks the token against Hagane's Actions issuer, and requires the model asked for to be in the token's list. `https://hagane.example.com` is Hagane's URL:
+**The gateway** checks the token against Hagane's Actions issuer, and each model requires the model asked for to match the token's regex. `https://hagane.example.com` is Hagane's URL:
 
 ```yaml
 llm:
@@ -105,21 +106,66 @@ llm:
         url: https://hagane.example.com/api/actions/.well-known/jwks.json
     authorization:
       rules:
-        # Only agent tasks' jobs: their tokens name the task.
-        - require: 'jwt.hagane_task != ""'
-        # The model asked for must be in the task's allowlist.
-        - require: 'llm.requestModel.matches(jwt.hagane_model_regex)'
+      # Only agent tasks' jobs: their tokens name the task.
+      - require: 'jwt.hagane_task != ""'
   models:
-    - name: "*"
-      provider: anthropic
-      params: {apiKey: "$ANTHROPIC_API_KEY"}
+  - name: "gpt-*"
+    provider: openAI
+    params: {apiKey: "$OPENAI_API_KEY"}
+    authorization:
+      rules:
+      # The model asked for must be in the task's allowlist.
+      - require: 'llmRequest.model.matches(jwt.hagane_model_regex)'
+  - name: "*"
+    provider: anthropic
+    params: {apiKey: "$ANTHROPIC_API_KEY"}
+    authorization:
+      rules:
+      - require: 'llmRequest.model.matches(jwt.hagane_model_regex)'
+frontendPolicies:
+  accessLog:
+    add:
+      hagane.repository: jwt.repository
+      hagane.agent: jwt.hagane_agent
+      hagane.task: jwt.hagane_task
 ```
 
-- Both rules are `require`, not `deny`. A CEL expression that can't be evaluated is false: a missing claim fails a `require` closed, but a `deny` open.
-- The JWKS's path is the one in the issuer's discovery document, `https://hagane.example.com/api/actions/.well-known/openid-configuration`. Check it there.
-- **Per provider:** the regex ignores providers. A gateway that serves several should put each behind its own route, and can test `jwt.hagane_models` there, for example `jwt.hagane_models.exists(m, m == "*/*" || m.startsWith("bedrock/"))` on the Bedrock route.
-- **Exact names only:** where the list has no `*`, `jwt.hagane_models.exists(m, m.endsWith("/" + llm.requestModel))` reads plainer, but it doesn't take Bedrock's or Vertex's spellings.
-- The gateway's access log can name the task with `jwt.repository`, `jwt.hagane_agent` and `jwt.hagane_task`.
+- **The model rule goes on each model, and reads `llmRequest.model`.** agentgateway's docs suggest `llm.requestModel`, but 1.8.1 doesn't set it while authorizing: a rule on it is false at `llm.policies` and at a model alike, so every call is refused. It's set by the time the access log is written. `llmRequest` (the request's JSON) is there for a model's rules, not for `llm.policies`'. At `llm.policies`, `json(request.body).model.matches(jwt.hagane_model_regex)` works too, but it buffers the body there, up to 2 MiB by default (`frontendPolicies.http.maxBufferSize`): a bigger request is refused.
+- **Every model needs the rule.** A model without one serves every model it matches. Put the rule on each, `*` included.
+- **Both rules are `require`, not `deny`.** A CEL expression that can't be evaluated is false: a missing claim fails a `require` closed, but a `deny` open.
+- **Refusals:** no token, a bad signature or another audience are `401 authentication failed`, before any rule. The task rule is `403 authorization failed`. A model's rule is `403` with `{"error":{"message":"Model authorization denied","type":"invalid_request_error","code":"model_authorization_denied"}}`, in both shapes, streaming or not.
+- **Expiry has about a minute's leeway.** A token 60 seconds past its `exp` was accepted, and refused at 83.
+- **The token never reaches the provider.** The gateway removes it and adds its own key: `x-api-key` for Anthropic, `Authorization: Bearer` for OpenAI. A client's own `x-api-key` is replaced too.
+- **Shapes:** the gateway serves Anthropic's `/v1/messages` and OpenAI's `/v1/chat/completions` for any model, and translates between them: a Chat Completions call for a Claude model reached the Anthropic backend as Messages. `params.baseUrl` must end in `/v1` for both, since the provider's path (`/messages`, `/chat/completions`) is appended.
+- The JWKS's path is the one in the issuer's discovery document, `https://hagane.example.com/api/actions/.well-known/openid-configuration`. The issuer is only matched as a string, so `jwks.url` can name Hagane's in-cluster Service when the gateway can't reach its public URL.
+- **Per provider:** the regex ignores providers, and allows any one `provider/` in front of the name. A gateway that serves several should put each behind its own model entry, and can test `jwt.hagane_models` there too, for example `jwt.hagane_models.exists(m, m == "*/*" || m.startsWith("bedrock/"))` on the Bedrock one.
+- **Exact names only:** where the list has no `*`, `jwt.hagane_models.exists(m, m.endsWith("/" + llmRequest.model))` reads plainer, but it doesn't take Bedrock's or Vertex's spellings.
+
+### Tried against agentgateway 1.8.1
+
+The binary from the release's assets, its published `.sha256` checked. Hagane was the test server's Actions rig (an agent task's job asking `/_apis/pipelines/workflows/{run}/idtoken` as a runner would), serving its discovery document and JWKS over HTTP. Behind the gateway, fakes of Anthropic's Messages and OpenAI's Chat Completions recorded what they got. No provider was called. The task's list was `anthropic/claude-opus-5-5*`, `openai/gpt-4.1`:
+
+| Request | Result |
+|---|---|
+| Messages `claude-opus-5-5`, `claude-opus-5-5-20261001`, `CLAUDE-OPUS-5-5` | 200 |
+| Messages `us.anthropic.claude-opus-5-5-v1:0` (Bedrock), `claude-opus-5-5@20261001` (Vertex) | 200; the backend got the name as sent |
+| Messages `claude-sonnet-4-5`, `us.anthropic.claude-sonnet-4-5-20250929-v1:0`, `claude-sonnet-4-5@20250929` | 403 `model_authorization_denied` |
+| Chat `gpt-4.1` | 200 |
+| Chat `gpt-4.1-mini`, `gpt-4o` | 403 `model_authorization_denied` |
+| Chat `claude-opus-5-5` | 200, sent to the Anthropic backend as Messages |
+| Messages and Chat, streaming | 200, the events passed through; a refused model is the same 403 |
+| No token; `x-api-key: <token>` alone; `Authorization: <token>` without `Bearer` | 401, `no bearer token found` |
+| Another token's signature; a payload widened under the old signature | 401, `InvalidSignature` |
+| Audience `https://api.anthropic.com` | 401, `InvalidAudience` |
+| A token whose `exp` passed 60 s before | 200 (leeway) |
+| A real token from Hagane, 38 s past its 10 minutes | 200 (leeway) |
+| The same, 83 s past | 401, `ExpiredSignature` |
+| `Authorization: Bearer <token>` with the client's own `x-api-key` | 200; the backend saw only the gateway's key |
+
+- With `["*/*"]` (`^.*$`), every model passed, `anthropic/claude-opus-5-5` too. With `[]` (`^[^\s\S]$`), every model was refused: Rust's `regex` reads it as Go's does.
+- `llm.requestModel` in the access log is the name as the client sent it, Bedrock's and Vertex's spellings included.
+- **Before the provider prefix was allowed**, `anthropic/claude-opus-5-5` was refused under a list that allows it. The regex now takes one `provider/` in front (checked in the gateway with the new regex as a literal).
+- **The reviewer** through the gateway, with its own SDK clients (`NewModel`): streamed Messages for `claude-opus-5-5` and Bedrock's `us.anthropic.claude-opus-5-5-v1:0`, and Chat for `gpt-4.1`, worked with the token, and were `401` without it, as the reviewer was before `REVIEWER_GATEWAY_AUDIENCE`. A model not allowed was a `403` error.
 
 ## Limits
 
@@ -129,11 +175,9 @@ llm:
 
 ## Not checked
 
-- **The agentgateway recipe** has not been tried against a real agentgateway. It follows agentgateway's documentation for `jwtAuth`, `authorization` rules and the CEL context (`jwt.*`, `llm.requestModel`), read on 2026-12-28. In particular:
-  - that `matches()` is available in its CEL, and takes this RE2 expression as written (agentgateway is Rust: its `regex` crate reads `(?i)` and `[^\s\S]` the same);
-  - that `llm.requestModel` is the name as the client sent it, with Bedrock's and Vertex's spellings;
-  - which header `jwtAuth` reads the token from, for a client SDK that sends `x-api-key`;
-  - that agentgateway fetches the JWKS from Hagane's URL as configured.
+- **agentgateway in Kubernetes:** tried as a local binary only, with Hagane's test server as the issuer. Its Gateway API mode (`AgentgatewayBackend`, `HTTPRoute`) wasn't tried.
+- **Bedrock, Vertex and Azure routes in the gateway.** Only the `anthropic` and `openAI` providers were configured, against fakes. A Bedrock or Vertex model entry may rewrite the name (`params.model`) or take it from the path; the rule reads the name in the request's body as the client sent it.
+- **A token without the task's claims** (a CI job's) against `jwt.hagane_task != ""`: the test server issues agent tasks' tokens only in this trial.
 - **forge-operator** was not changed or run: `MODEL_GATEWAY_URL` and the egress rules are its own.
-- **The providers' real names** are matched as their documentation spells them. No provider was called: the tests use made-up reports.
+- **The providers' real names** are matched as their documentation spells them. No provider was called: the tests use made-up reports and fakes.
 - **The job's environment** was checked in the payload a fake runner is given, not on a real runner.

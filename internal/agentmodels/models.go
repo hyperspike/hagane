@@ -223,8 +223,10 @@ func alts(xs []string) string {
 // Regex is the list as the hagane_model_regex claim has it: an RE2
 // expression, for CEL's matches(), that a model a gateway is asked for
 // (llm.requestModel) matches when some entry's model part would match it
-// once normalised. It ignores providers: a gateway's routes choose those.
-// It takes Bedrock's prefixes and version, and Vertex's @.
+// once normalised. It ignores providers: a gateway's routes choose those,
+// so a name may start with any one provider/ (as agentgateway's own
+// examples name models anthropic/*). It takes Bedrock's prefixes and
+// version, and Vertex's @.
 func Regex(list []string) string {
 	if list == nil {
 		return "^.*$"
@@ -238,6 +240,6 @@ func Regex(list []string) string {
 	if len(ms) == 0 {
 		return "^[^\\s\\S]$" // matches nothing
 	}
-	return "(?i)^(?:(?:" + alts(bedrockRegions) + ")\\.)?(?:(?:" + alts(bedrockMakers) + ")\\.)?(?:" + strings.Join(ms, "|") +
+	return "(?i)^(?:[a-z0-9._-]+/)?(?:(?:" + alts(bedrockRegions) + ")\\.)?(?:(?:" + alts(bedrockMakers) + ")\\.)?(?:" + strings.Join(ms, "|") +
 		")(?:-v[0-9]+(?::[0-9]+)?)?(?:@[a-z0-9._-]+)?$"
 }

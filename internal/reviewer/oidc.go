@@ -29,9 +29,25 @@ var tokenFiles = []struct{ file, needs string }{
 // sets agent_oidc, and only to a job whose permissions grant id-token:
 // write. Tokens last 10 minutes, so it fetches one every 4.
 func OIDC(ctx context.Context, audience, file string, hc *http.Client) (string, error) {
+	file, err := IDTokens(ctx, "REVIEWER_OIDC_AUDIENCE", audience, file, hc)
+	if err != nil {
+		return "", err
+	}
+	for _, t := range tokenFiles {
+		if os.Getenv(t.file) == "" && os.Getenv(t.needs) != "" {
+			_ = os.Setenv(t.file, file)
+		}
+	}
+	return file, nil
+}
+
+// IDTokens writes an Actions ID token for audience to file (a temporary
+// one when empty) and keeps it fresh until ctx ends, fetching one every 4
+// minutes. setting names the variable that asked for it, for the error.
+func IDTokens(ctx context.Context, setting, audience, file string, hc *http.Client) (string, error) {
 	reqURL, reqTok := os.Getenv("ACTIONS_ID_TOKEN_REQUEST_URL"), os.Getenv("ACTIONS_ID_TOKEN_REQUEST_TOKEN")
 	if reqURL == "" || reqTok == "" {
-		return "", errors.New("REVIEWER_OIDC_AUDIENCE is set but the job has no ID token: give it permissions id-token: write, " +
+		return "", errors.New(setting + " is set but the job has no ID token: give it permissions id-token: write, " +
 			"and set agent_oidc in the org's Actions policy for this repo")
 	}
 	if file == "" {
@@ -77,11 +93,6 @@ func OIDC(ctx context.Context, audience, file string, hc *http.Client) (string, 
 	}
 	if err := fetch(); err != nil {
 		return "", err
-	}
-	for _, t := range tokenFiles {
-		if os.Getenv(t.file) == "" && os.Getenv(t.needs) != "" {
-			_ = os.Setenv(t.file, file)
-		}
 	}
 	go func() {
 		tick := time.NewTicker(4 * time.Minute)
