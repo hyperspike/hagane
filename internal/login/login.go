@@ -24,6 +24,7 @@
 package login
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -44,6 +45,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/dbsc"
 	"github.com/hyperspike/hagane/internal/licence"
+	"github.com/hyperspike/hagane/internal/localpw"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -74,6 +76,12 @@ type Options struct {
 	// nothing: sign-in goes on without it, and their first git token
 	// tries again.
 	GitAccount func(ctx context.Context, principal uuid.UUID)
+	// Argon2 hashes local accounts' passwords; localpw.Default when zero.
+	Argon2 localpw.Params
+	// Breach checks a new password: the bundled list, and a Pwned
+	// Passwords range API when its URL is set
+	// (HAGANE_PWNED_PASSWORDS_URL).
+	Breach localpw.Breach
 }
 
 // Handler serves the sign-in routes.
@@ -137,6 +145,11 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /login/{idp}/passkey", cop.Handler(h.refusingUnlessWindow(h.localSignIn)))
 	mux.Handle("POST /login/{idp}/invitation", cop.Handler(h.refusing(h.localInvitation)))
 	mux.Handle("POST /login/{idp}/invitation/enrol", cop.Handler(h.refusing(h.localEnrol)))
+	// A password with TOTP (localpassword.go): every sign-in writes (the
+	// code's step, the failures), so none during a window.
+	mux.Handle("POST /login/{idp}/password", cop.Handler(h.refusing(h.localPassword)))
+	mux.Handle("POST /login/{idp}/invitation/totp", cop.Handler(h.refusing(h.localInvitationTOTP)))
+	mux.Handle("POST /login/{idp}/invitation/enrol-password", cop.Handler(h.refusing(h.localEnrolPassword)))
 }
 
 // refusing answers 503 with the reason while sign-in is refused.
@@ -396,10 +409,14 @@ type profile struct {
 // finish signs p in, after the provider's answer verified: the session,
 // the email to mail them at, the audit record and the cookie, then back to
 // returnTo.
-func (h *Handler) finish(w http.ResponseWriter, r *http.Request, ev *event, idp db.IdentityProviderRow, returnTo string, p profile, redirect int) {
+//
+// With redirect 0 (local accounts' enrolment, which answers with its
+// recovery codes) it sets the cookie without answering, and says whether
+// it signed p in; it has answered when it didn't.
+func (h *Handler) finish(w http.ResponseWriter, r *http.Request, ev *event, idp db.IdentityProviderRow, returnTo string, p profile, redirect int) bool {
 	if h.inWindow() {
-		h.finishWindow(w, r, ev, idp, returnTo, p, redirect)
-		return
+		h.finishWindow(w, r, ev, idp, returnTo, p, cmp.Or(redirect, http.StatusSeeOther))
+		return false
 	}
 	secret := random()
 	res, err := h.q.Login(r.Context(), db.LoginParams{ProviderID: idp.ID, Subject: p.subject,
@@ -407,27 +424,27 @@ func (h *Handler) finish(w http.ResponseWriter, r *http.Request, ev *event, idp 
 	if msg, ok := licence.SeatRefused(err); ok {
 		// A first sign-in would take a seat the licence hasn't got.
 		ev.failed(w, "no_seat", p.login, "Hagane can't add you: "+msg+". Ask an administrator.")
-		return
+		return false
 	}
 	if err != nil {
 		fail(w, err)
-		return
+		return false
 	}
 	switch res.Outcome {
 	case "signed_in", "provisioned":
 	case "unknown_user":
 		ev.failed(w, res.Outcome, p.login, "You don't have a Hagane account. Ask an administrator to add you.")
-		return
+		return false
 	case "taken_login":
 		ev.failed(w, res.Outcome, p.login, "The name "+p.login+" is taken. Ask an administrator to add you.")
-		return
+		return false
 	case "invalid_login":
 		ev.failed(w, res.Outcome, p.login, "Your sign-in name can't be a Hagane login. Ask an administrator to add you.")
-		return
+		return false
 	default: // disabled
 		ev.login = res.PrincipalLogin
 		ev.failed(w, res.Outcome, res.PrincipalLogin, "Your Hagane account is disabled.")
-		return
+		return false
 	}
 	ev.login, ev.credential = res.PrincipalLogin, res.CredentialID
 	// Where to mail them: kept as of their last sign-in. Without it they are
@@ -459,14 +476,17 @@ func (h *Handler) finish(w http.ResponseWriter, r *http.Request, ev *event, idp 
 	}
 	if err := ev.record("auth.login", map[string]any{"outcome": res.Outcome}); err != nil {
 		fail(w, err)
-		return
+		return false
 	}
 	if h.opt.GitAccount != nil {
 		h.opt.GitAccount(r.Context(), res.PrincipalID)
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: secret, Path: "/", Secure: true, HttpOnly: true,
 		SameSite: http.SameSiteLaxMode})
-	http.Redirect(w, r, returnTo, redirect)
+	if redirect != 0 {
+		http.Redirect(w, r, returnTo, redirect)
+	}
+	return true
 }
 
 // subjectOf is the person's subject at the IdP: the ID token's sub, or the

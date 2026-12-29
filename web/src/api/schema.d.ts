@@ -5047,7 +5047,10 @@ export interface paths {
          * Get the enterprise's local-account policy
          * @description Who may have a local account: anyone the owners invite (`on`, the
          *     default without an identity provider), enterprise owners only
-         *     (`owners`, the default with one), or nobody (`off`).
+         *     (`owners`, the default with one), or nobody (`off`). And what they
+         *     sign in with (`local_credentials`): a passkey, or a password with a
+         *     TOTP code (`passkey_or_password`, the default; owners always with a
+         *     passkey), or passkeys only (`passkey`).
          */
         get: operations["getLocalAccountPolicy"];
         put?: never;
@@ -5059,7 +5062,9 @@ export interface paths {
          * Change the enterprise's local-account policy
          * @description `off` disables every local account (it deletes none) and ends their
          *     sessions; `owners` ends the sessions of local accounts that aren't
-         *     owners. Turning them on again lets them sign in again.
+         *     owners. Turning them on again lets them sign in again. `passkey`
+         *     for `local_credentials` keeps passwords but stops them working at
+         *     the next sign-in, until it's `passkey_or_password` again.
          */
         patch: operations["updateLocalAccountPolicy"];
         trace?: never;
@@ -16358,6 +16363,127 @@ export interface paths {
         patch: operations["updateUserPasskey"];
         trace?: never;
     };
+    "/user/local-credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your local account's sign-in
+         * @description Whether you are a local account (docs/design/local-accounts.md), what
+         *     your enterprise lets local accounts sign in with, and what you have:
+         *     passkeys, and a password with an authenticator app (TOTP) and
+         *     recovery codes. 404 on /api/v1: it is the SPA's only.
+         */
+        get: operations["getLocalCredentials"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/local-credentials/totp-registrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start setting up an authenticator app
+         * @description A new TOTP secret for your local account, to scan or type into an
+         *     authenticator app, good for 10 minutes. Its first code confirms it:
+         *     with your first password (setLocalPassword), or in place of the app
+         *     you have (confirmLocalTotp). Until then nothing changes. Not for an
+         *     owner, nor while your enterprise takes passkeys only.
+         */
+        post: operations["startLocalTotp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/local-credentials/totp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace your authenticator app
+         * @description Confirms the authenticator app being set up (startLocalTotp) with a
+         *     code from it: it replaces the one your password signs in with.
+         */
+        put: operations["confirmLocalTotp"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/local-credentials/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set or change your password
+         * @description A local account's password, which signs in only with a TOTP code
+         *     beside it, and never for Git or the API. A first one needs the
+         *     authenticator app being set up (startLocalTotp) and a code from it,
+         *     and gives you 10 recovery codes, shown only in this answer; changing
+         *     it needs the current one. 12 to 256 characters; not your login, a
+         *     breached password, or one of your last 5. Not for an owner, who signs
+         *     in with a passkey, nor while your enterprise takes passkeys only.
+         */
+        put: operations["setLocalPassword"];
+        post?: never;
+        /**
+         * Remove your password
+         * @description Removes your password, authenticator app and recovery codes: you then
+         *     sign in with your passkeys only. Not while you have no passkey.
+         */
+        delete: operations["deleteLocalPassword"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/local-credentials/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make new recovery codes
+         * @description 10 new recovery codes for your password sign-in, each usable once
+         *     instead of a TOTP code, shown only in this answer. The ones you had
+         *     stop working.
+         */
+        post: operations["createLocalRecoveryCodes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/user/passkey-registrations": {
         parameters: {
             query?: never;
@@ -22269,6 +22395,8 @@ export interface components {
             url: string;
             /** @description Local accounts sign in with it on the sign-in page itself, with a passkey (POST /login/{slug}/passkey), rather than at an identity provider. */
             local: boolean;
+            /** @description A local provider that also takes a password with a TOTP code (POST /login/{slug}/password): its enterprise's local_credentials is passkey_or_password. */
+            password: boolean;
         };
         IPAllowlist: {
             /**
@@ -25849,11 +25977,13 @@ export interface components {
         LocalAccountsMode: "on" | "owners" | "off";
         LocalAccountPolicy: {
             local_accounts: components["schemas"]["LocalAccountsMode"];
+            local_credentials: components["schemas"]["LocalCredentialsMode"];
             /** @description The local provider's slug, where local accounts sign in (/login/{slug}); "" before the first invitation makes it. */
             provider: string;
         };
         UpdateLocalAccountPolicy: {
             local_accounts?: components["schemas"]["LocalAccountsMode"];
+            local_credentials?: components["schemas"]["LocalCredentialsMode"];
         };
         InviteLocalAccount: {
             login: string;
@@ -25874,6 +26004,61 @@ export interface components {
             expires_at: string;
             /** @description Whether it is being mailed to the account's address. */
             mailed: boolean;
+        };
+        /**
+         * @description How local accounts sign in: with a passkey, or a password with a TOTP code (owners always with a passkey); or with passkeys only, when existing passwords stop working at the next sign-in.
+         * @enum {string}
+         */
+        LocalCredentialsMode: "passkey_or_password" | "passkey";
+        LocalCredentials: {
+            /** @description You are a local account: Hagane checks your sign-in itself. The rest is about local accounts only. */
+            local: boolean;
+            /** @description You are an enterprise owner, who signs in with a passkey only and has no password. */
+            owner: boolean;
+            /**
+             * @description What your enterprise lets local accounts sign in with; "" for an account that isn't local.
+             * @enum {string}
+             */
+            local_credentials: "" | "passkey_or_password" | "passkey";
+            /** @description You have a password, which signs you in with a TOTP code. */
+            password: boolean;
+            /** Format: date-time */
+            password_changed_at?: string;
+            /** @description You have an authenticator app (TOTP) set up. */
+            totp: boolean;
+            /** @description A new authenticator app is being set up, waiting for its first code. */
+            totp_pending: boolean;
+            /** @description Recovery codes left unused. */
+            recovery_codes: number;
+            /** @description Your passkeys. */
+            passkeys: number;
+            /** @description Recovery codes made just now, each usable once instead of a TOTP code. Shown only now: Hagane keeps only their hashes. */
+            new_recovery_codes?: string[];
+        };
+        LocalTotpRegistration: {
+            /** @description The new TOTP secret, base32, for typing into an authenticator app. */
+            secret: string;
+            /** @description The otpauth:// URI an authenticator app scans. */
+            uri: string;
+            /** @description The URI as a QR code: a row of modules a string, 1 dark and 0 light, without the quiet zone. */
+            qr: string[];
+            /**
+             * Format: date-time
+             * @description Until when its first code confirms it.
+             */
+            expires_at: string;
+        };
+        SetLocalPassword: {
+            /** @description 12 to 256 characters (after NFC normalisation); not your login, a breached password, or one of your last 5. */
+            password: string;
+            /** @description Your password now: needed to change it. */
+            current_password?: string;
+            /** @description For a first password: a code from the authenticator app being set up (startLocalTotp), which the password then signs in with. */
+            totp_code?: string;
+        };
+        ConfirmLocalTotp: {
+            /** @description A code from the authenticator app being set up: it replaces the one you had. */
+            totp_code: string;
         };
         SecurityNotice: {
             /** Format: uuid */
@@ -25902,10 +26087,10 @@ export interface components {
                 ends_at: string;
             };
             /**
-             * @description For reason passkey: a passkey of yours was added or removed, an owner reset yours, another admin's request waits on your approval, an owner reset your local account (local_reset), or one of the enterprise's (local_reset_owner).
+             * @description For reason passkey: a passkey of yours was added or removed, an owner reset yours, another admin's request waits on your approval, an owner reset your local account (local_reset), or one of the enterprise's (local_reset_owner); a recovery code of your local account was used to sign in (local_recovery_used), or one of a local account of the enterprise (local_recovery_used_owner); or your local account's password sign-in failed 10 times in a row (local_failures).
              * @enum {string}
              */
-            passkey_event: "" | "registered" | "removed" | "reset" | "approval" | "local_reset" | "local_reset_owner";
+            passkey_event: "" | "registered" | "removed" | "reset" | "approval" | "local_reset" | "local_reset_owner" | "local_recovery_used" | "local_recovery_used_owner" | "local_failures";
             /** @description Who did it: the owner who reset your passkeys or a local account, or who asks for approval. */
             actor: string;
             /** @description For approval: the request, a uuid. */
@@ -54532,6 +54717,153 @@ export interface operations {
             400: components["responses"]["BadRequestResponse"];
             401: components["responses"]["UnauthorizedResponse"];
             404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getLocalCredentials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your local credentials. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalCredentials"];
+                };
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    startLocalTotp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new secret. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalTotpRegistration"];
+                };
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    confirmLocalTotp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmLocalTotp"];
+            };
+        };
+        responses: {
+            /** @description Your local credentials. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalCredentials"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            401: components["responses"]["UnauthorizedResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setLocalPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetLocalPassword"];
+            };
+        };
+        responses: {
+            /** @description Your local credentials, with new recovery codes for a first password. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalCredentials"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            401: components["responses"]["UnauthorizedResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteLocalPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createLocalRecoveryCodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your local credentials, with the new codes. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalCredentials"];
+                };
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

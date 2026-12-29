@@ -105,10 +105,16 @@
   "email.security.passkey.local_reset": "{actor} reset your Hagane local account. Whoever uses its new invitation, within 7 days, replaces your passkeys and ends your sessions. If you didn't ask for this, tell your security team.",
   "email.security.passkey.local_reset_owner.subject": "[Hagane] {actor} reset {login}'s local account",
   "email.security.passkey.local_reset_owner": "{actor} reset the local account {login}. Whoever uses its new invitation, within 7 days, replaces its passkeys and ends its sessions.",
+  "email.security.passkey.local_recovery_used.subject": "[Hagane] A recovery code signed in to your account",
+  "email.security.passkey.local_recovery_used": "Someone signed in to your Hagane local account with your password and one of its recovery codes, in place of a code from your authenticator app. Your enterprise's owners were told too. If it wasn't you, tell your security team and ask an owner to reset your account; if it was, set up your authenticator app again, and make new recovery codes when few are left.",
+  "email.security.passkey.local_recovery_used_owner.subject": "[Hagane] {login} signed in with a recovery code",
+  "email.security.passkey.local_recovery_used_owner": "The local account {login} signed in with its password and one of its recovery codes, in place of a code from its authenticator app. If they didn't expect to, reset their account.",
+  "email.security.passkey.local_failures.subject": "[Hagane] Sign-ins to your account keep failing",
+  "email.security.passkey.local_failures": "Password sign-ins to your Hagane local account failed 10 times in a row: someone may be guessing your password. Each failure now waits longer before the next try, up to an hour. If it wasn't you, change your password; with a passkey, sign in with that.",
   "email.local.invitation.subject": "[Hagane] You're invited to Hagane",
-  "email.local.invitation": "You have been invited to a Hagane account, {login}. Use this link within 7 days, and only once, to set it up with a passkey:\n\n{link}\n\nIf you didn't expect this, ignore it: nothing happens until the link is used.",
+  "email.local.invitation": "You have been invited to a Hagane account, {login}. Use this link within 7 days, and only once, to set it up with a passkey (or, where your enterprise allows it, a password and an authenticator app):\n\n{link}\n\nIf you didn't expect this, ignore it: nothing happens until the link is used.",
   "email.local.reset.subject": "[Hagane] Set up your Hagane account again",
-  "email.local.reset": "Your Hagane account {login} was reset. Use this link within 7 days, and only once, to set it up again with a new passkey; doing so removes your old passkeys and signs you out everywhere:\n\n{link}\n\nIf you didn't ask for this, tell your security team.",
+  "email.local.reset": "Your Hagane account {login} was reset. Use this link within 7 days, and only once, to set it up again; doing so removes your old passkeys and password and signs you out everywhere:\n\n{link}\n\nIf you didn't ask for this, tell your security team.",
   "email.security.see": "See it: {link}",
   "email.security.footer": "Security notices are always mailed when they're high or critical."
 }

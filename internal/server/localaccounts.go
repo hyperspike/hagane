@@ -137,7 +137,12 @@ func (s *Server) localPolicy(ctx context.Context, eid uuid.UUID) (api.LocalAccou
 	if err != nil {
 		return api.LocalAccountPolicy{}, internalError(err)
 	}
-	return api.LocalAccountPolicy{LocalAccounts: api.LocalAccountsMode(row.LocalAccounts), Provider: row.ProviderSlug}, nil
+	creds, err := q(ctx).LocalCredentialsPolicy(ctx, eid)
+	if err != nil {
+		return api.LocalAccountPolicy{}, internalError(err)
+	}
+	return api.LocalAccountPolicy{LocalAccounts: api.LocalAccountsMode(row.LocalAccounts), LocalCredentials: api.LocalCredentialsMode(creds),
+		Provider: row.ProviderSlug}, nil
 }
 
 func (s *Server) UpdateLocalAccountPolicy(ctx context.Context, req api.UpdateLocalAccountPolicyRequestObject) (api.UpdateLocalAccountPolicyResponseObject, error) {
@@ -145,16 +150,36 @@ func (s *Server) UpdateLocalAccountPolicy(ctx context.Context, req api.UpdateLoc
 	if err != nil {
 		return nil, err
 	}
-	m := req.Body.LocalAccounts
-	if m == nil || !m.Valid() {
+	m, c := req.Body.LocalAccounts, req.Body.LocalCredentials
+	if m == nil && c == nil {
+		return nil, invalid("local_accounts", "on, owners or off; or local_credentials")
+	}
+	if m != nil && !m.Valid() {
 		return nil, invalid("local_accounts", "on, owners or off")
 	}
-	was, err := q(ctx).SetLocalPolicy(ctx, db.SetLocalPolicyParams{EnterpriseID: eid, Mode: string(*m), At: s.now()})
-	if store.IsCode(err, "42501") {
-		return nil, problem(http.StatusForbidden, "forbidden", "Only the enterprise's owners change its local-account policy.")
+	if c != nil && !c.Valid() {
+		return nil, invalid("local_credentials", "passkey_or_password or passkey")
 	}
-	if err != nil {
-		return nil, internalError(err)
+	refused := func(err error) error {
+		if store.IsCode(err, "42501") {
+			return problem(http.StatusForbidden, "forbidden", "Only the enterprise's owners change its local-account policy.")
+		}
+		return internalError(err)
+	}
+	detail := map[string]any{}
+	if m != nil {
+		was, err := q(ctx).SetLocalPolicy(ctx, db.SetLocalPolicyParams{EnterpriseID: eid, Mode: string(*m), At: s.now()})
+		if err != nil {
+			return nil, refused(err)
+		}
+		detail["local_accounts"], detail["was"] = string(*m), was
+	}
+	if c != nil {
+		was, err := q(ctx).SetLocalCredentials(ctx, db.SetLocalCredentialsParams{EnterpriseID: eid, Mode: string(*c)})
+		if err != nil {
+			return nil, refused(err)
+		}
+		detail["local_credentials"], detail["was_local_credentials"] = string(*c), was
 	}
 	p, err := s.localPolicy(ctx, eid)
 	if err != nil {
@@ -162,6 +187,6 @@ func (s *Server) UpdateLocalAccountPolicy(ctx context.Context, req api.UpdateLoc
 	}
 	st := stateFrom(ctx)
 	st.resource = "enterprise:" + eid.String()
-	st.detail = map[string]any{"local_accounts": string(*m), "was": was}
+	st.detail = detail
 	return api.UpdateLocalAccountPolicy200JSONResponse(p), nil
 }

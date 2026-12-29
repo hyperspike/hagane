@@ -26,6 +26,7 @@ import (
 	"github.com/hyperspike/hagane/internal/login"
 	"github.com/hyperspike/hagane/internal/maintenance"
 	"github.com/hyperspike/hagane/internal/scim"
+	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/server"
 	"github.com/hyperspike/hagane/internal/server/servertest"
 	"github.com/hyperspike/hagane/internal/specmeta"
@@ -202,9 +203,13 @@ func newLocalHarness(t *testing.T, opt func(*login.Options)) *localHarness {
 		t.Fatal(err)
 	}
 	mb := &servertest.Mailbox{}
-	srv := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Now: c.now, Issuer: is, BaseURL: servertest.BaseURL, Mail: mb})
+	// One secret store for both, as one process has; and passwords
+	// hashed cheaply (argon2id's parameters are a test of their own).
+	keys := secrets.RandomKey()
+	srv := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Now: c.now, Issuer: is, BaseURL: servertest.BaseURL, Mail: mb,
+		Secrets: keys, Argon2: cheapArgon2})
 	mux.Handle("/api/", server.New(srv))
-	o := login.Options{BaseURL: servertest.BaseURL, Now: c.now}
+	o := login.Options{BaseURL: servertest.BaseURL, Now: c.now, Secrets: keys, Argon2: cheapArgon2}
 	if opt != nil {
 		opt(&o)
 	}

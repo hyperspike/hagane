@@ -40,6 +40,7 @@ import (
 	"github.com/hyperspike/hagane/internal/jira"
 	"github.com/hyperspike/hagane/internal/kms"
 	"github.com/hyperspike/hagane/internal/licence"
+	"github.com/hyperspike/hagane/internal/localpw"
 	"github.com/hyperspike/hagane/internal/mail"
 	"github.com/hyperspike/hagane/internal/maintenance"
 	"github.com/hyperspike/hagane/internal/ratelimit"
@@ -90,7 +91,11 @@ type Server struct {
 	// baseURL is Hagane's own URL, to know references written as one.
 	baseURL string
 	// passkeyRP is the WebAuthn relying party, from baseURL (passkeys.go).
-	passkeyRP           passkeyRP
+	passkeyRP passkeyRP
+	// argon2 and breach are local accounts' passwords'
+	// (localcredentials.go).
+	argon2              localpw.Params
+	breach              localpw.Breach
 	blobs               blobstore.Store
 	attachmentQuota     int64
 	chatAttachmentQuota int64
@@ -275,6 +280,12 @@ type Options struct {
 	OrgStorageQuota int64
 	// Health is what the health page probes (getEnterpriseHealth).
 	Health HealthOptions
+	// Argon2 hashes local accounts' passwords; localpw.Default when zero.
+	Argon2 localpw.Params
+	// Breach checks local accounts' new passwords: the bundled list, and
+	// a Pwned Passwords range API when its URL is set
+	// (HAGANE_PWNED_PASSWORDS_URL).
+	Breach localpw.Breach
 }
 
 // NewServer returns a server on a store (connected as hagane_app) and gitdb.
@@ -282,7 +293,7 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 	s := &Server{store: st, git: git, clock: opts.Now, issuer: opts.Issuer, spiffe: opts.SPIFFE, wag: opts.WAG, seal: opts.Secrets, keys: opts.Keys, gitURL: strings.TrimSuffix(opts.GitURL, "/"),
 		sshURL:  strings.TrimSuffix(opts.GitSSHURL, "/"),
 		baseURL: strings.TrimSuffix(opts.BaseURL, "/"), blobs: opts.Blobs, mail: opts.Mail, graph: opts.Graph, issueSem: opts.IssueSemantic, imports: opts.Import, slack: opts.Slack, jira: opts.Jira, mailLocale: i18n.Default,
-		planWake: make(chan struct{}, graphPlanningWorkers)}
+		planWake: make(chan struct{}, graphPlanningWorkers), argon2: opts.Argon2, breach: opts.Breach}
 	if s.attachmentQuota = opts.AttachmentQuota; s.attachmentQuota <= 0 {
 		s.attachmentQuota = DefaultAttachmentQuota
 	}

@@ -1,6 +1,6 @@
 # Local accounts (design, 2026-12-29)
 
-Status: LA1 built (00628, 2026-12-29); LA2–LA5 not started. Roadmap, Enterprise and identity: "Local accounts with
+Status: LA1 built (00628, 2026-12-29); LA2 built (00629, 2026-12-29); LA3–LA5 not started. Roadmap, Enterprise and identity: "Local accounts with
 passkeys, for installs without an IdP". Dan, 2026-12-29: local accounts are
 for **installs without an IdP** and for **break-glass owners**, and sign in
 with **a passkey, or a password with TOTP**; owners always with a
@@ -252,6 +252,95 @@ allows it when a password is set. LA3 extends
 `enterprises.local_accounts`' `owners` in `hagane_local_invite_make`,
 `hagane_local_account` and `hagane_local_policy_apply`. LA5's People list
 reads `local_invitations` and the local provider's `external_identities`.
+
+## LA2 as built (2026-12-29)
+
+Passwords with TOTP, recovery codes, `local_credentials` and the failure
+counter, in migration 00629 and `internal/localpw`. Where it differs
+from, or settles, what is above:
+
+- **Sign-in and enrolment** are more of `internal/login`'s JSON posts
+  (`localpassword.go`): `POST /login/{idp}/password`
+  (`{login, password, code, step_up, return_to}`, 303 with the cookie;
+  `code` is a TOTP code, or a recovery code in its place),
+  `POST /login/{idp}/invitation/totp` (`{token}` → `{secret, uri, qr}`:
+  the new secret, kept sealed in the ceremony's `login_states` row) and
+  `POST /login/{idp}/invitation/enrol-password` (`{token, password,
+  code}` → 200 `{recovery_codes, location}` with the cookie set, so the
+  page can show the codes once). `POST /login/{idp}/invitation` says
+  `password: true` when the account may choose one. A refused password
+  answers 400 without taking the ceremony, and a wrong code begins it
+  again with the same secret, so the person doesn't scan anew.
+- **The API**, for the account itself (`user.passkeys.read`/`.write`,
+  surface `ui`, sessions only): `getLocalCredentials`
+  (`GET /user/local-credentials`), `startLocalTotp`
+  (`POST …/totp-registrations`: a pending secret, 10 minutes, with the
+  QR code as rows of modules the SPA draws as one SVG path),
+  `setLocalPassword` (`PUT …/password`: a first one needs the pending
+  app's code and answers 10 `new_recovery_codes`; a change needs
+  `current_password`), `confirmLocalTotp` (`PUT …/totp`),
+  `createLocalRecoveryCodes` (`POST …/recovery-codes`) and
+  `deleteLocalPassword` (`DELETE …/password`, refused without a passkey).
+  The writes but `startLocalTotp` are `x-step-up` and `x-passkey:
+  required`: someone with a passkey confirms with it, so a stolen session
+  can't add a password to come back with; a password-only account answers
+  with its fresh sign-in. The policy is the same operation as LA1's
+  (`updateLocalAccountPolicy`, two-person), with `local_credentials`
+  beside `local_accounts`. `/identity-providers` says `password` for a
+  local provider that takes them.
+- **Recovery codes** are 10 of 12 characters (`xxxx-xxxx-xxxx`, about 59
+  random bits), kept as SHA-256, not argon2id: they are random, so a slow
+  hash would add nothing, and checking one is then a lookup rather than
+  ten argon2id runs. They come with a password only (they stand in for
+  its TOTP code), so a passkey enrolment gets none: its recovery is a
+  reset. Using one is told (`local_recovery_used` to the person,
+  `local_recovery_used_owner` to every owner) and audited
+  (`auth.local.recovery_code`).
+- **The TOTP secret** is sealed by the instance's secret store, bound to
+  `hagane:local_totp.secret:<principal>`, not under the enterprise's own
+  key: sign-in has no enterprise scope to open it in, and a tenant key
+  that is down shouldn't lock people out. Without a secret store, the
+  authenticator app can't be set up (503), so such an install takes
+  passkeys only.
+- **The bundled list** is the UK NCSC's top 100,000 (from Have I Been
+  Pwned, by way of SecLists, MIT: `internal/localpw/breached.LICENSE`),
+  only its 1,197 entries of 12 characters or more, NFC and lowercased; a
+  password is compared without regard to case. The range API is asked
+  with `Add-Padding: true` and a 2-second timeout; its answers are counted
+  in `hagane_pwned_password_lookups_total{result}`.
+- **Argon2id** hashes are PHC strings (`$argon2id$v=19$m=65536,t=3,p=2$…`),
+  so a hash says its parameters; a sign-in with other parameters than the
+  server's rehashes. The history keeps the last 5 hashes, the current
+  one's first, so a new password can't be any of the last 5. A login
+  nobody has costs the same argon2id run, so timing doesn't tell.
+- **Failures** count per account in `local_sign_in_failures`, every wrong
+  answer alike (password, code, a code used again), also for an account
+  that has no password. From the fifth, the next attempt waits (1, 2, 4
+  … minutes, at most 60), answered 429 with `Retry-After` and "Too many
+  sign-ins with this login failed": that, unlike a wrong answer, says the
+  login exists. The tenth tells the person (`local_failures`). A sign-in
+  that works forgets them.
+- **Passkeys only** (`local_credentials: passkey`) keeps passwords
+  stored and refuses them at sign-in ("signs in with a passkey only
+  now"), only once the password and code were right; sessions already
+  signed in go on. An account with no passkey then needs a reset.
+- **Owners:** an owner's invitation and account are refused a password
+  (`passkey_only`). Making an owner (`enterprise_members`, a trigger) of
+  an account with a password is refused while it has no passkey, and
+  with one removes its password, TOTP and recovery codes.
+- **A reset** removes the password, TOTP, recovery codes and failures
+  with the passkeys. `hagane_local_enrol` is now 00629's, on
+  `hagane_local_enrol_as` (the invitation's checks and the account, without
+  the credential), which `hagane_local_enrol_password` shares.
+- **amr/acr:** a password sign-in says `pwd`, `otp`, `mfa`, and no acr.
+- **Not during a maintenance window:** a password sign-in writes (the
+  code's step, the failures), so it waits with the other writes; a
+  passkey sign-in goes on.
+- **Last passkey:** `deleteUserPasskey` lets a local account remove its
+  last one when it signs in with a password and TOTP (not an owner, and
+  the enterprise takes passwords).
+- **Not in LA2:** a notice when a password changes, and ending other
+  sessions when it does; the CLI (`hags`) has no commands for these.
 
 ## Decided (Dan, 2026-12-29)
 

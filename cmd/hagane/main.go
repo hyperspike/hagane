@@ -428,6 +428,7 @@ import (
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/issuesem"
 	"github.com/hyperspike/hagane/internal/kms"
+	"github.com/hyperspike/hagane/internal/localpw"
 	"github.com/hyperspike/hagane/internal/login"
 	"github.com/hyperspike/hagane/internal/mail"
 	"github.com/hyperspike/hagane/internal/maintenance"
@@ -1242,7 +1243,10 @@ func serve(ctx context.Context, args []string) error {
 	wakes := wake.New()
 	slackApp := slack.App{ClientID: os.Getenv("HAGANE_SLACK_CLIENT_ID"), ClientSecret: os.Getenv("HAGANE_SLACK_CLIENT_SECRET"),
 		SigningSecret: os.Getenv("HAGANE_SLACK_SIGNING_SECRET"), HTTP: imports.HTTP}
-	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Slack: slackApp, Licence: server.LicenceOptions{File: os.Getenv("HAGANE_LICENCE_FILE")}, Import: imports, Issuer: is, SPIFFE: sv, WAG: wv, Secrets: seal, Keys: keys, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
+	// Local accounts' new passwords: the bundled breached list, and the
+	// Pwned Passwords range API when the install names one.
+	breach := localpw.Breach{URL: os.Getenv("HAGANE_PWNED_PASSWORDS_URL")}
+	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Breach: breach, Slack: slackApp, Licence: server.LicenceOptions{File: os.Getenv("HAGANE_LICENCE_FILE")}, Import: imports, Issuer: is, SPIFFE: sv, WAG: wv, Secrets: seal, Keys: keys, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
 		Blobs: blobs, AttachmentQuota: attachmentQuota, ChatAttachmentQuota: chatAttachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry, PackageProxy: pkgProxy, PackageQuota: packageQuota, MavenSnapshotBuilds: snapshotBuilds, Attest: attestKeys,
 		Limiter: limiter, State: valkeyState, Results: results, Signals: sigs, Geo: geo, Wake: wakes, Maintenance: maint, Window: win,
 		OrgStorageQuota: orgStorageQuota, Health: healthOptions(valkeyState, blobs)})
@@ -1273,7 +1277,7 @@ func serve(ctx context.Context, args []string) error {
 	mux.Handle(actions.ArtifactPath, runs.ArtifactHandler()) // ACTIONS_RESULTS_URL is Hagane's URL
 	// Signing in and out, and SCIM's provisioning (deprovisioning above
 	// all), go on while only an expired licence refuses writes.
-	login.New(pool, login.Options{BaseURL: base, Secrets: seal, Refusing: signInRefused(maint), Window: win,
+	login.New(pool, login.Options{BaseURL: base, Secrets: seal, Breach: breach, Refusing: signInRefused(maint), Window: win,
 		GitAccount: func(ctx context.Context, id uuid.UUID) {
 			// Their first git token tries again; hagane sync-gitdb-users too.
 			if err := srv.UserInGitdb(ctx, id, "login"); err != nil {

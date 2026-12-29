@@ -2697,6 +2697,45 @@ func (e LocalAccountsMode) Valid() bool {
 	}
 }
 
+// Defines values for LocalCredentialsLocalCredentials.
+const (
+	LocalCredentialsLocalCredentialsEmpty             LocalCredentialsLocalCredentials = ""
+	LocalCredentialsLocalCredentialsPasskey           LocalCredentialsLocalCredentials = "passkey"
+	LocalCredentialsLocalCredentialsPasskeyOrPassword LocalCredentialsLocalCredentials = "passkey_or_password"
+)
+
+// Valid indicates whether the value is a known member of the LocalCredentialsLocalCredentials enum.
+func (e LocalCredentialsLocalCredentials) Valid() bool {
+	switch e {
+	case LocalCredentialsLocalCredentialsEmpty:
+		return true
+	case LocalCredentialsLocalCredentialsPasskey:
+		return true
+	case LocalCredentialsLocalCredentialsPasskeyOrPassword:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LocalCredentialsMode.
+const (
+	LocalCredentialsPasskey           LocalCredentialsMode = "passkey"
+	LocalCredentialsPasskeyOrPassword LocalCredentialsMode = "passkey_or_password"
+)
+
+// Valid indicates whether the value is a known member of the LocalCredentialsMode enum.
+func (e LocalCredentialsMode) Valid() bool {
+	switch e {
+	case LocalCredentialsPasskey:
+		return true
+	case LocalCredentialsPasskeyOrPassword:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LockReason.
 const (
 	OffTopic  LockReason = "off_topic"
@@ -4514,13 +4553,16 @@ func (e SecurityFindingState) Valid() bool {
 
 // Defines values for SecurityNoticePasskeyEvent.
 const (
-	SecurityNoticePasskeyEventApproval        SecurityNoticePasskeyEvent = "approval"
-	SecurityNoticePasskeyEventEmpty           SecurityNoticePasskeyEvent = ""
-	SecurityNoticePasskeyEventLocalReset      SecurityNoticePasskeyEvent = "local_reset"
-	SecurityNoticePasskeyEventLocalResetOwner SecurityNoticePasskeyEvent = "local_reset_owner"
-	SecurityNoticePasskeyEventRegistered      SecurityNoticePasskeyEvent = "registered"
-	SecurityNoticePasskeyEventRemoved         SecurityNoticePasskeyEvent = "removed"
-	SecurityNoticePasskeyEventReset           SecurityNoticePasskeyEvent = "reset"
+	SecurityNoticePasskeyEventApproval               SecurityNoticePasskeyEvent = "approval"
+	SecurityNoticePasskeyEventEmpty                  SecurityNoticePasskeyEvent = ""
+	SecurityNoticePasskeyEventLocalFailures          SecurityNoticePasskeyEvent = "local_failures"
+	SecurityNoticePasskeyEventLocalRecoveryUsed      SecurityNoticePasskeyEvent = "local_recovery_used"
+	SecurityNoticePasskeyEventLocalRecoveryUsedOwner SecurityNoticePasskeyEvent = "local_recovery_used_owner"
+	SecurityNoticePasskeyEventLocalReset             SecurityNoticePasskeyEvent = "local_reset"
+	SecurityNoticePasskeyEventLocalResetOwner        SecurityNoticePasskeyEvent = "local_reset_owner"
+	SecurityNoticePasskeyEventRegistered             SecurityNoticePasskeyEvent = "registered"
+	SecurityNoticePasskeyEventRemoved                SecurityNoticePasskeyEvent = "removed"
+	SecurityNoticePasskeyEventReset                  SecurityNoticePasskeyEvent = "reset"
 )
 
 // Valid indicates whether the value is a known member of the SecurityNoticePasskeyEvent enum.
@@ -4529,6 +4571,12 @@ func (e SecurityNoticePasskeyEvent) Valid() bool {
 	case SecurityNoticePasskeyEventApproval:
 		return true
 	case SecurityNoticePasskeyEventEmpty:
+		return true
+	case SecurityNoticePasskeyEventLocalFailures:
+		return true
+	case SecurityNoticePasskeyEventLocalRecoveryUsed:
+		return true
+	case SecurityNoticePasskeyEventLocalRecoveryUsedOwner:
 		return true
 	case SecurityNoticePasskeyEventLocalReset:
 		return true
@@ -9979,6 +10027,12 @@ type CompleteAgentTask struct {
 	Summary *string `json:"summary,omitempty"`
 }
 
+// ConfirmLocalTotp defines model for ConfirmLocalTotp.
+type ConfirmLocalTotp struct {
+	// TotpCode A code from the authenticator app being set up: it replaces the one you had.
+	TotpCode string `json:"totp_code"`
+}
+
 // ConfirmSigningKey defines model for ConfirmSigningKey.
 type ConfirmSigningKey struct {
 	// Challenge A challenge's token, from createSigningKeyChallenge.
@@ -13482,7 +13536,10 @@ type IdentityProvider struct {
 
 	// Name What the sign-in button says; the slug when the operator set no name.
 	Name string `json:"name"`
-	Slug string `json:"slug"`
+
+	// Password A local provider that also takes a password with a TOTP code (POST /login/{slug}/password): its enterprise's local_credentials is passkey_or_password.
+	Password bool   `json:"password"`
+	Slug     string `json:"slug"`
 
 	// Url Where sign-in starts: `/login/{slug}`.
 	Url string `json:"url"`
@@ -14959,12 +15016,52 @@ type LocalAccountPolicy struct {
 	// LocalAccounts Who may have a local account: anyone the owners invite, enterprise owners only, or nobody.
 	LocalAccounts LocalAccountsMode `json:"local_accounts"`
 
+	// LocalCredentials How local accounts sign in: with a passkey, or a password with a TOTP code (owners always with a passkey); or with passkeys only, when existing passwords stop working at the next sign-in.
+	LocalCredentials LocalCredentialsMode `json:"local_credentials"`
+
 	// Provider The local provider's slug, where local accounts sign in (/login/{slug}); "" before the first invitation makes it.
 	Provider string `json:"provider"`
 }
 
 // LocalAccountsMode Who may have a local account: anyone the owners invite, enterprise owners only, or nobody.
 type LocalAccountsMode string
+
+// LocalCredentials defines model for LocalCredentials.
+type LocalCredentials struct {
+	// Local You are a local account: Hagane checks your sign-in itself. The rest is about local accounts only.
+	Local bool `json:"local"`
+
+	// LocalCredentials What your enterprise lets local accounts sign in with; "" for an account that isn't local.
+	LocalCredentials LocalCredentialsLocalCredentials `json:"local_credentials"`
+
+	// NewRecoveryCodes Recovery codes made just now, each usable once instead of a TOTP code. Shown only now: Hagane keeps only their hashes.
+	NewRecoveryCodes *[]string `json:"new_recovery_codes,omitempty"`
+
+	// Owner You are an enterprise owner, who signs in with a passkey only and has no password.
+	Owner bool `json:"owner"`
+
+	// Passkeys Your passkeys.
+	Passkeys int `json:"passkeys"`
+
+	// Password You have a password, which signs you in with a TOTP code.
+	Password          bool       `json:"password"`
+	PasswordChangedAt *time.Time `json:"password_changed_at,omitempty"`
+
+	// RecoveryCodes Recovery codes left unused.
+	RecoveryCodes int `json:"recovery_codes"`
+
+	// Totp You have an authenticator app (TOTP) set up.
+	Totp bool `json:"totp"`
+
+	// TotpPending A new authenticator app is being set up, waiting for its first code.
+	TotpPending bool `json:"totp_pending"`
+}
+
+// LocalCredentialsLocalCredentials What your enterprise lets local accounts sign in with; "" for an account that isn't local.
+type LocalCredentialsLocalCredentials string
+
+// LocalCredentialsMode How local accounts sign in: with a passkey, or a password with a TOTP code (owners always with a passkey); or with passkeys only, when existing passwords stop working at the next sign-in.
+type LocalCredentialsMode string
 
 // LocalInvitation defines model for LocalInvitation.
 type LocalInvitation struct {
@@ -14982,6 +15079,21 @@ type LocalInvitation struct {
 
 	// Url The one-time link that enrols the account. It is shown only now: Hagane keeps only its hash.
 	Url string `json:"url"`
+}
+
+// LocalTotpRegistration defines model for LocalTotpRegistration.
+type LocalTotpRegistration struct {
+	// ExpiresAt Until when its first code confirms it.
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// Qr The URI as a QR code: a row of modules a string, 1 dark and 0 light, without the quiet zone.
+	Qr []string `json:"qr"`
+
+	// Secret The new TOTP secret, base32, for typing into an authenticator app.
+	Secret string `json:"secret"`
+
+	// Uri The otpauth:// URI an authenticator app scans.
+	Uri string `json:"uri"`
 }
 
 // LockIssue defines model for LockIssue.
@@ -18564,7 +18676,7 @@ type SecurityNotice struct {
 	// PasskeyCheckId For approval: the request, a uuid.
 	PasskeyCheckId *string `json:"passkey_check_id,omitempty"`
 
-	// PasskeyEvent For reason passkey: a passkey of yours was added or removed, an owner reset yours, another admin's request waits on your approval, an owner reset your local account (local_reset), or one of the enterprise's (local_reset_owner).
+	// PasskeyEvent For reason passkey: a passkey of yours was added or removed, an owner reset yours, another admin's request waits on your approval, an owner reset your local account (local_reset), or one of the enterprise's (local_reset_owner); a recovery code of your local account was used to sign in (local_recovery_used), or one of a local account of the enterprise (local_recovery_used_owner); or your local account's password sign-in failed 10 times in a row (local_failures).
 	PasskeyEvent SecurityNoticePasskeyEvent `json:"passkey_event"`
 	Read         bool                       `json:"read"`
 
@@ -18574,7 +18686,7 @@ type SecurityNotice struct {
 	Severity string               `json:"severity"`
 }
 
-// SecurityNoticePasskeyEvent For reason passkey: a passkey of yours was added or removed, an owner reset yours, another admin's request waits on your approval, an owner reset your local account (local_reset), or one of the enterprise's (local_reset_owner).
+// SecurityNoticePasskeyEvent For reason passkey: a passkey of yours was added or removed, an owner reset yours, another admin's request waits on your approval, an owner reset your local account (local_reset), or one of the enterprise's (local_reset_owner); a recovery code of your local account was used to sign in (local_recovery_used), or one of a local account of the enterprise (local_recovery_used_owner); or your local account's password sign-in failed 10 times in a row (local_failures).
 type SecurityNoticePasskeyEvent string
 
 // SecurityNoticeReason Why you were told: you own the scope, it's about you, about your agent, an appeal to you, an admin saw Hagane as you, or your passkeys (or a request waiting on your passkey).
@@ -18898,6 +19010,18 @@ type SetLicencePolicy struct {
 
 	// Unlisted allow: nothing to do. review: flagged for a person to look at; it never blocks. deny: a violation, which blocks merging where a ruleset's licence_compliance rule applies.
 	Unlisted LicenceAction `json:"unlisted"`
+}
+
+// SetLocalPassword defines model for SetLocalPassword.
+type SetLocalPassword struct {
+	// CurrentPassword Your password now: needed to change it.
+	CurrentPassword *string `json:"current_password,omitempty"`
+
+	// Password 12 to 256 characters (after NFC normalisation); not your login, a breached password, or one of your last 5.
+	Password string `json:"password"`
+
+	// TotpCode For a first password: a code from the authenticator app being set up (startLocalTotp), which the password then signs in with.
+	TotpCode *string `json:"totp_code,omitempty"`
 }
 
 // SetOrgJira defines model for SetOrgJira.
@@ -20296,7 +20420,8 @@ type UpdateLabel struct {
 
 // UpdateLocalAccountPolicy defines model for UpdateLocalAccountPolicy.
 type UpdateLocalAccountPolicy struct {
-	LocalAccounts *LocalAccountsMode `json:"local_accounts,omitempty"`
+	LocalAccounts    *LocalAccountsMode    `json:"local_accounts,omitempty"`
+	LocalCredentials *LocalCredentialsMode `json:"local_credentials,omitempty"`
 }
 
 // UpdateMilestone defines model for UpdateMilestone.
@@ -25360,6 +25485,12 @@ type CreateUserIssueTypeJSONRequestBody = CreateIssueType
 // UpdateUserIssueTypeJSONRequestBody defines body for UpdateUserIssueType for application/json ContentType.
 type UpdateUserIssueTypeJSONRequestBody = UpdateIssueType
 
+// SetLocalPasswordJSONRequestBody defines body for SetLocalPassword for application/json ContentType.
+type SetLocalPasswordJSONRequestBody = SetLocalPassword
+
+// ConfirmLocalTotpJSONRequestBody defines body for ConfirmLocalTotp for application/json ContentType.
+type ConfirmLocalTotpJSONRequestBody = ConfirmLocalTotp
+
 // MarkNotificationsJSONRequestBody defines body for MarkNotifications for application/json ContentType.
 type MarkNotificationsJSONRequestBody = MarkNotification
 
@@ -27056,7 +27187,10 @@ type ClientInterface interface {
 	//
 	// Who may have a local account: anyone the owners invite (`on`, the
 	// default without an identity provider), enterprise owners only
-	// (`owners`, the default with one), or nobody (`off`).
+	// (`owners`, the default with one), or nobody (`off`). And what they
+	// sign in with (`local_credentials`): a passkey, or a password with a
+	// TOTP code (`passkey_or_password`, the default; owners always with a
+	// passkey), or passkeys only (`passkey`).
 	//
 	// Corresponds with GET /enterprises/{enterprise}/local-account-policy (the `GetLocalAccountPolicy` operationId).
 	GetLocalAccountPolicy(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -27065,7 +27199,9 @@ type ClientInterface interface {
 	//
 	// `off` disables every local account (it deletes none) and ends their
 	// sessions; `owners` ends the sessions of local accounts that aren't
-	// owners. Turning them on again lets them sign in again.
+	// owners. Turning them on again lets them sign in again. `passkey`
+	// for `local_credentials` keeps passwords but stops them working at
+	// the next sign-in, until it's `passkey_or_password` again.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -27076,7 +27212,9 @@ type ClientInterface interface {
 	//
 	// `off` disables every local account (it deletes none) and ends their
 	// sessions; `owners` ends the sessions of local accounts that aren't
-	// owners. Turning them on again lets them sign in again.
+	// owners. Turning them on again lets them sign in again. `passkey`
+	// for `local_credentials` keeps passwords but stops them working at
+	// the next sign-in, until it's `passkey_or_password` again.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -36043,6 +36181,94 @@ type ClientInterface interface {
 	// Corresponds with PATCH /user/issue-types/{type_id} (the `UpdateUserIssueType` operationId).
 	UpdateUserIssueType(ctx context.Context, typeId IssueTypeIDParam, body UpdateUserIssueTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetLocalCredentials Your local account's sign-in
+	//
+	// Whether you are a local account (docs/design/local-accounts.md), what
+	// your enterprise lets local accounts sign in with, and what you have:
+	// passkeys, and a password with an authenticator app (TOTP) and
+	// recovery codes. 404 on /api/v1: it is the SPA's only.
+	//
+	// Corresponds with GET /user/local-credentials (the `GetLocalCredentials` operationId).
+	GetLocalCredentials(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteLocalPassword Remove your password
+	//
+	// Removes your password, authenticator app and recovery codes: you then
+	// sign in with your passkeys only. Not while you have no passkey.
+	//
+	// Corresponds with DELETE /user/local-credentials/password (the `DeleteLocalPassword` operationId).
+	DeleteLocalPassword(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetLocalPasswordWithBody Set or change your password
+	//
+	// A local account's password, which signs in only with a TOTP code
+	// beside it, and never for Git or the API. A first one needs the
+	// authenticator app being set up (startLocalTotp) and a code from it,
+	// and gives you 10 recovery codes, shown only in this answer; changing
+	// it needs the current one. 12 to 256 characters; not your login, a
+	// breached password, or one of your last 5. Not for an owner, who signs
+	// in with a passkey, nor while your enterprise takes passkeys only.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /user/local-credentials/password (the `SetLocalPassword` operationId).
+	SetLocalPasswordWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetLocalPassword Set or change your password
+	//
+	// A local account's password, which signs in only with a TOTP code
+	// beside it, and never for Git or the API. A first one needs the
+	// authenticator app being set up (startLocalTotp) and a code from it,
+	// and gives you 10 recovery codes, shown only in this answer; changing
+	// it needs the current one. 12 to 256 characters; not your login, a
+	// breached password, or one of your last 5. Not for an owner, who signs
+	// in with a passkey, nor while your enterprise takes passkeys only.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /user/local-credentials/password (the `SetLocalPassword` operationId).
+	SetLocalPassword(ctx context.Context, body SetLocalPasswordJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateLocalRecoveryCodes Make new recovery codes
+	//
+	// 10 new recovery codes for your password sign-in, each usable once
+	// instead of a TOTP code, shown only in this answer. The ones you had
+	// stop working.
+	//
+	// Corresponds with POST /user/local-credentials/recovery-codes (the `CreateLocalRecoveryCodes` operationId).
+	CreateLocalRecoveryCodes(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ConfirmLocalTotpWithBody Replace your authenticator app
+	//
+	// Confirms the authenticator app being set up (startLocalTotp) with a
+	// code from it: it replaces the one your password signs in with.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /user/local-credentials/totp (the `ConfirmLocalTotp` operationId).
+	ConfirmLocalTotpWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ConfirmLocalTotp Replace your authenticator app
+	//
+	// Confirms the authenticator app being set up (startLocalTotp) with a
+	// code from it: it replaces the one your password signs in with.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /user/local-credentials/totp (the `ConfirmLocalTotp` operationId).
+	ConfirmLocalTotp(ctx context.Context, body ConfirmLocalTotpJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartLocalTotp Start setting up an authenticator app
+	//
+	// A new TOTP secret for your local account, to scan or type into an
+	// authenticator app, good for 10 minutes. Its first code confirms it:
+	// with your first password (setLocalPassword), or in place of the app
+	// you have (confirmLocalTotp). Until then nothing changes. Not for an
+	// owner, nor while your enterprise takes passkeys only.
+	//
+	// Corresponds with POST /user/local-credentials/totp-registrations (the `StartLocalTotp` operationId).
+	StartLocalTotp(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListNotifications Read your inbox
 	//
 	// The issues and pull requests something happened on that you should know
@@ -39539,7 +39765,10 @@ func (c *Client) SetEnterpriseLicencePolicy(ctx context.Context, enterprise Ente
 //
 // Who may have a local account: anyone the owners invite (`on`, the
 // default without an identity provider), enterprise owners only
-// (`owners`, the default with one), or nobody (`off`).
+// (`owners`, the default with one), or nobody (`off`). And what they
+// sign in with (`local_credentials`): a passkey, or a password with a
+// TOTP code (`passkey_or_password`, the default; owners always with a
+// passkey), or passkeys only (`passkey`).
 //
 // Corresponds with GET /enterprises/{enterprise}/local-account-policy (the `GetLocalAccountPolicy` operationId).
 func (c *Client) GetLocalAccountPolicy(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -39558,7 +39787,9 @@ func (c *Client) GetLocalAccountPolicy(ctx context.Context, enterprise Enterpris
 //
 // `off` disables every local account (it deletes none) and ends their
 // sessions; `owners` ends the sessions of local accounts that aren't
-// owners. Turning them on again lets them sign in again.
+// owners. Turning them on again lets them sign in again. `passkey`
+// for `local_credentials` keeps passwords but stops them working at
+// the next sign-in, until it's `passkey_or_password` again.
 //
 // Takes any type of body and a specified content type.
 //
@@ -39579,7 +39810,9 @@ func (c *Client) UpdateLocalAccountPolicyWithBody(ctx context.Context, enterpris
 //
 // `off` disables every local account (it deletes none) and ends their
 // sessions; `owners` ends the sessions of local accounts that aren't
-// owners. Turning them on again lets them sign in again.
+// owners. Turning them on again lets them sign in again. `passkey`
+// for `local_credentials` keeps passwords but stops them working at
+// the next sign-in, until it's `passkey_or_password` again.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -58406,6 +58639,174 @@ func (c *Client) UpdateUserIssueTypeWithBody(ctx context.Context, typeId IssueTy
 // Corresponds with PATCH /user/issue-types/{type_id} (the `UpdateUserIssueType` operationId).
 func (c *Client) UpdateUserIssueType(ctx context.Context, typeId IssueTypeIDParam, body UpdateUserIssueTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateUserIssueTypeRequest(c.Server, typeId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetLocalCredentials Your local account's sign-in
+//
+// Whether you are a local account (docs/design/local-accounts.md), what
+// your enterprise lets local accounts sign in with, and what you have:
+// passkeys, and a password with an authenticator app (TOTP) and
+// recovery codes. 404 on /api/v1: it is the SPA's only.
+//
+// Corresponds with GET /user/local-credentials (the `GetLocalCredentials` operationId).
+func (c *Client) GetLocalCredentials(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetLocalCredentialsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteLocalPassword Remove your password
+//
+// Removes your password, authenticator app and recovery codes: you then
+// sign in with your passkeys only. Not while you have no passkey.
+//
+// Corresponds with DELETE /user/local-credentials/password (the `DeleteLocalPassword` operationId).
+func (c *Client) DeleteLocalPassword(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteLocalPasswordRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetLocalPasswordWithBody Set or change your password
+//
+// A local account's password, which signs in only with a TOTP code
+// beside it, and never for Git or the API. A first one needs the
+// authenticator app being set up (startLocalTotp) and a code from it,
+// and gives you 10 recovery codes, shown only in this answer; changing
+// it needs the current one. 12 to 256 characters; not your login, a
+// breached password, or one of your last 5. Not for an owner, who signs
+// in with a passkey, nor while your enterprise takes passkeys only.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /user/local-credentials/password (the `SetLocalPassword` operationId).
+func (c *Client) SetLocalPasswordWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetLocalPasswordRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetLocalPassword Set or change your password
+//
+// A local account's password, which signs in only with a TOTP code
+// beside it, and never for Git or the API. A first one needs the
+// authenticator app being set up (startLocalTotp) and a code from it,
+// and gives you 10 recovery codes, shown only in this answer; changing
+// it needs the current one. 12 to 256 characters; not your login, a
+// breached password, or one of your last 5. Not for an owner, who signs
+// in with a passkey, nor while your enterprise takes passkeys only.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /user/local-credentials/password (the `SetLocalPassword` operationId).
+func (c *Client) SetLocalPassword(ctx context.Context, body SetLocalPasswordJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetLocalPasswordRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateLocalRecoveryCodes Make new recovery codes
+//
+// 10 new recovery codes for your password sign-in, each usable once
+// instead of a TOTP code, shown only in this answer. The ones you had
+// stop working.
+//
+// Corresponds with POST /user/local-credentials/recovery-codes (the `CreateLocalRecoveryCodes` operationId).
+func (c *Client) CreateLocalRecoveryCodes(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateLocalRecoveryCodesRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ConfirmLocalTotpWithBody Replace your authenticator app
+//
+// Confirms the authenticator app being set up (startLocalTotp) with a
+// code from it: it replaces the one your password signs in with.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /user/local-credentials/totp (the `ConfirmLocalTotp` operationId).
+func (c *Client) ConfirmLocalTotpWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewConfirmLocalTotpRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ConfirmLocalTotp Replace your authenticator app
+//
+// Confirms the authenticator app being set up (startLocalTotp) with a
+// code from it: it replaces the one your password signs in with.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /user/local-credentials/totp (the `ConfirmLocalTotp` operationId).
+func (c *Client) ConfirmLocalTotp(ctx context.Context, body ConfirmLocalTotpJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewConfirmLocalTotpRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartLocalTotp Start setting up an authenticator app
+//
+// A new TOTP secret for your local account, to scan or type into an
+// authenticator app, good for 10 minutes. Its first code confirms it:
+// with your first password (setLocalPassword), or in place of the app
+// you have (confirmLocalTotp). Until then nothing changes. Not for an
+// owner, nor while your enterprise takes passkeys only.
+//
+// Corresponds with POST /user/local-credentials/totp-registrations (the `StartLocalTotp` operationId).
+func (c *Client) StartLocalTotp(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartLocalTotpRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -109068,6 +109469,194 @@ func NewUpdateUserIssueTypeRequestWithBody(server string, typeId IssueTypeIDPara
 	return req, nil
 }
 
+// NewGetLocalCredentialsRequest constructs an http.Request for the GetLocalCredentials method
+func NewGetLocalCredentialsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/local-credentials"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeleteLocalPasswordRequest constructs an http.Request for the DeleteLocalPassword method
+func NewDeleteLocalPasswordRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/local-credentials/password"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetLocalPasswordRequest calls the generic SetLocalPassword builder with application/json body
+func NewSetLocalPasswordRequest(server string, body SetLocalPasswordJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetLocalPasswordRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewSetLocalPasswordRequestWithBody constructs an http.Request for the SetLocalPassword method, with any body, and a specified content type
+func NewSetLocalPasswordRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/local-credentials/password"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewCreateLocalRecoveryCodesRequest constructs an http.Request for the CreateLocalRecoveryCodes method
+func NewCreateLocalRecoveryCodesRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/local-credentials/recovery-codes"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewConfirmLocalTotpRequest calls the generic ConfirmLocalTotp builder with application/json body
+func NewConfirmLocalTotpRequest(server string, body ConfirmLocalTotpJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewConfirmLocalTotpRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewConfirmLocalTotpRequestWithBody constructs an http.Request for the ConfirmLocalTotp method, with any body, and a specified content type
+func NewConfirmLocalTotpRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/local-credentials/totp"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewStartLocalTotpRequest constructs an http.Request for the StartLocalTotp method
+func NewStartLocalTotpRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/local-credentials/totp-registrations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListNotificationsRequest constructs an http.Request for the ListNotifications method
 func NewListNotificationsRequest(server string, params *ListNotificationsParams) (*http.Request, error) {
 	var err error
@@ -112910,7 +113499,10 @@ type ClientWithResponsesInterface interface {
 	//
 	// Who may have a local account: anyone the owners invite (`on`, the
 	// default without an identity provider), enterprise owners only
-	// (`owners`, the default with one), or nobody (`off`).
+	// (`owners`, the default with one), or nobody (`off`). And what they
+	// sign in with (`local_credentials`): a passkey, or a password with a
+	// TOTP code (`passkey_or_password`, the default; owners always with a
+	// passkey), or passkeys only (`passkey`).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -112921,7 +113513,9 @@ type ClientWithResponsesInterface interface {
 	//
 	// `off` disables every local account (it deletes none) and ends their
 	// sessions; `owners` ends the sessions of local accounts that aren't
-	// owners. Turning them on again lets them sign in again.
+	// owners. Turning them on again lets them sign in again. `passkey`
+	// for `local_credentials` keeps passwords but stops them working at
+	// the next sign-in, until it's `passkey_or_password` again.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -112932,7 +113526,9 @@ type ClientWithResponsesInterface interface {
 	//
 	// `off` disables every local account (it deletes none) and ends their
 	// sessions; `owners` ends the sessions of local accounts that aren't
-	// owners. Turning them on again lets them sign in again.
+	// owners. Turning them on again lets them sign in again. `passkey`
+	// for `local_credentials` keeps passwords but stops them working at
+	// the next sign-in, until it's `passkey_or_password` again.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -122870,6 +123466,102 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /user/issue-types/{type_id} (the `UpdateUserIssueType` operationId).
 	UpdateUserIssueTypeWithResponse(ctx context.Context, typeId IssueTypeIDParam, body UpdateUserIssueTypeJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateUserIssueTypeResponse, error)
+
+	// GetLocalCredentialsWithResponse Your local account's sign-in
+	//
+	// Whether you are a local account (docs/design/local-accounts.md), what
+	// your enterprise lets local accounts sign in with, and what you have:
+	// passkeys, and a password with an authenticator app (TOTP) and
+	// recovery codes. 404 on /api/v1: it is the SPA's only.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/local-credentials (the `GetLocalCredentials` operationId).
+	GetLocalCredentialsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetLocalCredentialsResponse, error)
+
+	// DeleteLocalPasswordWithResponse Remove your password
+	//
+	// Removes your password, authenticator app and recovery codes: you then
+	// sign in with your passkeys only. Not while you have no passkey.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /user/local-credentials/password (the `DeleteLocalPassword` operationId).
+	DeleteLocalPasswordWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*DeleteLocalPasswordResponse, error)
+
+	// SetLocalPasswordWithBodyWithResponse Set or change your password
+	//
+	// A local account's password, which signs in only with a TOTP code
+	// beside it, and never for Git or the API. A first one needs the
+	// authenticator app being set up (startLocalTotp) and a code from it,
+	// and gives you 10 recovery codes, shown only in this answer; changing
+	// it needs the current one. 12 to 256 characters; not your login, a
+	// breached password, or one of your last 5. Not for an owner, who signs
+	// in with a passkey, nor while your enterprise takes passkeys only.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /user/local-credentials/password (the `SetLocalPassword` operationId).
+	SetLocalPasswordWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetLocalPasswordResponse, error)
+
+	// SetLocalPasswordWithResponse Set or change your password
+	//
+	// A local account's password, which signs in only with a TOTP code
+	// beside it, and never for Git or the API. A first one needs the
+	// authenticator app being set up (startLocalTotp) and a code from it,
+	// and gives you 10 recovery codes, shown only in this answer; changing
+	// it needs the current one. 12 to 256 characters; not your login, a
+	// breached password, or one of your last 5. Not for an owner, who signs
+	// in with a passkey, nor while your enterprise takes passkeys only.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /user/local-credentials/password (the `SetLocalPassword` operationId).
+	SetLocalPasswordWithResponse(ctx context.Context, body SetLocalPasswordJSONRequestBody, reqEditors ...RequestEditorFn) (*SetLocalPasswordResponse, error)
+
+	// CreateLocalRecoveryCodesWithResponse Make new recovery codes
+	//
+	// 10 new recovery codes for your password sign-in, each usable once
+	// instead of a TOTP code, shown only in this answer. The ones you had
+	// stop working.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/local-credentials/recovery-codes (the `CreateLocalRecoveryCodes` operationId).
+	CreateLocalRecoveryCodesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*CreateLocalRecoveryCodesResponse, error)
+
+	// ConfirmLocalTotpWithBodyWithResponse Replace your authenticator app
+	//
+	// Confirms the authenticator app being set up (startLocalTotp) with a
+	// code from it: it replaces the one your password signs in with.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /user/local-credentials/totp (the `ConfirmLocalTotp` operationId).
+	ConfirmLocalTotpWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ConfirmLocalTotpResponse, error)
+
+	// ConfirmLocalTotpWithResponse Replace your authenticator app
+	//
+	// Confirms the authenticator app being set up (startLocalTotp) with a
+	// code from it: it replaces the one your password signs in with.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /user/local-credentials/totp (the `ConfirmLocalTotp` operationId).
+	ConfirmLocalTotpWithResponse(ctx context.Context, body ConfirmLocalTotpJSONRequestBody, reqEditors ...RequestEditorFn) (*ConfirmLocalTotpResponse, error)
+
+	// StartLocalTotpWithResponse Start setting up an authenticator app
+	//
+	// A new TOTP secret for your local account, to scan or type into an
+	// authenticator app, good for 10 minutes. Its first code confirms it:
+	// with your first password (setLocalPassword), or in place of the app
+	// you have (confirmLocalTotp). Until then nothing changes. Not for an
+	// owner, nor while your enterprise takes passkeys only.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/local-credentials/totp-registrations (the `StartLocalTotp` operationId).
+	StartLocalTotpWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*StartLocalTotpResponse, error)
 
 	// ListNotificationsWithResponse Read your inbox
 	//
@@ -175432,6 +176124,392 @@ func (r UpdateUserIssueTypeResponse) ContentType() string {
 	return ""
 }
 
+type GetLocalCredentialsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LocalCredentials
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetLocalCredentialsResponse) GetJSON200() *LocalCredentials {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetLocalCredentialsResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetLocalCredentialsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetLocalCredentialsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetLocalCredentialsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetLocalCredentialsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetLocalCredentialsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetLocalCredentialsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteLocalPasswordResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r DeleteLocalPasswordResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteLocalPasswordResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeleteLocalPasswordResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteLocalPasswordResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteLocalPasswordResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteLocalPasswordResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteLocalPasswordResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteLocalPasswordResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetLocalPasswordResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LocalCredentials
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetLocalPasswordResponse) GetJSON200() *LocalCredentials {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetLocalPasswordResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SetLocalPasswordResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SetLocalPasswordResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetLocalPasswordResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetLocalPasswordResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetLocalPasswordResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetLocalPasswordResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetLocalPasswordResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateLocalRecoveryCodesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *LocalCredentials
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateLocalRecoveryCodesResponse) GetJSON201() *LocalCredentials {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r CreateLocalRecoveryCodesResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateLocalRecoveryCodesResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateLocalRecoveryCodesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateLocalRecoveryCodesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateLocalRecoveryCodesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateLocalRecoveryCodesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateLocalRecoveryCodesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ConfirmLocalTotpResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LocalCredentials
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ConfirmLocalTotpResponse) GetJSON200() *LocalCredentials {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ConfirmLocalTotpResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ConfirmLocalTotpResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ConfirmLocalTotpResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ConfirmLocalTotpResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ConfirmLocalTotpResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ConfirmLocalTotpResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ConfirmLocalTotpResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ConfirmLocalTotpResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StartLocalTotpResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *LocalTotpRegistration
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r StartLocalTotpResponse) GetJSON201() *LocalTotpRegistration {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r StartLocalTotpResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r StartLocalTotpResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StartLocalTotpResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StartLocalTotpResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StartLocalTotpResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartLocalTotpResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StartLocalTotpResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListNotificationsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -180886,7 +181964,10 @@ func (c *ClientWithResponses) SetEnterpriseLicencePolicyWithResponse(ctx context
 //
 // Who may have a local account: anyone the owners invite (`on`, the
 // default without an identity provider), enterprise owners only
-// (`owners`, the default with one), or nobody (`off`).
+// (`owners`, the default with one), or nobody (`off`). And what they
+// sign in with (`local_credentials`): a passkey, or a password with a
+// TOTP code (`passkey_or_password`, the default; owners always with a
+// passkey), or passkeys only (`passkey`).
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -180903,7 +181984,9 @@ func (c *ClientWithResponses) GetLocalAccountPolicyWithResponse(ctx context.Cont
 //
 // `off` disables every local account (it deletes none) and ends their
 // sessions; `owners` ends the sessions of local accounts that aren't
-// owners. Turning them on again lets them sign in again.
+// owners. Turning them on again lets them sign in again. `passkey`
+// for `local_credentials` keeps passwords but stops them working at
+// the next sign-in, until it's `passkey_or_password` again.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -180920,7 +182003,9 @@ func (c *ClientWithResponses) UpdateLocalAccountPolicyWithBodyWithResponse(ctx c
 //
 // `off` disables every local account (it deletes none) and ends their
 // sessions; `owners` ends the sessions of local accounts that aren't
-// owners. Turning them on again lets them sign in again.
+// owners. Turning them on again lets them sign in again. `passkey`
+// for `local_credentials` keeps passwords but stops them working at
+// the next sign-in, until it's `passkey_or_password` again.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -196779,6 +197864,150 @@ func (c *ClientWithResponses) UpdateUserIssueTypeWithResponse(ctx context.Contex
 		return nil, err
 	}
 	return ParseUpdateUserIssueTypeResponse(rsp)
+}
+
+// GetLocalCredentialsWithResponse Your local account's sign-in
+//
+// Whether you are a local account (docs/design/local-accounts.md), what
+// your enterprise lets local accounts sign in with, and what you have:
+// passkeys, and a password with an authenticator app (TOTP) and
+// recovery codes. 404 on /api/v1: it is the SPA's only.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/local-credentials (the `GetLocalCredentials` operationId).
+func (c *ClientWithResponses) GetLocalCredentialsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetLocalCredentialsResponse, error) {
+	rsp, err := c.GetLocalCredentials(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetLocalCredentialsResponse(rsp)
+}
+
+// DeleteLocalPasswordWithResponse Remove your password
+//
+// Removes your password, authenticator app and recovery codes: you then
+// sign in with your passkeys only. Not while you have no passkey.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /user/local-credentials/password (the `DeleteLocalPassword` operationId).
+func (c *ClientWithResponses) DeleteLocalPasswordWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*DeleteLocalPasswordResponse, error) {
+	rsp, err := c.DeleteLocalPassword(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteLocalPasswordResponse(rsp)
+}
+
+// SetLocalPasswordWithBodyWithResponse Set or change your password
+//
+// A local account's password, which signs in only with a TOTP code
+// beside it, and never for Git or the API. A first one needs the
+// authenticator app being set up (startLocalTotp) and a code from it,
+// and gives you 10 recovery codes, shown only in this answer; changing
+// it needs the current one. 12 to 256 characters; not your login, a
+// breached password, or one of your last 5. Not for an owner, who signs
+// in with a passkey, nor while your enterprise takes passkeys only.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /user/local-credentials/password (the `SetLocalPassword` operationId).
+func (c *ClientWithResponses) SetLocalPasswordWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetLocalPasswordResponse, error) {
+	rsp, err := c.SetLocalPasswordWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetLocalPasswordResponse(rsp)
+}
+
+// SetLocalPasswordWithResponse Set or change your password
+//
+// A local account's password, which signs in only with a TOTP code
+// beside it, and never for Git or the API. A first one needs the
+// authenticator app being set up (startLocalTotp) and a code from it,
+// and gives you 10 recovery codes, shown only in this answer; changing
+// it needs the current one. 12 to 256 characters; not your login, a
+// breached password, or one of your last 5. Not for an owner, who signs
+// in with a passkey, nor while your enterprise takes passkeys only.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /user/local-credentials/password (the `SetLocalPassword` operationId).
+func (c *ClientWithResponses) SetLocalPasswordWithResponse(ctx context.Context, body SetLocalPasswordJSONRequestBody, reqEditors ...RequestEditorFn) (*SetLocalPasswordResponse, error) {
+	rsp, err := c.SetLocalPassword(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetLocalPasswordResponse(rsp)
+}
+
+// CreateLocalRecoveryCodesWithResponse Make new recovery codes
+//
+// 10 new recovery codes for your password sign-in, each usable once
+// instead of a TOTP code, shown only in this answer. The ones you had
+// stop working.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/local-credentials/recovery-codes (the `CreateLocalRecoveryCodes` operationId).
+func (c *ClientWithResponses) CreateLocalRecoveryCodesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*CreateLocalRecoveryCodesResponse, error) {
+	rsp, err := c.CreateLocalRecoveryCodes(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateLocalRecoveryCodesResponse(rsp)
+}
+
+// ConfirmLocalTotpWithBodyWithResponse Replace your authenticator app
+//
+// Confirms the authenticator app being set up (startLocalTotp) with a
+// code from it: it replaces the one your password signs in with.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /user/local-credentials/totp (the `ConfirmLocalTotp` operationId).
+func (c *ClientWithResponses) ConfirmLocalTotpWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ConfirmLocalTotpResponse, error) {
+	rsp, err := c.ConfirmLocalTotpWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConfirmLocalTotpResponse(rsp)
+}
+
+// ConfirmLocalTotpWithResponse Replace your authenticator app
+//
+// Confirms the authenticator app being set up (startLocalTotp) with a
+// code from it: it replaces the one your password signs in with.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /user/local-credentials/totp (the `ConfirmLocalTotp` operationId).
+func (c *ClientWithResponses) ConfirmLocalTotpWithResponse(ctx context.Context, body ConfirmLocalTotpJSONRequestBody, reqEditors ...RequestEditorFn) (*ConfirmLocalTotpResponse, error) {
+	rsp, err := c.ConfirmLocalTotp(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConfirmLocalTotpResponse(rsp)
+}
+
+// StartLocalTotpWithResponse Start setting up an authenticator app
+//
+// A new TOTP secret for your local account, to scan or type into an
+// authenticator app, good for 10 minutes. Its first code confirms it:
+// with your first password (setLocalPassword), or in place of the app
+// you have (confirmLocalTotp). Until then nothing changes. Not for an
+// owner, nor while your enterprise takes passkeys only.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/local-credentials/totp-registrations (the `StartLocalTotp` operationId).
+func (c *ClientWithResponses) StartLocalTotpWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*StartLocalTotpResponse, error) {
+	rsp, err := c.StartLocalTotp(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartLocalTotpResponse(rsp)
 }
 
 // ListNotificationsWithResponse Read your inbox
@@ -238557,6 +239786,305 @@ func ParseUpdateUserIssueTypeResponse(rsp *http.Response) (*UpdateUserIssueTypeR
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetLocalCredentialsResponse parses an HTTP response from a GetLocalCredentialsWithResponse call
+func ParseGetLocalCredentialsResponse(rsp *http.Response) (*GetLocalCredentialsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetLocalCredentialsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LocalCredentials
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteLocalPasswordResponse parses an HTTP response from a DeleteLocalPasswordWithResponse call
+func ParseDeleteLocalPasswordResponse(rsp *http.Response) (*DeleteLocalPasswordResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteLocalPasswordResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetLocalPasswordResponse parses an HTTP response from a SetLocalPasswordWithResponse call
+func ParseSetLocalPasswordResponse(rsp *http.Response) (*SetLocalPasswordResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetLocalPasswordResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LocalCredentials
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateLocalRecoveryCodesResponse parses an HTTP response from a CreateLocalRecoveryCodesWithResponse call
+func ParseCreateLocalRecoveryCodesResponse(rsp *http.Response) (*CreateLocalRecoveryCodesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateLocalRecoveryCodesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest LocalCredentials
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseConfirmLocalTotpResponse parses an HTTP response from a ConfirmLocalTotpWithResponse call
+func ParseConfirmLocalTotpResponse(rsp *http.Response) (*ConfirmLocalTotpResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ConfirmLocalTotpResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LocalCredentials
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStartLocalTotpResponse parses an HTTP response from a StartLocalTotpWithResponse call
+func ParseStartLocalTotpResponse(rsp *http.Response) (*StartLocalTotpResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartLocalTotpResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest LocalTotpRegistration
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
 		var dest ConflictResponse

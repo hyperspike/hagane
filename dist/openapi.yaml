@@ -9179,7 +9179,10 @@ paths:
       description: |
         Who may have a local account: anyone the owners invite (`on`, the
         default without an identity provider), enterprise owners only
-        (`owners`, the default with one), or nobody (`off`).
+        (`owners`, the default with one), or nobody (`off`). And what they
+        sign in with (`local_credentials`): a passkey, or a password with a
+        TOTP code (`passkey_or_password`, the default; owners always with a
+        passkey), or passkeys only (`passkey`).
       tags:
         - local-accounts
       x-permission: enterprise.idps.read
@@ -9202,7 +9205,9 @@ paths:
       description: |
         `off` disables every local account (it deletes none) and ends their
         sessions; `owners` ends the sessions of local accounts that aren't
-        owners. Turning them on again lets them sign in again.
+        owners. Turning them on again lets them sign in again. `passkey`
+        for `local_credentials` keeps passwords but stops them working at
+        the next sign-in, until it's `passkey_or_password` again.
       tags:
         - local-accounts
       x-permission: enterprise.idps.write
@@ -28956,6 +28961,198 @@ paths:
           $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /user/local-credentials:
+    get:
+      operationId: getLocalCredentials
+      summary: Your local account's sign-in
+      description: |
+        Whether you are a local account (docs/design/local-accounts.md), what
+        your enterprise lets local accounts sign in with, and what you have:
+        passkeys, and a password with an authenticator app (TOTP) and
+        recovery codes. 404 on /api/v1: it is the SPA's only.
+      tags:
+        - local-accounts
+      x-permission: user.passkeys.read
+      x-surface: ui
+      x-agent: deny
+      responses:
+        '200':
+          description: Your local credentials.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalCredentials'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/local-credentials/totp-registrations:
+    post:
+      operationId: startLocalTotp
+      summary: Start setting up an authenticator app
+      description: |
+        A new TOTP secret for your local account, to scan or type into an
+        authenticator app, good for 10 minutes. Its first code confirms it:
+        with your first password (setLocalPassword), or in place of the app
+        you have (confirmLocalTotp). Until then nothing changes. Not for an
+        owner, nor while your enterprise takes passkeys only.
+      tags:
+        - local-accounts
+      x-permission: user.passkeys.write
+      x-surface: ui
+      x-agent: deny
+      x-audit:
+        event: localaccount.totp.started
+      responses:
+        '201':
+          description: The new secret.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalTotpRegistration'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/local-credentials/totp:
+    put:
+      operationId: confirmLocalTotp
+      summary: Replace your authenticator app
+      description: |
+        Confirms the authenticator app being set up (startLocalTotp) with a
+        code from it: it replaces the one your password signs in with.
+      tags:
+        - local-accounts
+      x-permission: user.passkeys.write
+      x-surface: ui
+      x-agent: deny
+      x-passkey: required
+      x-step-up: true
+      x-audit:
+        event: localaccount.totp.replaced
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmLocalTotp'
+      responses:
+        '200':
+          description: Your local credentials.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalCredentials'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/local-credentials/password:
+    put:
+      operationId: setLocalPassword
+      summary: Set or change your password
+      description: |
+        A local account's password, which signs in only with a TOTP code
+        beside it, and never for Git or the API. A first one needs the
+        authenticator app being set up (startLocalTotp) and a code from it,
+        and gives you 10 recovery codes, shown only in this answer; changing
+        it needs the current one. 12 to 256 characters; not your login, a
+        breached password, or one of your last 5. Not for an owner, who signs
+        in with a passkey, nor while your enterprise takes passkeys only.
+      tags:
+        - local-accounts
+      x-permission: user.passkeys.write
+      x-surface: ui
+      x-agent: deny
+      x-passkey: required
+      x-step-up: true
+      x-audit:
+        event: localaccount.password.set
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetLocalPassword'
+      responses:
+        '200':
+          description: Your local credentials, with new recovery codes for a first password.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalCredentials'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteLocalPassword
+      summary: Remove your password
+      description: |
+        Removes your password, authenticator app and recovery codes: you then
+        sign in with your passkeys only. Not while you have no passkey.
+      tags:
+        - local-accounts
+      x-permission: user.passkeys.write
+      x-surface: ui
+      x-agent: deny
+      x-passkey: required
+      x-step-up: true
+      x-audit:
+        event: localaccount.password.removed
+      responses:
+        '204':
+          description: Removed.
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/local-credentials/recovery-codes:
+    post:
+      operationId: createLocalRecoveryCodes
+      summary: Make new recovery codes
+      description: |
+        10 new recovery codes for your password sign-in, each usable once
+        instead of a TOTP code, shown only in this answer. The ones you had
+        stop working.
+      tags:
+        - local-accounts
+      x-permission: user.passkeys.write
+      x-surface: ui
+      x-agent: deny
+      x-passkey: required
+      x-step-up: true
+      x-audit:
+        event: localaccount.recovery.replaced
+      responses:
+        '201':
+          description: Your local credentials, with the new codes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalCredentials'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /user/passkey-registrations:
     post:
       operationId: startPasskeyRegistration
@@ -42760,6 +42957,7 @@ components:
         - name
         - url
         - local
+        - password
       properties:
         slug:
           type: string
@@ -42772,6 +42970,9 @@ components:
         local:
           type: boolean
           description: Local accounts sign in with it on the sign-in page itself, with a passkey (POST /login/{slug}/passkey), rather than at an identity provider.
+        password:
+          type: boolean
+          description: 'A local provider that also takes a password with a TOTP code (POST /login/{slug}/password): its enterprise''s local_credentials is passkey_or_password.'
     IPAllowlist:
       type: object
       required:
@@ -50570,10 +50771,13 @@ components:
       type: object
       required:
         - local_accounts
+        - local_credentials
         - provider
       properties:
         local_accounts:
           $ref: '#/components/schemas/LocalAccountsMode'
+        local_credentials:
+          $ref: '#/components/schemas/LocalCredentialsMode'
         provider:
           type: string
           description: The local provider's slug, where local accounts sign in (/login/{slug}); "" before the first invitation makes it.
@@ -50584,6 +50788,10 @@ components:
         local_accounts:
           allOf:
             - $ref: '#/components/schemas/LocalAccountsMode'
+          x-go-type-skip-optional-pointer: false
+        local_credentials:
+          allOf:
+            - $ref: '#/components/schemas/LocalCredentialsMode'
           x-go-type-skip-optional-pointer: false
     InviteLocalAccount:
       type: object
@@ -50628,6 +50836,113 @@ components:
         mailed:
           type: boolean
           description: Whether it is being mailed to the account's address.
+    LocalCredentialsMode:
+      type: string
+      enum:
+        - passkey_or_password
+        - passkey
+      x-enum-varnames:
+        - LocalCredentialsPasskeyOrPassword
+        - LocalCredentialsPasskey
+      description: 'How local accounts sign in: with a passkey, or a password with a TOTP code (owners always with a passkey); or with passkeys only, when existing passwords stop working at the next sign-in.'
+    LocalCredentials:
+      type: object
+      required:
+        - local
+        - owner
+        - local_credentials
+        - password
+        - totp
+        - totp_pending
+        - recovery_codes
+        - passkeys
+      properties:
+        local:
+          type: boolean
+          description: 'You are a local account: Hagane checks your sign-in itself. The rest is about local accounts only.'
+        owner:
+          type: boolean
+          description: You are an enterprise owner, who signs in with a passkey only and has no password.
+        local_credentials:
+          type: string
+          enum:
+            - ''
+            - passkey_or_password
+            - passkey
+          description: What your enterprise lets local accounts sign in with; "" for an account that isn't local.
+        password:
+          type: boolean
+          description: You have a password, which signs you in with a TOTP code.
+        password_changed_at:
+          type: string
+          format: date-time
+        totp:
+          type: boolean
+          description: You have an authenticator app (TOTP) set up.
+        totp_pending:
+          type: boolean
+          description: A new authenticator app is being set up, waiting for its first code.
+        recovery_codes:
+          type: integer
+          description: Recovery codes left unused.
+        passkeys:
+          type: integer
+          description: Your passkeys.
+        new_recovery_codes:
+          type: array
+          items:
+            type: string
+          description: 'Recovery codes made just now, each usable once instead of a TOTP code. Shown only now: Hagane keeps only their hashes.'
+    LocalTotpRegistration:
+      type: object
+      required:
+        - secret
+        - uri
+        - qr
+        - expires_at
+      properties:
+        secret:
+          type: string
+          description: The new TOTP secret, base32, for typing into an authenticator app.
+        uri:
+          type: string
+          description: The otpauth:// URI an authenticator app scans.
+        qr:
+          type: array
+          items:
+            type: string
+          description: 'The URI as a QR code: a row of modules a string, 1 dark and 0 light, without the quiet zone.'
+        expires_at:
+          type: string
+          format: date-time
+          description: Until when its first code confirms it.
+    SetLocalPassword:
+      type: object
+      required:
+        - password
+      properties:
+        password:
+          type: string
+          minLength: 12
+          maxLength: 1024
+          description: 12 to 256 characters (after NFC normalisation); not your login, a breached password, or one of your last 5.
+        current_password:
+          type: string
+          maxLength: 1024
+          description: 'Your password now: needed to change it.'
+        totp_code:
+          type: string
+          maxLength: 16
+          description: 'For a first password: a code from the authenticator app being set up (startLocalTotp), which the password then signs in with.'
+    ConfirmLocalTotp:
+      type: object
+      required:
+        - totp_code
+      properties:
+        totp_code:
+          type: string
+          maxLength: 16
+          description: 'A code from the authenticator app being set up: it replaces the one you had.'
     SecurityNotice:
       type: object
       required:
@@ -50703,7 +51018,10 @@ components:
             - approval
             - local_reset
             - local_reset_owner
-          description: 'For reason passkey: a passkey of yours was added or removed, an owner reset yours, another admin''s request waits on your approval, an owner reset your local account (local_reset), or one of the enterprise''s (local_reset_owner).'
+            - local_recovery_used
+            - local_recovery_used_owner
+            - local_failures
+          description: 'For reason passkey: a passkey of yours was added or removed, an owner reset yours, another admin''s request waits on your approval, an owner reset your local account (local_reset), or one of the enterprise''s (local_reset_owner); a recovery code of your local account was used to sign in (local_recovery_used), or one of a local account of the enterprise (local_recovery_used_owner); or your local account''s password sign-in failed 10 times in a row (local_failures).'
         actor:
           type: string
           description: 'Who did it: the owner who reset your passkeys or a local account, or who asks for approval.'

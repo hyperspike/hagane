@@ -1,0 +1,23 @@
+post:
+  operationId: createLocalRecoveryCodes
+  summary: Make new recovery codes
+  description: |
+    10 new recovery codes for your password sign-in, each usable once
+    instead of a TOTP code, shown only in this answer. The ones you had
+    stop working.
+  tags: [local-accounts]
+  x-permission: user.passkeys.write
+  x-surface: ui
+  x-agent: deny
+  x-passkey: required
+  x-step-up: true
+  x-audit: {event: localaccount.recovery.replaced}
+  responses:
+    '201':
+      description: Your local credentials, with the new codes.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/LocalCredentials'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

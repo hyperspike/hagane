@@ -2,12 +2,14 @@
 // Your settings › Passkeys (docs/design/passkey-admin-approval.md): the
 // passkeys you registered in Hagane, a second factor beside your identity
 // provider's sign-in that sensitive admin actions ask for; and other
-// admins' requests waiting on your approval.
+// admins' requests waiting on your approval. A local account's password
+// and authenticator app are here too (LocalSignInSettings).
 import { computed, ref } from "vue";
 import { api } from "@/api/client";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
 import Loading from "@/components/Loading.vue";
+import LocalSignInSettings from "@/components/LocalSignInSettings.vue";
 import RelTime from "@/components/RelTime.vue";
 import { ApiError, call, useLoad } from "@/lib/load";
 import { done, failure } from "@/lib/mutate";
@@ -121,6 +123,8 @@ const reject = (id: string) =>
         </form>
       </template>
     </section>
+
+    <LocalSignInSettings @changed="round++" />
 
     <section id="approvals" class="box" aria-labelledby="pa-h">
       <header class="box-header"><h3 id="pa-h" class="h">Waiting on your approval</h3></header>

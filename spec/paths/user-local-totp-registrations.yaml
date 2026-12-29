@@ -1,0 +1,23 @@
+post:
+  operationId: startLocalTotp
+  summary: Start setting up an authenticator app
+  description: |
+    A new TOTP secret for your local account, to scan or type into an
+    authenticator app, good for 10 minutes. Its first code confirms it:
+    with your first password (setLocalPassword), or in place of the app
+    you have (confirmLocalTotp). Until then nothing changes. Not for an
+    owner, nor while your enterprise takes passkeys only.
+  tags: [local-accounts]
+  x-permission: user.passkeys.write
+  x-surface: ui
+  x-agent: deny
+  x-audit: {event: localaccount.totp.started}
+  responses:
+    '201':
+      description: The new secret.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/LocalTotpRegistration'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

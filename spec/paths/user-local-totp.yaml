@@ -1,0 +1,28 @@
+put:
+  operationId: confirmLocalTotp
+  summary: Replace your authenticator app
+  description: |
+    Confirms the authenticator app being set up (startLocalTotp) with a
+    code from it: it replaces the one your password signs in with.
+  tags: [local-accounts]
+  x-permission: user.passkeys.write
+  x-surface: ui
+  x-agent: deny
+  x-passkey: required
+  x-step-up: true
+  x-audit: {event: localaccount.totp.replaced}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/ConfirmLocalTotp'}
+  responses:
+    '200':
+      description: Your local credentials.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/LocalCredentials'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Enterprise settings › Local accounts (docs/design/local-accounts.md):
-// who may have one (the policy), inviting someone, and resetting the
-// account of someone who lost their passkeys. Each change asks for your
+// who may have one and what they sign in with (the policy), inviting
+// someone, and resetting the account of someone who lost their passkeys
+// or authenticator app. Each change asks for your
 // passkey through the passkey dialog; the policy and a reset, with the
 // two-person rule on, another owner's too. An invitation's link is shown
 // once: Hagane keeps only its hash.
@@ -17,6 +18,7 @@ import { call, useLoad } from "@/lib/load";
 import { failure } from "@/lib/mutate";
 
 type Mode = components["schemas"]["LocalAccountsMode"];
+type Credentials = components["schemas"]["LocalCredentialsMode"];
 type Invitation = components["schemas"]["LocalInvitation"];
 
 const { slug, can } = useEnterprise();
@@ -26,10 +28,14 @@ const policy = useLoad(
   () => call(api.GET("/enterprises/{enterprise}/local-account-policy", { params: { path: { enterprise: slug.value } } })),
 );
 const mode = ref<Mode>("on");
+const creds = ref<Credentials>("passkey_or_password");
 watch(
   () => policy.data,
   (p) => {
-    if (p) mode.value = p.local_accounts;
+    if (p) {
+      mode.value = p.local_accounts;
+      creds.value = p.local_credentials;
+    }
   },
   { immediate: true },
 );
@@ -54,7 +60,16 @@ async function run<T>(f: () => Promise<T>, ok: (v: T) => string) {
 }
 const save = () =>
   run(
-    () => call(api.PATCH("/enterprises/{enterprise}/local-account-policy", { params: { path: { enterprise: slug.value } }, body: { local_accounts: mode.value } })),
+    () =>
+      call(
+        api.PATCH("/enterprises/{enterprise}/local-account-policy", {
+          params: { path: { enterprise: slug.value } },
+          body: {
+            ...(mode.value !== policy.data?.local_accounts ? { local_accounts: mode.value } : {}),
+            ...(creds.value !== policy.data?.local_credentials ? { local_credentials: creds.value } : {}),
+          },
+        }),
+      ),
     () => "Saved.",
   );
 const sendInvite = () =>
@@ -87,7 +102,7 @@ const sendReset = () =>
   <div class="stack">
     <h2 class="title">Local accounts</h2>
     <p class="secondary intro">
-      A local account signs in to Hagane itself, with a passkey, rather than at an identity provider: for an install without one, and for owners
+      A local account signs in to Hagane itself, with a passkey or a password and an authenticator app, rather than at an identity provider: for an install without one, and for owners
       who must reach Hagane while it is down. Nobody signs up: each is invited, with a link that works once, for 7 days.
     </p>
     <p v-if="error" class="text-danger" role="alert">{{ error }}</p>
@@ -97,7 +112,7 @@ const sendReset = () =>
       <header class="box-header"><h3 id="la-made-h" class="h">The link for {{ made.login }}</h3></header>
       <div class="box-row stack">
         <p class="small">
-          Give it to {{ made.login }} only: it {{ made.reset ? "replaces their passkeys" : "makes their account" }} once, until
+          Give it to {{ made.login }} only: it {{ made.reset ? "replaces their passkeys and password" : "makes their account" }} once, until
           <RelTime :at="made.expires_at" />.
           <template v-if="made.mailed"> It is being mailed to them too.</template>
           It isn't shown again.
@@ -117,9 +132,24 @@ const sendReset = () =>
           <label><input v-model="mode" type="radio" value="owners" /> The enterprise's owners only, beside their identity provider</label>
           <label><input v-model="mode" type="radio" value="off" /> Nobody: local accounts are disabled, and their sessions end</label>
         </fieldset>
+        <fieldset class="stack" :disabled="!can('enterprise.idps.write') || mode === 'off'">
+          <legend class="small strong">What they sign in with</legend>
+          <label><input v-model="creds" type="radio" value="passkey_or_password" /> A passkey, or a password with an authenticator app</label>
+          <label>
+            <input v-model="creds" type="radio" value="passkey" /> Passkeys only: passwords stop working at the next sign-in, and accounts with no
+            passkey need a reset
+          </label>
+          <span class="small secondary">Owners always sign in with a passkey, which can't be phished.</span>
+        </fieldset>
         <p v-if="policy.data.provider" class="small secondary">They sign in at <code>/login/{{ policy.data.provider }}</code>, on the sign-in page.</p>
         <div v-if="can('enterprise.idps.write')">
-          <button type="submit" class="btn btn-primary" :disabled="busy || mode === policy.data.local_accounts">Save</button>
+          <button
+            type="submit"
+            class="btn btn-primary"
+            :disabled="busy || (mode === policy.data.local_accounts && creds === policy.data.local_credentials)"
+          >
+            Save
+          </button>
         </div>
       </form>
     </section>

@@ -115,7 +115,7 @@ From the other ent branches, combined on `ent-all`, as each design lists them:
 - `required`: `startImpersonation`, `blockOrgPerson` (ent-admin); `updateAuditLake`, `deleteAuditLake` (ent-audit); `setTenantKey`, `rotateTenantKey` (ent-kms); `setEnterpriseStorage`, `setOrgStorageQuota`, `deleteOrgStorageQuota` (ent-quotas); and, as a handler check, `decideEnterpriseAbuseReport` and `decideRepoAbuseReport` when the action is `suspend` or `block` (ent-admin).
 - ent-audit's `createAuditStream`, `updateAuditStream`, `deleteAuditStream` and `updateAuditSettings` were already gated above.
 
-Local accounts (docs/design/local-accounts.md): `two-person` `updateLocalAccountPolicy` and `resetLocalAccount`; `required` `inviteLocalAccount`.
+Local accounts (docs/design/local-accounts.md): `two-person` `updateLocalAccountPolicy` (both settings, `local_accounts` and LA2's `local_credentials`) and `resetLocalAccount`; `required` `inviteLocalAccount`, and LA2's own-credential writes `setLocalPassword`, `confirmLocalTotp`, `createLocalRecoveryCodes` and `deleteLocalPassword` (also `x-step-up`; asked of a local account only when it has a passkey, so one that signs in with a password alone answers with its fresh sign-in).
 
 Of those, `startImpersonation`, `shredAuditSubject`, `updateAuditLake`, `deleteAuditLake`, `setTenantKey` and `deleteTenantKey` are `x-step-up: true` as well, by sec-stepup's measure (new credentials, losing things, the record); `rotateTenantKey`, the storage limits and the moderation operations aren't.
 

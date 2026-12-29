@@ -994,6 +994,7 @@ type Enterprise struct {
 	StepUpMaxAge            int32
 	DeviceBoundSessions     bool
 	LocalAccounts           string
+	LocalCredentials        string
 }
 
 type EnterpriseMember struct {
@@ -1746,6 +1747,37 @@ type LocalInvitation struct {
 	ExpiresAt    time.Time
 	UsedAt       *time.Time
 	RevokedAt    *time.Time
+}
+
+type LocalPassword struct {
+	PrincipalID uuid.UUID
+	Hash        string
+	History     []string
+	ChangedAt   time.Time
+}
+
+type LocalRecoveryCode struct {
+	ID          uuid.UUID
+	PrincipalID uuid.UUID
+	CodeHash    []byte
+	CreatedAt   time.Time
+	UsedAt      *time.Time
+}
+
+type LocalSignInFailure struct {
+	PrincipalID uuid.UUID
+	Failures    int32
+	Until       *time.Time
+	LastAt      time.Time
+}
+
+type LocalTotp struct {
+	PrincipalID  uuid.UUID
+	Secret       *string
+	LastStep     int64
+	Pending      *string
+	PendingUntil *time.Time
+	CreatedAt    time.Time
 }
 
 type LoginState struct {

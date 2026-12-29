@@ -6,7 +6,10 @@ get:
   description: |
     Who may have a local account: anyone the owners invite (`on`, the
     default without an identity provider), enterprise owners only
-    (`owners`, the default with one), or nobody (`off`).
+    (`owners`, the default with one), or nobody (`off`). And what they
+    sign in with (`local_credentials`): a passkey, or a password with a
+    TOTP code (`passkey_or_password`, the default; owners always with a
+    passkey), or passkeys only (`passkey`).
   tags: [local-accounts]
   x-permission: enterprise.idps.read
   x-surface: both
@@ -25,7 +28,9 @@ patch:
   description: |
     `off` disables every local account (it deletes none) and ends their
     sessions; `owners` ends the sessions of local accounts that aren't
-    owners. Turning them on again lets them sign in again.
+    owners. Turning them on again lets them sign in again. `passkey`
+    for `local_credentials` keeps passwords but stops them working at
+    the next sign-in, until it's `passkey_or_password` again.
   tags: [local-accounts]
   x-permission: enterprise.idps.write
   x-surface: both

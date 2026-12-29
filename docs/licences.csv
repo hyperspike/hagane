@@ -68,6 +68,7 @@ go,github.com/blevesearch/zapx/v14,v14.4.3,Apache-2.0
 go,github.com/blevesearch/zapx/v15,v15.4.3,Apache-2.0
 go,github.com/blevesearch/zapx/v16,v16.3.4,Apache-2.0
 go,github.com/blevesearch/zapx/v17,v17.2.5,Apache-2.0
+go,github.com/boombuler/barcode,v1.1.1,MIT
 go,github.com/bufbuild/protocompile,v0.14.1,Apache-2.0
 go,github.com/cenkalti/backoff/v5,v5.0.3,MIT
 go,github.com/cespare/xxhash/v2,v2.3.0,MIT

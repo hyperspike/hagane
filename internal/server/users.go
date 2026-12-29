@@ -87,9 +87,19 @@ func (s *Server) ListIdentityProviders(ctx context.Context, _ api.ListIdentityPr
 	if err != nil {
 		return nil, internalError(err)
 	}
+	// Local providers that take a password with TOTP too (LA2).
+	methods, err := q(ctx).LocalSignInMethods(ctx)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	password := map[string]bool{}
+	for _, m := range methods {
+		password[m.Slug] = m.Credentials == "passkey_or_password"
+	}
 	out := api.IdentityProviderList{Items: make([]api.IdentityProvider, 0, len(rows))}
 	for _, r := range rows {
-		out.Items = append(out.Items, api.IdentityProvider{Slug: r.Slug, Name: r.DisplayName, Url: "/login/" + r.Slug, Local: r.Kind == "local"})
+		out.Items = append(out.Items, api.IdentityProvider{Slug: r.Slug, Name: r.DisplayName, Url: "/login/" + r.Slug, Local: r.Kind == "local",
+			Password: r.Kind == "local" && password[r.Slug]})
 	}
 	return api.ListIdentityProviders200JSONResponse(out), nil
 }

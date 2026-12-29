@@ -625,16 +625,16 @@ func (s *Server) DeleteUserPasskey(ctx context.Context, req api.DeleteUserPasske
 		return nil, problem(http.StatusConflict, "last_passkey",
 			"The enterprise requires a passkey of you, so you can't remove your last one: add another first, or ask an owner to reset yours.")
 	}
-	// A local account signs in with its passkeys: its last one stays (LA2:
-	// unless it has a password with TOTP).
+	// A local account signs in with its passkeys: its last one stays,
+	// unless it signs in with a password and TOTP too.
 	if st.Passkeys <= 1 {
-		local, err := q(ctx).LocalMe(ctx)
+		c, err := q(ctx).LocalMyCredentials(ctx, s.now())
 		if err != nil {
 			return nil, internalError(err)
 		}
-		if local {
+		if c.Local && !localPasswordSignsIn(c) {
 			return nil, problem(http.StatusConflict, "last_passkey",
-				"You sign in to Hagane with your passkeys, so you can't remove your last one: add another first.")
+				"You sign in to Hagane with your passkeys, so you can't remove your last one: add another first, or a password with an authenticator app.")
 		}
 	}
 	n, err := q(ctx).DeletePasskey(ctx, req.PasskeyId)

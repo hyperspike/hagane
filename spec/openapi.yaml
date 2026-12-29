@@ -1421,6 +1421,16 @@ paths:
     $ref: paths/user-passkeys.yaml
   /user/passkeys/{passkey_id}:
     $ref: paths/user-passkey.yaml
+  /user/local-credentials:
+    $ref: paths/user-local-credentials.yaml
+  /user/local-credentials/totp-registrations:
+    $ref: paths/user-local-totp-registrations.yaml
+  /user/local-credentials/totp:
+    $ref: paths/user-local-totp.yaml
+  /user/local-credentials/password:
+    $ref: paths/user-local-password.yaml
+  /user/local-credentials/recovery-codes:
+    $ref: paths/user-local-recovery-codes.yaml
   /user/passkey-registrations:
     $ref: paths/user-passkey-registrations.yaml
   /user/passkey-checks/{check_id}:
@@ -3940,6 +3950,16 @@ components:
       $ref: components/local-accounts.yaml#/InviteLocalAccount
     LocalInvitation:
       $ref: components/local-accounts.yaml#/LocalInvitation
+    LocalCredentialsMode:
+      $ref: components/local-accounts.yaml#/LocalCredentialsMode
+    LocalCredentials:
+      $ref: components/local-accounts.yaml#/LocalCredentials
+    LocalTotpRegistration:
+      $ref: components/local-accounts.yaml#/LocalTotpRegistration
+    SetLocalPassword:
+      $ref: components/local-accounts.yaml#/SetLocalPassword
+    ConfirmLocalTotp:
+      $ref: components/local-accounts.yaml#/ConfirmLocalTotp
     SecurityNotice:
       $ref: components/security.yaml#/SecurityNotice
     SecurityAppeal:

@@ -32,6 +32,8 @@ import (
 //	POST /login/{idp}/invitation           {token} → {login, name, owner, reset, expires_at, options}
 //	POST /login/{idp}/invitation/enrol     {token, credential, name?} → 303 to /
 //
+// and, with a password and TOTP instead of a passkey, localpassword.go's.
+//
 // GET /login/{idp} and GET /login/{idp}/step-up send the browser to that
 // page. Each ceremony is begun as an IdP sign-in is (login_states, bound
 // to the browser by the state cookie), with WebAuthn's session data where
@@ -127,8 +129,16 @@ func (h *Handler) beginLocal(w http.ResponseWriter, r *http.Request, idp db.Iden
 		fail(w, err)
 		return false, false
 	}
+	return h.beginLocalState(w, r, idp, string(sdj), back, session)
+}
+
+// beginLocalState is beginLocal with what the ceremony keeps (verifier)
+// as it is: WebAuthn's session data, or a TOTP secret being set up.
+func (h *Handler) beginLocalState(w http.ResponseWriter, r *http.Request, idp db.IdentityProviderRow, verifier string,
+	back string, session *string) (stepUp bool, ok bool) {
+	var err error
 	state := random()
-	arg := db.LoginBeginParams{StateHash: hash(state), ProviderID: idp.ID, Verifier: string(sdj), ReturnTo: returnTo(back),
+	arg := db.LoginBeginParams{StateHash: hash(state), ProviderID: idp.ID, Verifier: verifier, ReturnTo: returnTo(back),
 		ExpiresAt: h.now().Add(stateTTL)}
 	if stepUp, err = h.beginStateFor(r.Context(), arg, session); err != nil {
 		fail(w, err)
@@ -143,19 +153,8 @@ func (h *Handler) beginLocal(w http.ResponseWriter, r *http.Request, idp db.Iden
 // session data; it has answered when not ok.
 func (h *Handler) takeLocal(w http.ResponseWriter, r *http.Request, ev *event, idp db.IdentityProviderRow, failed func(reason, msg string)) (db.LoginTakeRow, webauthn.SessionData, bool) {
 	var sd webauthn.SessionData
-	ck, err := r.Cookie(stateCookie)
-	http.SetCookie(w, &http.Cookie{Name: stateCookie, Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	if err != nil || ck.Value == "" {
-		failed("state_mismatch", "This sign-in was not started in this browser. Start again.")
-		return db.LoginTakeRow{}, sd, false
-	}
-	st, err := h.takeState(r.Context(), hash(ck.Value))
-	if store.NotFound(err) || (err == nil && st.ProviderID != idp.ID) {
-		failed("state_expired", "This sign-in expired. Start again.")
-		return st, sd, false
-	}
-	if err != nil {
-		fail(w, err)
+	st, ok := h.takeLocalState(w, r, idp, failed)
+	if !ok {
 		return st, sd, false
 	}
 	if err := json.Unmarshal([]byte(st.Verifier), &sd); err != nil || len(sd.Challenge) == 0 {
@@ -163,6 +162,27 @@ func (h *Handler) takeLocal(w http.ResponseWriter, r *http.Request, ev *event, i
 		return st, sd, false
 	}
 	return st, sd, true
+}
+
+// takeLocalState takes the ceremony this browser began at idp, whatever
+// it keeps; it has answered when not ok.
+func (h *Handler) takeLocalState(w http.ResponseWriter, r *http.Request, idp db.IdentityProviderRow, failed func(reason, msg string)) (db.LoginTakeRow, bool) {
+	ck, err := r.Cookie(stateCookie)
+	http.SetCookie(w, &http.Cookie{Name: stateCookie, Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	if err != nil || ck.Value == "" {
+		failed("state_mismatch", "This sign-in was not started in this browser. Start again.")
+		return db.LoginTakeRow{}, false
+	}
+	st, err := h.takeState(r.Context(), hash(ck.Value))
+	if store.NotFound(err) || (err == nil && st.ProviderID != idp.ID) {
+		failed("state_expired", "This sign-in expired. Start again.")
+		return st, false
+	}
+	if err != nil {
+		fail(w, err)
+		return st, false
+	}
+	return st, true
 }
 
 // --- signing in ---
@@ -254,37 +274,39 @@ func (h *Handler) localSignIn(w http.ResponseWriter, r *http.Request) {
 		failed("bad_passkey", "That passkey didn't sign you in: "+why+".")
 		return
 	}
-	h.localSignedIn(w, r, &ev, idp, st, acct, localAMR(synced))
+	h.localSignedIn(w, r, &ev, idp, st, acct, localAMR(synced), localACR, http.StatusSeeOther)
 }
 
-// localSignedIn signs acct in, once its credentials verified (a passkey;
-// LA2: a password with TOTP), or steps up the session st is for: the
-// account must still be one that may sign in, as the policy says.
+// localSignedIn signs acct in, once its credentials verified (a passkey,
+// or a password with TOTP: acr says which), or steps up the session st is
+// for: the account must still be one that may sign in, as the policy
+// says. With redirect 0 a sign-in sets the cookie and doesn't answer: the
+// caller does, when it's ok.
 func (h *Handler) localSignedIn(w http.ResponseWriter, r *http.Request, ev *event, idp db.IdentityProviderRow, st db.LoginTakeRow,
-	acct localAccount, amr []string) {
+	acct localAccount, amr []string, acr string, redirect int) bool {
 	switch acct.outcome {
 	case "ok":
 	case "disabled":
 		ev.failed(w, acct.outcome, acct.login, "Your Hagane account is disabled.")
-		return
+		return false
 	case "owners_only":
 		ev.failed(w, acct.outcome, acct.login, "Local accounts are for the enterprise's owners only. Sign in with your identity provider.")
-		return
+		return false
 	case "off":
 		ev.failed(w, acct.outcome, acct.login, "Local accounts are off. Sign in with your identity provider.")
-		return
+		return false
 	default:
 		ev.failed(w, "unknown_user", acct.login, "That passkey isn't a Hagane account's.")
-		return
+		return false
 	}
 	p := profile{subject: acct.principal.String(), login: acct.login, name: acct.name, email: acct.mail,
-		amr: amr, acr: localACR, authTime: h.now()}
-	ev.amr, ev.acr = amr, localACR
+		amr: amr, acr: acr, authTime: h.now()}
+	ev.amr, ev.acr = amr, acr
 	if st.StepUpCredential != uuid.Nil {
 		h.finishStepUp(w, r, ev, idp, st, p, http.StatusSeeOther)
-		return
+		return false
 	}
-	h.finish(w, r, ev, idp, st.ReturnTo, p, http.StatusSeeOther)
+	return h.finish(w, r, ev, idp, st.ReturnTo, p, redirect)
 }
 
 // localUser is an account as go-webauthn sees it, with its passkeys.
@@ -404,6 +426,8 @@ func invitationRefused(outcome string) string {
 		return "Its name was taken meanwhile. Ask an owner for a new invitation."
 	case "gone":
 		return "That account was deleted. Ask an owner for a new invitation."
+	case "passkey_only":
+		return "This account signs in with a passkey only: an owner's does, and so does every account where the enterprise takes passkeys only."
 	}
 	return "This isn't an invitation to this Hagane. Check the link."
 }
@@ -444,11 +468,18 @@ func (h *Handler) localInvitation(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	// Whether it may choose a password with TOTP instead (LA2): not an
+	// owner, where the enterprise takes them.
+	password, err := h.q.LocalInvitationPassword(r.Context(), db.LocalInvitationPasswordParams{TokenHash: localaccount.Hash(b.Token), ProviderID: idp.ID})
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	if _, ok := h.beginLocal(w, r, idp, sd, "/", nil); !ok {
 		return
 	}
 	writeJSON(w, map[string]any{"login": inv.Login, "name": inv.DisplayName, "owner": inv.IsOwner, "reset": inv.IsReset,
-		"expires_at": inv.ExpiresAt.UTC(), "options": creation})
+		"expires_at": inv.ExpiresAt.UTC(), "options": creation, "password": password})
 }
 
 type localEnrolRequest struct {
@@ -562,7 +593,7 @@ func (h *Handler) localEnrol(w http.ResponseWriter, r *http.Request) {
 	}
 	acct := localAccount{principal: res.PrincipalID, outcome: a.Outcome, login: a.Login, name: a.DisplayName, mail: a.Email}
 	h.localSignedIn(w, r, &ev, idp, db.LoginTakeRow{ProviderID: st.ProviderID, ReturnTo: "/", ExpiresAt: st.ExpiresAt},
-		acct, localAMR(c.Flags.BackupEligible))
+		acct, localAMR(c.Flags.BackupEligible), localACR, http.StatusSeeOther)
 }
 
 // aaguid is an authenticator's AAGUID as a uuid, or "" for none.

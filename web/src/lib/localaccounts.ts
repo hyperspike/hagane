@@ -22,3 +22,46 @@ export function passkeyFailure(e: unknown): string {
   if (e instanceof Error && e.message) return e.message;
   return "That didn't work. Try again.";
 }
+
+/** The quiet zone a QR code needs around it, in modules. */
+export const qrQuiet = 4;
+
+/**
+ * An SVG path drawing a QR code's dark modules, given as the server sends
+ * them (a row a string of 1 dark and 0 light), offset by the quiet zone:
+ * one unit a module, so the viewBox is the rows' length plus 2 × qrQuiet.
+ */
+export function qrPath(rows: readonly string[]): string {
+  const out: string[] = [];
+  rows.forEach((row, y) => {
+    // A run of dark modules is one rectangle.
+    let x = 0;
+    while (x < row.length) {
+      if (row[x] !== "1") {
+        x++;
+        continue;
+      }
+      let end = x;
+      while (end < row.length && row[end] === "1") end++;
+      out.push(`M${x + qrQuiet} ${y + qrQuiet}h${end - x}v1h-${end - x}z`);
+      x = end;
+    }
+  });
+  return out.join("");
+}
+
+/** Recovery codes as a text file to keep: whose, where, and the codes. */
+export function recoveryCodesText(login: string, host: string, codes: readonly string[]): string {
+  return [
+    `Hagane recovery codes for ${login} at ${host}`,
+    "Each works once, in place of a code from your authenticator app, with your password.",
+    "",
+    ...codes,
+    "",
+  ].join("\n");
+}
+
+/** A TOTP secret in groups of four, easier to type. */
+export function groupSecret(secret: string): string {
+  return secret.replace(/(.{4})(?=.)/g, "$1 ");
+}

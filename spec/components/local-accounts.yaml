@@ -3,17 +3,24 @@ LocalAccountsMode:
   enum: ['on', owners, 'off']
   x-enum-varnames: [LocalAccountsOn, LocalAccountsOwners, LocalAccountsOff]
   description: 'Who may have a local account: anyone the owners invite, enterprise owners only, or nobody.'
+LocalCredentialsMode:
+  type: string
+  enum: [passkey_or_password, passkey]
+  x-enum-varnames: [LocalCredentialsPasskeyOrPassword, LocalCredentialsPasskey]
+  description: 'How local accounts sign in: with a passkey, or a password with a TOTP code (owners always with a passkey); or with passkeys only, when existing passwords stop working at the next sign-in.'
 LocalAccountPolicy:
   type: object
-  required: [local_accounts, provider]
+  required: [local_accounts, local_credentials, provider]
   properties:
     local_accounts: {$ref: '#/LocalAccountsMode'}
+    local_credentials: {$ref: '#/LocalCredentialsMode'}
     provider: {type: string, description: 'The local provider''s slug, where local accounts sign in (/login/{slug}); "" before the first invitation makes it.'}
 UpdateLocalAccountPolicy:
   type: object
   minProperties: 1
   properties:
     local_accounts: {allOf: [{$ref: '#/LocalAccountsMode'}], x-go-type-skip-optional-pointer: false}
+    local_credentials: {allOf: [{$ref: '#/LocalCredentialsMode'}], x-go-type-skip-optional-pointer: false}
 InviteLocalAccount:
   type: object
   required: [login]
@@ -31,3 +38,43 @@ LocalInvitation:
     url: {type: string, description: 'The one-time link that enrols the account. It is shown only now: Hagane keeps only its hash.'}
     expires_at: {type: string, format: date-time}
     mailed: {type: boolean, description: 'Whether it is being mailed to the account''s address.'}
+LocalCredentials:
+  type: object
+  required: [local, owner, local_credentials, password, totp, totp_pending, recovery_codes, passkeys]
+  properties:
+    local: {type: boolean, description: 'You are a local account: Hagane checks your sign-in itself. The rest is about local accounts only.'}
+    owner: {type: boolean, description: 'You are an enterprise owner, who signs in with a passkey only and has no password.'}
+    local_credentials: {type: string, enum: ['', passkey_or_password, passkey], description: 'What your enterprise lets local accounts sign in with; "" for an account that isn''t local.'}
+    password: {type: boolean, description: 'You have a password, which signs you in with a TOTP code.'}
+    password_changed_at: {type: string, format: date-time}
+    totp: {type: boolean, description: 'You have an authenticator app (TOTP) set up.'}
+    totp_pending: {type: boolean, description: 'A new authenticator app is being set up, waiting for its first code.'}
+    recovery_codes: {type: integer, description: 'Recovery codes left unused.'}
+    passkeys: {type: integer, description: 'Your passkeys.'}
+    new_recovery_codes:
+      type: array
+      items: {type: string}
+      description: 'Recovery codes made just now, each usable once instead of a TOTP code. Shown only now: Hagane keeps only their hashes.'
+LocalTotpRegistration:
+  type: object
+  required: [secret, uri, qr, expires_at]
+  properties:
+    secret: {type: string, description: 'The new TOTP secret, base32, for typing into an authenticator app.'}
+    uri: {type: string, description: 'The otpauth:// URI an authenticator app scans.'}
+    qr:
+      type: array
+      items: {type: string}
+      description: 'The URI as a QR code: a row of modules a string, 1 dark and 0 light, without the quiet zone.'
+    expires_at: {type: string, format: date-time, description: 'Until when its first code confirms it.'}
+SetLocalPassword:
+  type: object
+  required: [password]
+  properties:
+    password: {type: string, minLength: 12, maxLength: 1024, description: '12 to 256 characters (after NFC normalisation); not your login, a breached password, or one of your last 5.'}
+    current_password: {type: string, maxLength: 1024, description: 'Your password now: needed to change it.'}
+    totp_code: {type: string, maxLength: 16, description: 'For a first password: a code from the authenticator app being set up (startLocalTotp), which the password then signs in with.'}
+ConfirmLocalTotp:
+  type: object
+  required: [totp_code]
+  properties:
+    totp_code: {type: string, maxLength: 16, description: 'A code from the authenticator app being set up: it replaces the one you had.'}

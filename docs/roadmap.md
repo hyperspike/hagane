@@ -138,7 +138,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Customers' own keys (AWS, GCP, Azure KMS) | M | Done (00530–00531, [design](design/customer-kms.md)): an enterprise's KEK in AWS KMS, Cloud KMS, Key Vault or OpenBao wraps per-org DEKs for sealed fields, blobs and audit shred keys; fails closed; removing it is two-person. Only AWS (LocalStack) and OpenBao were run; GCP and Azure only against fakes. Left: SSH lock, registry blobs, gitdb |
 | Second factor for admins: passkeys, the two-person rule | M | Done (00540): composed with step-up at the IdP ([design](design/passkey-admin-approval.md)) |
 | FIPS builds, residency cells, usage metering | L | Later, for government, SaaS and billing |
-| Local accounts with passkeys, for installs without an IdP | M | LA1 built ([design](design/local-accounts.md), 00628): the `local` provider, invitations (API and `hagane local-account`), passkey sign-in, enrolment and step-up, policy `on`/`off` (and `owners` as owners-only); LA2 (passwords with TOTP), LA3 (break-glass), LA4 (forge-operator) and LA5 (lifecycle) left |
+| Local accounts with passkeys, for installs without an IdP | M | LA1 built ([design](design/local-accounts.md), 00628): the `local` provider, invitations (API and `hagane local-account`), passkey sign-in, enrolment and step-up, policy `on`/`off` (and `owners` as owners-only); LA2 built (00629): passwords with TOTP, recovery codes, `local_credentials`, the Postgres failure counter; LA3 (break-glass), LA4 (forge-operator) and LA5 (lifecycle) left |
 | Read replicas in other regions | L | Later; gitdb replicates with a quorum |
 | LDAP | – | Never: the IdP does it |
 

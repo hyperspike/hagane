@@ -10201,7 +10201,7 @@
   {
     "name": "get_local_account_policy",
     "title": "Get the enterprise's local-account policy",
-    "description": "Get the enterprise's local-account policy. Who may have a local account: anyone the owners invite (`on`, the\ndefault without an identity provider), enterprise owners only\n(`owners`, the default with one), or nobody (`off`).",
+    "description": "Get the enterprise's local-account policy. Who may have a local account: anyone the owners invite (`on`, the\ndefault without an identity provider), enterprise owners only\n(`owners`, the default with one), or nobody (`off`). And what they\nsign in with (`local_credentials`): a passkey, or a password with a\nTOTP code (`passkey_or_password`, the default; owners always with a\npasskey), or passkeys only (`passkey`).",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

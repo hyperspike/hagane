@@ -18,12 +18,13 @@ AuthenticatedUser:
       $ref: '../openapi.yaml#/components/schemas/CurrentImpersonation'
 IdentityProvider:
   type: object
-  required: [slug, name, url, local]
+  required: [slug, name, url, local, password]
   properties:
     slug: {type: string}
     name: {type: string, description: What the sign-in button says; the slug when the operator set no name.}
     url: {type: string, description: 'Where sign-in starts: `/login/{slug}`.'}
     local: {type: boolean, description: 'Local accounts sign in with it on the sign-in page itself, with a passkey (POST /login/{slug}/passkey), rather than at an identity provider.'}
+    password: {type: boolean, description: 'A local provider that also takes a password with a TOTP code (POST /login/{slug}/password): its enterprise''s local_credentials is passkey_or_password.'}
 IdentityProviderList:
   type: object
   required: [items]
