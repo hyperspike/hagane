@@ -1,6 +1,6 @@
 # Evidence: artifacts on issues and pull requests (design, 2026-12-29)
 
-*Proposed 2026-12-29. Dan decided on 2026-12-29: a new artifact type, not a view over what Hagane already has ([forge gaps](../research/forge-gaps.md#open-questions)); it is called **Evidence**; only the base repo's writers meet a required artifact; versions are kept for an audit window of 13 months by default ([Decided](#decided-dan-2026-12-29)). Migrations claimed: 00710–00719. A1 is built (00710, 2026-12-29): the API on both paths, versions and restore, the hidden-files rule, pruning, webhooks, the org export and `hags`.*
+*Proposed 2026-12-29. Dan decided on 2026-12-29: a new artifact type, not a view over what Hagane already has ([forge gaps](../research/forge-gaps.md#open-questions)); it is called **Evidence**; only the base repo's writers meet a required artifact; versions are kept for an audit window of 13 months by default ([Decided](#decided-dan-2026-12-29)). Migrations claimed: 00710–00719. A1 is built (00710, 2026-12-29): the API on both paths, versions and restore, the hidden-files rule, pruning, webhooks, the org export and `hags`. A2 is built (00711, 2026-12-29): the SPA's section, tab and side panel, and images through attachments.*
 
 People, CI jobs and agents produce things about a piece of work that are neither a comment nor a file in the repo: a plan, test evidence, a visual diff, a security review, a link to the thread where it was decided. Today they go into comments, where they scroll away, get edited without trace, and can't be found by the next agent. GitHub made these a resource of their own: [issue artifacts](https://blog.github.com/changelog/2026-12-10-issue-artifacts-ga/) (GA 2026-12-10) and [pull request artifacts](https://blog.github.com/changelog/2026-12-15-pull-request-artifacts-public-preview/) (preview 2026-12-15).
 
@@ -118,6 +118,19 @@ What A1 settled that the design left open:
 - **Events** are `issue.evidence.created|versioned|deleted` (`pull.evidence.*` on a pull request), GitHub's `issue_artifact` and `pull_request_artifact` to github-format hooks; Gitea has no equivalent. The timeline gains `evidence_created` and `evidence_deleted`.
 - **Import**: provenance (`run`, `job`, `agent_task`, `by_agent`) and signatures come in as they were exported; accounts not matched become `ghost`.
 - **Not in A1**: mentions in evidence don't notify; the signature operation and its column's use are A3's.
+
+### As built: A2 (00711)
+
+What A2 settled that the design left open:
+
+- **Where it shows.** An issue's Evidence section is under its description, above its sub-issues, and shows only when there is some or the viewer may add some. A pull request's Evidence tab (`/{owner}/{repo}/pulls/{n}/evidence`) counts every live piece, outdated ones included, and the line under its description names the first five and how many are outdated.
+- **The panel opens from the URL.** `#evidence-N`, which is each piece's `html_url`, opens it on any of the page's tabs, so a link in a comment or a timeline entry opens it; closing it drops the hash. It shows one version at a time, the latest unless one is picked from the list.
+- **Who may write** is read from the API: anyone who may comment adds evidence (`viewer_can.comment`, as the API's own rule), and `viewer_can.publish` and `.delete` on a piece decide its buttons. A new version from the SPA is a `PUT` by name with `If-Match` on the version shown, so it never writes over one published meanwhile; a 412 shows the newer one. Restore is the API's restore; the description is a `PATCH` and makes no version. On a pull request every call takes the pulls path.
+- **The diff** is computed in the browser between any two Markdown versions (`lib/evidence.ts`, Myers over lines, three lines of context). Past 1,000 changed lines it says the versions are too different instead. HTML versions aren't diffed.
+- **HTML** is an `<iframe sandbox="">` loading the version's `/content` URL, on white, 60% of the window high (more when full screen), with a download link; it never sizes itself, since it has no script to say how tall it is. Tried in headless Chromium: its script didn't run, its form and top navigation were refused, an `https` image was refused by `img-src data:`, and the frame's origin was `null` with no access to cookies.
+- **Images through attachments** needed only one change. 00710 already linked a Markdown version's attachments through the version, so an image follows the issue's row security and goes when the evidence is deleted. 00711 also hides the link from an agent the version is hidden from (`hagane_agent_evidence_hidden`), as the body is. An agent can't link an image it can't read, as anywhere else.
+- **The signature's state** is shown on each version (Unsigned, Signed, Signing failed), with the body's SHA-256. Verifying it is A3's, offline, with `hags evidence verify`.
+- **Not in A2**: more than 100 versions in the panel (the API pages them; the panel says so and shows the newest 100); a preview of a new version before publishing it; comments on evidence.
 
 ## Not doing
 
