@@ -32,9 +32,9 @@ import (
 // Usage is hags' commands.
 const Usage = `usage: hags <command> [flags]
 
-  issue list|view|create|close|reopen|comment
-  pr list|view|create|merge|checkout
-  issue evidence|pr evidence list|view|publish|download|delete|verify NUMBER [NAME]
+  issue list|view|create|close|reopen|comment|evidence
+  pr list|view|create|merge|checkout|evidence
+    evidence list|view|publish|download|delete|verify NUMBER [NAME]
   run list|view
   workflow lint [--ref REF] [FILE]...
   release list|view|create
