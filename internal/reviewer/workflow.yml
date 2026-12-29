@@ -49,9 +49,9 @@ jobs:
           REVIEWER_MAX_BYTES: "400000"
           # A gateway that checks the job's ID token (agentgateway's jwtAuth):
           # REVIEWER_GATEWAY_AUDIENCE: agentgateway
-          # A secret the Actions policy file grants (option 2), as the provider's own variable:
+          # A granted secret, for option 3 (the provider's own variable):
           # ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          # Federation (option 1). Anthropic API:
+          # Federation, for option 2. Anthropic API:
           # REVIEWER_OIDC_AUDIENCE: https://api.anthropic.com
           # ANTHROPIC_FEDERATION_RULE_ID: fdrl_...
           # ANTHROPIC_ORGANIZATION_ID: ...
