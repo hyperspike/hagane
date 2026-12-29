@@ -2556,6 +2556,8 @@ components:
       $ref: components/actions.yaml#/ActionsPolicy
     SetActionsPolicy:
       $ref: components/actions.yaml#/SetActionsPolicy
+    AgentInputGrant:
+      $ref: components/actions.yaml#/AgentInputGrant
     WorkflowArtifact:
       $ref: components/actions.yaml#/WorkflowArtifact
     WorkflowArtifactPage:

@@ -17,7 +17,7 @@ Status: the four questions below were answered on 2026-12-24 (see [Decided](#dec
 - **Agent runners and the trusted-workflow policy** (S4 A5, A8):
   - A bot's or agent's run reads workflows only from the default branch, so an agent can't run its own edit of a workflow.
   - It runs only on `agent`-class runners, which can't be instance-wide.
-  - It gets no secrets unless a ruleset grants them. Its job token writes only what the org's policy repo allows (`agent_token_permissions`).
+  - It gets no secrets or variables unless the org's Actions policy file grants them by name (`agent_secrets`, `agent_variables`, 00600; [agent secrets](agent-secrets.md)). Its job token writes only what the same file allows (`agent_token_permissions`).
   - `agent_approval` can hold its runs for a person's approval.
 - **Agents can't approve.** Bots and agents can't approve pull requests or bypass rules. The `agents` rule can stop them changing chosen refs.
 - **Issues and pull requests are ready to carry it:** assignees, labels, mentions, a timeline of events, and the inbox for whoever takes part in an issue.

@@ -14,8 +14,12 @@
 #   2. OIDC federation: set REVIEWER_OIDC_AUDIENCE and the provider's
 #      federation settings below; the org's Actions policy must set
 #      agent_oidc for this repo. No key is stored anywhere.
-#   3. A key in the runner's own environment (a self-hosted agent runner's
-#      env). Actions secrets never reach agent runs.
+#   3. An Actions secret the org's Actions policy file grants this workflow
+#      (agent_secrets; docs/design/agent-secrets.md), such as
+#      ANTHROPIC_API_KEY for the reviewer agent: uncomment its line below.
+#      Agent runs get no secret the file doesn't grant.
+#   4. A key in the runner's own environment (a self-hosted agent runner's
+#      env).
 name: Hagane reviewer
 on:
   agent_task:
@@ -41,6 +45,8 @@ jobs:
           REVIEWER_EFFORT: high
           REVIEWER_MAX_FILES: "100"
           REVIEWER_MAX_BYTES: "400000"
+          # A granted secret, for option 3 (the provider's own variable):
+          # ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           # Federation, for option 2. Anthropic API:
           # REVIEWER_OIDC_AUDIENCE: https://api.anthropic.com
           # ANTHROPIC_FEDERATION_RULE_ID: fdrl_...

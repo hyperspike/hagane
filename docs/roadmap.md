@@ -146,10 +146,11 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 |---|---|---|
 | Agent tasks | L | Done (#7) |
 | Concurrency and budget limits per agent and org | M | Done (00162) |
-| A built-in reviewer agent | M | Built (00470, 00543, [reviewer agent](design/reviewer-agent.md)): a repo's review agent gets a task for each pull request when it's ready, and after new commits if the repo asks; `hagane-reviewer` runs it from a shipped `on: agent_task` workflow, on Claude (API, Bedrock, Vertex, Foundry) or OpenAI (and Azure OpenAI), through the runner's model gateway when it has one, and posts a comment review. Its image builds and carries its notices. Tested only against fakes. Actions secrets still never reach agent runs |
+| A built-in reviewer agent | M | Built (00470, 00543, [reviewer agent](design/reviewer-agent.md)): a repo's review agent gets a task for each pull request when it's ready, and after new commits if the repo asks; `hagane-reviewer` runs it from a shipped `on: agent_task` workflow, on Claude (API, Bedrock, Vertex, Foundry) or OpenAI (and Azure OpenAI), through the runner's model gateway when it has one, and posts a comment review. Its image builds and carries its notices. Tested only against fakes. Its model key can now be a granted Actions secret (00600) |
 | Outside agents with their own identity (workload authorization grants) | L | All four slices built (00187, 00188, 00191, 00192), with the SPA. Left: trying it against a real Managed Agents organization, which needs Anthropic's beta access ([WAG](design/wag.md#trying-it-with-claude-managed-agents)) |
 | Hiding chosen files from agents, in the API and MCP | M | Built (00460, gaps closed in 00541 and 00542): [agent-hidden-files](design/agent-hidden-files.md) |
 | Allowlists of models and providers | S | Built (00450): an org's list of `provider/model` entries, narrowed per agent; a usage report naming another model ends the task; jobs get the list in `HAGANE_ALLOWED_MODELS` and their OIDC token, for agentgateway to enforce ([agent models](design/agent-models.md)). The agentgateway recipe is untried |
+| Chosen Actions secrets and variables for agent runs | S | Built (00600, [agent secrets](design/agent-secrets.md)): none by default; the org's Actions policy file grants them by name (`agent_secrets`, `agent_variables`), narrowed to agents, workflows and environments; enforced in `hagane_task_inputs`; each job's names recorded. Tested with the Actions rig and a fake runner only |
 
 ## Built, but not tried for real
 
@@ -219,6 +220,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Chat attachments in channels and direct conversations: their own quotas, kept by holds | 00201 |
 | Deployments from outside tools, with statuses, GitHub's shape; environments' wait timers and protection rules (bots, by webhook) | 00284 |
 | Workflows on `create`, `delete`, `label`, `fork`, `check_run` and `check_suite`; rerequesting a check run; `check_run.*` and `check_suite.completed` events | 00288 |
+| Chosen Actions secrets and variables for agent runs, granted by the org's Actions policy file | 00600 |
 
 Earlier closures are in the git history of this file.
 

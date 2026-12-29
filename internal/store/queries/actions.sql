@@ -124,7 +124,7 @@ FROM workflow_runs WHERE repo_id = sqlc.arg(repo)::uuid AND number = sqlc.arg(nu
 SELECT j.id, j.job_key, j.name, j.status, j.runs_on, j.needs, j.attempts, j.parent_id, j.uses, j.error, j.step_names,
   coalesce(t.runner_id, 0)::bigint AS runner_id, t.started_at, t.stopped_at, coalesce(t.steps, '[]')::jsonb AS steps,
   coalesce(d.id, 0)::bigint AS deployment_id, coalesce(d.environment, '')::text AS environment,
-  coalesce(d.state, '')::text AS deployment_state
+  coalesce(d.state, '')::text AS deployment_state, coalesce(t.secrets, '{}')::text[] AS secrets
 FROM workflow_jobs j
 LEFT JOIN job_tasks t ON t.job_id = j.id AND t.attempt = (SELECT max(x.attempt) FROM job_tasks x WHERE x.job_id = j.id)
 LEFT JOIN deployments d ON d.id = j.deployment_id
@@ -317,6 +317,9 @@ SELECT workflow, disabled_at FROM workflow_settings WHERE repo_id = sqlc.arg(rep
 
 -- name: ActionsRunPolicy :exec
 SELECT hagane_actions_run_policy(sqlc.arg(run)::bigint, sqlc.arg(approval)::boolean, sqlc.arg(grants)::text[], sqlc.arg(oidc)::boolean);
+
+-- name: ActionsRunAgentInputs :exec
+SELECT hagane_actions_run_agent_inputs(sqlc.arg(run)::bigint, sqlc.arg(inputs)::jsonb);
 
 -- name: ActionsContributed :one
 SELECT hagane_actions_contributed(sqlc.arg(repo)::uuid, sqlc.arg(actor)::uuid)::boolean;

@@ -136,9 +136,21 @@ Without a gateway, in order of preference:
    - for Vertex, `GOOGLE_APPLICATION_CREDENTIALS` names an `external_account` file whose `credential_source.file` is `REVIEWER_OIDC_TOKEN_FILE`.
 
    An agent run gets an ID token only where the org's Actions policy file sets `agent_oidc` for the repo, and only for a job with `id-token: write`. Its subject has `agent:` in it, so trust policies written for CI don't accept it. The workflow has `id-token: write` commented out.
-2. **A key in the runner's own environment**, such as a self-hosted agent runner's `envs`. The SDKs read their usual variables.
+2. **An Actions secret the org's Actions policy file grants** (00600, [agent secrets](agent-secrets.md)). Agent runs get no secret unless the file names it. For the reviewer, an entry like this grants the org's or the repo's `ANTHROPIC_API_KEY` to the reviewer agent's runs of the shipped workflow, and to nothing else:
 
-**Actions secrets don't reach agent runs.** The decision says "the org's own provider credentials from Actions secrets", but `hagane_task_inputs` gives secrets and variables only to `trusted` and `default` runs (00058, 00125). 00066 says so: "Agents still never get secrets". The agent-tasks design's "unless a ruleset grants them" was never built. This branch leaves that policy alone. Letting chosen secrets reach agent runs would loosen the trusted-workflow policy, which is Dan's to decide.
+   ```yaml
+   policies:
+     - repositories: [widgets]
+       agent_secrets:
+         - name: ANTHROPIC_API_KEY
+           agents: [reviewer]
+           workflows: [.github/workflows/hagane-reviewer.yml]
+   ```
+
+   The workflow then passes it as the provider's own variable. Its line is there, commented out: `ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}`. The reviewer doesn't read the secret itself: the SDK reads `ANTHROPIC_API_KEY` (or `OPENAI_API_KEY`, `AWS_BEARER_TOKEN_BEDROCK` and the rest) from its environment. The key is masked in the job's log, and its name is recorded on the job and in the audit log.
+3. **A key in the runner's own environment**, such as a self-hosted agent runner's `envs`. The SDKs read their usual variables.
+
+*Before 00600*, Actions secrets didn't reach agent runs: `hagane_task_inputs` gave secrets and variables only to `trusted` and `default` runs. Dan decided on 2026-12-28 that agents may have secrets, configured by CI rules. The policy file's grant is how.
 
 ### Allowlist
 

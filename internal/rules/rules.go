@@ -500,14 +500,17 @@ type PolicyParams struct {
 	// (the default: from anyone without write or a trust grant) or
 	// first_time (only from those with no merged pull request here).
 	ForkApproval string `json:"fork_approval,omitempty"`
+	// AgentInputs are the secrets and variables agent runs get (only the
+	// policy file grants them; agentinputs.go).
+	AgentInputs []AgentInput `json:"-"`
 }
 
 // Approval levels, least to most.
 var approvalLevel = map[string]int{"": 0, "never": 0, "paths": 1, "tier": 2, "always": 3}
 
 // Merge combines two policies, most restrictive: the stricter approval
-// (paths combined), OIDC and write permissions only if both grant them,
-// first_time only if both say so.
+// (paths combined), OIDC, write permissions, secrets and variables only if
+// both grant them, first_time only if both say so.
 func (p PolicyParams) Merge(o PolicyParams) PolicyParams {
 	out := PolicyParams{AgentOIDC: p.AgentOIDC && o.AgentOIDC, AgentPermissions: map[string]string{}}
 	out.AgentApproval = p.AgentApproval
@@ -527,6 +530,7 @@ func (p PolicyParams) Merge(o PolicyParams) PolicyParams {
 	if p.ForkApproval == "first_time" && o.ForkApproval == "first_time" {
 		out.ForkApproval = "first_time"
 	}
+	out.AgentInputs = mergeAgentInputs(p.AgentInputs, o.AgentInputs)
 	return out
 }
 

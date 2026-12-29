@@ -33476,6 +33476,11 @@ components:
         finished_at:
           type: string
           format: date-time
+        secrets:
+          type: array
+          description: The names of the Actions secrets its latest task was given (never their values). An agent run's job gets only those the org's Actions policy file grants (agent_secrets).
+          items:
+            type: string
         steps:
           type: array
           description: Its latest task's steps, as its runner reported them.
@@ -33659,7 +33664,8 @@ components:
       description: |
         The org's Actions policy repo, and whether its policy file counts.
         What loosens Actions' defaults for the org's repos (agent write tokens,
-        agent OIDC, first_time fork approval) is set only in
+        agent OIDC, agents' secrets and variables, first_time fork approval) is
+        set only in
         .hagane/actions-policy.yml on the policy repo's default branch, so it
         changes only through a reviewed pull request. It counts while that
         branch is guarded out of the org's reach: an active enterprise ruleset
@@ -33679,9 +33685,19 @@ components:
                 agent_approval: paths
                 agent_approval_paths: ["infra/**"]
                 fork_approval: first_time
+                agent_secrets:            # agent runs get none unless named here
+                  - name: ANTHROPIC_API_KEY
+                    agents: [reviewer]    # agents' logins; default any
+                    workflows: [.github/workflows/hagane-reviewer.yml]  # path patterns; default any
+                    environments: [review]  # only jobs deploying there, once approved; default any job
+                agent_variables:
+                  - name: REVIEWER_MODEL
 
-        Where entries overlap, they combine most restrictively. A mistake
-        anywhere in the file voids all of it.
+        A secret or variable granted by name has the value the job would get
+        as a trusted run: its environment's, else the repo's, else the org's.
+        Where entries overlap, they combine most restrictively: a secret is
+        granted only if both grant it, where both allow it. A mistake anywhere
+        in the file voids all of it.
       required:
         - path
         - active
@@ -33701,6 +33717,11 @@ components:
         policies:
           type: integer
           description: How many entries it has, when it counts.
+        agent_inputs:
+          type: array
+          description: The secrets and variables its entries grant agent runs, entry by entry, when it counts.
+          items:
+            $ref: '#/components/schemas/AgentInputGrant'
     SetActionsPolicy:
       type: object
       required:
@@ -33710,6 +33731,53 @@ components:
           type: string
           maxLength: 100
           description: A repo of the org, by name; empty for none.
+    AgentInputGrant:
+      type: object
+      description: One secret or variable an entry of the Actions policy file grants agent runs.
+      required:
+        - kind
+        - name
+        - repositories
+        - refs
+        - agents
+        - workflows
+        - environments
+      properties:
+        kind:
+          type: string
+          enum:
+            - secret
+            - variable
+          x-enum-varnames:
+            - AgentInputSecret
+            - AgentInputVariable
+        name:
+          type: string
+        repositories:
+          type: array
+          items:
+            type: string
+          description: The entry's repo name patterns.
+        refs:
+          type: array
+          items:
+            type: string
+          description: The entry's branch patterns.
+        agents:
+          type: array
+          items:
+            type: string
+          description: Agents' logins; empty for any agent.
+        workflows:
+          type: array
+          items:
+            type: string
+          description: Workflow path patterns; empty for any workflow.
+        environments:
+          type: array
+          items:
+            type: string
+          description: Environments whose approved deployments' jobs get it; empty for every job.
     WorkflowArtifact:
       type: object
       description: 'A file a job uploaded with actions/upload-artifact@v4: a zip unless the job uploaded one file unarchived (content_type then says what it is). The run''s jobs see the latest attempt''s of each name.'

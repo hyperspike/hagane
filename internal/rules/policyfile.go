@@ -11,9 +11,9 @@ import (
 
 // The org's Actions policy file (S4 A8): .hagane/actions-policy.yml on its
 // policy repo's default branch. It is where Actions' defaults loosen
-// (agent write tokens, agent OIDC, first_time fork approval), so loosening
-// goes through a reviewed pull request; workflow_policy rulesets only
-// tighten.
+// (agent write tokens, agent OIDC, agents' secrets and variables, first_time
+// fork approval), so loosening goes through a reviewed pull request;
+// workflow_policy rulesets only tighten.
 
 // PolicyFile is the policy file's path in the policy repo.
 const PolicyFile = ".hagane/actions-policy.yml"
@@ -29,6 +29,8 @@ type policyEntry struct {
 	AgentOIDC             bool              `yaml:"agent_oidc"`
 	AgentTokenPermissions map[string]string `yaml:"agent_token_permissions"`
 	ForkApproval          string            `yaml:"fork_approval"`
+	AgentSecrets          []agentInputEntry `yaml:"agent_secrets"`
+	AgentVariables        []agentInputEntry `yaml:"agent_variables"`
 }
 
 // ParsePolicyFile reads a policy file as org-level rulesets, one per
@@ -97,6 +99,14 @@ func ParsePolicyFile(content []byte, keys []string) ([]Ruleset, error) {
 			}
 			p.AgentPermissions[k] = v
 		}
+		for kind, es := range map[string][]agentInputEntry{"secret": e.AgentSecrets, "variable": e.AgentVariables} {
+			gs, err := parseAgentInputs(kind, es, bad)
+			if err != nil {
+				return nil, err
+			}
+			p.AgentInputs = append(p.AgentInputs, gs...)
+		}
+		slices.SortFunc(p.AgentInputs, func(a, b AgentInput) int { return strings.Compare(a.Kind+" "+a.Name, b.Kind+" "+b.Name) })
 		out = append(out, Ruleset{ID: fmt.Sprintf("policy-%d", i), Name: fmt.Sprintf("%s policies[%d]", PolicyFile, i), Level: "org",
 			Target: "branch", Enforcement: "active", RefInclude: refs, RepoInclude: repos, Rules: []string{WorkflowPolicy}, Policy: &p})
 	}

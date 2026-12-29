@@ -17763,6 +17763,8 @@ export interface components {
             started_at?: string;
             /** Format: date-time */
             finished_at?: string;
+            /** @description The names of the Actions secrets its latest task was given (never their values). An agent run's job gets only those the org's Actions policy file grants (agent_secrets). */
+            secrets?: string[];
             /** @description Its latest task's steps, as its runner reported them. */
             steps?: components["schemas"]["WorkflowStep"][];
         };
@@ -17846,7 +17848,8 @@ export interface components {
         /**
          * @description The org's Actions policy repo, and whether its policy file counts.
          *     What loosens Actions' defaults for the org's repos (agent write tokens,
-         *     agent OIDC, first_time fork approval) is set only in
+         *     agent OIDC, agents' secrets and variables, first_time fork approval) is
+         *     set only in
          *     .hagane/actions-policy.yml on the policy repo's default branch, so it
          *     changes only through a reviewed pull request. It counts while that
          *     branch is guarded out of the org's reach: an active enterprise ruleset
@@ -17866,9 +17869,19 @@ export interface components {
          *             agent_approval: paths
          *             agent_approval_paths: ["infra/**"]
          *             fork_approval: first_time
+         *             agent_secrets:            # agent runs get none unless named here
+         *               - name: ANTHROPIC_API_KEY
+         *                 agents: [reviewer]    # agents' logins; default any
+         *                 workflows: [.github/workflows/hagane-reviewer.yml]  # path patterns; default any
+         *                 environments: [review]  # only jobs deploying there, once approved; default any job
+         *             agent_variables:
+         *               - name: REVIEWER_MODEL
          *
-         *     Where entries overlap, they combine most restrictively. A mistake
-         *     anywhere in the file voids all of it.
+         *     A secret or variable granted by name has the value the job would get
+         *     as a trusted run: its environment's, else the repo's, else the org's.
+         *     Where entries overlap, they combine most restrictively: a secret is
+         *     granted only if both grant it, where both allow it. A mistake anywhere
+         *     in the file voids all of it.
          */
         ActionsPolicy: {
             /** @description The policy repo's name, in the org; empty for none. */
@@ -17881,10 +17894,28 @@ export interface components {
             problem?: string;
             /** @description How many entries it has, when it counts. */
             policies?: number;
+            /** @description The secrets and variables its entries grant agent runs, entry by entry, when it counts. */
+            agent_inputs?: components["schemas"]["AgentInputGrant"][];
         };
         SetActionsPolicy: {
             /** @description A repo of the org, by name; empty for none. */
             repository: string;
+        };
+        /** @description One secret or variable an entry of the Actions policy file grants agent runs. */
+        AgentInputGrant: {
+            /** @enum {string} */
+            kind: "secret" | "variable";
+            name: string;
+            /** @description The entry's repo name patterns. */
+            repositories: string[];
+            /** @description The entry's branch patterns. */
+            refs: string[];
+            /** @description Agents' logins; empty for any agent. */
+            agents: string[];
+            /** @description Workflow path patterns; empty for any workflow. */
+            workflows: string[];
+            /** @description Environments whose approved deployments' jobs get it; empty for every job. */
+            environments: string[];
         };
         /** @description A file a job uploaded with actions/upload-artifact@v4: a zip unless the job uploaded one file unarchived (content_type then says what it is). The run's jobs see the latest attempt's of each name. */
         WorkflowArtifact: {

@@ -42,6 +42,16 @@ func (s *Server) orgPolicy(ctx context.Context, oid uuid.UUID) (api.ActionsPolic
 		return out, gitError(err)
 	}
 	out.Active, out.Problem, out.Policies = st.problem == "", st.problem, len(st.sets)
+	for _, rs := range st.sets {
+		for _, g := range rs.Policy.AgentInputs {
+			o := api.AgentInputGrant{Kind: api.AgentInputGrantKind(g.Kind), Name: g.Name, Repositories: rs.RepoInclude,
+				Refs: rs.RefInclude, Agents: nonNil(g.Agents), Workflows: []string{}, Environments: nonNil(g.Environments)}
+			for _, ws := range g.Workflows {
+				o.Workflows = append(o.Workflows, ws...)
+			}
+			out.AgentInputs = append(out.AgentInputs, o)
+		}
+	}
 	return out, nil
 }
 
