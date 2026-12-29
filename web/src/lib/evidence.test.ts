@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { commitState, contentURL, evidenceFromHash, evidenceHash, lineDiff, MAX_EDITS, planProgress, provenanceParts } from "./evidence.ts";
+import { commitState, contentURL, evidenceFromHash, evidenceHash, lineDiff, MAX_EDITS, planProgress, provenanceParts, SIGNATURE_WORDS, signatureShown } from "./evidence.ts";
 
 test("the hash that opens evidence, both ways", () => {
   assert.equal(evidenceHash(3), "#evidence-3");
@@ -28,6 +28,15 @@ test("provenanceParts: only what is known", () => {
 test("contentURL: the pull request's own path", () => {
   assert.equal(contentURL({ owner: "acme", repo: "a b" }, 7, false, 2, 3), "/api/ui/repos/acme/a%20b/issues/7/artifacts/2/versions/3/content");
   assert.equal(contentURL({ owner: "acme", repo: "w" }, 7, true, 2, 3), "/api/ui/repos/acme/w/pulls/7/artifacts/2/versions/3/content");
+});
+
+test("signatureShown: signed only when verified", () => {
+  assert.equal(signatureShown({ state: "signed", verified: true }), "signed");
+  assert.equal(signatureShown({ state: "signed", verified: false }), "unverified");
+  assert.equal(SIGNATURE_WORDS[signatureShown({ state: "signed", verified: false })], "Signature not verified");
+  assert.equal(signatureShown({ state: "pending", verified: false }), "pending");
+  assert.equal(signatureShown({ state: "failed", verified: false }), "failed");
+  assert.equal(signatureShown({ state: "unsigned", verified: false }), "unsigned");
 });
 
 test("commitState", () => {

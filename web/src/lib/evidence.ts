@@ -52,11 +52,26 @@ export function planProgress(body: string): { done: number; total: number } {
   return { done, total };
 }
 
-/** Words for a version's signature (A3 signs them). */
-export const SIGNATURE_WORDS: Record<IssueArtifactVersion["signature"]["state"], string> = {
+/**
+ * A version's signature as the page shows it (A3 signs them): "signed"
+ * only when Hagane verified it against a key it publishes now, so a
+ * signature that doesn't check (a revoked key, one imported from another
+ * Hagane) reads "Signature not verified". Pending and failed are both
+ * waiting: the worker tries a failed one again.
+ */
+export type SignatureShown = "unsigned" | "pending" | "signed" | "unverified" | "failed";
+
+export function signatureShown(s: Pick<IssueArtifactVersion["signature"], "state" | "verified">): SignatureShown {
+  if (s.state === "signed") return s.verified ? "signed" : "unverified";
+  return s.state;
+}
+
+export const SIGNATURE_WORDS: Record<SignatureShown, string> = {
   unsigned: "Unsigned",
+  pending: "Waiting for signature",
   signed: "Signed",
-  failed: "Signing failed",
+  unverified: "Signature not verified",
+  failed: "Signing failed, trying again",
 };
 
 /** Where a version came from, in Hagane's records: the run and job, the agent task. */

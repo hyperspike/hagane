@@ -8,7 +8,7 @@
 // shown only in a frame sandboxed with no allow- tokens at all, from the
 // version's own URL, never in this page (decision 10). Escape closes it.
 import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
-import type { IssueArtifact } from "@/api/types";
+import type { IssueArtifact, IssueArtifactVersion } from "@/api/types";
 import Byline from "@/components/Byline.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
@@ -16,7 +16,7 @@ import Loading from "@/components/Loading.vue";
 import MarkdownInput from "@/components/MarkdownInput.vue";
 import RelTime from "@/components/RelTime.vue";
 import SafeHtml from "@/components/SafeHtml.vue";
-import { commitState, contentURL, isMarkdownType, planProgress, provenanceParts, SIGNATURE_WORDS, TYPE_ICONS, typeLabel } from "@/lib/evidence";
+import { commitState, contentURL, isMarkdownType, planProgress, provenanceParts, SIGNATURE_WORDS, signatureShown, TYPE_ICONS, typeLabel } from "@/lib/evidence";
 import { deleteEvidence, describeEvidence, getEvidence, getVersion, publishVersion, restoreVersion, type At } from "@/lib/evidenceCalls";
 import { bytes, plural, shortSha } from "@/lib/format";
 import { agentTaskLink, commitLink, runLink } from "@/lib/links";
@@ -116,7 +116,8 @@ async function remove() {
     busy.value = false;
   }
 }
-const sig = (s: keyof typeof SIGNATURE_WORDS) => SIGNATURE_WORDS[s];
+const sig = (s: IssueArtifactVersion["signature"]) => SIGNATURE_WORDS[signatureShown(s)];
+const sigClass = (s: IssueArtifactVersion["signature"]) => `sig-${signatureShown(s)}`;
 </script>
 
 <template>
@@ -194,7 +195,7 @@ const sig = (s: keyof typeof SIGNATURE_WORDS) => SIGNATURE_WORDS[s];
               <span v-if="v.outdated" class="tag tag-outline" title="This commit is no longer the head of the pull request">Outdated</span>
               <span v-else-if="pull" class="tag tag-outline" title="The pull request's head">Head</span>
             </template>
-            <span class="tag tag-outline" :class="`sig-${v.signature.state}`"><Icon :name="v.signature.state === 'signed' ? 'shield-lock' : 'shield'" :size="12" />{{ sig(v.signature.state) }}</span>
+            <span class="tag tag-outline" :class="sigClass(v.signature)" :title="v.signature.error || undefined"><Icon :name="signatureShown(v.signature) === 'signed' ? 'shield-lock' : 'shield'" :size="12" />{{ sig(v.signature) }}</span>
             <span v-if="plan?.total" class="secondary">{{ plan.done }} of {{ plan.total }} done</span>
           </template>
         </header>
@@ -249,7 +250,7 @@ const sig = (s: keyof typeof SIGNATURE_WORDS) => SIGNATURE_WORDS[s];
             <span class="row small">
               <span v-if="x.commit_oid" class="mono muted">{{ shortSha(x.commit_oid) }}</span>
               <span v-if="x.outdated" class="tag tag-outline">Outdated</span>
-              <span class="muted" :class="`sig-${x.signature.state}`">{{ sig(x.signature.state) }}</span>
+              <span class="muted" :class="sigClass(x.signature)">{{ sig(x.signature) }}</span>
               <span class="spacer" />
               <button v-if="markdown && x.version !== shown && !x.hidden_from_agents" type="button" class="btn btn-small" :aria-pressed="against === x.version" @click="against = against === x.version ? 0 : x.version">
                 <Icon name="diff" />Compare
@@ -394,7 +395,8 @@ const sig = (s: keyof typeof SIGNATURE_WORDS) => SIGNATURE_WORDS[s];
   color: var(--color-success-text);
 }
 
-.sig-failed {
+.sig-failed,
+.sig-unverified {
   color: var(--color-danger-text);
 }
 
