@@ -84,7 +84,7 @@ func (s *Server) CreateOrganization(ctx context.Context, req api.CreateOrganizat
 		return nil, problem(http.StatusUnauthorized, "unauthenticated", "Sign in.")
 	}
 	// A user, or an enterprise's own bot (forge-operator's): an org's bots
-	// belong to it, and the database refuses them (00730).
+	// belong to it, and the database refuses them (00626).
 	if p.Kind != "user" && p.Kind != "bot" {
 		return nil, problem(http.StatusForbidden, "forbidden", "Only users and the enterprise's bots own orgs.")
 	}
