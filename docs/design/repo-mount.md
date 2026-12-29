@@ -1,6 +1,6 @@
 # Mounting a repository: hagsd, FUSE and an overlay
 
-Status: design, for Dan's decisions (2026-12-29). Nothing is built.
+Status: design. Dan answered its questions on 2026-12-29 (below). Nothing is built.
 
 `hags mount acme/widgets@main ~/w/widgets` would show the repository's files at once, without cloning. hagsd fetches a file the first time something opens it. Writes go into an overlay on this machine until `hags mount commit` makes them a commit on Hagane.
 
@@ -30,7 +30,7 @@ Status: design, for Dan's decisions (2026-12-29). Nothing is built.
 
 Microsoft moved from a file system (VFS for Git) to partial clone with sparse checkout (Scalar), because stock git kept working. That is the strongest argument for B. A still wins when nothing should be checked out at all, as in an agent's task, and it needs no change to gitdb's authorization.
 
-**Recommendation:** build A for agents and big repositories, and keep B as an open question for gitdb. They don't exclude each other.
+**Decided: both** (Dan, 2026-12-29). B also gives a mount its `.git` (point 5 below), and gives agents' runners a lazy checkout with no FUSE (point 6).
 
 ## The design of A
 
@@ -51,8 +51,13 @@ Microsoft moved from a file system (VFS for Git) to partial clone with sparse ch
 4. **Committing.** `hags mount commit -m MSG [--branch B]` sends the upper layer as one `commitFiles`, based on the pinned commit, then pins the new commit and empties the upper layer.
    - If the branch moved since the pin, Hagane answers 409. `hags mount sync` pins the new tip and keeps the upper layer, and reports the paths changed on both sides.
    - Rulesets, signing and the agent's taint apply as to any `commitFiles`.
-5. **git in a mount.** At first a mount has no `.git`. `hags mount status` and `hags mount diff` read the upper layer, and the MCP tools hagsd serves read the mount. A `.git` served by hagsd, so that `git status` works, is a later step, and needs a design of its own.
-6. **Agents.** An agent's mount reads as the agent, through the API. So the hidden-files rule, taint, the repository list and the agent's budget apply with no new code. An agent task (`agent/<login>/<n>`) mounts its branch instead of cloning it.
+5. **git in a mount: `git status` works** (decided). The mount's `.git` is a real repository that hagsd keeps: a partial clone (B) of the branch, with commits and trees but no blobs until git needs one.
+   - **The index** is written by hagsd at each pin, with the stat data the mount reports for lower files: the commit's time, the size from the tree, a stable inode per path. With `core.checkStat=minimal` and `core.trustctime=false`, git then never reads a lower file to tell it's unchanged.
+   - **fsmonitor.** hagsd answers git's fsmonitor hook (`core.fsmonitor`) with the paths written since git last asked, which it knows exactly: they are the upper layer. So `git status` looks only at what changed, not at every file. This is what Scalar and EdenFS do, and it makes `git status` cheap on any backend.
+   - **Blobs** come from hagsd's cache when it has them, and from gitdb by partial clone when it doesn't, so `git diff` and `git log -p` work.
+   - **`git commit` and `git push` work as usual.** `hags mount commit` stays, for a commit without a push.
+   - **Not cheap yet:** commands that rewrite the whole tree (`git checkout` of another branch, `git reset --hard` to another commit) write every changed file through the mount. `hags mount switch BRANCH` re-pins the lower layer instead. Catching those commands so they re-pin is a later step.
+6. **Agents.** An agent's runner uses partial clone (B), not a mount: a lazy checkout, with no FUSE in the sandbox ("Agents' runners" below). On a person's machine, an agent host's mount reads as the person or agent whose token hagsd holds. So the hidden-files rule, taint, the repository list and budgets apply with no new code.
 
 ## Mounting on each system
 
@@ -63,21 +68,50 @@ Microsoft moved from a file system (VFS for Git) to partial clone with sparse ch
   - **FSKit**, Apple's API for file systems in user space. It needs a signed app extension, which hags isn't today.
 - **Windows** isn't a target: hags and hagsd don't build for it.
 
+### macOS: decided by measurement
+
+Dan: whichever performs best (2026-12-29). There is no fair published comparison. What there is, all issue reports and vendor claims, so only indicative:
+
+- **macFUSE's FSKit backend** is the newest and the slowest in these reports: a warm `stat` of 125 µs against 1 µs over NFS (repeated ACCESS calls that aren't cached), writes at about half the kernel extension's speed (two STATFS calls a write), and a sequential read's requests arriving out of order. macFUSE 5.3 claims reads up to 15 times faster than before.
+- **macFUSE's kernel extension** has been the fastest, but on Apple silicon it needs reduced security mode, which we can't ask people for.
+- **NFS** (FUSE-T, or our own server) leans on macOS's mature NFS client and its attribute cache. But NFS has no "forget", so file handles pile up; the server learns nothing about who asks; and heavy load can bring up "Server connections interrupted". FUSE-T offers a commercial licence for bundling; its terms aren't published.
+
+`git status` with fsmonitor stats only what changed, so the metadata path matters less than it would. The measurement (M4) runs the same work on each backend, on one machine: `git status` on 100,000 files clean and with 100 changes, `rg` over the tree, a build, and reading one large file. Candidates: our loopback NFS server, FUSE-T, macFUSE with FSKit. The NFS server is built first, as it needs nothing installed; it ships only once other local users are shut out:
+
+- The kernel's NFS client is the only peer that should talk to it. The server must refuse any other connection, for one by checking that a loopback connection isn't owned by a user's process. Whether macOS lets it tell that reliably is the first thing M4 finds out. If it can't, the NFS server isn't used, whatever its speed.
+
+## Agents' runners: no FUSE
+
+Dan asked for the security to be looked into (2026-12-29). Findings:
+
+- **`/dev/fuse` in an agent's container** lets code the agent runs, which may be a hostile repository's, open a FUSE connection and mount, so it can play the FUSE server to the kernel. The kernel's FUSE code had several flaws in 2026 that an unprivileged local user with a FUSE server could reach: use-after-frees in folio handling (CVE-2026-53388, CVE-2026-64266), dentry cache corruption by a malicious daemon (CVE-2026-53168), and file seals bypassed by passthrough (CVE-2026-146245).
+- **User namespaces** (`hostUsers: false`) map the container's root to an unprivileged host user, which limits an escape. But they open more of the kernel: one test reached 27 of 40 kernel operations with them, against 8 without. They don't change that the kernel is shared.
+- **A CSI driver** can keep the privileged part out of the pod. Its node plugin opens `/dev/fuse` and mounts, and hands the descriptor to an unprivileged FUSE server, as Google's Cloud Storage FUSE driver and `meta-fuse-csi-plugin` do. The agent's container sees only a volume. The FUSE server would run in a sidecar that the agent's code can't control.
+
+**Recommendation:** no `/dev/fuse` in agents' containers. Runners use partial clone (B), which needs nothing from the kernel. If measurements later show runners need a mount, it comes through a CSI driver and a sidecar, never the device in the agent's container. Runners in micro-VMs (Kata) would change this, and would be their own design.
+
 ## Slices
 
 | | | Needs |
 |---|---|---|
 | **M0** | Measure. Clone time and size against what a few agent tasks and a few real tools read, on a big repository. If agents read most of the tree anyway, stop here. | – |
-| **M1** | Read-only mounts on Linux: the lower layer, the shared cache, `--prefetch`. | the batch read |
-| **M2** | The upper layer, `mount commit`, `mount sync`, `mount status` and `mount diff`. | – |
-| **M3** | macOS, on whichever backend Dan picks. | question 2 |
-| **M4** | Agent tasks mount instead of cloning. | runners with FUSE |
+| **B1** | Partial clone in gitdb: `--filter=blob:none`, with blob wants allowed when a ref tip's tree reaches them, checked cheaply (reachability bitmaps, or a walk bounded to the tips' trees). Hagane's git proxy passes filters through. | gitdb |
+| **B2** | Agents' runners clone with `--filter=blob:none --sparse`. | B1 |
+| **M1** | Read-only mounts on Linux: the lower layer, the shared cache, `--prefetch`, the batch read. | – |
+| **M2** | The upper layer, `mount commit`, `mount sync`, `mount switch`. | M1 |
+| **M3** | `.git` in a mount: the partial clone, the index, fsmonitor. | B1, M2 |
+| **M4** | macOS: our NFS server first, local users shut out, then the measurement against FUSE-T and macFUSE with FSKit; the fastest that is safe ships. | M3 |
 
-Each slice needs no migration. The batch read is one new operation.
+No slice needs a migration. The batch read is one new operation; gitdb's partial clone is its own change.
 
-## Questions for Dan
+## Decisions (Dan, 2026-12-29)
 
-1. **A, B or both?** A mount in hagsd (recommended first), partial clone in gitdb, or both.
-2. **macOS:** loopback NFS (no install, but local-user isolation to solve), macFUSE or FUSE-T (installed separately, licences to check), or FSKit (an app extension).
-3. **git in a mount:** is `hags mount status` and `diff` enough for a first version, or must `git status` work?
-4. **Runners:** may agents' runner pods have `/dev/fuse`? Without it, M4 waits.
+1. **Both** A and B.
+2. **macOS:** whichever performs best, measured (M4).
+3. **`git status` must work** in a mount (point 5).
+4. **Runners:** security looked into above. The recommendation, no FUSE in agents' containers and partial clone instead, is for Dan to confirm.
+
+## Sources
+
+- macOS backends: [macFUSE 5.3.0](https://macfuse.github.io/2026/06/08/macfuse-5.3.0.html); macFUSE issues [#1209](https://github.com/macfuse/macfuse/issues/1209) and [#1215](https://github.com/macfuse/macfuse/issues/1215); [turnkey #25](https://github.com/firefly-engineering/turnkey/issues/25); [Apple's FSKit thread](https://developer.apple.com/forums/thread/766793); [FUSE-T](https://github.com/macos-fuse-t/fuse-t) and [its site](https://fuse-t-org.pages.dev/).
+- Runners: [CVE-2026-53388](https://access.redhat.com/security/cve/CVE-2026-53388), [CVE-2026-64266](https://access.redhat.com/security/cve/CVE-2026-64266), [CVE-2026-53168](https://www.sentinelone.com/vulnerability-database/cve-2026-53168/), [CVE-2026-146245](https://access.redhat.com/security/cve/CVE-2026-146245); [Edera on user namespaces](https://edera.dev/stories/kubernetes-finally-has-user-namespace-support-the-shared-kernel-problem-remains); [CNCF on user namespaces](https://www.cncf.io/blog/2025/07/16/securing-kubernetes-1-33-pods-the-impact-of-user-namespace-isolation/); [OKD on /dev/fuse](https://docs.okd.io/latest/nodes/containers/nodes-containers-dev-fuse.html); [meta-fuse-csi-plugin](https://www.github.com/pfnet-research/meta-fuse-csi-plugin); [GCS FUSE CSI driver](https://github.com/GoogleCloudPlatform/gcs-fuse-csi-driver/blob/main/README.md).
