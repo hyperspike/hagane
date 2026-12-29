@@ -139,7 +139,7 @@ func (sr *scopedRule) view() api.SecurityRule {
 	}
 	for j, l := range r.Limits {
 		a.Limits = append(a.Limits, api.SecurityRuleLimit{Group: api.SecurityRuleLimitGroup(l.Group), WindowSeconds: int64(l.Window / time.Second),
-			Threshold: r.ThresholdOf(j, sr.set), DefaultThreshold: l.Threshold, Anonymous: l.Anonymous, Response: string(l.Response)})
+			Threshold: r.ThresholdOf(j, sr.set), DefaultThreshold: l.Threshold, Anonymous: l.Anonymous, Response: string(l.Response), By: l.By})
 	}
 	return a
 }

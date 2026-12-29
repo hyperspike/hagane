@@ -14,7 +14,9 @@ Signal:
         or 404 for a repo or org the caller can't see), credential.use (a
         credential used from a new place, or again an hour later),
         auth.grant (an outside agent's request for a token by a workload
-        authorization grant).
+        authorization grant), workflow.changed (a push that committed
+        adds or changes a workflow file), tag.moved (a push that committed
+        sets a tag that existed to another commit).
     outcome: {type: string, enum: [allowed, refused, error]}
     actor: {type: string, description: 'The principal''s login now; empty for an anonymous caller, or one since erased.'}
     actor_id: {type: string, format: uuid, nullable: true}
@@ -42,7 +44,15 @@ Signal:
         (unauthenticated, forbidden, insufficient_scope, sso_required,
         ip_not_allowed, token_policy, agent_denied, not_found,
         rate_limited), method, operation, org, repo, and for a token that
-        didn't authenticate token_sha256_prefix (8 hex characters).
+        didn't authenticate token_sha256_prefix (8 hex characters), and
+        target (repo:<owner/name>, org:<login> or user:<login>: what was
+        refused or not found). A git.refused with reason leaked_token is
+        a push Hagane refused for a live Hagane token in it:
+        leaked_credential_id, token (redacted), path, line and ref.
+        workflow.changed: ref, path, blob (the file's new blob id),
+        status (added, modified, renamed), via (git or api).
+        tag.moved: ref, before, after, reachable (whether the default
+        branch has the new commit; absent when it couldn't be read), via.
         credential.use: network, ua_family, credential_kind. auth.grant:
         issuer, platform, agent_id, workspace, scope, verified (false when
         the signature didn't verify, so the rest is only claimed), and

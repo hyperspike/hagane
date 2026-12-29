@@ -50,6 +50,9 @@ const (
 	RepoCreated       = "repo.created"       // a repo made
 	RepoExposed       = "repo.exposed"       // a repo made public (detail.how visibility), or a transfer out begun (transfer)
 	CredentialCreated = "credential.created" // a token or key added: detail.kind, and detail.created_id when it's a credential
+	// From gitdb's ref stream, once a push commits:
+	WorkflowChanged = "workflow.changed" // a workflow file added or changed: detail ref, path, blob, status, via
+	TagMoved        = "tag.moved"        // a tag that existed set to another commit: detail ref, before, after, reachable, via
 )
 
 // OrgSighting is not a signal's class: a row of it in a batch is an org
@@ -57,6 +60,10 @@ const (
 // keeps in org_sightings and never writes as a signal. Its row is shaped
 // as credential.use's, with the org.
 const OrgSighting = "sighting.org"
+
+// LeakedToken is a git.refused signal's detail.reason for a push refused
+// for carrying a live Hagane token (detail.leaked_credential_id).
+const LeakedToken = "leaked_token"
 
 // Outcomes.
 const (
@@ -362,6 +369,23 @@ func (s *Store) GrantSeen(ctx context.Context, eid uuid.UUID, principal *uuid.UU
 			eid, principal, issuer, workspace, at).Scan(&prior, &seen)
 	})
 	return prior, seen, err
+}
+
+// DidBefore says whether principal had a signal of class about repo
+// before at: for a first_seen rule over repos (workflow-first-write).
+func (s *Store) DidBefore(ctx context.Context, eid, principal, repo uuid.UUID, class string, at time.Time) (bool, error) {
+	if s == nil {
+		return false, nil
+	}
+	var seen bool
+	err := pgx.BeginTxFunc(ctx, s.Pool, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT set_config('hagane.enterprise_id', $1, true)`, eid.String()); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM signals WHERE enterprise_id = $1 AND principal_id = $2 AND repo_id = $3
+			AND class = $4 AND at < $5)`, eid, principal, repo, class, at).Scan(&seen)
+	})
+	return seen, err
 }
 
 // Use is how one credential of a principal's was used, a day at a time:

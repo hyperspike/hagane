@@ -24800,7 +24800,9 @@ export interface components {
              *     or 404 for a repo or org the caller can't see), credential.use (a
              *     credential used from a new place, or again an hour later),
              *     auth.grant (an outside agent's request for a token by a workload
-             *     authorization grant).
+             *     authorization grant), workflow.changed (a push that committed
+             *     adds or changes a workflow file), tag.moved (a push that committed
+             *     sets a tag that existed to another commit).
              */
             class: string;
             /** @enum {string} */
@@ -24841,7 +24843,15 @@ export interface components {
              *     (unauthenticated, forbidden, insufficient_scope, sso_required,
              *     ip_not_allowed, token_policy, agent_denied, not_found,
              *     rate_limited), method, operation, org, repo, and for a token that
-             *     didn't authenticate token_sha256_prefix (8 hex characters).
+             *     didn't authenticate token_sha256_prefix (8 hex characters), and
+             *     target (repo:<owner/name>, org:<login> or user:<login>: what was
+             *     refused or not found). A git.refused with reason leaked_token is
+             *     a push Hagane refused for a live Hagane token in it:
+             *     leaked_credential_id, token (redacted), path, line and ref.
+             *     workflow.changed: ref, path, blob (the file's new blob id),
+             *     status (added, modified, renamed), via (git or api).
+             *     tag.moved: ref, before, after, reachable (whether the default
+             *     branch has the new commit; absent when it couldn't be read), via.
              *     credential.use: network, ua_family, credential_kind. auth.grant:
              *     issuer, platform, agent_id, workspace, scope, verified (false when
              *     the signature didn't verify, so the rest is only claimed), and
@@ -25389,6 +25399,8 @@ export interface components {
             anonymous: boolean;
             /** @description This limit's response, when it isn't the rule's. */
             response: string;
+            /** @description A detail key the limit also counts by, for a built-in: blob (a workflow file's) or leaked_credential_id. */
+            by?: string;
         };
         SecurityRuleList: {
             items: components["schemas"]["SecurityRule"][];
@@ -25405,7 +25417,7 @@ export interface components {
         /** @description Which signals a rule reads. A signal matches when its class is one of classes, and every condition given holds. */
         SecurityRuleMatch: {
             /** @description At least one for a custom rule; none for a built-in sequence whose first step is a finding. */
-            classes: ("git.access" | "git.refused" | "lfs.download" | "registry.pull" | "archive.download" | "api.refused" | "credential.use" | "repo.created" | "repo.exposed" | "credential.created" | "auth.grant")[];
+            classes: ("git.access" | "git.refused" | "lfs.download" | "registry.pull" | "archive.download" | "api.refused" | "credential.use" | "repo.created" | "repo.exposed" | "credential.created" | "auth.grant" | "workflow.changed" | "tag.moved")[];
             /** @enum {string} */
             outcome?: "allowed" | "refused" | "error";
             /** @description Each detail key's value must be one of these. */
@@ -25430,7 +25442,7 @@ export interface components {
             /** @description The network must have one of these. */
             tags?: ("hosting" | "vpn" | "tor")[];
         };
-        /** @description A custom rule's definition (security-signals.md §4.1). Kinds: threshold counts matching signals; distinct counts distinct values of field (repo, token_prefix, asn, org, principal, country); first_seen raises on an asn a credential was never used from (credential.use only); sequence is match, then then, within the window; travel is two cities further apart than threshold km/h could go (credential.use only, with city geo). */
+        /** @description A custom rule's definition (security-signals.md §4.1). Kinds: threshold counts matching signals; distinct counts distinct values of field (repo, token_prefix, asn, org, principal, country, target); first_seen raises on an asn a credential was never used from (credential.use only); sequence is match, then then, within the window; travel is two cities further apart than threshold km/h could go (credential.use only, with city geo). */
         SecurityRuleBody: {
             name: string;
             description?: string;

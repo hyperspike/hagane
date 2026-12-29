@@ -2,14 +2,18 @@ package authz_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/fixture"
+	"github.com/hyperspike/hagane/internal/server"
 )
 
 // pushFile commits name with content onto branch (from what the repo has
@@ -32,6 +36,24 @@ func pushFile(t *testing.T, key sshKey, url, branch, name, content string, extra
 		}
 	}
 	return sshGit(t, key, dir, append([]string{"push", "-q", url, "HEAD:refs/heads/" + branch}, extra...)...)
+}
+
+// leakLog is an authz.Leaks that keeps what it hears.
+type leakLog struct {
+	mu   sync.Mutex
+	seen []server.LeakedPush
+}
+
+func (l *leakLog) LeakedTokens(_ context.Context, p server.LeakedPush) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.seen = append(l.seen, p)
+}
+
+func (l *leakLog) all() []server.LeakedPush {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Clone(l.seen)
 }
 
 // TestSecretScanning: gitdb refuses a push that brings a credential and
@@ -112,15 +134,27 @@ func TestSecretScanning(t *testing.T) {
 		t.Fatalf("a token: %v %d %s", err, tok.StatusCode(), tok.Body)
 	}
 	secret := tok.JSON201.Token
+	leaks := &leakLog{}
+	st.prov.SetLeaks(leaks)
 	out, err = pushFile(t, ak, url, "main", ".env", "\nHAGANE_TOKEN="+secret+"\n", "-o", "gitdb.secret-bypass=false_positive")
 	if err == nil || !strings.Contains(out, "a live Hagane token in .env:2 (hguser_…"+secret[len(secret)-4:]+")") || !strings.Contains(out, "can't be bypassed") {
 		t.Fatalf("a push with a live Hagane token: %v %s", err, out)
 	}
+	// The signals hear of it, for leaked-token-push (gitdb runs the hook
+	// once; a retry on another replica would tell them again).
+	if got := leaks.all(); len(got) == 0 || got[0].Ref != "refs/heads/main" || got[0].Pusher != g.PrincipalID(t, "alice") ||
+		len(got[0].Tokens) != 1 || got[0].Tokens[0].Path != ".env" || got[0].Tokens[0].Line != 2 || got[0].Tokens[0].Hash != sha256.Sum256([]byte(secret)) {
+		t.Fatalf("leaks heard: %+v", got)
+	}
+	heard := len(leaks.all())
 	if r, _ := ui.RevokeUserTokenWithResponse(ctx, tok.JSON201.Id); r.StatusCode() != 204 {
 		t.Fatalf("revoke: %d %s", r.StatusCode(), r.Body)
 	}
 	if out, err := pushFile(t, ak, url, "main", ".env", "\nHAGANE_TOKEN="+secret+"\n"); err != nil {
 		t.Fatalf("a push with a revoked Hagane token: %v %s", err, out)
+	}
+	if n := len(leaks.all()); n != heard {
+		t.Fatalf("a revoked token was heard of: %d", n)
 	}
 
 	// Restricted needs an admin's approval to bypass.

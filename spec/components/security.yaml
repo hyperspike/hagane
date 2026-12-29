@@ -102,6 +102,7 @@ SecurityRuleLimit:
     default_threshold: {type: integer}
     anonymous: {type: boolean, description: 'Only callers with no credential.'}
     response: {type: string, description: 'This limit''s response, when it isn''t the rule''s.'}
+    by: {type: string, description: 'A detail key the limit also counts by, for a built-in: blob (a workflow file''s) or leaked_credential_id.'}
 SecurityRuleList:
   type: object
   required: [items]
@@ -119,9 +120,9 @@ SecurityRuleMatch:
       maxItems: 10
       items:
         type: string
-        enum: [git.access, git.refused, lfs.download, registry.pull, archive.download, api.refused, credential.use, repo.created, repo.exposed, credential.created, auth.grant]
+        enum: [git.access, git.refused, lfs.download, registry.pull, archive.download, api.refused, credential.use, repo.created, repo.exposed, credential.created, auth.grant, workflow.changed, tag.moved]
         x-enum-varnames: [MatchGitAccess, MatchGitRefused, MatchLFSDownload, MatchRegistryPull, MatchArchiveDownload, MatchAPIRefused,
-          MatchCredentialUse, MatchRepoCreated, MatchRepoExposed, MatchCredentialCreated, MatchAuthGrant]
+          MatchCredentialUse, MatchRepoCreated, MatchRepoExposed, MatchCredentialCreated, MatchAuthGrant, MatchWorkflowChanged, MatchTagMoved]
     outcome: {type: string, enum: [allowed, refused, error]}
     detail:
       type: object
@@ -149,7 +150,7 @@ SecurityRuleMatch:
 SecurityRuleBody:
   type: object
   description: |
-    A custom rule's definition (security-signals.md §4.1). Kinds: threshold counts matching signals; distinct counts distinct values of field (repo, token_prefix, asn, org, principal, country); first_seen raises on an asn a credential was never used from (credential.use only); sequence is match, then then, within the window; travel is two cities further apart than threshold km/h could go (credential.use only, with city geo).
+    A custom rule's definition (security-signals.md §4.1). Kinds: threshold counts matching signals; distinct counts distinct values of field (repo, token_prefix, asn, org, principal, country, target); first_seen raises on an asn a credential was never used from (credential.use only); sequence is match, then then, within the window; travel is two cities further apart than threshold km/h could go (credential.use only, with city geo).
   required: [name, kind, severity, response, match, limits]
   properties:
     name: {type: string, maxLength: 100}

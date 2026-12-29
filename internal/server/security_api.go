@@ -24,15 +24,68 @@ import (
 type findingNamer struct {
 	principals map[uuid.UUID]db.SignalPrincipalsRow
 	orgs       map[uuid.UUID]string
+	repos      map[string]string // by id: a summary's repos, as owner/name
+}
+
+// summaryRepos are the repo ids a finding's summary names: the values a
+// distinct or first_seen rule over repos counted.
+func summaryRepos(summary map[string]any) []string {
+	if summary["field"] != "repo" {
+		return nil
+	}
+	var out []string
+	if v, ok := summary["value"].(string); ok {
+		out = append(out, v)
+	}
+	if vs, ok := summary["values"].([]any); ok {
+		for _, v := range vs {
+			if s, ok := v.(string); ok {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
+}
+
+// nameRepos puts names for the repo ids in summary, where the reader may
+// see them.
+func (n findingNamer) nameRepos(summary map[string]any) {
+	if len(n.repos) == 0 || summary["field"] != "repo" {
+		return
+	}
+	name := func(v any) any {
+		if s, ok := v.(string); ok && n.repos[s] != "" {
+			return n.repos[s]
+		}
+		return v
+	}
+	for _, k := range []string{"value", "baseline"} {
+		if v, ok := summary[k]; ok {
+			summary[k] = name(v)
+		}
+	}
+	if vs, ok := summary["values"].([]any); ok {
+		named := make([]any, len(vs))
+		for i, v := range vs {
+			named[i] = name(v)
+		}
+		summary["values"] = named
+	}
 }
 
 func findingNames(ctx context.Context, rows []db.SecurityFinding) (findingNamer, error) {
-	n := findingNamer{principals: map[uuid.UUID]db.SignalPrincipalsRow{}, orgs: map[uuid.UUID]string{}}
+	n := findingNamer{principals: map[uuid.UUID]db.SignalPrincipalsRow{}, orgs: map[uuid.UUID]string{}, repos: map[string]string{}}
 	if len(rows) == 0 {
 		return n, nil
 	}
-	var ps, os []uuid.UUID
+	var ps, os, rs []uuid.UUID
 	for _, f := range rows {
+		_, summary := signalsFrom(f.Evidence)
+		for _, v := range summaryRepos(summary) {
+			if id, err := uuid.Parse(v); err == nil {
+				rs = append(rs, id)
+			}
+		}
 		for _, p := range []*uuid.UUID{f.PrincipalID, f.DecidedBy} {
 			if p != nil {
 				ps = append(ps, *p)
@@ -56,11 +109,21 @@ func findingNames(ctx context.Context, rows []db.SecurityFinding) (findingNamer,
 	for _, o := range or {
 		n.orgs[o.ID] = o.Login
 	}
+	if len(rs) > 0 {
+		rr, err := q(ctx).SignalRepos(ctx, rs)
+		if err != nil {
+			return n, internalError(err)
+		}
+		for _, r := range rr {
+			n.repos[r.ID.String()] = r.FullName
+		}
+	}
 	return n, nil
 }
 
 func (n findingNamer) toAPI(f db.SecurityFinding) api.SecurityFinding {
 	sigs, summary := signalsFrom(f.Evidence)
+	n.nameRepos(summary)
 	out := api.SecurityFinding{Id: f.ID, Rule: f.RuleID, Severity: api.SecurityFindingSeverity(f.Severity), Group: f.GroupKey,
 		Mode: api.SecurityFindingMode(f.Mode), Run: f.Run, SourceIp: f.SourceIp, FirstAt: f.FirstAt.UTC(), LastAt: f.LastAt.UTC(),
 		Count: f.Count, Evidence: api.SecurityEvidence{Signals: sigs, Summary: summary}, Response: f.Response,

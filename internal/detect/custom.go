@@ -53,7 +53,8 @@ type LimitDef struct {
 
 // Classes are the signal classes a rule can read.
 var Classes = []string{signals.GitAccess, signals.GitRefused, signals.LFSDownload, signals.RegistryPull, signals.ArchiveDownload,
-	signals.APIRefused, signals.CredentialUse, signals.RepoCreated, signals.RepoExposed, signals.CredentialCreated}
+	signals.APIRefused, signals.CredentialUse, signals.RepoCreated, signals.RepoExposed, signals.CredentialCreated,
+	signals.WorkflowChanged, signals.TagMoved}
 
 var (
 	ruleID    = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,62}$`)
@@ -106,8 +107,8 @@ func Compile(id string, d Definition, eid uuid.UUID, oid *uuid.UUID) (Rule, erro
 			return r, invalid("A travel rule reads credential.use only: the signals with a location.")
 		}
 	case Distinct:
-		if !slices.Contains([]string{FieldRepo, FieldTokenPrefix, FieldASN, FieldOrg, FieldPrincipal, FieldCountry}, r.Field) {
-			return r, invalid("A distinct rule counts repo, token_prefix, asn, org, principal or country.")
+		if !slices.Contains([]string{FieldRepo, FieldTokenPrefix, FieldASN, FieldOrg, FieldPrincipal, FieldCountry, FieldTarget}, r.Field) {
+			return r, invalid("A distinct rule counts repo, token_prefix, asn, org, principal, country or target.")
 		}
 	case FirstSeen:
 		if r.Field != FieldASN {

@@ -77,6 +77,7 @@ type Provider struct {
 	history atomic.Pointer[History]
 	lfs     atomic.Pointer[LFS]
 	inline  atomic.Pointer[InLine]
+	leaks   atomic.Pointer[Leaks]
 
 	mu       sync.Mutex
 	watchers map[chan *authzv1.Invalidation]struct{}

@@ -173,8 +173,9 @@ func authorized(ctx context.Context) bool {
 
 // refusals records the API's refusals as api.refused signals: 401s, 403s
 // and 429s from anywhere below it (authorize, agentPolicy, the handlers),
-// and authorize's 404s for what the caller can't see. It runs outside
-// authorize, which has no record of what it refused.
+// authorize's 404s for what the caller can't see, and the 404s for a user
+// the path names (/users/{login}), which is what enumerating people gets.
+// It runs outside authorize, which has no record of what it refused.
 func (s *Server) refusals(f StrictHandlerFunc, operationID string) StrictHandlerFunc {
 	meta := specmeta.ByHandler[operationID]
 	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, req any) (any, error) {
@@ -187,6 +188,7 @@ func (s *Server) refusals(f StrictHandlerFunc, operationID string) StrictHandler
 		switch {
 		case p.Status == http.StatusUnauthorized, p.Status == http.StatusForbidden, p.Status == http.StatusTooManyRequests:
 		case p.Status == http.StatusNotFound && !mark.passed:
+		case p.Status == http.StatusNotFound && userPath(r):
 		default:
 			return resp, err
 		}
@@ -219,6 +221,16 @@ func (s *Server) refused(ctx context.Context, r *http.Request, op string, p *Pro
 	}
 	if org != "" {
 		g.Detail["org"] = org
+	}
+	// What was refused, for enumeration: a repo, else an org, else a user.
+	switch repo, _ := g.Detail["repo"].(string); {
+	case repo != "":
+		g.Detail["target"] = "repo:" + strings.ToLower(repo)
+	case org != "":
+		g.Detail["target"] = "org:" + strings.ToLower(org)
+	case userPath(r):
+		g.Detail["user"] = r.PathValue("login")
+		g.Detail["target"] = "user:" + strings.ToLower(r.PathValue("login"))
 	}
 	prin, cred := principalFrom(ctx), credentialFrom(ctx)
 	if prin != nil {
@@ -276,6 +288,19 @@ func orgFromPath(path string) string {
 		}
 	}
 	return ""
+}
+
+// userPath says whether r's path is a user's: /api/v1/users/{login}...
+func userPath(r *http.Request) bool {
+	if r.PathValue("login") == "" {
+		return false
+	}
+	for _, prefix := range []string{"/api/v1/users/", "/api/ui/users/"} {
+		if strings.HasPrefix(r.URL.Path, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 type presentedKeyT struct{}

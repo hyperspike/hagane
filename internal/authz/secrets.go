@@ -8,6 +8,7 @@ import (
 	hookv1 "github.com/hyperspike/gitdb/api/gen/gitdb/hook/v1"
 
 	"github.com/hyperspike/hagane/internal/secretscan"
+	"github.com/hyperspike/hagane/internal/server"
 )
 
 // A push's scan for Hagane's tokens stops after this many blobs or bytes,
@@ -53,6 +54,13 @@ func (p *Provider) scanSecrets(ctx context.Context, push *hookv1.Push, objs obje
 	if err != nil || live == 0 {
 		return rej, err
 	}
+	if l := p.leaks.Load(); l != nil {
+		lp := server.LeakedPush{Repo: push.GetRepoId(), Pusher: push.GetPusherId(), ActingFor: push.GetActingForId(), Ref: refs[0]}
+		for _, k := range leaks {
+			lp.Tokens = append(lp.Tokens, server.LeakedToken{Hash: k.Hash, Path: k.path, Line: k.Line, Redacted: k.Redacted})
+		}
+		(*l).LeakedTokens(ctx, lp)
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "a live Hagane token in")
 	for i, l := range leaks {
@@ -71,6 +79,16 @@ func (p *Provider) scanSecrets(ctx context.Context, push *hookv1.Push, objs obje
 	}
 	return rej, nil
 }
+
+// Leaks hears of the pushes the hook refuses for live Hagane tokens, for
+// the leaked-token-push rule (security-signals.md §4.3). server.Server
+// does. It must not block: the push waits on it.
+type Leaks interface {
+	LeakedTokens(ctx context.Context, l server.LeakedPush)
+}
+
+// SetLeaks sets who hears of leaked tokens; without one, nobody does.
+func (p *Provider) SetLeaks(l Leaks) { p.leaks.Store(&l) }
 
 // scanBlobs scans a push's new blobs for Hagane tokens, each once.
 func scanBlobs(objs objects) ([]leak, error) {

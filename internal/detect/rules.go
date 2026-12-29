@@ -10,11 +10,6 @@ import (
 // order the API lists them. The thresholds are starting points: built-ins
 // ship in notify for a release, to be tuned on our own instance, and
 // DefaultMode is the mode each goes to after.
-//
-// Not here yet, as their signals aren't recorded: workflow-first-write,
-// workflow-spray, release-tag-moved and leaked-token-push (push contents),
-// enumeration (api.read), and agent-trust-boundary and agent-fan-out
-// (slice 5).
 var Builtins = []Rule{
 	{
 		ID: "repo-fan-out", Name: "Repo fan-out",
@@ -43,6 +38,38 @@ var Builtins = []Rule{
 		Match:  Match{Classes: []string{signals.RepoCreated}},
 		Then:   &Match{Classes: []string{signals.RepoExposed}, Detail: map[string][]string{"how": {"visibility"}}},
 		Limits: []Limit{{Group: GroupRepo, Window: 10 * time.Minute, Threshold: 1}},
+	},
+	{
+		ID: "workflow-first-write", Name: "First workflow change",
+		Description: "Someone changes a repo's workflows (.forgejo, .gitea or .github workflows) for the first time: workflows run with the repo's secrets, so a stolen credential's first move is often to add one.",
+		Kind:        FirstSeen, Field: FieldRepo, Severity: Medium, Response: NotifyOnly, DefaultMode: Notify,
+		Match:    Match{Classes: []string{signals.WorkflowChanged}},
+		Limits:   []Limit{{Group: GroupPrincipal, Window: 24 * time.Hour, Threshold: 1}},
+		Evidence: []string{"path", "ref", "status", "via"},
+	},
+	{
+		ID: "workflow-spray", Name: "Workflow spray",
+		Description: "One principal pushes the same workflow file to many repos in an hour: one way to run a payload with every repo's secrets.",
+		Kind:        Distinct, Field: FieldRepo, Severity: High, Response: FreezePrincipal, DefaultMode: Enforce,
+		Match:    Match{Classes: []string{signals.WorkflowChanged}},
+		Limits:   []Limit{{Group: GroupPrincipal, By: "blob", Window: time.Hour, Threshold: 5}},
+		Evidence: []string{"blob", "path"},
+	},
+	{
+		ID: "release-tag-moved", Name: "Release tag moved",
+		Description: "A tag that existed is set to a commit the default branch doesn't have: what was released under that tag is no longer what's fetched. Rulesets block it when they're set to.",
+		Kind:        Threshold, Severity: High, Response: NotifyOnly, DefaultMode: Notify,
+		Match:    Match{Classes: []string{signals.TagMoved}, Detail: map[string][]string{"reachable": {"false"}}},
+		Limits:   []Limit{{Group: GroupPrincipal, Window: time.Hour, Threshold: 1}},
+		Evidence: []string{"ref", "before", "after", "via"},
+	},
+	{
+		ID: "release-tag-burst", Name: "Release tags moved",
+		Description: "One principal moves several tags that existed in a few minutes, wherever they point.",
+		Kind:        Threshold, Severity: Medium, Response: NotifyOnly, DefaultMode: Notify,
+		Match:    Match{Classes: []string{signals.TagMoved}},
+		Limits:   []Limit{{Group: GroupPrincipal, Window: 10 * time.Minute, Threshold: 5}},
+		Evidence: []string{"ref"},
 	},
 	{
 		ID: "new-network", Name: "New network",
@@ -84,6 +111,26 @@ var Builtins = []Rule{
 			{Group: GroupCredential, Window: 10 * time.Minute, Threshold: 100},
 			{Group: GroupAddress, Window: 10 * time.Minute, Threshold: 300, Anonymous: true, Response: Throttle},
 		},
+	},
+	{
+		ID: "enumeration", Name: "Enumeration",
+		Description: "One credential, or one address with none, is refused or told \"not found\" for many different repos, orgs and users: someone mapping what there is.",
+		Kind:        Distinct, Field: FieldTarget, Severity: Medium, Response: NotifyOnly, DefaultMode: Notify,
+		Match: Match{Classes: []string{signals.APIRefused}, Detail: map[string][]string{"code": {"not_found", "forbidden"}}},
+		Limits: []Limit{
+			{Group: GroupCredential, Window: time.Hour, Threshold: 100},
+			{Group: GroupAddress, Window: time.Hour, Threshold: 100, Anonymous: true},
+		},
+	},
+	{
+		ID: "leaked-token-push", Name: "Token pushed",
+		Description: "A push carries a live Hagane token in a file. The push is refused whatever the mode; enforcing, the token is frozen too: it was in someone's files, so it may be in other places as well.",
+		Kind:        Threshold, Severity: High, Response: FreezeCredential, DefaultMode: Enforce,
+		Match: Match{Classes: []string{signals.GitRefused}, Detail: map[string][]string{"reason": {signals.LeakedToken}}},
+		// One finding for each token, whoever pushed it.
+		Limits:         []Limit{{Group: GroupPrincipal, By: "leaked_credential_id", Window: 24 * time.Hour, Threshold: 1}},
+		CredentialFrom: "leaked_credential_id",
+		Evidence:       []string{"ref", "path", "line", "token"},
 	},
 	{
 		ID: "impossible-travel", Name: "Impossible travel",

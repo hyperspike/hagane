@@ -54,6 +54,8 @@ An audit record says what changed. A signal says what was attempted or read.
 | `credential.use` | `authenticate` | credential kind, network (§3.1), ASN, user-agent family. Written only when a sighting is new or an hour has passed since it was last written (§3.1) |
 | `api.read` | the audit middleware, for operations marked `x-signal: read` | operation, repo. Only reads that matter for exfiltration: contents, archives, issue and pull lists, member and repo lists. Not every GET |
 | `agent.step` | `agentPolicy` | run, operation, repo, the run's taint after the step (§6) |
+| `workflow.changed` | the ref stream (`pushes.go`), once a push commits | ref, path, blob (the file's new blob id), status, via. One for each workflow file a branch update adds or changes |
+| `tag.moved` | the ref stream, once a push commits | ref, before, after, reachable (whether the default branch has the new commit), via |
 
 The common columns follow the research's export columns, so the Iceberg export (siem-export.md) takes these rows as they are:
 - `id`, `at`, `enterprise_id`, `org_id`, `class`;
@@ -101,6 +103,8 @@ The stream also answers roadmap #13 by itself. Clone and fetch records go to the
 - **The rate limiter.** A 429 is an `api.refused` signal at most once a minute per caller and class. A flood is one signal a minute, and the audit log's hourly `rate_limit.exceeded` count sits beside it.
 - **Why, without `hagane.refusal`.** The design had `hagane_sso_satisfied` say why it refused in a transaction setting. It wasn't needed: `authorize` already answers with the reason's own problem code (`sso_required`, `ip_not_allowed`, `token_policy`), and the code goes in the signal.
 - **The policy hook and secret scanning** tell gitdb why they refused, and gitdb records the refusal in `git_access`. A rejected push that contained a Hagane token also raises a finding at once (§4.3, `leaked-token-push`).
+  - *As built (00780, 2026-12-29):* the hook's scan for live Hagane tokens tells the server (`authz.Leaks`), which writes a `git.refused` signal with reason `leaked_token` for each live API, bot or agent token in the push (`hagane_live_token_ids`), naming it in `leaked_credential_id`, with the file, line and redacted token. gitdb's own record of the refusal (reason `policy`) still comes through the stream. SCIM, job and registration tokens are refused the same, but have no signal: they aren't credentials that freeze.
+- **Enumeration's targets** (as built, 2026-12-29). Each `api.refused` names what was refused in `detail.target`: `repo:<owner/name>`, else `org:<login>`, else `user:<login>`. A 404 for a user the path names (`/users/{login}...`) is recorded too, though it's the handler's: it is what enumerating people gets.
 - **In the audit log.** Three refusals also go to `audit_log`, at most one record per principal and rule per hour, as `rate_limit.exceeded` does: `security.refused.ip`, `security.refused.frozen` and `security.refused.trust_boundary`. Those are the refusals an auditor asks about. Slice 2 writes `security.refused.ip`, with the org whose allowlist refused and how many refusals the hour before had; the other two come with freezing and agents.
 
 ### 2.4 Storage: a database of its own
@@ -297,6 +301,15 @@ Defaults for every enterprise. Thresholds are starting points, to be tuned again
 *As built (2026-12-25):*
 - `impossible-travel` is a rule kind of its own (`travel`): two located `credential.use` signals of a person more than 500 km apart, faster than the threshold in km/h (1,000), within a day. Its finding says from where to where, how far and how fast. notify.
 - `agent-trust-boundary` and `agent-fan-out` are kind `boundary`, checked as each agent's call is made (§6); the detector reads nothing for them. They are in the rules list, and their mode, threshold and exclusions are set there. Unlike the detector's built-ins they start in `enforce`, as decided ("refuse by default").
+
+*As built (2026-12-29, 00780):* the rules slice 3 left out, all shipping in `notify` with the recommended modes above.
+- `workflow-first-write`: first_seen of the repo in `workflow.changed`, per principal, medium. Known means the principal has an earlier `workflow.changed` in that repo (within the signals' retention), or a dismissed finding made it known. The ref stream has no credential, so a first_seen over repos needs none. A repo's first push, which brings its history, counts every workflow in it, so a new repo with CI raises one; Hagane's own writes for no one (imports, mirrors) raise nothing.
+- `workflow-spray`: distinct repos of `workflow.changed` per principal **and blob** (a limit's `by`, which Sigma exports as a second `group-by` field), 5 / 1 h, high, freeze principal.
+- `release-tag-moved` is two rules, as one rule has one match: `release-tag-moved` (a move with `reachable: false`, 1 / 1 h per principal, high) and `release-tag-burst` (any 5 moves / 10 min per principal, medium). Both notify. "No protected branch reaches it" is read as the default branch not having the commit, as the branches API marks the default branch protected; a tag gitdb can't compare has no `reachable`, and raises only the burst.
+- `leaked-token-push`: threshold 1 / 24 h per principal and leaked token, high, freeze credential. The rule's `CredentialFrom` points the finding, and the freeze, at the leaked token, not the pusher's. The push is refused whatever the mode.
+- `enumeration`: distinct `target` of `api.refused` with code `not_found` or `forbidden`, 100 / 1 h per credential and per anonymous address, medium, notify. It follows the brief to read refusals rather than `api.read` list operations, which aren't recorded.
+- Findings' evidence carries each rule's `Evidence` keys (ref, path, blob, before, after, token...), and a summary's repo ids are named (owner/name) for the reader who may see them: repo-fan-out's too.
+- `workflow-first-write` has no Sigma form (first_seen); the others export.
 
 A **freeze from a built-in rule** is the default response, as decided. Every freeze is reversible (§5.2), and an enterprise can set any rule to `notify` while it tunes. Exempt by default:
 - job tokens (bounded by their run);
@@ -552,7 +565,7 @@ Each slice lands on its own. Hagane migrations are claimed with the peers at the
      - 27 operations. The new `org.security.*` and `enterprise.security.*` permissions are granted to the org and enterprise owner roles.
    - Not in this slice:
      - In-line rules at request time, which would refuse before the response: built 2026-12-29 (§4.2).
-     - The workflow-*, release-tag-moved, leaked-token-push, enumeration and impossible-travel rules, whose signals aren't recorded yet.
+     - The workflow-*, release-tag-moved, leaked-token-push, enumeration and impossible-travel rules, whose signals aren't recorded yet. impossible-travel came with city geo (slice 7); the rest were built 2026-12-29 (00780, §4.3).
      - Findings as stream classes (OCSF 2004).
      - Unfreezing from the CLI: built 2026-12-29 (`hagane freezes`, §5.2).
 4. **The pages.** Your security page, and the org and enterprise pages.

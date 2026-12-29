@@ -72,11 +72,15 @@ func ExportSigma(r *Rule) (string, error) {
 		if r.Kind == Distinct {
 			cond["field"] = r.Field
 		}
+		groupBy := []string{sigmaGroups[l.Group]}
+		if l.By != "" {
+			groupBy = append(groupBy, "detail."+l.By)
+		}
 		corr := yaml.Node{Kind: yaml.MappingNode}
 		for _, kv := range []struct {
 			k string
 			v any
-		}{{"type", typ}, {"rules", base}, {"group-by", []string{sigmaGroups[l.Group]}}, {"timespan", sigmaSpan(l.Window)}, {"condition", cond}} {
+		}{{"type", typ}, {"rules", base}, {"group-by", groupBy}, {"timespan", sigmaSpan(l.Window)}, {"condition", cond}} {
 			var n yaml.Node
 			_ = n.Encode(kv.v)
 			corr.Content = append(corr.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: kv.k}, &n)

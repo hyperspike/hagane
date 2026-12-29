@@ -288,6 +288,21 @@ func (d *detector) Known(ctx context.Context, eid uuid.UUID, rule, group string,
 		prior, seen, err := d.s.sigStore.GrantSeen(ctx, eid, p, issuer, value, before)
 		return !prior || seen, err
 	}
+	if field == detect.FieldRepo {
+		// A repo's first: what the group's principal did there before,
+		// within the signals' retention.
+		id, ok := strings.CutPrefix(group, "principal:")
+		p, err1 := uuid.Parse(id)
+		repo, err2 := uuid.Parse(value)
+		if !ok || err1 != nil || err2 != nil {
+			return false, nil
+		}
+		r, ok := detect.Builtin(rule)
+		if !ok || len(r.Match.Classes) != 1 {
+			return false, nil
+		}
+		return d.s.sigStore.DidBefore(ctx, eid, p, repo, r.Match.Classes[0], before)
+	}
 	if field != detect.FieldASN {
 		return false, nil
 	}

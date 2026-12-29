@@ -2335,7 +2335,7 @@
         "body": {
           "properties": {
             "definition": {
-              "description": "A custom rule's definition (security-signals.md §4.1). Kinds: threshold counts matching signals; distinct counts distinct values of field (repo, token_prefix, asn, org, principal, country); first_seen raises on an asn a credential was never used from (credential.use only); sequence is match, then then, within the window; travel is two cities further apart than threshold km/h could go (credential.use only, with city geo).\n",
+              "description": "A custom rule's definition (security-signals.md §4.1). Kinds: threshold counts matching signals; distinct counts distinct values of field (repo, token_prefix, asn, org, principal, country, target); first_seen raises on an asn a credential was never used from (credential.use only); sequence is match, then then, within the window; travel is two cities further apart than threshold km/h could go (credential.use only, with city geo).\n",
               "properties": {
                 "description": {
                   "maxLength": 1000,
@@ -2439,7 +2439,9 @@
                           "repo.created",
                           "repo.exposed",
                           "credential.created",
-                          "auth.grant"
+                          "auth.grant",
+                          "workflow.changed",
+                          "tag.moved"
                         ],
                         "type": "string"
                       },
@@ -2563,7 +2565,9 @@
                           "repo.created",
                           "repo.exposed",
                           "credential.created",
-                          "auth.grant"
+                          "auth.grant",
+                          "workflow.changed",
+                          "tag.moved"
                         ],
                         "type": "string"
                       },
@@ -3622,7 +3626,7 @@
         "body": {
           "properties": {
             "definition": {
-              "description": "A custom rule's definition (security-signals.md §4.1). Kinds: threshold counts matching signals; distinct counts distinct values of field (repo, token_prefix, asn, org, principal, country); first_seen raises on an asn a credential was never used from (credential.use only); sequence is match, then then, within the window; travel is two cities further apart than threshold km/h could go (credential.use only, with city geo).\n",
+              "description": "A custom rule's definition (security-signals.md §4.1). Kinds: threshold counts matching signals; distinct counts distinct values of field (repo, token_prefix, asn, org, principal, country, target); first_seen raises on an asn a credential was never used from (credential.use only); sequence is match, then then, within the window; travel is two cities further apart than threshold km/h could go (credential.use only, with city geo).\n",
               "properties": {
                 "description": {
                   "maxLength": 1000,
@@ -3726,7 +3730,9 @@
                           "repo.created",
                           "repo.exposed",
                           "credential.created",
-                          "auth.grant"
+                          "auth.grant",
+                          "workflow.changed",
+                          "tag.moved"
                         ],
                         "type": "string"
                       },
@@ -3850,7 +3856,9 @@
                           "repo.created",
                           "repo.exposed",
                           "credential.created",
-                          "auth.grant"
+                          "auth.grant",
+                          "workflow.changed",
+                          "tag.moved"
                         ],
                         "type": "string"
                       },

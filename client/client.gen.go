@@ -4804,6 +4804,8 @@ const (
 	MatchRegistryPull      SecurityRuleMatchClasses = "registry.pull"
 	MatchRepoCreated       SecurityRuleMatchClasses = "repo.created"
 	MatchRepoExposed       SecurityRuleMatchClasses = "repo.exposed"
+	MatchTagMoved          SecurityRuleMatchClasses = "tag.moved"
+	MatchWorkflowChanged   SecurityRuleMatchClasses = "workflow.changed"
 )
 
 // Valid indicates whether the value is a known member of the SecurityRuleMatchClasses enum.
@@ -4830,6 +4832,10 @@ func (e SecurityRuleMatchClasses) Valid() bool {
 	case MatchRepoCreated:
 		return true
 	case MatchRepoExposed:
+		return true
+	case MatchTagMoved:
+		return true
+	case MatchWorkflowChanged:
 		return true
 	default:
 		return false
@@ -10935,7 +10941,7 @@ type CreateSecurityAdvisoryComment struct {
 
 // CreateSecurityRule defines model for CreateSecurityRule.
 type CreateSecurityRule struct {
-	// Definition A custom rule's definition (security-signals.md §4.1). Kinds: threshold counts matching signals; distinct counts distinct values of field (repo, token_prefix, asn, org, principal, country); first_seen raises on an asn a credential was never used from (credential.use only); sequence is match, then then, within the window; travel is two cities further apart than threshold km/h could go (credential.use only, with city geo).
+	// Definition A custom rule's definition (security-signals.md §4.1). Kinds: threshold counts matching signals; distinct counts distinct values of field (repo, token_prefix, asn, org, principal, country, target); first_seen raises on an asn a credential was never used from (credential.use only); sequence is match, then then, within the window; travel is two cities further apart than threshold km/h could go (credential.use only, with city geo).
 	Definition SecurityRuleBody `json:"definition"`
 	Exclusions *[]string        `json:"exclusions,omitempty"`
 
@@ -18548,7 +18554,7 @@ type SecurityRuleResponse string
 // SecurityRuleSeverity defines model for SecurityRule.Severity.
 type SecurityRuleSeverity string
 
-// SecurityRuleBody A custom rule's definition (security-signals.md §4.1). Kinds: threshold counts matching signals; distinct counts distinct values of field (repo, token_prefix, asn, org, principal, country); first_seen raises on an asn a credential was never used from (credential.use only); sequence is match, then then, within the window; travel is two cities further apart than threshold km/h could go (credential.use only, with city geo).
+// SecurityRuleBody A custom rule's definition (security-signals.md §4.1). Kinds: threshold counts matching signals; distinct counts distinct values of field (repo, token_prefix, asn, org, principal, country, target); first_seen raises on an asn a credential was never used from (credential.use only); sequence is match, then then, within the window; travel is two cities further apart than threshold km/h could go (credential.use only, with city geo).
 type SecurityRuleBody struct {
 	Description     *string                 `json:"description,omitempty"`
 	Field           *string                 `json:"field,omitempty"`
@@ -18578,8 +18584,11 @@ type SecurityRuleBodySeverity string
 // SecurityRuleLimit defines model for SecurityRuleLimit.
 type SecurityRuleLimit struct {
 	// Anonymous Only callers with no credential.
-	Anonymous        bool `json:"anonymous"`
-	DefaultThreshold int  `json:"default_threshold"`
+	Anonymous bool `json:"anonymous"`
+
+	// By A detail key the limit also counts by, for a built-in: blob (a workflow file's) or leaked_credential_id.
+	By               *string `json:"by,omitempty"`
+	DefaultThreshold int     `json:"default_threshold"`
 
 	// Group issuer: an outside agent's grant issuer, for auth.grant signals.
 	Group SecurityRuleLimitGroup `json:"group"`
@@ -19064,7 +19073,9 @@ type Signal struct {
 	// or 404 for a repo or org the caller can't see), credential.use (a
 	// credential used from a new place, or again an hour later),
 	// auth.grant (an outside agent's request for a token by a workload
-	// authorization grant).
+	// authorization grant), workflow.changed (a push that committed
+	// adds or changes a workflow file), tag.moved (a push that committed
+	// sets a tag that existed to another commit).
 	Class string `json:"class"`
 
 	// Country ISO 3166-1 alpha-2, when the enterprise keeps countries (signals geo country or city).
@@ -19080,7 +19091,15 @@ type Signal struct {
 	// (unauthenticated, forbidden, insufficient_scope, sso_required,
 	// ip_not_allowed, token_policy, agent_denied, not_found,
 	// rate_limited), method, operation, org, repo, and for a token that
-	// didn't authenticate token_sha256_prefix (8 hex characters).
+	// didn't authenticate token_sha256_prefix (8 hex characters), and
+	// target (repo:<owner/name>, org:<login> or user:<login>: what was
+	// refused or not found). A git.refused with reason leaked_token is
+	// a push Hagane refused for a live Hagane token in it:
+	// leaked_credential_id, token (redacted), path, line and ref.
+	// workflow.changed: ref, path, blob (the file's new blob id),
+	// status (added, modified, renamed), via (git or api).
+	// tag.moved: ref, before, after, reachable (whether the default
+	// branch has the new commit; absent when it couldn't be read), via.
 	// credential.use: network, ua_family, credential_kind. auth.grant:
 	// issuer, platform, agent_id, workspace, scope, verified (false when
 	// the signature didn't verify, so the rest is only claimed), and

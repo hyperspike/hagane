@@ -94,6 +94,9 @@ const (
 	FieldCountry     = "country"
 	FieldAgentID     = "agent_id"  // an outside agent's, of its issuer (detail.agent_id)
 	FieldWorkspace   = "workspace" // an outside agent's platform workspace (detail.workspace)
+	// FieldTarget: what a refusal was for (detail.target): repo:<owner/name>,
+	// org:<login> or user:<login>.
+	FieldTarget = "target"
 )
 
 // Match says which signals a rule reads.
@@ -124,6 +127,10 @@ type Limit struct {
 	Anonymous bool
 	// Response, if set, is this limit's in place of the rule's.
 	Response Response
+	// By, if set, is a detail key the limit also counts by: a group is a
+	// principal and a workflow's blob, say. A signal without it isn't
+	// counted.
+	By string
 }
 
 // Rule is a detection.
@@ -145,6 +152,13 @@ type Rule struct {
 	AfterFinding string
 	// Learning: a FirstSeen rule says nothing of a credential younger.
 	Learning time.Duration
+	// CredentialFrom, if set, is a detail key naming the credential a hit
+	// is about, in place of the signal's own: the token a push leaked, not
+	// the pusher's.
+	CredentialFrom string
+	// Evidence are detail keys copied from the signal that made a hit into
+	// its summary, for a finding's reader.
+	Evidence []string
 	// Enterprise and Org scope a custom rule: it reads only that
 	// enterprise's signals, and an org's rule only the org's. Built-ins
 	// have neither.
@@ -468,6 +482,18 @@ func groupKey(l Limit, g signals.Signal) string {
 	if l.Anonymous && g.PrincipalID != nil {
 		return ""
 	}
+	k := baseGroupKey(l, g)
+	if k == "" || l.By == "" {
+		return k
+	}
+	v := detailString(g, l.By)
+	if v == "" {
+		return ""
+	}
+	return k + "|" + l.By + ":" + v
+}
+
+func baseGroupKey(l Limit, g signals.Signal) string {
 	switch l.Group {
 	case GroupPrincipal:
 		if g.PrincipalID != nil {
@@ -522,8 +548,25 @@ func fieldValue(field string, g signals.Signal) string {
 		return detailString(g, "agent_id")
 	case FieldWorkspace:
 		return detailString(g, "workspace")
+	case FieldTarget:
+		return detailString(g, "target")
 	}
 	return ""
+}
+
+// evidence copies r's Evidence keys of g into a hit's summary, and points
+// the hit at the credential r's CredentialFrom names.
+func (r *Rule) evidence(h *Hit, g signals.Signal) {
+	for _, k := range r.Evidence {
+		if v, ok := g.Detail[k]; ok && v != nil && v != "" {
+			h.Summary[k] = v
+		}
+	}
+	if r.CredentialFrom != "" {
+		if id, err := uuid.Parse(detailString(g, r.CredentialFrom)); err == nil {
+			h.CredentialID = &id
+		}
+	}
 }
 
 func (e *Engine) count(r *Rule, set Settings, g signals.Signal) []Hit {
@@ -570,6 +613,7 @@ func (e *Engine) count(r *Rule, set Settings, g signals.Signal) []Hit {
 			h.Summary["field"] = r.Field
 			h.Summary["values"] = values
 		}
+		r.evidence(&h, g)
 		if st.orgMixed || st.org == uuid.Nil {
 			h.OrgID = nil
 		} else {
@@ -589,7 +633,9 @@ func (e *Engine) hit(g signals.Signal, gk string, l Limit, i, n, threshold int, 
 }
 
 func (e *Engine) firstSeen(ctx context.Context, env Env, r *Rule, set Settings, g signals.Signal, replay bool) ([]Hit, error) {
-	if !r.Match.matches(g) || g.CredentialID == nil {
+	// A network or a learning period is a credential's; a repo isn't (a
+	// push from gitdb's ref stream has no credential).
+	if !r.Match.matches(g) || (g.CredentialID == nil && (r.Field != FieldRepo || r.Learning > 0)) {
 		return nil, nil
 	}
 	value := fieldValue(r.Field, g)
@@ -619,7 +665,11 @@ func (e *Engine) firstSeen(ctx context.Context, env Env, r *Rule, set Settings, 
 				continue
 			}
 		}
-		known, err := env.Known(ctx, g.EnterpriseID, r.ID, gk, *g.CredentialID, r.Field, value, g.At)
+		var cred uuid.UUID
+		if g.CredentialID != nil {
+			cred = *g.CredentialID
+		}
+		known, err := env.Known(ctx, g.EnterpriseID, r.ID, gk, cred, r.Field, value, g.At)
 		if err != nil {
 			return nil, err
 		}
@@ -628,8 +678,11 @@ func (e *Engine) firstSeen(ctx context.Context, env Env, r *Rule, set Settings, 
 			continue
 		}
 		h := e.hit(g, gk, l, i, 1, 1, idsOf(g))
-		h.OrgID = nil // a credential's use is the enterprise's
+		if r.Field != FieldRepo {
+			h.OrgID = nil // a credential's use is the enterprise's
+		}
 		h.Summary = map[string]any{"field": r.Field, "value": value, "baseline": value}
+		r.evidence(&h, g)
 		if v := detailString(g, "network"); v != "" {
 			h.Summary["network"] = v
 		}

@@ -113,8 +113,10 @@ func (s *Server) handlePush(ctx context.Context, ev RefEvent) error {
 	if err != nil {
 		return err
 	}
+	var act db.PushActorRow
 	if len(acts) > 0 {
 		a := acts[0]
+		act = a
 		actor = &a.ID
 		pusher = map[string]any{"login": a.Login, "kind": a.Kind}
 		if a.OnBehalfLogin != "" {
@@ -128,8 +130,12 @@ func (s *Server) handlePush(ctx context.Context, ev RefEvent) error {
 	if at.IsZero() {
 		at = s.now()
 	}
-	// What the push closes, once what it did is recorded.
+	// What the push closes, once what it did is recorded; and its signals
+	// (push_signals.go).
 	var closing []func()
+	if actor != nil && !byHagane {
+		closing = append(closing, func() { s.pushSignals(ctx, repo, key, ev, act) })
+	}
 	owner, name, _ := strings.Cut(repo.FullName, "/")
 	row := workerRepo(repo.ID, repo.GitdbID, owner, name)
 	for _, u := range ev.Updates {

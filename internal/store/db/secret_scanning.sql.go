@@ -7,6 +7,8 @@ package db
 
 import (
 	"context"
+
+	"github.com/google/uuid"
 )
 
 const liveTokenCount = `-- name: LiveTokenCount :one
@@ -19,4 +21,34 @@ func (q *Queries) LiveTokenCount(ctx context.Context, hashes [][]byte) (int32, e
 	var live int32
 	err := row.Scan(&live)
 	return live, err
+}
+
+const liveTokenIDs = `-- name: LiveTokenIDs :many
+SELECT t.id::uuid AS id, t.secret_hash::bytea AS secret_hash FROM hagane_live_token_ids($1::bytea[]) AS t
+`
+
+type LiveTokenIDsRow struct {
+	ID         uuid.UUID
+	SecretHash []byte
+}
+
+// The live API, bot and agent tokens among these hashes, by id.
+func (q *Queries) LiveTokenIDs(ctx context.Context, hashes [][]byte) ([]LiveTokenIDsRow, error) {
+	rows, err := q.db.Query(ctx, liveTokenIDs, hashes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LiveTokenIDsRow{}
+	for rows.Next() {
+		var i LiveTokenIDsRow
+		if err := rows.Scan(&i.ID, &i.SecretHash); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

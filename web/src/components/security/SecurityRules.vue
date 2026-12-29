@@ -108,7 +108,10 @@ const doImport = () =>
   });
 
 const window = (s: number) => (s % 86400 === 0 ? `${s / 86400} d` : s % 3600 === 0 ? `${s / 3600} h` : s % 60 === 0 ? `${s / 60} min` : `${s} s`);
-const per: Record<string, string> = { principal: "per person", credential: "per credential", address: "per address", repo: "per repository" };
+const per: Record<string, string> = { principal: "per person", credential: "per credential", address: "per address", repo: "per repository", issuer: "per issuer" };
+/** What a limit also counts by (SecurityRuleLimit.by), as words. */
+const by: Record<string, string> = { blob: "and workflow file", leaked_credential_id: "and token" };
+const perOf = (l: Rule["limits"][number]) => (per[l.group] ?? l.group) + (l.by ? ` ${by[l.by] ?? `and ${l.by.replaceAll("_", " ")}`}` : "");
 const modes: Mode[] = ["off", "notify", "enforce"];
 const noSigma = (r: Rule) => r.kind === "first_seen" || r.kind === "travel" || r.kind === "boundary" || (r.kind === "sequence" && !r.match.classes.length);
 </script>
@@ -147,8 +150,7 @@ const noSigma = (r: Rule) => r.kind === "first_seen" || r.kind === "travel" || r
           <p class="small secondary">{{ r.description }}</p>
           <p class="small secondary">
             <template v-for="(l, i) in r.limits" :key="i">
-              <template v-if="i"> · </template>{{ l.threshold }}<template v-if="r.kind === 'travel'"> km/h</template> in {{ window(l.window_seconds) }} {{ per[l.group] ?? l.group
-              }}<template v-if="l.anonymous"> (anonymous)</template><template v-if="!r.custom && l.threshold !== l.default_threshold"> (default {{ l.default_threshold }})</template>
+              <template v-if="i"> · </template>{{ l.threshold }}<template v-if="r.kind === 'travel'"> km/h</template> in {{ window(l.window_seconds) }} {{ perOf(l) }}<template v-if="l.anonymous"> (anonymous)</template><template v-if="!r.custom && l.threshold !== l.default_threshold"> (default {{ l.default_threshold }})</template>
             </template>
             <template v-if="r.exclusions.length"> · never for {{ r.exclusions.join(", ") }}</template>
             <template v-if="r.updated_at"> · changed <RelTime :at="r.updated_at" /></template>
@@ -158,7 +160,7 @@ const noSigma = (r: Rule) => r.kind === "first_seen" || r.kind === "travel" || r
               <label v-for="m in modes" :key="m" class="choice small"><input v-model="draft.mode" type="radio" :value="m" /> {{ m }}</label>
             </div>
             <div v-for="(l, i) in r.limits" :key="i" class="field-row small">
-              <label :for="`th-${r.id}-${i}`">Threshold {{ per[l.group] ?? l.group }}, {{ window(l.window_seconds) }}</label>
+              <label :for="`th-${r.id}-${i}`">Threshold {{ perOf(l) }}, {{ window(l.window_seconds) }}</label>
               <input :id="`th-${r.id}-${i}`" v-model.number="draft.thresholds[i]" class="input num" type="number" min="1" max="1000000" />
             </div>
             <input v-model="draft.exclusions" class="input" placeholder="Never for: logins, comma-separated" aria-label="Exclusions" />
