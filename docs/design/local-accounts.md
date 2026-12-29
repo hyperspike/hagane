@@ -1,11 +1,11 @@
 # Local accounts (design, 2026-12-29)
 
-Status: proposed. Roadmap, Enterprise and identity: "Local accounts with
+Status: LA1 built (00628, 2026-12-29); LA2–LA5 not started. Roadmap, Enterprise and identity: "Local accounts with
 passkeys, for installs without an IdP". Dan, 2026-12-29: local accounts are
 for **installs without an IdP** and for **break-glass owners**, and sign in
 with **a passkey, or a password with TOTP**; owners always with a
 passkey, and the breached-password check configurable. Migrations
-00800–00809.
+00628–00635.
 
 Today every person comes from an identity provider: they are linked to an
 IdP subject (`external_identities`) by SCIM or at first sign-in, and Hagane
@@ -144,7 +144,7 @@ The local form is Hagane's own page in the SPA:
 - **Guessing is limited in Postgres**, not only in the rate limiter,
   because the single pod has no Valkey and the limiter's in-process buckets
   don't add up across replicas: each account counts failed attempts
-  (00801, `local_sign_in_failures`). After 5, it waits 1 minute, doubling to at most 1 hour, and the
+  (00629, `local_sign_in_failures`). After 5, it waits 1 minute, doubling to at most 1 hour, and the
   person is told after 10. An account is never locked out for good, since
   that would let anyone lock out an owner. Per address, the rate limiter's
   login bucket applies as today.
@@ -168,17 +168,17 @@ Nothing outside Hagane deprovisions a local account, so:
 
 Each slice has its own migration, so slices built at once don't collide:
 
-- 00800 (LA1): `identity_providers.kind` gains `local`;
+- 00628 (LA1): `identity_providers.kind` gains `local`;
   `enterprises.local_accounts`; `local_invitations` (hash of the token,
   enterprise, login, owner flag, expiry, `used_at`, who made it).
-- 00801 (LA2): `enterprises.local_credentials`; `local_passwords`
+- 00629 (LA2): `enterprises.local_credentials`; `local_passwords`
   (principal, argon2id hash and parameters, `changed_at`, the last 5
   hashes); `local_totp` (principal, sealed secret, last step);
   `local_recovery_codes` (principal, hash, `used_at`);
   `local_sign_in_failures` (principal, count, `until`).
-- 00802 (LA3): what break-glass needs beyond the policy value `owners`
+- 00630 (LA3): what break-glass needs beyond the policy value `owners`
   (the session cap, the signal), if any.
-- 00803 (LA5): what lifecycle needs (`disabled_at`, if people lack one).
+- 00631 (LA5): what lifecycle needs (`disabled_at`, if people lack one).
 - Row security as for other per-person tables.
 - Passkeys stay in `passkeys` (00540).
 
@@ -191,6 +191,67 @@ Each slice has its own migration, so slices built at once don't collide:
 | **LA3** | Break-glass: policy `owners`, the limits and notices of §4. |
 | **LA4** | forge-operator: person Users as local accounts on a Hagane without an IdP. |
 | **LA5** | Lifecycle: the People list, the inactivity notice. |
+
+## LA1 as built (2026-12-29)
+
+The `local` provider, invitations, passkey sign-in, enrolment and
+step-up, and the policy, in migration 00628. Where it differs from, or
+settles, what is above:
+
+- **Sign-in isn't part of the API**, as an IdP's isn't: the sign-in page
+  posts JSON to `internal/login` (`local.go`):
+  `POST /login/{idp}/passkey/options` (`{step_up, return_to}`),
+  `POST /login/{idp}/passkey` (`{credential}`, answering 303 with the
+  cookie), `POST /login/{idp}/invitation` (`{token}`: whose it is, and the
+  creation options) and `POST /login/{idp}/invitation/enrol`
+  (`{token, credential, name}`). `GET /login/{idp}` and its step-up send
+  the browser to the sign-in page. Each ceremony is kept in `login_states`
+  with WebAuthn's session data where an IdP's PKCE verifier goes, so the
+  maintenance window's Valkey path takes it unchanged.
+- **The link** is `/login?provider=<slug>#invitation=<token>`: the token
+  is in the fragment, so it reaches no server log and no Referer, and the
+  page takes it off the address at once.
+- **The slug** is `local` for the first enterprise to have one, and
+  `local-<enterprise>` after, since providers' slugs are unique in the
+  install. The provider is made by the first invitation, not when the
+  policy is turned on, and the enterprise's IdP API doesn't list it.
+- **Permissions:** `enterprise.idps.read` and `.write` (who controls
+  sign-in controls every account); no new permission.
+- **The API never invites an owner:** `--owner` is the CLI's. LA3 may add
+  `owner` to the body for break-glass owners.
+- **`owners`, in LA1,** means only owners are invited, sign in or are
+  reset, and switching to it ends other local accounts' sessions. The cap
+  of 3, the 8-hour sessions, the notices and the signal are LA3's.
+- **The default** is `on` for every new enterprise; 00628 set `owners` for
+  those that had a provider already. Adding one later changes nothing, and
+  the notice asking owners to choose isn't built (LA3).
+- **`off`** disables the provider (`disabled_at`, which authentication
+  already honours) and revokes its sessions; `on` again lets the accounts
+  sign in, but ended sessions stay ended.
+- **A reset** is told when it is made (security notices `local_reset` to
+  the person, `local_reset_owner` to the other owners, naming the account),
+  since a reset someone didn't ask for is what they need to hear of before
+  it's used. A newer invitation for a login replaces its open one.
+- **Passkeys:** enrolment asks for a discoverable, user-verified one and
+  refuses one the browser says isn't discoverable (`credProps`); a local
+  account adding one in Settings › Passkeys is asked for a discoverable one
+  too, and can't remove its last. An owner's `resetMemberPasskeys` on a
+  local account still removes them all: it then can't sign in until reset.
+- **amr/acr:** a passkey sign-in says `hwk` (or `swk` for a synced one),
+  `user` and `mfa`, with acr `phr`.
+- **Not in LA1:** recovery codes (§3 says enrolment gives them; they come
+  with LA2's passwords), the CLI mailing a link, and a local session
+  satisfying an org that requires an IdP (§4's break-glass, LA3).
+
+Seams for the slices after: LA2's password path finds the account by
+login, checks the password and TOTP, and joins `localSignedIn` in
+`internal/login/local.go` (the policy re-check, then `finish` or
+`finishStepUp`); its reset adds the password, TOTP and recovery codes to
+what `hagane_local_enrol` removes; `DeleteUserPasskey`'s last-passkey rule
+allows it when a password is set. LA3 extends
+`enterprises.local_accounts`' `owners` in `hagane_local_invite_make`,
+`hagane_local_account` and `hagane_local_policy_apply`. LA5's People list
+reads `local_invitations` and the local provider's `external_identities`.
 
 ## Decided (Dan, 2026-12-29)
 

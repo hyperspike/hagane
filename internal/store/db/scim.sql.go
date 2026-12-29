@@ -248,7 +248,7 @@ func (q *Queries) SCIMInsertToken(ctx context.Context, arg SCIMInsertTokenParams
 
 const sCIMProvider = `-- name: SCIMProvider :one
 
-SELECT id, enterprise_id FROM identity_providers WHERE slug = $1 AND disabled_at IS NULL
+SELECT id, enterprise_id FROM identity_providers WHERE slug = $1 AND disabled_at IS NULL AND kind <> 'local'
 `
 
 type SCIMProviderRow struct {
@@ -257,6 +257,7 @@ type SCIMProviderRow struct {
 }
 
 // The schema owner's (hagane scim-token), not the server's.
+// Never the local provider (00628): SCIM can't touch local accounts.
 func (q *Queries) SCIMProvider(ctx context.Context, slug string) (SCIMProviderRow, error) {
 	row := q.db.QueryRow(ctx, sCIMProvider, slug)
 	var i SCIMProviderRow

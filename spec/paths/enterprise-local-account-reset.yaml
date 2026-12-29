@@ -1,0 +1,27 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+  - $ref: '../openapi.yaml#/components/parameters/LoginParam'
+post:
+  operationId: resetLocalAccount
+  summary: Reset a local account
+  description: |
+    Recovery for someone who lost their passkeys: a new invitation for
+    their local account. Enrolling with it replaces every passkey the
+    account has and ends all its sessions; until then, nothing changes.
+    The person and the enterprise's other owners are told. Not your own;
+    the operator's `hagane local-account reset` is for the last owner.
+  tags: [local-accounts]
+  x-permission: enterprise.idps.write
+  x-surface: both
+  x-agent: deny
+  x-passkey: two-person
+  x-audit: {event: localaccount.reset}
+  responses:
+    '201':
+      description: The invitation.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/LocalInvitation'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

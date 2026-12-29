@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/metrics"
+	"github.com/hyperspike/hagane/internal/passkey"
 	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -362,20 +362,9 @@ func jsonMap(v any) (map[string]any, error) {
 
 // --- the relying party ---
 
-var errNoBaseURL = errors.New("passkeys: the server has no base URL, so no relying party")
-
 func (s *Server) webAuthn() (*webauthn.WebAuthn, error) {
 	s.passkeyRP.once.Do(func() {
-		u, err := url.Parse(s.baseURL)
-		if err != nil || u.Hostname() == "" {
-			s.passkeyRP.err = errNoBaseURL
-			return
-		}
-		s.passkeyRP.wa, s.passkeyRP.err = webauthn.New(&webauthn.Config{
-			RPID:          u.Hostname(),
-			RPDisplayName: "Hagane",
-			RPOrigins:     []string{u.Scheme + "://" + u.Host},
-		})
+		s.passkeyRP.wa, s.passkeyRP.err = passkey.RelyingParty(s.baseURL)
 	})
 	return s.passkeyRP.wa, s.passkeyRP.err
 }
@@ -477,12 +466,20 @@ func (s *Server) StartPasskeyRegistration(ctx context.Context, _ api.StartPasske
 	for _, c := range user.creds {
 		exclude = append(exclude, c.Descriptor())
 	}
+	// A local account signs in with its passkeys (local-accounts.md §2):
+	// they must be discoverable, so that the browser can offer them.
+	local, err := q(ctx).LocalMe(ctx)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	sel := protocol.AuthenticatorSelection{ResidentKey: protocol.ResidentKeyRequirementPreferred, UserVerification: protocol.VerificationRequired}
+	if local {
+		sel.ResidentKey, sel.RequireResidentKey = protocol.ResidentKeyRequirementRequired, protocol.ResidentKeyRequired()
+	}
 	creation, sd, err := wa.BeginRegistration(user,
 		webauthn.WithExclusions(exclude),
 		webauthn.WithConveyancePreference(protocol.PreferNoAttestation),
-		webauthn.WithAuthenticatorSelection(protocol.AuthenticatorSelection{
-			ResidentKey: protocol.ResidentKeyRequirementPreferred, UserVerification: protocol.VerificationRequired,
-		}))
+		webauthn.WithAuthenticatorSelection(sel))
 	if err != nil {
 		return nil, internalError(err)
 	}
@@ -627,6 +624,18 @@ func (s *Server) DeleteUserPasskey(ctx context.Context, req api.DeleteUserPasske
 	if st.Mode == "required" && st.Admin && st.Passkeys <= 1 {
 		return nil, problem(http.StatusConflict, "last_passkey",
 			"The enterprise requires a passkey of you, so you can't remove your last one: add another first, or ask an owner to reset yours.")
+	}
+	// A local account signs in with its passkeys: its last one stays (LA2:
+	// unless it has a password with TOTP).
+	if st.Passkeys <= 1 {
+		local, err := q(ctx).LocalMe(ctx)
+		if err != nil {
+			return nil, internalError(err)
+		}
+		if local {
+			return nil, problem(http.StatusConflict, "last_passkey",
+				"You sign in to Hagane with your passkeys, so you can't remove your last one: add another first.")
+		}
 	}
 	n, err := q(ctx).DeletePasskey(ctx, req.PasskeyId)
 	if err != nil {

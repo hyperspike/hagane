@@ -1,0 +1,36 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+post:
+  operationId: inviteLocalAccount
+  summary: Invite someone to a local account
+  description: |
+    A local account signs in to Hagane itself, with a passkey, rather than
+    at an identity provider (docs/design/local-accounts.md). This makes a
+    one-time invitation, valid 7 days, for a new account named `login`:
+    the answer's `url` enrols it, and is mailed to `email` when the server
+    has mail. A newer invitation for the same login replaces an earlier
+    one. Never an owner's: the first owner of an install is invited with
+    `hagane local-account invite --owner`. 409 `taken` when a user, bot,
+    agent or org has the name, `local_accounts_off` while the enterprise's
+    local accounts are off, and `owners_only` while they are for owners.
+  tags: [local-accounts]
+  x-permission: enterprise.idps.write
+  x-surface: both
+  x-agent: deny
+  x-passkey: required
+  x-audit: {event: localaccount.invited}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/InviteLocalAccount'}
+  responses:
+    '201':
+      description: The invitation.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/LocalInvitation'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

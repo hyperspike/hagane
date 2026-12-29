@@ -993,6 +993,7 @@ type Enterprise struct {
 	ChatRetentionDirectDays *int32
 	StepUpMaxAge            int32
 	DeviceBoundSessions     bool
+	LocalAccounts           string
 }
 
 type EnterpriseMember struct {
@@ -1727,6 +1728,24 @@ type LicenceState struct {
 	One          bool
 	TrialStarted time.Time
 	SeenUntil    time.Time
+}
+
+type LocalInvitation struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	ProviderID   uuid.UUID
+	PrincipalID  uuid.UUID
+	Login        string
+	DisplayName  string
+	Email        string
+	Owner        bool
+	Reset        bool
+	TokenHash    []byte
+	CreatedBy    *uuid.UUID
+	CreatedAt    time.Time
+	ExpiresAt    time.Time
+	UsedAt       *time.Time
+	RevokedAt    *time.Time
 }
 
 type LoginState struct {
@@ -3078,6 +3097,7 @@ type SecurityNotice struct {
 	PasskeyEvent    string
 	ActorLogin      string
 	PasskeyCheckID  *uuid.UUID
+	SubjectLogin    string
 }
 
 type SecurityRule struct {

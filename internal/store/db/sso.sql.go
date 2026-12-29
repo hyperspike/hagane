@@ -76,7 +76,7 @@ SELECT id::uuid AS id, slug::text AS slug, kind::text AS kind, issuer::text AS i
   idle_timeout::integer AS idle_timeout, required_acr::text[] AS required_acr,
   has_client_secret::boolean AS has_client_secret, disabled::boolean AS disabled
 FROM hagane_idps($1::uuid)
-WHERE $2::text = '' OR slug = $2::text
+WHERE kind <> 'local' AND ($2::text = '' OR slug = $2::text)
 `
 
 type EnterpriseIdpsParams struct {
@@ -103,6 +103,8 @@ type EnterpriseIdpsRow struct {
 }
 
 // Identity providers and single sign-on, for the enterprise's owners (00029).
+// The local provider (00628) is the local-account policy's, not one to
+// set up here.
 func (q *Queries) EnterpriseIdps(ctx context.Context, arg EnterpriseIdpsParams) ([]EnterpriseIdpsRow, error) {
 	rows, err := q.db.Query(ctx, enterpriseIdps, arg.EnterpriseID, arg.Slug)
 	if err != nil {

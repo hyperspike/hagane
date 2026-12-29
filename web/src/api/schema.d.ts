@@ -4973,6 +4973,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/enterprises/{enterprise}/local-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invite someone to a local account
+         * @description A local account signs in to Hagane itself, with a passkey, rather than
+         *     at an identity provider (docs/design/local-accounts.md). This makes a
+         *     one-time invitation, valid 7 days, for a new account named `login`:
+         *     the answer's `url` enrols it, and is mailed to `email` when the server
+         *     has mail. A newer invitation for the same login replaces an earlier
+         *     one. Never an owner's: the first owner of an install is invited with
+         *     `hagane local-account invite --owner`. 409 `taken` when a user, bot,
+         *     agent or org has the name, `local_accounts_off` while the enterprise's
+         *     local accounts are off, and `owners_only` while they are for owners.
+         */
+        post: operations["inviteLocalAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/local-accounts/{login}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset a local account
+         * @description Recovery for someone who lost their passkeys: a new invitation for
+         *     their local account. Enrolling with it replaces every passkey the
+         *     account has and ends all its sessions; until then, nothing changes.
+         *     The person and the enterprise's other owners are told. Not your own;
+         *     the operator's `hagane local-account reset` is for the last owner.
+         */
+        post: operations["resetLocalAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/local-account-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the enterprise's local-account policy
+         * @description Who may have a local account: anyone the owners invite (`on`, the
+         *     default without an identity provider), enterprise owners only
+         *     (`owners`, the default with one), or nobody (`off`).
+         */
+        get: operations["getLocalAccountPolicy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the enterprise's local-account policy
+         * @description `off` disables every local account (it deletes none) and ends their
+         *     sessions; `owners` ends the sessions of local accounts that aren't
+         *     owners. Turning them on again lets them sign in again.
+         */
+        patch: operations["updateLocalAccountPolicy"];
+        trace?: never;
+    };
     "/enterprises/{enterprise}/token-policy": {
         parameters: {
             query?: never;
@@ -22176,6 +22267,8 @@ export interface components {
             name: string;
             /** @description Where sign-in starts: `/login/{slug}`. */
             url: string;
+            /** @description Local accounts sign in with it on the sign-in page itself, with a passkey (POST /login/{slug}/passkey), rather than at an identity provider. */
+            local: boolean;
         };
         IPAllowlist: {
             /**
@@ -25749,6 +25842,39 @@ export interface components {
         PasskeyReset: {
             removed: number;
         };
+        /**
+         * @description Who may have a local account: anyone the owners invite, enterprise owners only, or nobody.
+         * @enum {string}
+         */
+        LocalAccountsMode: "on" | "owners" | "off";
+        LocalAccountPolicy: {
+            local_accounts: components["schemas"]["LocalAccountsMode"];
+            /** @description The local provider's slug, where local accounts sign in (/login/{slug}); "" before the first invitation makes it. */
+            provider: string;
+        };
+        UpdateLocalAccountPolicy: {
+            local_accounts?: components["schemas"]["LocalAccountsMode"];
+        };
+        InviteLocalAccount: {
+            login: string;
+            /** @description Their display name. */
+            name?: string;
+            /** @description Where to mail the invitation, and later their notices; none when empty. */
+            email?: string;
+        };
+        LocalInvitation: {
+            login: string;
+            /** @description Enrolling makes them an enterprise owner. */
+            owner: boolean;
+            /** @description A reset: enrolling replaces the account's passkeys and ends its sessions. */
+            reset: boolean;
+            /** @description The one-time link that enrols the account. It is shown only now: Hagane keeps only its hash. */
+            url: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** @description Whether it is being mailed to the account's address. */
+            mailed: boolean;
+        };
         SecurityNotice: {
             /** Format: uuid */
             id: string;
@@ -25776,11 +25902,11 @@ export interface components {
                 ends_at: string;
             };
             /**
-             * @description For reason passkey: a passkey of yours was added or removed, an owner reset yours, or another admin's request waits on your approval.
+             * @description For reason passkey: a passkey of yours was added or removed, an owner reset yours, another admin's request waits on your approval, an owner reset your local account (local_reset), or one of the enterprise's (local_reset_owner).
              * @enum {string}
              */
-            passkey_event: "" | "registered" | "removed" | "reset" | "approval";
-            /** @description Who did it: the owner who reset your passkeys, or who asks for approval. */
+            passkey_event: "" | "registered" | "removed" | "reset" | "approval" | "local_reset" | "local_reset_owner";
+            /** @description Who did it: the owner who reset your passkeys or a local account, or who asks for approval. */
             actor: string;
             /** @description For approval: the request, a uuid. */
             passkey_check_id?: string;
@@ -36162,6 +36288,120 @@ export interface operations {
             };
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    inviteLocalAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteLocalAccount"];
+            };
+        };
+        responses: {
+            /** @description The invitation. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalInvitation"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    resetLocalAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invitation. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalInvitation"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getLocalAccountPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The policy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalAccountPolicy"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateLocalAccountPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateLocalAccountPolicy"];
+            };
+        };
+        responses: {
+            /** @description The policy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalAccountPolicy"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

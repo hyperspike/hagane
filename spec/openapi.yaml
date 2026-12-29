@@ -156,6 +156,13 @@ tags:
       session and a challenge, lasts 5 minutes and is used once. With the
       enterprise's two-person rule, the riskiest operations wait for a
       second admin to approve the check with their own passkey.
+  - name: local-accounts
+    description: |
+      People whose sign-in Hagane checks itself, with a passkey, for an
+      install without an identity provider (docs/design/local-accounts.md).
+      Each is invited by a one-time link; there is no sign-up. Signing in
+      and enrolling are not part of this API: they start at the sign-in
+      page (`/login`), like an identity provider's.
   - name: approvals
     description: |
       Human approval of agent operations marked `x-agent: approve`. The agent's
@@ -572,6 +579,12 @@ paths:
     $ref: paths/enterprise-passkey-enrolment.yaml
   /enterprises/{enterprise}/members/{login}/passkeys:
     $ref: paths/enterprise-member-passkeys.yaml
+  /enterprises/{enterprise}/local-accounts:
+    $ref: paths/enterprise-local-accounts.yaml
+  /enterprises/{enterprise}/local-accounts/{login}/reset:
+    $ref: paths/enterprise-local-account-reset.yaml
+  /enterprises/{enterprise}/local-account-policy:
+    $ref: paths/enterprise-local-account-policy.yaml
   /enterprises/{enterprise}/token-policy:
     $ref: paths/enterprise-token-policy.yaml
   /enterprises/{enterprise}/bots:
@@ -3917,6 +3930,16 @@ components:
       $ref: components/passkeys.yaml#/PasskeyEnrolmentPage
     PasskeyReset:
       $ref: components/passkeys.yaml#/PasskeyReset
+    LocalAccountsMode:
+      $ref: components/local-accounts.yaml#/LocalAccountsMode
+    LocalAccountPolicy:
+      $ref: components/local-accounts.yaml#/LocalAccountPolicy
+    UpdateLocalAccountPolicy:
+      $ref: components/local-accounts.yaml#/UpdateLocalAccountPolicy
+    InviteLocalAccount:
+      $ref: components/local-accounts.yaml#/InviteLocalAccount
+    LocalInvitation:
+      $ref: components/local-accounts.yaml#/LocalInvitation
     SecurityNotice:
       $ref: components/security.yaml#/SecurityNotice
     SecurityAppeal:

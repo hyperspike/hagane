@@ -1,0 +1,48 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: getLocalAccountPolicy
+  summary: Get the enterprise's local-account policy
+  description: |
+    Who may have a local account: anyone the owners invite (`on`, the
+    default without an identity provider), enterprise owners only
+    (`owners`, the default with one), or nobody (`off`).
+  tags: [local-accounts]
+  x-permission: enterprise.idps.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The policy.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/LocalAccountPolicy'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+patch:
+  operationId: updateLocalAccountPolicy
+  summary: Change the enterprise's local-account policy
+  description: |
+    `off` disables every local account (it deletes none) and ends their
+    sessions; `owners` ends the sessions of local accounts that aren't
+    owners. Turning them on again lets them sign in again.
+  tags: [local-accounts]
+  x-permission: enterprise.idps.write
+  x-surface: both
+  x-agent: deny
+  x-passkey: two-person
+  x-audit: {event: localaccount.policy.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateLocalAccountPolicy'}
+  responses:
+    '200':
+      description: The policy.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/LocalAccountPolicy'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

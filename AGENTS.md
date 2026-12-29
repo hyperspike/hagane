@@ -32,7 +32,7 @@ Hagane is a Go software delivery platform built as the system of record and poli
 
 | Path | Purpose |
 |---|---|
-| `cmd/hagane/` | Main server & operator CLI (`migrate`, `serve`, `registry`, `registry-forget`, `registry-jwks`, `rotate-signing-key`, `sync-gitdb-users`, `idp`, `enterprise-owner`, `ip-allowlist`, `scim-token`, `secrets`). |
+| `cmd/hagane/` | Main server & operator CLI (`migrate`, `serve`, `registry`, `registry-forget`, `registry-jwks`, `rotate-signing-key`, `sync-gitdb-users`, `idp`, `enterprise-owner`, `local-account`, `ip-allowlist`, `scim-token`, `secrets`). |
 | `cmd/hags/`, `cmd/hagsd/` | The `hags` CLI and its daemon. |
 | `cmd/hagane-reviewer/`, `cmd/hagane-licence/` | The reviewer agent's binary and the licence-key tool. |
 | `cmd/specgen/` | Validates spec conventions, checks policy diffs (`-base`), and generates `internal/specmeta` and `mcp/tools.json`. |
@@ -51,7 +51,7 @@ Hagane is a Go software delivery platform built as the system of record and poli
 | `internal/codeboard/` | Code graph engine (separate `migrations/`, `postgres/queries/`, `postgres/db/`, `extract/`, `analyze/`, `rpc/gen/`). |
 | `internal/giteacompat/` | Compatibility API at `/compat/gitea/api/v1` for Renovate, Argo CD, Flux, and `forgejo-release`. Calls native API in-process. |
 | `internal/mcpgw/` | Thin MCP gateway (`/mcp`): forwards each tool call as one `/api/v1` request with the caller's token. |
-| `internal/login/`, `internal/scim/`, `internal/issuer/`, `internal/spiffe/` | OIDC/SAML login, SCIM 2.0 provisioning, Hagane ES256 token issuer (`/.well-known/`), and SPIFFE JWT-SVID verification. |
+| `internal/login/`, `internal/scim/`, `internal/issuer/`, `internal/spiffe/` | OIDC/SAML login and local accounts' passkey sign-in, SCIM 2.0 provisioning, Hagane ES256 token issuer (`/.well-known/`), and SPIFFE JWT-SVID verification. |
 | `internal/rules/`, `internal/codeowners/`, `internal/signing/`, `internal/secretscan/` | Layered rulesets engine, CODEOWNERS matching, SSH/OpenPGP commit verification, and secret scanning helpers. |
 | `internal/webhook/`, `internal/importer/`, `internal/search/`, `internal/searchidx/` | Webhooks (Hagane/GitHub/Gitea formats), GitHub importer, search backends, and distributed Bleve issue index. |
 | `internal/secrets/`, `internal/blobstore/`, `internal/egress/`, `internal/clientip/`, `internal/tracing/` | Secret sealing (OpenBao Transit / key file), S3/file blobs, egress SSRF guards, trusted proxy client IP parsing, and OpenTelemetry. |

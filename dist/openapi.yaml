@@ -156,6 +156,13 @@ tags:
       session and a challenge, lasts 5 minutes and is used once. With the
       enterprise's two-person rule, the riskiest operations wait for a
       second admin to approve the check with their own passkey.
+  - name: local-accounts
+    description: |
+      People whose sign-in Hagane checks itself, with a passkey, for an
+      install without an identity provider (docs/design/local-accounts.md).
+      Each is invited by a one-time link; there is no sign-up. Signing in
+      and enrolling are not part of this API: they start at the sign-in
+      page (`/login`), like an identity provider's.
   - name: approvals
     description: |
       Human approval of agent operations marked `x-agent: approve`. The agent's
@@ -9082,6 +9089,145 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         '409':
           $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/local-accounts:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    post:
+      operationId: inviteLocalAccount
+      summary: Invite someone to a local account
+      description: |
+        A local account signs in to Hagane itself, with a passkey, rather than
+        at an identity provider (docs/design/local-accounts.md). This makes a
+        one-time invitation, valid 7 days, for a new account named `login`:
+        the answer's `url` enrols it, and is mailed to `email` when the server
+        has mail. A newer invitation for the same login replaces an earlier
+        one. Never an owner's: the first owner of an install is invited with
+        `hagane local-account invite --owner`. 409 `taken` when a user, bot,
+        agent or org has the name, `local_accounts_off` while the enterprise's
+        local accounts are off, and `owners_only` while they are for owners.
+      tags:
+        - local-accounts
+      x-permission: enterprise.idps.write
+      x-surface: both
+      x-agent: deny
+      x-passkey: required
+      x-audit:
+        event: localaccount.invited
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InviteLocalAccount'
+      responses:
+        '201':
+          description: The invitation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalInvitation'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/local-accounts/{login}/reset:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/LoginParam'
+    post:
+      operationId: resetLocalAccount
+      summary: Reset a local account
+      description: |
+        Recovery for someone who lost their passkeys: a new invitation for
+        their local account. Enrolling with it replaces every passkey the
+        account has and ends all its sessions; until then, nothing changes.
+        The person and the enterprise's other owners are told. Not your own;
+        the operator's `hagane local-account reset` is for the last owner.
+      tags:
+        - local-accounts
+      x-permission: enterprise.idps.write
+      x-surface: both
+      x-agent: deny
+      x-passkey: two-person
+      x-audit:
+        event: localaccount.reset
+      responses:
+        '201':
+          description: The invitation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalInvitation'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/local-account-policy:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: getLocalAccountPolicy
+      summary: Get the enterprise's local-account policy
+      description: |
+        Who may have a local account: anyone the owners invite (`on`, the
+        default without an identity provider), enterprise owners only
+        (`owners`, the default with one), or nobody (`off`).
+      tags:
+        - local-accounts
+      x-permission: enterprise.idps.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalAccountPolicy'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateLocalAccountPolicy
+      summary: Change the enterprise's local-account policy
+      description: |
+        `off` disables every local account (it deletes none) and ends their
+        sessions; `owners` ends the sessions of local accounts that aren't
+        owners. Turning them on again lets them sign in again.
+      tags:
+        - local-accounts
+      x-permission: enterprise.idps.write
+      x-surface: both
+      x-agent: deny
+      x-passkey: two-person
+      x-audit:
+        event: localaccount.policy.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateLocalAccountPolicy'
+      responses:
+        '200':
+          description: The policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalAccountPolicy'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/token-policy:
@@ -42613,6 +42759,7 @@ components:
         - slug
         - name
         - url
+        - local
       properties:
         slug:
           type: string
@@ -42622,6 +42769,9 @@ components:
         url:
           type: string
           description: 'Where sign-in starts: `/login/{slug}`.'
+        local:
+          type: boolean
+          description: Local accounts sign in with it on the sign-in page itself, with a passkey (POST /login/{slug}/passkey), rather than at an identity provider.
     IPAllowlist:
       type: object
       required:
@@ -50405,6 +50555,79 @@ components:
       properties:
         removed:
           type: integer
+    LocalAccountsMode:
+      type: string
+      enum:
+        - 'on'
+        - owners
+        - 'off'
+      x-enum-varnames:
+        - LocalAccountsOn
+        - LocalAccountsOwners
+        - LocalAccountsOff
+      description: 'Who may have a local account: anyone the owners invite, enterprise owners only, or nobody.'
+    LocalAccountPolicy:
+      type: object
+      required:
+        - local_accounts
+        - provider
+      properties:
+        local_accounts:
+          $ref: '#/components/schemas/LocalAccountsMode'
+        provider:
+          type: string
+          description: The local provider's slug, where local accounts sign in (/login/{slug}); "" before the first invitation makes it.
+    UpdateLocalAccountPolicy:
+      type: object
+      minProperties: 1
+      properties:
+        local_accounts:
+          allOf:
+            - $ref: '#/components/schemas/LocalAccountsMode'
+          x-go-type-skip-optional-pointer: false
+    InviteLocalAccount:
+      type: object
+      required:
+        - login
+      properties:
+        login:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$
+        name:
+          type: string
+          maxLength: 200
+          description: Their display name.
+        email:
+          type: string
+          maxLength: 254
+          description: Where to mail the invitation, and later their notices; none when empty.
+    LocalInvitation:
+      type: object
+      required:
+        - login
+        - owner
+        - reset
+        - url
+        - expires_at
+        - mailed
+      properties:
+        login:
+          type: string
+        owner:
+          type: boolean
+          description: Enrolling makes them an enterprise owner.
+        reset:
+          type: boolean
+          description: 'A reset: enrolling replaces the account''s passkeys and ends its sessions.'
+        url:
+          type: string
+          description: 'The one-time link that enrols the account. It is shown only now: Hagane keeps only its hash.'
+        expires_at:
+          type: string
+          format: date-time
+        mailed:
+          type: boolean
+          description: Whether it is being mailed to the account's address.
     SecurityNotice:
       type: object
       required:
@@ -50478,10 +50701,12 @@ components:
             - removed
             - reset
             - approval
-          description: 'For reason passkey: a passkey of yours was added or removed, an owner reset yours, or another admin''s request waits on your approval.'
+            - local_reset
+            - local_reset_owner
+          description: 'For reason passkey: a passkey of yours was added or removed, an owner reset yours, another admin''s request waits on your approval, an owner reset your local account (local_reset), or one of the enterprise''s (local_reset_owner).'
         actor:
           type: string
-          description: 'Who did it: the owner who reset your passkeys, or who asks for approval.'
+          description: 'Who did it: the owner who reset your passkeys or a local account, or who asks for approval.'
         passkey_check_id:
           type: string
           description: 'For approval: the request, a uuid.'

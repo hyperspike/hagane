@@ -58,7 +58,8 @@ SELECT hagane_scim_delete_group(sqlc.arg(provider)::uuid, sqlc.arg(id)::uuid, sq
 -- The schema owner's (hagane scim-token), not the server's.
 
 -- name: SCIMProvider :one
-SELECT id, enterprise_id FROM identity_providers WHERE slug = sqlc.arg(slug) AND disabled_at IS NULL;
+-- Never the local provider (00628): SCIM can't touch local accounts.
+SELECT id, enterprise_id FROM identity_providers WHERE slug = sqlc.arg(slug) AND disabled_at IS NULL AND kind <> 'local';
 
 -- name: SCIMRetireTokens :exec
 -- A newer token of the same holder replaces these; they work a day more,

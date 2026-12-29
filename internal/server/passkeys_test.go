@@ -757,6 +757,9 @@ func TestPasskeyGatedOperations(t *testing.T) {
 		"shredAuditSubject": "two-person", "updateAuditLake": "required", "deleteAuditLake": "required",
 		"setTenantKey": "required", "rotateTenantKey": "required", "deleteTenantKey": "two-person",
 		"setEnterpriseStorage": "required", "setOrgStorageQuota": "required", "deleteOrgStorageQuota": "required",
+
+		// Local accounts (docs/design/local-accounts.md).
+		"inviteLocalAccount": "required", "resetLocalAccount": "two-person", "updateLocalAccountPolicy": "two-person",
 	}
 	got := map[string]string{}
 	for id, op := range specmeta.Operations {

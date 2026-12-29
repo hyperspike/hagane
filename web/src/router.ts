@@ -61,6 +61,7 @@ export const router = createRouter({
         { path: "sign-in/new", name: "enterprise-idp-new", meta: { section: "idps" }, component: () => import("@/pages/enterprise/EnterpriseIdp.vue") },
         { path: "sign-in/:idp", name: "enterprise-idp", meta: { section: "idps" }, component: () => import("@/pages/enterprise/EnterpriseIdp.vue") },
         { path: "passkeys", name: "enterprise-passkeys", meta: { section: "passkeys" }, component: () => import("@/pages/enterprise/EnterprisePasskeys.vue") },
+        { path: "local-accounts", name: "enterprise-local-accounts", meta: { section: "local-accounts" }, component: () => import("@/pages/enterprise/EnterpriseLocalAccounts.vue") },
         { path: "ip-allowlist", name: "enterprise-ip-allowlist", meta: { section: "ip-allowlist" }, component: () => import("@/pages/enterprise/EnterpriseIPAllowlist.vue") },
         { path: "ssh-certificates", name: "enterprise-ssh-cas", meta: { section: "ssh-cas" }, component: () => import("@/pages/enterprise/EnterpriseSSHCAs.vue") },
         { path: "imports", name: "enterprise-imports", meta: { section: "imports" }, component: () => import("@/pages/enterprise/EnterpriseImports.vue") },

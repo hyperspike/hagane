@@ -37,7 +37,7 @@ SELECT hagane_audit_auth(sqlc.narg(provider_id)::uuid, sqlc.narg(credential_id):
   sqlc.arg(detail)::jsonb, sqlc.arg(at)::timestamptz);
 
 -- name: SignInProviders :many
-SELECT slug::text AS slug, display_name::text AS display_name FROM hagane_sign_in_providers();
+SELECT slug::text AS slug, display_name::text AS display_name, kind::text AS kind FROM hagane_sign_in_providers();
 
 -- name: SAMLMetadata :one
 -- A SAML provider's metadata, for sign-in.

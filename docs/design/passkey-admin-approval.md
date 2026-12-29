@@ -115,6 +115,8 @@ From the other ent branches, combined on `ent-all`, as each design lists them:
 - `required`: `startImpersonation`, `blockOrgPerson` (ent-admin); `updateAuditLake`, `deleteAuditLake` (ent-audit); `setTenantKey`, `rotateTenantKey` (ent-kms); `setEnterpriseStorage`, `setOrgStorageQuota`, `deleteOrgStorageQuota` (ent-quotas); and, as a handler check, `decideEnterpriseAbuseReport` and `decideRepoAbuseReport` when the action is `suspend` or `block` (ent-admin).
 - ent-audit's `createAuditStream`, `updateAuditStream`, `deleteAuditStream` and `updateAuditSettings` were already gated above.
 
+Local accounts (docs/design/local-accounts.md): `two-person` `updateLocalAccountPolicy` and `resetLocalAccount`; `required` `inviteLocalAccount`.
+
 Of those, `startImpersonation`, `shredAuditSubject`, `updateAuditLake`, `deleteAuditLake`, `setTenantKey` and `deleteTenantKey` are `x-step-up: true` as well, by sec-stepup's measure (new credentials, losing things, the record); `rotateTenantKey`, the storage limits and the moderation operations aren't.
 
 ## 7. Composing with step-up at the IdP (sec-stepup)

@@ -681,12 +681,13 @@ func (q *Queries) SessionSAMLSet(ctx context.Context, arg SessionSAMLSetParams) 
 }
 
 const signInProviders = `-- name: SignInProviders :many
-SELECT slug::text AS slug, display_name::text AS display_name FROM hagane_sign_in_providers()
+SELECT slug::text AS slug, display_name::text AS display_name, kind::text AS kind FROM hagane_sign_in_providers()
 `
 
 type SignInProvidersRow struct {
 	Slug        string
 	DisplayName string
+	Kind        string
 }
 
 func (q *Queries) SignInProviders(ctx context.Context) ([]SignInProvidersRow, error) {
@@ -698,7 +699,7 @@ func (q *Queries) SignInProviders(ctx context.Context) ([]SignInProvidersRow, er
 	items := []SignInProvidersRow{}
 	for rows.Next() {
 		var i SignInProvidersRow
-		if err := rows.Scan(&i.Slug, &i.DisplayName); err != nil {
+		if err := rows.Scan(&i.Slug, &i.DisplayName, &i.Kind); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

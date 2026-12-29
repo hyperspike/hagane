@@ -68,6 +68,18 @@
 //	hagane passkeys reset <enterprise> <login>
 //	                 remove all of a person's passkeys, as the schema owner,
 //	                 for the only owner who lost theirs; they're told
+//	hagane local-account invite <enterprise> <login> [--owner] [--out FILE]
+//	                 invite someone to a local account, as the schema owner:
+//	                 a one-time link, valid 7 days, with which they sign in
+//	                 to Hagane itself with a passkey, for an install without
+//	                 an identity provider; --owner makes them an owner of the
+//	                 enterprise (an install's first), and --out writes the
+//	                 link to FILE rather than printing it
+//	hagane local-account reset <enterprise> <login> [--out FILE]
+//	                 a new invitation for a local account, as the schema
+//	                 owner, for the last owner who lost their passkeys: using
+//	                 it replaces them and ends the account's sessions; the
+//	                 person and the other owners are told
 //	hagane ip-allowlist disable <enterprise> [<org>]
 //	                 make a user an owner of its enterprise (who manages the
 //	                 enterprise's custom roles), or no longer one, as the
@@ -441,7 +453,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: hagane notices | licence install <file> | licence status | support bundle | airgap check | migrate | setup-roles ... | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> [--holder <name>] [--out <file>] | operator-token <enterprise> | enterprise create <slug> | idp add <slug> ... | idp secret <slug> ... | idp set <slug> ... | secrets keygen <file> | kms status | maintenance on|off|status [--json] | upgrade check|plan | enterprise-owner <enterprise> <login> | passkeys reset <enterprise> <login> | ip-allowlist disable <enterprise> [<org>] | freezes list|thaw <enterprise> ... | graph create-login ... | graph add-model ...")
+		fmt.Fprintln(os.Stderr, "usage: hagane notices | licence install <file> | licence status | support bundle | airgap check | migrate | setup-roles ... | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> [--holder <name>] [--out <file>] | operator-token <enterprise> | enterprise create <slug> | idp add <slug> ... | idp secret <slug> ... | idp set <slug> ... | secrets keygen <file> | kms status | maintenance on|off|status [--json] | upgrade check|plan | enterprise-owner <enterprise> <login> | passkeys reset <enterprise> <login> | local-account invite|reset <enterprise> <login> ... | ip-allowlist disable <enterprise> [<org>] | freezes list|thaw <enterprise> ... | graph create-login ... | graph add-model ...")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -487,6 +499,8 @@ func main() {
 		err = ipAllowlistCmd(ctx, os.Args[2:])
 	case "passkeys":
 		err = passkeysCmd(ctx, os.Args[2:])
+	case "local-account":
+		err = localAccountCmd(ctx, os.Args[2:], os.Stdout)
 	case "secrets":
 		err = secretsCmd(ctx, os.Args[2:])
 	case "kms":

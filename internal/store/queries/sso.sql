@@ -7,7 +7,9 @@ SELECT id::uuid AS id, slug::text AS slug, kind::text AS kind, issuer::text AS i
   idle_timeout::integer AS idle_timeout, required_acr::text[] AS required_acr,
   has_client_secret::boolean AS has_client_secret, disabled::boolean AS disabled
 FROM hagane_idps(sqlc.arg(enterprise_id)::uuid)
-WHERE sqlc.arg(slug)::text = '' OR slug = sqlc.arg(slug)::text;
+-- The local provider (00628) is the local-account policy's, not one to
+-- set up here.
+WHERE kind <> 'local' AND (sqlc.arg(slug)::text = '' OR slug = sqlc.arg(slug)::text);
 
 -- name: CreateIdp :one
 SELECT coalesce(hagane_create_idp(sqlc.arg(enterprise_id)::uuid, sqlc.arg(slug)::text, sqlc.arg(kind)::text,

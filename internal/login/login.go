@@ -11,6 +11,9 @@
 //	POST /login/{idp}/saml/slo          (slo.go)
 //	POST /logout                        revoke this browser's session
 //
+// Local accounts sign in at a provider of kind local, with a passkey, on
+// the sign-in page itself (local.go).
+//
 // A person is linked to an IdP subject (external_identities) by SCIM or,
 // where the IdP allows it, on first sign-in. The subject is the ID token's
 // sub, or the claim the IdP names in subject_claim. A sign-in makes a session
@@ -80,6 +83,8 @@ type Handler struct {
 
 	mu        sync.Mutex
 	providers map[string]*oidc.Provider // by issuer
+
+	rp localRP // local accounts' (local.go)
 }
 
 // New returns sign-in on pool (as hagane_app).
@@ -126,6 +131,12 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /login/{idp}/saml/slo", h.refusing(h.samlSLO))
 	cop := http.NewCrossOriginProtection()
 	mux.Handle("POST /logout", cop.Handler(http.HandlerFunc(h.logout)))
+	// Local accounts (local.go): the sign-in page's own requests. Signing
+	// in is kept during a maintenance window; enrolling, a write, isn't.
+	mux.Handle("POST /login/{idp}/passkey/options", cop.Handler(h.refusingUnlessWindow(h.localOptions)))
+	mux.Handle("POST /login/{idp}/passkey", cop.Handler(h.refusingUnlessWindow(h.localSignIn)))
+	mux.Handle("POST /login/{idp}/invitation", cop.Handler(h.refusing(h.localInvitation)))
+	mux.Handle("POST /login/{idp}/invitation/enrol", cop.Handler(h.refusing(h.localEnrol)))
 }
 
 // refusing answers 503 with the reason while sign-in is refused.
@@ -199,6 +210,10 @@ func (h *Handler) begin(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if idp.Kind == "local" {
+		localPage(w, r, false)
+		return
+	}
 	h.start(w, r, idp, nil)
 }
 
@@ -268,6 +283,10 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	if idp.Kind == "saml" {
 		http.Error(w, "This provider signs in with SAML: its answers go to /login/"+r.PathValue("idp")+"/saml/acs.", http.StatusNotFound)
+		return
+	}
+	if idp.Kind == "local" {
+		http.Error(w, "Local accounts sign in on the sign-in page, with a passkey.", http.StatusNotFound)
 		return
 	}
 	ev := event{h: h, r: r, provider: idp.ID, idp: r.PathValue("idp")}

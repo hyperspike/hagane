@@ -1,0 +1,33 @@
+LocalAccountsMode:
+  type: string
+  enum: ['on', owners, 'off']
+  x-enum-varnames: [LocalAccountsOn, LocalAccountsOwners, LocalAccountsOff]
+  description: 'Who may have a local account: anyone the owners invite, enterprise owners only, or nobody.'
+LocalAccountPolicy:
+  type: object
+  required: [local_accounts, provider]
+  properties:
+    local_accounts: {$ref: '#/LocalAccountsMode'}
+    provider: {type: string, description: 'The local provider''s slug, where local accounts sign in (/login/{slug}); "" before the first invitation makes it.'}
+UpdateLocalAccountPolicy:
+  type: object
+  minProperties: 1
+  properties:
+    local_accounts: {allOf: [{$ref: '#/LocalAccountsMode'}], x-go-type-skip-optional-pointer: false}
+InviteLocalAccount:
+  type: object
+  required: [login]
+  properties:
+    login: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'}
+    name: {type: string, maxLength: 200, description: 'Their display name.'}
+    email: {type: string, maxLength: 254, description: 'Where to mail the invitation, and later their notices; none when empty.'}
+LocalInvitation:
+  type: object
+  required: [login, owner, reset, url, expires_at, mailed]
+  properties:
+    login: {type: string}
+    owner: {type: boolean, description: 'Enrolling makes them an enterprise owner.'}
+    reset: {type: boolean, description: 'A reset: enrolling replaces the account''s passkeys and ends its sessions.'}
+    url: {type: string, description: 'The one-time link that enrols the account. It is shown only now: Hagane keeps only its hash.'}
+    expires_at: {type: string, format: date-time}
+    mailed: {type: boolean, description: 'Whether it is being mailed to the account''s address.'}

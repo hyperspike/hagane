@@ -89,7 +89,7 @@ func (s *Server) ListIdentityProviders(ctx context.Context, _ api.ListIdentityPr
 	}
 	out := api.IdentityProviderList{Items: make([]api.IdentityProvider, 0, len(rows))}
 	for _, r := range rows {
-		out.Items = append(out.Items, api.IdentityProvider{Slug: r.Slug, Name: r.DisplayName, Url: "/login/" + r.Slug})
+		out.Items = append(out.Items, api.IdentityProvider{Slug: r.Slug, Name: r.DisplayName, Url: "/login/" + r.Slug, Local: r.Kind == "local"})
 	}
 	return api.ListIdentityProviders200JSONResponse(out), nil
 }

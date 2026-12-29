@@ -101,6 +101,14 @@
   "email.security.passkey.reset": "{actor} removed all the passkeys on your Hagane account. If you didn't ask for this, tell your security team; then add a new passkey.",
   "email.security.passkey.approval.subject": "[Hagane] {actor} needs a second admin's approval",
   "email.security.passkey.approval": "{actor} asked for a sensitive change that needs another admin to approve it with their passkey, within the hour.",
+  "email.security.passkey.local_reset.subject": "[Hagane] Your local account was reset",
+  "email.security.passkey.local_reset": "{actor} reset your Hagane local account. Whoever uses its new invitation, within 7 days, replaces your passkeys and ends your sessions. If you didn't ask for this, tell your security team.",
+  "email.security.passkey.local_reset_owner.subject": "[Hagane] {actor} reset {login}'s local account",
+  "email.security.passkey.local_reset_owner": "{actor} reset the local account {login}. Whoever uses its new invitation, within 7 days, replaces its passkeys and ends its sessions.",
+  "email.local.invitation.subject": "[Hagane] You're invited to Hagane",
+  "email.local.invitation": "You have been invited to a Hagane account, {login}. Use this link within 7 days, and only once, to set it up with a passkey:\n\n{link}\n\nIf you didn't expect this, ignore it: nothing happens until the link is used.",
+  "email.local.reset.subject": "[Hagane] Set up your Hagane account again",
+  "email.local.reset": "Your Hagane account {login} was reset. Use this link within 7 days, and only once, to set it up again with a new passkey; doing so removes your old passkeys and signs you out everywhere:\n\n{link}\n\nIf you didn't ask for this, tell your security team.",
   "email.security.see": "See it: {link}",
   "email.security.footer": "Security notices are always mailed when they're high or critical."
 }

@@ -34,6 +34,12 @@ func (h *Handler) stepUpBegin(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// A local account steps up with a fresh passkey assertion, on the
+	// sign-in page (local.go).
+	if idp.Kind == "local" {
+		localPage(w, r, true)
+		return
+	}
 	var session *string
 	if ck, err := r.Cookie(sessionCookie); err == nil && ck.Value != "" {
 		session = &ck.Value

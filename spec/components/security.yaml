@@ -349,8 +349,8 @@ SecurityNotice:
         mode: {$ref: '../openapi.yaml#/components/schemas/ImpersonationMode'}
         reason: {type: string}
         ends_at: {type: string, format: date-time}
-    passkey_event: {type: string, enum: ['', registered, removed, reset, approval], description: 'For reason passkey: a passkey of yours was added or removed, an owner reset yours, or another admin''s request waits on your approval.'}
-    actor: {type: string, description: 'Who did it: the owner who reset your passkeys, or who asks for approval.'}
+    passkey_event: {type: string, enum: ['', registered, removed, reset, approval, local_reset, local_reset_owner], description: 'For reason passkey: a passkey of yours was added or removed, an owner reset yours, another admin''s request waits on your approval, an owner reset your local account (local_reset), or one of the enterprise''s (local_reset_owner).'}
+    actor: {type: string, description: 'Who did it: the owner who reset your passkeys or a local account, or who asks for approval.'}
     passkey_check_id: {type: string, description: 'For approval: the request, a uuid.'}
 SecurityAppeal:
   type: object
