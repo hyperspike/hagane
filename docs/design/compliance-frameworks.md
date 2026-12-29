@@ -122,7 +122,7 @@ What a framework needs, Hagane mostly has:
     - Each maps a standard's requirements to the controls Hagane can check, and lists the rest as attestation controls, so the gap is visible rather than hidden.
     - Making a framework from a template copies it, so it can be edited and doesn't change when the template does.
     - Each template says which version of the standard it follows, and that it doesn't make anyone compliant.
-    - Someone with compliance training reviews each template before it ships, and signs off on its mapping (decided 2026-12-29). A template that hasn't been reviewed doesn't ship.
+    - Someone with compliance training reviews each template before it ships, and signs off on its mapping (decided 2026-12-29). The reviewer is someone at Hyperspike or on a design partner's compliance team, not an outside firm. A template that hasn't been reviewed doesn't ship, and each records who reviewed it and when.
     - Templates cite clauses by number and summarise them in Hagane's own words. They never quote a standard's text, which its publisher owns.
 14. **JSON in and out.** A framework exports as JSON (GitLab's shape where they share one: `name`, `description`, `color`, `requirements[].controls[]`), imports the same way, and goes into the org export. An import that names a control Hagane doesn't have is refused with a list of those controls, never half-applied.
 15. **Agents:**
@@ -212,9 +212,9 @@ F1 needs nothing new. Using `required_evidence` as a control needs [evidence](ev
 ## Decided (Dan, 2026-12-29)
 
 1. **Orgs define frameworks too**, for their own repos, adding to the enterprise's and never weakening them (decision 2).
-2. **Templates are reviewed** by someone with compliance training before they ship, and cite clause numbers in Hagane's own words, never the standard's text (decision 13). Dan said "probably", so who does the review is still to settle.
+2. **Templates are reviewed** by someone with compliance training before they ship, and cite clause numbers in Hagane's own words, never the standard's text (decision 13). The reviewer is someone at Hyperspike or on a design partner's compliance team.
 3. **There is an auditor role**: time-limited, read-only, every read audited (decision 12).
 
 ## Open questions
 
-1. **Who reviews the templates:** someone at Hyperspike, an outside firm, or a design partner's compliance team?
+None. The last one, who reviews the templates, was answered 2026-12-29: Hyperspike or a design partner.
