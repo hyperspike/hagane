@@ -165,7 +165,7 @@ A one-pod install can't be a region: a standby region needs the cell's shape on 
 
 | | Repo | What |
 |---|---|---|
-| **M0** | forge-operator | Synchronous standby within the region when `postgres.instances` ≥ 2. A bug today; small. |
+| **M0** | forge-operator | Synchronous standby within the region when `postgres.instances` ≥ 2. A bug today; small. Built (forge-operator `feat/hagane-single-pod`): quorum `any` of 1 with CloudNativePG's failover quorum; `dataDurability: preferred` at 2 instances, so a down standby doesn't stop writes, `required` at 3 or more. |
 | **M1** | gitdb | `nodes.region`, `home_region`, `region_replicas`, home-only quorum, region-first reads. Tested with `testcluster` and injected latency (toxiproxy, as compose's game day). |
 | **M2** | gitdb | `GITDB_PG_READ_DSN` with generation fencing; pushes proxied home. |
 | **M3** | Hagane | `HAGANE_REGION`; standby `serve` (writes refused with the primary's URL, workers off, `feed` polling); `HAGANE_BLOBS_READ_URL`; replication lag metric. |
