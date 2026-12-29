@@ -267,9 +267,33 @@ Each slice has its spec, permissions, audit, SPA screens, tests and roadmap row.
 - **Left out.**
   - Publishing the packages. `make cli-dist` builds them locally: tarballs for Linux and macOS on amd64 and arm64, a `.deb` and an `.rpm` for each Linux arch (nfpm, `packaging/nfpm.yaml`), a Homebrew formula from `packaging/homebrew/hags.rb.tmpl`, and `SHA256SUMS`. Nothing is uploaded, and the formula's `CLI_DIST_URL` is a placeholder. Their third-party notices are `docs/licences-hags.csv` and `packaging/THIRD_PARTY_NOTICES-hags.txt`, from `make notices`.
   - Shell completion.
-  - Browser login (OAuth device flow).
   - Commands for projects, chat and the wiki.
   - `codeboard-shim` stays for Codeboard's own installs.
+
+## As built (D13 follow-up: signing in in a browser)
+
+Dan chose expiring tokens with refresh tokens, as `gh` now issues (2026-12-29).
+
+- **The flow** is RFC 8628's, for one client, `hags`:
+  - `POST /oauth/device/code` answers a device code, a user code of 8 consonants (`BCDF-GHJK`), `/device` and a 5-second interval. It is rate-limited by address, as the token endpoint is.
+  - `/device` is a page of the SPA. Signed in, the person sees the device's name, address, program and scopes, and approves (`approveDeviceAuthorization`, step-up, audited) or refuses. The token policy is checked then, for an 8-hour token.
+  - `POST /oauth/token` takes `grant_type` device_code and refresh_token beside WAG's jwt-bearer. The answer has an 8-hour access token, a refresh token, and the device's id.
+- **A device** is a row of `device_grants` (00800). Its access tokens are personal tokens (`credentials`, kind token) with `device_grant_id` set, so they work wherever a personal token does, and the token list leaves them out.
+  - A refresh token is used once. Trading one gives new tokens, and the token it replaces stops a minute later. Orgs' token approvals move to the new token.
+  - A refresh token presented a second time ends the device, with its tokens.
+  - A device lasts while it is renewed every 90 days, and at most 366 days from its approval.
+  - Revoking a device's token any other way (a finding's revoke-all, a freeze, offboarding) ends the device, through a trigger. A frozen token isn't renewed. A restore replays `user.device.revoked`.
+  - `listUserDevices` and `revokeUserDevice` are on both mounts. The SPA lists devices under Sessions.
+- **The client.** `client.json` keeps `HAGANE_REFRESH_TOKEN`, `HAGANE_TOKEN_EXPIRES` and `HAGANE_DEVICE_ID` beside `HAGANE_TOKEN`.
+  - Every process that sends the kept token renews it the same way (`client.Bearer`): under the config file's lock, it reads the file again and renews only if that still needs it. So hagsd and an in-process `hagsd cli` never trade one refresh token twice.
+  - A token once kept for the device stays good to the process: `Bearer` answers the device's current one. So an MCP session that started hours ago goes on working.
+  - The daemon's own writes to the file (defaults, the watch list) now read it under the lock first, so they don't undo a renewal.
+  - At a terminal, `hags auth login` reads no stdin, and signs in in a browser.
+- **Tested**: the flow, the step-up page's API, renewal, reuse, expiry, refusal, signing out, and revocation by another path, against the seeded server; `hags auth login` through approval, renewal through `Bearer`, and logout.
+- **Left out.**
+  - Other OAuth clients. Hagane's OAuth provider (authorization code, for other apps) is still only declared in the spec.
+  - A signal or audit event when a refresh token is reused. It is logged as a warning, and the device shows "reused".
+  - The `/device` page hasn't been looked at in a browser.
 
 ## As built (D14, translations' plumbing)
 

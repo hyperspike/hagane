@@ -25,7 +25,8 @@ The packages install `/usr/bin/hags` and `/usr/bin/hagsd`, and the licence and t
 ## Commands
 
 ```sh
-echo "$TOKEN" | hags auth login --url https://hagane.example   # a personal access token
+hags auth login --url https://hagane.example                  # in a browser
+echo "$TOKEN" | hags auth login --url https://hagane.example   # or a personal access token
 hags issue list --label bug
 hags issue create --title "Flaky login test" --body-file notes.md
 hags issue view 42 --comments
@@ -71,9 +72,19 @@ With `HAGS_DAEMON=off`, or when the daemon can't take a command (for one, while 
 | `HAGANE_REPO` | `owner/repo`, when the remote doesn't say |
 | `HAGANE_CA_FILE` | a PEM file of a private CA to trust |
 
-`hags auth login` checks the token, then keeps it and the URL in the daemon's config file, `client.json`, mode 0600:
+## Signing in
+
+`hags auth login` at a terminal signs in in a browser:
+
+1. It shows a one-time code, like `BCDF-GHJK`, and opens Hagane's page `/device` with it. `--no-browser` only prints the address, for a machine you reach over SSH.
+2. On the page, signed in, check that it shows the same code, the device's name and where it asked from, then approve. Approving may ask you to sign in again first, as creating a token does.
+3. hags then has a token that acts as you. `--scopes repo:read,user:read` asks for less than everything you may do.
+
+The token lives 8 hours, and hagsd renews it itself, with a refresh token used once each. A device stays signed in while it is used at least every 90 days, for at most a year. Your devices are in **Settings › Sessions**, where you can sign each out. They aren't in your API tokens. If a refresh token is ever used twice, someone else has a copy, so Hagane signs the device out.
+
+With a token piped in, `hags auth login` checks it and keeps it instead. Either way it keeps the URL and the token in the daemon's config file, `client.json`, mode 0600:
 
 - on Linux, under `~/.config/hags/`;
 - on macOS, under `~/Library/Application Support/hags/`.
 
-A variable set in your shell wins over the kept one. `hags auth logout` forgets the kept token.
+A variable set in your shell wins over the kept one. `hags auth logout` forgets the kept token, and signs a browser-signed-in device out at Hagane too.

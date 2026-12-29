@@ -172,7 +172,7 @@ Each table lists every row the last comparison had, plus rows added this time. A
 
 | Feature | Gitea | Forgejo | GitLab | GitHub | Hagane |
 |---|---|---|---|---|---|
-| OAuth2 provider for other apps | ✓, device flow in 29 | ✓ | ✓ | ✓ | ◐ declared in the spec, no handler; WAG's token endpoint takes only jwt-bearer |
+| OAuth2 provider for other apps | ✓, device flow in 29 | ✓ | ✓ | ✓ | ◐ the device flow for `hags` only; authorization code declared in the spec, no handler |
 | Installable apps, like GitHub Apps | – | – | – | ✓ | – (bots and WAG agents) |
 | Custom roles | – | – | ✓ (U); admin roles 18.3 | ✓ (Enterprise Cloud) | ✓ over a permission catalogue (00016) |
 | Org policy on token lifetime and approval | ◐ expiring tokens in 29 | ◐ repo-scoped tokens (v15) | ✓ | ✓ | ✓ (00145, 00146, 00246) |
@@ -188,7 +188,7 @@ Each table lists every row the last comparison had, plus rows added this time. A
 
 | Feature | Gitea | Forgejo | GitLab | GitHub | Hagane |
 |---|---|---|---|---|---|
-| A CLI for users | ✓ `gt` (`tea` archived 2026-11) | ◐ `forgejo-cli`, outside the project | ✓ `glab` | ✓ `gh` | ✓ `hags` (D13); no browser sign-in |
+| A CLI for users | ✓ `gt` (`tea` archived 2026-11) | ◐ `forgejo-cli`, outside the project | ✓ `glab` | ✓ `gh` | ✓ `hags` (D13), with browser sign-in (device flow), completion and packages |
 | GraphQL API | – | – | ✓ | ✓ | – (never, by decision) |
 | Slack and chat notifications | ✓ | ✓ | ✓; Duo in Slack (P, GA 19.7) | ✓ | ✓ webhooks and a Slack app (00274, 00275); fakes only |
 | Jira and other trackers | ◐ external tracker links | ◐ | ✓ | ✓ | ✓ autolinks and Jira's development panel (00274, 00276); fakes only |
