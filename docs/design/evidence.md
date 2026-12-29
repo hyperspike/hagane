@@ -39,8 +39,8 @@ Sources: the changelogs above, [using artifacts with issues](https://docs.github
     - 100 pieces of evidence an issue. There is no cap on versions: the audit window and the org's quota bound them.
 
     Bodies are kept in Postgres, compressed, and identical bodies within an artifact are stored once. They count towards the org's storage quota under `attachments` (00510).
-13. **Kept for an audit window, 13 months by default.**
-    - An enterprise sets `evidence_retention_months`, 13 by default, between 1 and 120. An org may lengthen it for its own repos, but not shorten it: the longer window wins, as the most restrictive rule does elsewhere.
+13. **Kept for the audit window.**
+    - Evidence follows the enterprise's audit retention, `audit_retention_days` (00020). Where that isn't set, so the audit log is kept for ever, evidence is kept for 13 months (decided 2026-12-29). An enterprise can set `evidence_retention_days` to keep it longer than either. An org may lengthen it for its own repos, but not shorten it: the longer window wins, as the most restrictive rule does elsewhere.
     - A version older than the window goes, except the latest version of a piece of evidence that hasn't been deleted: what a pull request shows today is never dropped, however old it is.
     - A delete hides the evidence and all its versions at once, and they are purged when the window has passed since the delete, not after the repo's shorter soft-delete window. Deleting needs the creator, or `repo.issues.triage`, and is audited with the name and the number of versions.
     - A legal hold over the repo (on it, its org or its enterprise) stops all of this, as it stops audit pruning.
@@ -93,7 +93,7 @@ For Actions, a job's token writes them under `issues: write` or `pull-requests: 
   - `created_at`.
 - `evidence_bodies`: `id`, `sha256`, `size`, `content` (compressed), shared by an artifact's versions.
 
-Row security comes from the issue's policy, as comments' does. `attachment_links` gains `evidence_version_id`. `enterprises` and `orgs` gain `evidence_retention_months`. The storage triggers count bodies under `attachments`.
+Row security comes from the issue's policy, as comments' does. `attachment_links` gains `evidence_version_id`. `enterprises` and `orgs` gain `evidence_retention_days` (null: the audit window, else 13 months). The storage triggers count bodies under `attachments`.
 
 ## Slices
 
@@ -118,4 +118,4 @@ A1 and A2 are what GitHub has. A3 and A4 are what it doesn't, and what the compl
 
 1. **The name is Evidence**, in the SPA and everywhere else but the REST paths, which stay GitHub's (decision 2).
 2. **Forks don't meet required evidence:** only the base repo's writers count (decision 15).
-3. **Retention is an audit window, 13 months by default**, not a count of versions (decision 13).
+3. **Retention is the audit window**, not a count of versions: the enterprise's `audit_retention_days`, or 13 months where that isn't set (decision 13; following the audit setting decided later the same day).
