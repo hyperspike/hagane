@@ -168,7 +168,7 @@ export const pullsLink = (r: RepoRef, query: Record<string, string> = {}): Route
   query,
 });
 
-export const pullLink = (r: RepoRef, number: number, tab: "" | "commits" | "files" | "impact" = "", hash = ""): RouteLocationRaw => ({
+export const pullLink = (r: RepoRef, number: number, tab: "" | "commits" | "files" | "impact" | "evidence" = "", hash = ""): RouteLocationRaw => ({
   name: tab ? `pull-${tab}` : "pull",
   params: { owner: r.owner, repo: r.repo, number: String(number) },
   ...(hash ? { hash } : {}),

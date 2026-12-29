@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // One issue: the header, then the conversation (lib/thread.ts and
-// Conversation.vue, which pull requests share).
+// Conversation.vue, which pull requests share). Its evidence is a section
+// under the description, and #evidence-N opens one beside the page.
 import { computed, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import Byline from "@/components/Byline.vue";
@@ -15,6 +16,10 @@ import IssueTime from "@/components/issues/IssueTime.vue";
 import Relationships from "@/components/issues/Relationships.vue";
 import SimilarIssues from "@/components/issues/SimilarIssues.vue";
 import SubIssues from "@/components/issues/SubIssues.vue";
+import EvidenceList from "@/components/evidence/EvidenceList.vue";
+import EvidencePanel from "@/components/evidence/EvidencePanel.vue";
+import { evidenceFromHash } from "@/lib/evidence";
+import { useEvidence } from "@/lib/evidenceCalls";
 import StateBadge from "@/components/issues/StateBadge.vue";
 import { issueLink, issuesLink, param, pullLink } from "@/lib/links";
 import { useRepo } from "@/lib/repo";
@@ -28,6 +33,10 @@ const t = useThread(repoRef, number, () => !!repo.data?.archived);
 const i = computed(() => t.issue.data);
 // A pull request's number answers here too; its page is the pull request's.
 watch(i, (v) => v?.pull_request && router.replace(pullLink(repoRef.value, v.number)));
+const evidence = useEvidence(t, false);
+const opened = computed(() => evidenceFromHash(route.hash));
+// After a write in the panel: the issue, its timeline and the list again.
+const reread = () => t.act(async () => {});
 </script>
 
 <template>
@@ -49,7 +58,10 @@ watch(i, (v) => v?.pull_request && router.replace(pullLink(repoRef.value, v.numb
         is closed. It stays open until someone closes it.
       </p>
       <Conversation :t="t" :repo="repoRef" @deleted="router.push(issuesLink(repoRef))">
-        <template v-if="!i.pull_request" #after-body><SubIssues :t="t" :repo="repoRef" /></template>
+        <template v-if="!i.pull_request" #after-body>
+          <EvidenceList :at="t.at" :pull="false" :list="evidence" :can-add="t.canComment" @changed="reread" />
+          <SubIssues :t="t" :repo="repoRef" />
+        </template>
         <template v-if="!i.pull_request" #sidebar-top>
           <ClosingLinks :repo="repoRef" :items="i.closing_pulls" pulls />
           <Relationships :t="t" :repo="repoRef" />
@@ -58,6 +70,7 @@ watch(i, (v) => v?.pull_request && router.replace(pullLink(repoRef.value, v.numb
         </template>
         <template v-if="!i.pull_request" #sidebar-bottom><SimilarIssues :repo="repoRef" :number="i.number" /></template>
       </Conversation>
+      <EvidencePanel v-if="opened" :key="opened" :at="t.at" :pull="false" :number="opened" @close="router.replace({ hash: '' })" @changed="reread" />
     </template>
   </div>
 </template>

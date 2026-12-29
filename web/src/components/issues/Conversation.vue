@@ -26,7 +26,8 @@ import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
 import type { IconName } from "@/icons.gen";
 import { from, nameOf, same } from "@/lib/byline";
-import { absoluteTime, shortSha } from "@/lib/format";
+import { absoluteTime, plural, shortSha } from "@/lib/format";
+import { evidenceHash } from "@/lib/evidence";
 import { agentTaskLink, commitLink, issueLink, issuesLink, pullLink, type RepoRef } from "@/lib/links";
 import { referrer, referrerLink, shortRef, splitName } from "@/lib/refs";
 import { RELATION_KINDS, relationText } from "@/lib/relations";
@@ -69,6 +70,7 @@ watch(
   },
   { immediate: true },
 );
+const can = computed(() => i.value.viewer_can);
 // Pinning (D4): triagers pin up to three open, non-confidential issues.
 const pinnedHere = ref(false);
 const pinError = ref("");
@@ -120,7 +122,6 @@ const commentHistory = (id: string) => ({
     (await call(api.GET("/repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/edits", { params: { path: { ...path.value, comment_id: id } } }))).items,
   remove: canDropEdits.value ? removeEdit : undefined,
 });
-const can = computed(() => i.value.viewer_can);
 const signedIn = computed(() => !!session.user);
 // Abuse reports and hidden comments (00501): Report on what isn't yours;
 // those who triage hide a comment, folding it away for everyone.
@@ -134,7 +135,9 @@ const unhideComment = (x: IssueComment) =>
   props.t.act(() => done(api.DELETE("/repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden", { params: { path: { ...path.value, comment_id: x.id } } })));
 // An agent task about this issue (00161): asked (or held), its pull request, and its end.
 const AGENT_TASK_KINDS = ["agent_task_started", "agent_task_held", "agent_task_pull_opened", "agent_task_finished"];
-const ISSUE_KINDS = new Set(["typed", "untyped", "field_changed", "comment", "closed", "reopened", "renamed", "labeled", "unlabeled", "assigned", "unassigned", "milestoned", "demilestoned", "locked", "unlocked", "made_confidential", "made_public", "referenced", "transferred", "estimated", "time_spent", "override_started", "override_ended", ...AGENT_TASK_KINDS, ...RELATION_KINDS]);
+// Evidence added or deleted (00710); a new version has no entry.
+const EVIDENCE_KINDS = ["evidence_created", "evidence_deleted"];
+const ISSUE_KINDS = new Set([...EVIDENCE_KINDS, "typed", "untyped", "field_changed", "comment", "closed", "reopened", "renamed", "labeled", "unlabeled", "assigned", "unassigned", "milestoned", "demilestoned", "locked", "unlocked", "made_confidential", "made_public", "referenced", "transferred", "estimated", "time_spent", "override_started", "override_ended", ...AGENT_TASK_KINDS, ...RELATION_KINDS]);
 
 const draft = ref("");
 // A confidential comment (00193): set when it is written, and it stays.
@@ -215,6 +218,8 @@ const ICONS: Record<string, IconName> = {
   agent_task_finished: "cpu",
   override_started: "shield",
   override_ended: "shield",
+  evidence_created: "beaker",
+  evidence_deleted: "trash",
 };
 const taskNo = (t: TimelineItem) => Number(t.data?.task ?? 0);
 const ended: Record<string, string> = { succeeded: "finished", failed: "failed", cancelled: "was cancelled on" };
@@ -351,6 +356,12 @@ const whom = (t: TimelineItem) => str(t, "assignee") || str(t, "imported_assigne
             <span>started an emergency override of this repository's rules, until <time :datetime="str(item, 'ends_at')">{{ absoluteTime(str(item, "ends_at")) }}</time>: <q>{{ str(item, "reason") }}</q></span>
           </template>
           <template v-else-if="item.kind === 'override_ended'">ended an emergency override</template>
+          <template v-else-if="item.kind === 'evidence_created'">
+            added evidence <RouterLink :to="{ hash: evidenceHash(num(item, 'number')) }" class="strong">{{ str(item, "name") }}</RouterLink>
+          </template>
+          <template v-else-if="item.kind === 'evidence_deleted'">
+            deleted evidence <strong>{{ str(item, "name") }}</strong><template v-if="num(item, 'versions')"> and its {{ plural(num(item, "versions"), "version") }}</template>
+          </template>
           <template v-else-if="RELATION_KINDS.includes(item.kind)">
             {{ relationText(item.kind) }}
             <RouterLink v-if="other(item).repository" :to="issueLink(splitName(other(item).repository!), other(item).number!)">

@@ -1,9 +1,12 @@
 <script setup lang="ts">
-// One pull request: the header (state, branches, counts) and three tabs.
+// One pull request: the header (state, branches, counts) and its tabs.
 // Conversation is the issue at the same number (Conversation.vue) with
 // reviews, merge events and the merge box added; Commits and Files
-// changed compare head with the merge base. Every write reloads the pull
-// request, its reviews and line comments, and the conversation.
+// changed compare head with the merge base; Evidence lists what was
+// published about it, with a line under the description, and
+// #evidence-N opens one beside any tab. Every write reloads the pull
+// request, its reviews and line comments, its evidence, and the
+// conversation.
 import StatusIcon from "@/components/checks/StatusIcon.vue";
 import VerifiedBadge from "@/components/VerifiedBadge.vue";
 import { computed, onUnmounted, ref, watch } from "vue";
@@ -26,6 +29,10 @@ import PullFiles, { type Draft } from "@/components/pulls/PullFiles.vue";
 import PullImpact from "@/components/graph/PullImpact.vue";
 import TierTag from "@/components/graph/TierTag.vue";
 import ReviewThread from "@/components/pulls/ReviewThread.vue";
+import EvidenceList from "@/components/evidence/EvidenceList.vue";
+import EvidencePanel from "@/components/evidence/EvidencePanel.vue";
+import { evidenceFromHash, evidenceHash } from "@/lib/evidence";
+import { useEvidence } from "@/lib/evidenceCalls";
 import Byline from "@/components/Byline.vue";
 import { from, nameOf } from "@/lib/byline";
 import { plural, shortSha } from "@/lib/format";
@@ -43,7 +50,7 @@ const { ref: repoRef, repo } = useRepo();
 const number = computed(() => Number(param(route.params.number)));
 const at = computed(() => ({ ...repoRef.value, number: number.value }));
 const key = computed(() => `${repoRef.value.owner}/${repoRef.value.repo}!${number.value}`);
-const TABS: Record<string, string> = { "pull-files": "files", "pull-commits": "commits", "pull-impact": "impact" };
+const TABS: Record<string, string> = { "pull-files": "files", "pull-commits": "commits", "pull-impact": "impact", "pull-evidence": "evidence" };
 const tab = computed(() => TABS[String(route.name)] ?? "");
 // The Impact tab shows the code's structure, so it needs code read access.
 const canImpact = computed(() => !!repo.data?.viewer_permissions?.includes("repo.contents.read"));
@@ -73,6 +80,11 @@ t.also.push(
   async () => void (comments.data = await getComments()),
 );
 const p = computed(() => pull.data);
+const evidence = useEvidence(t, true);
+const evidenceOutdated = computed(() => (evidence.data ?? []).filter((a) => a.outdated).length);
+const opened = computed(() => evidenceFromHash(route.hash));
+// After a write in the panel: the pull request, its timeline and the list again.
+const reread = () => t.act(async () => {});
 
 // The stack it's in, read again when it moves (a restack, a merge).
 const stackNote = ref("");
@@ -328,6 +340,9 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
           <RouterLink :to="pullLink(repoRef, p.number, 'files')" :class="{ on: tab === 'files' }" :aria-current="tab === 'files' ? 'page' : undefined">
             <Icon name="file" />Files changed <span class="count">{{ p.changed_files }}</span>
           </RouterLink>
+          <RouterLink :to="pullLink(repoRef, p.number, 'evidence')" :class="{ on: tab === 'evidence' }" :aria-current="tab === 'evidence' ? 'page' : undefined">
+            <Icon name="beaker" />Evidence <span class="count">{{ evidence.data?.length ?? 0 }}</span>
+          </RouterLink>
           <RouterLink v-if="canImpact" :to="pullLink(repoRef, p.number, 'impact')" :class="{ on: tab === 'impact' }" :aria-current="tab === 'impact' ? 'page' : undefined">
             <Icon name="graph" />Impact
             <TierTag v-if="tier.data?.rulesets.length" :tier="tier.data.tier" :title="`Review tier ${tier.data.tier}`" class="tab-tier" />
@@ -338,6 +353,16 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
       </IssueHeader>
 
       <Conversation v-if="tab === ''" :t="t" :repo="repoRef" noun="pull request" :closable="!p.merged" @deleted="router.push(pullsLink(repoRef))">
+        <template v-if="evidence.data?.length" #after-body>
+          <p class="evidence-line small secondary">
+            <Icon name="beaker" class="muted" />
+            <RouterLink :to="pullLink(repoRef, p.number, 'evidence')">{{ plural(evidence.data.length, "piece") }} of evidence</RouterLink>
+            <template v-if="evidenceOutdated">, {{ evidenceOutdated }} outdated by later pushes</template>:
+            <template v-for="(a, k) in evidence.data.slice(0, 5)" :key="a.id"
+              ><template v-if="k">, </template><RouterLink :to="{ hash: evidenceHash(a.number) }">{{ a.name }}</RouterLink></template
+            ><template v-if="evidence.data.length > 5">, …</template>
+          </p>
+        </template>
         <template #event="{ item }">
           <article v-if="item.kind === 'reviewed' && review_(item)" :id="`review-${review_(item)!.id}`" class="review box">
             <header class="box-header review-head">
@@ -547,6 +572,8 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
 
       <PullImpact v-else-if="tab === 'impact'" :repo="repoRef" :pull="p" :tier="tier.data" />
 
+      <EvidenceList v-else-if="tab === 'evidence'" :at="t.at" pull tab :list="evidence" :can-add="t.canComment" @changed="reread" />
+
       <template v-else>
         <p v-if="t.error" class="text-danger" role="alert">{{ t.error }}</p>
         <PullFiles
@@ -570,11 +597,22 @@ const review_ = (item: TimelineItem) => reviewById.value.get(str(item, "review_i
           @remove="removeRC"
         />
       </template>
+      <EvidencePanel v-if="opened" :key="opened" :at="t.at" pull :number="opened" @close="router.replace({ hash: '' })" @changed="reread" />
     </template>
   </div>
 </template>
 
 <style scoped>
+.evidence-line {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.evidence-line .icon {
+  margin-right: var(--space-1);
+  vertical-align: text-bottom;
+}
+
 .tab-tier {
   margin-left: var(--space-1);
   font-size: 11px;
