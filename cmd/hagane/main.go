@@ -76,6 +76,7 @@
 //	                 every enterprise with its own key, and whether Hagane
 //	                 can use it, as the schema owner
 //	hagane scim-token <idp>
+//	hagane operator-token <enterprise> [--out <file>]
 //	                 mint the identity provider's SCIM token, as the schema
 //	                 owner; its earlier tokens work for a day more
 //
@@ -440,7 +441,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: hagane notices | licence install <file> | licence status | support bundle | airgap check | migrate | setup-roles ... | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | enterprise create <slug> | idp add <slug> ... | idp secret <slug> ... | idp set <slug> ... | secrets keygen <file> | kms status | maintenance on|off|status [--json] | upgrade check|plan | enterprise-owner <enterprise> <login> | passkeys reset <enterprise> <login> | ip-allowlist disable <enterprise> [<org>] | freezes list|thaw <enterprise> ... | graph create-login ... | graph add-model ...")
+		fmt.Fprintln(os.Stderr, "usage: hagane notices | licence install <file> | licence status | support bundle | airgap check | migrate | setup-roles ... | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | operator-token <enterprise> | enterprise create <slug> | idp add <slug> ... | idp secret <slug> ... | idp set <slug> ... | secrets keygen <file> | kms status | maintenance on|off|status [--json] | upgrade check|plan | enterprise-owner <enterprise> <login> | passkeys reset <enterprise> <login> | ip-allowlist disable <enterprise> [<org>] | freezes list|thaw <enterprise> ... | graph create-login ... | graph add-model ...")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -476,6 +477,8 @@ func main() {
 		err = rotateKey(ctx, os.Args[2:])
 	case "scim-token":
 		err = scimToken(ctx, os.Args[2:])
+	case "operator-token":
+		err = operatorToken(ctx, os.Args[2:])
 	case "enterprise-owner":
 		err = enterpriseOwner(ctx, os.Args[2:])
 	case "enterprise":
@@ -1736,6 +1739,42 @@ func scimToken(ctx context.Context, args []string) error {
 		return err
 	}
 	fmt.Printf("SCIM base URL: %s/scim/v2\nToken: %s\n", baseURL(listenAddr()), tok)
+	return nil
+}
+
+// operatorToken is `hagane operator-token <enterprise> [--out <file>]`:
+// forge-operator's enterprise-owner bot and a new token for it, printed
+// alone, to stdout or to --out (a Job's /dev/termination-log, which the
+// operator reads and then deletes the Job).
+func operatorToken(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("operator-token", flag.ContinueOnError)
+	out := fs.String("out", "", "write the token to this file instead of stdout")
+	if len(args) < 1 || strings.HasPrefix(args[0], "-") {
+		return errors.New("usage: hagane operator-token <enterprise> [--out <file>]")
+	}
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New("usage: hagane operator-token <enterprise> [--out <file>]")
+	}
+	dsn, err := env("HAGANE_MIGRATE_DATABASE_URL")
+	if err != nil {
+		return err
+	}
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	tok, err := store.MintOperatorToken(ctx, pool, args[0], time.Now().UTC())
+	if err != nil {
+		return err
+	}
+	if *out != "" {
+		return os.WriteFile(*out, []byte(tok+"\n"), 0o600)
+	}
+	fmt.Println(tok)
 	return nil
 }
 
