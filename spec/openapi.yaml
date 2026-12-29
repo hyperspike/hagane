@@ -1410,6 +1410,16 @@ paths:
     $ref: paths/user-passkey-approval-reject.yaml
   /user/sessions/{session_id}:
     $ref: paths/user-session.yaml
+  /user/devices:
+    $ref: paths/user-devices.yaml
+  /user/devices/{device_id}:
+    $ref: paths/user-device.yaml
+  /user/device-authorizations/{user_code}:
+    $ref: paths/user-device-authorization.yaml
+  /user/device-authorizations/{user_code}/approve:
+    $ref: paths/user-device-authorization-approve.yaml
+  /user/device-authorizations/{user_code}/deny:
+    $ref: paths/user-device-authorization-deny.yaml
   /approvals/{approval_id}:
     $ref: paths/approval.yaml
   /approvals/{approval_id}/approve:
@@ -1656,6 +1666,17 @@ components:
       in: path
       required: true
       schema: {type: string, format: uuid}
+    DeviceIDParam:
+      name: device_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    UserCodeParam:
+      name: user_code
+      in: path
+      required: true
+      description: The code the device shows, with or without its hyphen, in either case.
+      schema: {type: string, pattern: '^[A-Za-z]{4}-?[A-Za-z]{4}$'}
     TokenIDParam:
       name: token_id
       in: path
@@ -3217,6 +3238,12 @@ components:
       $ref: components/users.yaml#/UserSession
     UserSessionList:
       $ref: components/users.yaml#/UserSessionList
+    DeviceAuthorization:
+      $ref: components/users.yaml#/DeviceAuthorization
+    UserDevice:
+      $ref: components/users.yaml#/UserDevice
+    UserDeviceList:
+      $ref: components/users.yaml#/UserDeviceList
     AuthenticatedUser:
       $ref: components/users.yaml#/AuthenticatedUser
     Meta:

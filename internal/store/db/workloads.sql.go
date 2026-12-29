@@ -548,6 +548,7 @@ const userTokens = `-- name: UserTokens :many
 SELECT id, name, permissions, repo_ids, created_at, coalesce(expires_at, 'epoch')::timestamptz AS expires_at,
   coalesce(last_used_at, 'epoch')::timestamptz AS last_used_at, (revoked_at IS NOT NULL)::boolean AS revoked
 FROM credentials WHERE principal_id = $1::uuid AND kind = 'token' AND expires_at IS NOT NULL
+  AND device_grant_id IS NULL
 ORDER BY created_at DESC, id
 `
 

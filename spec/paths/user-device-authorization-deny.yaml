@@ -1,0 +1,15 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/UserCodeParam'
+post:
+  operationId: denyDeviceAuthorization
+  summary: Refuse a device that asks to sign in as you
+  description: The device is told no at its next poll, and its code no longer works.
+  tags: [users]
+  x-permission: user.tokens.write
+  x-surface: ui
+  x-agent: deny
+  x-audit: {event: user.device.denied}
+  responses:
+    '204': {description: Refused.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -1539,6 +1539,21 @@ func (e DeploymentStatusState) Valid() bool {
 	}
 }
 
+// Defines values for DeviceAuthorizationClient.
+const (
+	DeviceAuthorizationClientHags DeviceAuthorizationClient = "hags"
+)
+
+// Valid indicates whether the value is a known member of the DeviceAuthorizationClient enum.
+func (e DeviceAuthorizationClient) Valid() bool {
+	switch e {
+	case DeviceAuthorizationClientHags:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EnvironmentReviewerKind.
 const (
 	EnvironmentReviewerTeam EnvironmentReviewerKind = "team"
@@ -5772,6 +5787,60 @@ func (e UpdateSignalSettingsGeo) Valid() bool {
 	case UpdateSignalSettingsGeoCountry:
 		return true
 	case UpdateSignalSettingsGeoOff:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UserDeviceClient.
+const (
+	UserDeviceClientHags UserDeviceClient = "hags"
+)
+
+// Valid indicates whether the value is a known member of the UserDeviceClient enum.
+func (e UserDeviceClient) Valid() bool {
+	switch e {
+	case UserDeviceClientHags:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UserDeviceRevokedBecause.
+const (
+	UserDeviceRevokedBecauseCredential UserDeviceRevokedBecause = "credential"
+	UserDeviceRevokedBecausePerson     UserDeviceRevokedBecause = "person"
+	UserDeviceRevokedBecauseReused     UserDeviceRevokedBecause = "reused"
+)
+
+// Valid indicates whether the value is a known member of the UserDeviceRevokedBecause enum.
+func (e UserDeviceRevokedBecause) Valid() bool {
+	switch e {
+	case UserDeviceRevokedBecauseCredential:
+		return true
+	case UserDeviceRevokedBecausePerson:
+		return true
+	case UserDeviceRevokedBecauseReused:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UserDeviceState.
+const (
+	UserDeviceStateRevoked  UserDeviceState = "revoked"
+	UserDeviceStateSignedIn UserDeviceState = "signed_in"
+)
+
+// Valid indicates whether the value is a known member of the UserDeviceState enum.
+func (e UserDeviceState) Valid() bool {
+	switch e {
+	case UserDeviceStateRevoked:
+		return true
+	case UserDeviceStateSignedIn:
 		return true
 	default:
 		return false
@@ -11116,6 +11185,32 @@ type DeprecateLibraryVersion struct {
 	// Message Why, for clients to show; null or empty clears it.
 	Message *string `json:"message"`
 }
+
+// DeviceAuthorization A device waiting for you to let it sign in.
+type DeviceAuthorization struct {
+	// Client The program asking.
+	Client    DeviceAuthorizationClient `json:"client"`
+	CreatedAt time.Time                 `json:"created_at"`
+
+	// DeviceName The name it gave, its host's name; empty when it gave none.
+	DeviceName string `json:"device_name"`
+
+	// ExpiresAt When its code stops working.
+	ExpiresAt time.Time          `json:"expires_at"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// Scopes The scopes it asked for; empty for everything you may do.
+	Scopes []string `json:"scopes"`
+
+	// SourceIp The address it asked from.
+	SourceIp string `json:"source_ip"`
+
+	// UserAgent How it named itself.
+	UserAgent string `json:"user_agent"`
+}
+
+// DeviceAuthorizationClient The program asking.
+type DeviceAuthorizationClient string
 
 // DirectAddition Whether they joined at once, as their settings let you, or were invited.
 type DirectAddition struct {
@@ -20250,6 +20345,55 @@ type UpdateWebhook struct {
 	Url          *string `json:"url,omitempty"`
 }
 
+// UserDevice defines model for UserDevice.
+type UserDevice struct {
+	Client     UserDeviceClient `json:"client"`
+	DeviceName string           `json:"device_name"`
+
+	// ExpiresAt When it is signed out unless it renews before.
+	ExpiresAt *time.Time         `json:"expires_at,omitempty"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// LastUsedAt To the minute; absent when it hasn't been used.
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+
+	// Permissions What its tokens may do; empty for everything you may.
+	Permissions []string `json:"permissions"`
+
+	// RenewedAt When it last renewed its token.
+	RenewedAt *time.Time `json:"renewed_at,omitempty"`
+	RevokedAt *time.Time `json:"revoked_at,omitempty"`
+
+	// RevokedBecause person: someone revoked it. reused: a refresh token was used twice,
+	// so someone else had a copy. credential: its token was revoked
+	// another way (a security finding, being frozen or removed).
+	RevokedBecause *UserDeviceRevokedBecause `json:"revoked_because,omitempty"`
+
+	// SignedInAt When you approved it.
+	SignedInAt time.Time `json:"signed_in_at"`
+
+	// SourceIp The address it signed in from.
+	SourceIp  string          `json:"source_ip"`
+	State     UserDeviceState `json:"state"`
+	UserAgent string          `json:"user_agent"`
+}
+
+// UserDeviceClient defines model for UserDevice.Client.
+type UserDeviceClient string
+
+// UserDeviceRevokedBecause person: someone revoked it. reused: a refresh token was used twice,
+// so someone else had a copy. credential: its token was revoked
+// another way (a security finding, being frozen or removed).
+type UserDeviceRevokedBecause string
+
+// UserDeviceState defines model for UserDevice.State.
+type UserDeviceState string
+
+// UserDeviceList defines model for UserDeviceList.
+type UserDeviceList struct {
+	Items []UserDevice `json:"items"`
+}
+
 // UserProfile defines model for UserProfile.
 type UserProfile struct {
 	// AvatarUrl The avatar, a URL on this host that carries its hash (cache it for good); absent when none is set.
@@ -21008,6 +21152,9 @@ type DeliveryIDParam = openapi_types.UUID
 // DeploymentIDParam defines model for DeploymentIDParam.
 type DeploymentIDParam = int64
 
+// DeviceIDParam defines model for DeviceIDParam.
+type DeviceIDParam = openapi_types.UUID
+
 // DirPathParam defines model for DirPathParam.
 type DirPathParam = string
 
@@ -21300,6 +21447,9 @@ type TransferIDParam = openapi_types.UUID
 
 // TrustDomainParam defines model for TrustDomainParam.
 type TrustDomainParam = string
+
+// UserCodeParam defines model for UserCodeParam.
+type UserCodeParam = string
 
 // VulnerabilityKindParam dependency: an OSV advisory a dependency of the default branch is at an affected version of. code: a SARIF finding of category security on the default branch. secret: a credential, or other data secret scanning flags, that got into the repo.
 type VulnerabilityKindParam = VulnerabilityKind
@@ -35259,6 +35409,50 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /user/conversations/{conversation_id}/people (the `AddDirectConversationPerson` operationId).
 	AddDirectConversationPerson(ctx context.Context, conversationId ConversationIDParam, body AddDirectConversationPersonJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetDeviceAuthorization See a device that asks to sign in as you
+	//
+	// The device that showed this user code (hags, from `hags auth login`),
+	// from where and when it asked, and what it asked for. Only a signed-in
+	// session looks one up. 404 when no device is waiting with that code:
+	// codes last 15 minutes.
+	//
+	// Corresponds with GET /user/device-authorizations/{user_code} (the `GetDeviceAuthorization` operationId).
+	GetDeviceAuthorization(ctx context.Context, userCode UserCodeParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ApproveDeviceAuthorization Let a device sign in as you
+	//
+	// The device gets a token that acts as you, within the scopes it asked
+	// for, and renews it itself. It lives 8 hours and is renewed while the
+	// device is used at least every 90 days, for at most 366 days. Revoke the
+	// device in your settings to end it. Approve only a code you got from a
+	// device of your own, just now.
+	//
+	// Corresponds with POST /user/device-authorizations/{user_code}/approve (the `ApproveDeviceAuthorization` operationId).
+	ApproveDeviceAuthorization(ctx context.Context, userCode UserCodeParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DenyDeviceAuthorization Refuse a device that asks to sign in as you
+	//
+	// The device is told no at its next poll, and its code no longer works.
+	//
+	// Corresponds with POST /user/device-authorizations/{user_code}/deny (the `DenyDeviceAuthorization` operationId).
+	DenyDeviceAuthorization(ctx context.Context, userCode UserCodeParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListUserDevices List the devices signed in as you
+	//
+	// Devices you let sign in (`hags auth login` in a browser), live and
+	// revoked, newest first. Their tokens aren't in your personal tokens:
+	// each device renews its own.
+	//
+	// Corresponds with GET /user/devices (the `ListUserDevices` operationId).
+	ListUserDevices(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeUserDevice Sign a device out
+	//
+	// Its token and its refresh token stop working at once. It may be the one asking.
+	//
+	// Corresponds with DELETE /user/devices/{device_id} (the `RevokeUserDevice` operationId).
+	RevokeUserDevice(ctx context.Context, deviceId DeviceIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListFollowers List who follows you
 	//
@@ -56991,6 +57185,100 @@ func (c *Client) AddDirectConversationPersonWithBody(ctx context.Context, conver
 // Corresponds with POST /user/conversations/{conversation_id}/people (the `AddDirectConversationPerson` operationId).
 func (c *Client) AddDirectConversationPerson(ctx context.Context, conversationId ConversationIDParam, body AddDirectConversationPersonJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewAddDirectConversationPersonRequest(c.Server, conversationId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetDeviceAuthorization See a device that asks to sign in as you
+//
+// The device that showed this user code (hags, from `hags auth login`),
+// from where and when it asked, and what it asked for. Only a signed-in
+// session looks one up. 404 when no device is waiting with that code:
+// codes last 15 minutes.
+//
+// Corresponds with GET /user/device-authorizations/{user_code} (the `GetDeviceAuthorization` operationId).
+func (c *Client) GetDeviceAuthorization(ctx context.Context, userCode UserCodeParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetDeviceAuthorizationRequest(c.Server, userCode)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ApproveDeviceAuthorization Let a device sign in as you
+//
+// The device gets a token that acts as you, within the scopes it asked
+// for, and renews it itself. It lives 8 hours and is renewed while the
+// device is used at least every 90 days, for at most 366 days. Revoke the
+// device in your settings to end it. Approve only a code you got from a
+// device of your own, just now.
+//
+// Corresponds with POST /user/device-authorizations/{user_code}/approve (the `ApproveDeviceAuthorization` operationId).
+func (c *Client) ApproveDeviceAuthorization(ctx context.Context, userCode UserCodeParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApproveDeviceAuthorizationRequest(c.Server, userCode)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DenyDeviceAuthorization Refuse a device that asks to sign in as you
+//
+// The device is told no at its next poll, and its code no longer works.
+//
+// Corresponds with POST /user/device-authorizations/{user_code}/deny (the `DenyDeviceAuthorization` operationId).
+func (c *Client) DenyDeviceAuthorization(ctx context.Context, userCode UserCodeParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDenyDeviceAuthorizationRequest(c.Server, userCode)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListUserDevices List the devices signed in as you
+//
+// Devices you let sign in (`hags auth login` in a browser), live and
+// revoked, newest first. Their tokens aren't in your personal tokens:
+// each device renews its own.
+//
+// Corresponds with GET /user/devices (the `ListUserDevices` operationId).
+func (c *Client) ListUserDevices(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListUserDevicesRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RevokeUserDevice Sign a device out
+//
+// Its token and its refresh token stop working at once. It may be the one asking.
+//
+// Corresponds with DELETE /user/devices/{device_id} (the `RevokeUserDevice` operationId).
+func (c *Client) RevokeUserDevice(ctx context.Context, deviceId DeviceIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeUserDeviceRequest(c.Server, deviceId)
 	if err != nil {
 		return nil, err
 	}
@@ -106748,6 +107036,169 @@ func NewAddDirectConversationPersonRequestWithBody(server string, conversationId
 	return req, nil
 }
 
+// NewGetDeviceAuthorizationRequest constructs an http.Request for the GetDeviceAuthorization method
+func NewGetDeviceAuthorizationRequest(server string, userCode UserCodeParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "user_code", userCode, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/device-authorizations/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewApproveDeviceAuthorizationRequest constructs an http.Request for the ApproveDeviceAuthorization method
+func NewApproveDeviceAuthorizationRequest(server string, userCode UserCodeParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "user_code", userCode, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/device-authorizations/" + pathParam0 + "/approve"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDenyDeviceAuthorizationRequest constructs an http.Request for the DenyDeviceAuthorization method
+func NewDenyDeviceAuthorizationRequest(server string, userCode UserCodeParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "user_code", userCode, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/device-authorizations/" + pathParam0 + "/deny"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListUserDevicesRequest constructs an http.Request for the ListUserDevices method
+func NewListUserDevicesRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/devices"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRevokeUserDeviceRequest constructs an http.Request for the RevokeUserDevice method
+func NewRevokeUserDeviceRequest(server string, deviceId DeviceIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "device_id", deviceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/user/devices/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListFollowersRequest constructs an http.Request for the ListFollowers method
 func NewListFollowersRequest(server string, params *ListFollowersParams) (*http.Request, error) {
 	var err error
@@ -120715,6 +121166,60 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /user/conversations/{conversation_id}/people (the `AddDirectConversationPerson` operationId).
 	AddDirectConversationPersonWithResponse(ctx context.Context, conversationId ConversationIDParam, body AddDirectConversationPersonJSONRequestBody, reqEditors ...RequestEditorFn) (*AddDirectConversationPersonResponse, error)
+
+	// GetDeviceAuthorizationWithResponse See a device that asks to sign in as you
+	//
+	// The device that showed this user code (hags, from `hags auth login`),
+	// from where and when it asked, and what it asked for. Only a signed-in
+	// session looks one up. 404 when no device is waiting with that code:
+	// codes last 15 minutes.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/device-authorizations/{user_code} (the `GetDeviceAuthorization` operationId).
+	GetDeviceAuthorizationWithResponse(ctx context.Context, userCode UserCodeParam, reqEditors ...RequestEditorFn) (*GetDeviceAuthorizationResponse, error)
+
+	// ApproveDeviceAuthorizationWithResponse Let a device sign in as you
+	//
+	// The device gets a token that acts as you, within the scopes it asked
+	// for, and renews it itself. It lives 8 hours and is renewed while the
+	// device is used at least every 90 days, for at most 366 days. Revoke the
+	// device in your settings to end it. Approve only a code you got from a
+	// device of your own, just now.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/device-authorizations/{user_code}/approve (the `ApproveDeviceAuthorization` operationId).
+	ApproveDeviceAuthorizationWithResponse(ctx context.Context, userCode UserCodeParam, reqEditors ...RequestEditorFn) (*ApproveDeviceAuthorizationResponse, error)
+
+	// DenyDeviceAuthorizationWithResponse Refuse a device that asks to sign in as you
+	//
+	// The device is told no at its next poll, and its code no longer works.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /user/device-authorizations/{user_code}/deny (the `DenyDeviceAuthorization` operationId).
+	DenyDeviceAuthorizationWithResponse(ctx context.Context, userCode UserCodeParam, reqEditors ...RequestEditorFn) (*DenyDeviceAuthorizationResponse, error)
+
+	// ListUserDevicesWithResponse List the devices signed in as you
+	//
+	// Devices you let sign in (`hags auth login` in a browser), live and
+	// revoked, newest first. Their tokens aren't in your personal tokens:
+	// each device renews its own.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/devices (the `ListUserDevices` operationId).
+	ListUserDevicesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListUserDevicesResponse, error)
+
+	// RevokeUserDeviceWithResponse Sign a device out
+	//
+	// Its token and its refresh token stop working at once. It may be the one asking.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /user/devices/{device_id} (the `RevokeUserDevice` operationId).
+	RevokeUserDeviceWithResponse(ctx context.Context, deviceId DeviceIDParam, reqEditors ...RequestEditorFn) (*RevokeUserDeviceResponse, error)
 
 	// ListFollowersWithResponse List who follows you
 	//
@@ -171655,6 +172160,274 @@ func (r AddDirectConversationPersonResponse) ContentType() string {
 	return ""
 }
 
+type GetDeviceAuthorizationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DeviceAuthorization
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetDeviceAuthorizationResponse) GetJSON200() *DeviceAuthorization {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetDeviceAuthorizationResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetDeviceAuthorizationResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetDeviceAuthorizationResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetDeviceAuthorizationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetDeviceAuthorizationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetDeviceAuthorizationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetDeviceAuthorizationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ApproveDeviceAuthorizationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ApproveDeviceAuthorizationResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ApproveDeviceAuthorizationResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ApproveDeviceAuthorizationResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ApproveDeviceAuthorizationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ApproveDeviceAuthorizationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ApproveDeviceAuthorizationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ApproveDeviceAuthorizationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DenyDeviceAuthorizationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DenyDeviceAuthorizationResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DenyDeviceAuthorizationResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DenyDeviceAuthorizationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DenyDeviceAuthorizationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DenyDeviceAuthorizationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DenyDeviceAuthorizationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListUserDevicesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *UserDeviceList
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *UnauthorizedResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListUserDevicesResponse) GetJSON200() *UserDeviceList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListUserDevicesResponse) GetApplicationproblemJSON401() *UnauthorizedResponse {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListUserDevicesResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListUserDevicesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListUserDevicesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListUserDevicesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListUserDevicesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RevokeUserDeviceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RevokeUserDeviceResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RevokeUserDeviceResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RevokeUserDeviceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RevokeUserDeviceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevokeUserDeviceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RevokeUserDeviceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListFollowersResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -193191,6 +193964,90 @@ func (c *ClientWithResponses) AddDirectConversationPersonWithResponse(ctx contex
 		return nil, err
 	}
 	return ParseAddDirectConversationPersonResponse(rsp)
+}
+
+// GetDeviceAuthorizationWithResponse See a device that asks to sign in as you
+//
+// The device that showed this user code (hags, from `hags auth login`),
+// from where and when it asked, and what it asked for. Only a signed-in
+// session looks one up. 404 when no device is waiting with that code:
+// codes last 15 minutes.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/device-authorizations/{user_code} (the `GetDeviceAuthorization` operationId).
+func (c *ClientWithResponses) GetDeviceAuthorizationWithResponse(ctx context.Context, userCode UserCodeParam, reqEditors ...RequestEditorFn) (*GetDeviceAuthorizationResponse, error) {
+	rsp, err := c.GetDeviceAuthorization(ctx, userCode, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetDeviceAuthorizationResponse(rsp)
+}
+
+// ApproveDeviceAuthorizationWithResponse Let a device sign in as you
+//
+// The device gets a token that acts as you, within the scopes it asked
+// for, and renews it itself. It lives 8 hours and is renewed while the
+// device is used at least every 90 days, for at most 366 days. Revoke the
+// device in your settings to end it. Approve only a code you got from a
+// device of your own, just now.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/device-authorizations/{user_code}/approve (the `ApproveDeviceAuthorization` operationId).
+func (c *ClientWithResponses) ApproveDeviceAuthorizationWithResponse(ctx context.Context, userCode UserCodeParam, reqEditors ...RequestEditorFn) (*ApproveDeviceAuthorizationResponse, error) {
+	rsp, err := c.ApproveDeviceAuthorization(ctx, userCode, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApproveDeviceAuthorizationResponse(rsp)
+}
+
+// DenyDeviceAuthorizationWithResponse Refuse a device that asks to sign in as you
+//
+// The device is told no at its next poll, and its code no longer works.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /user/device-authorizations/{user_code}/deny (the `DenyDeviceAuthorization` operationId).
+func (c *ClientWithResponses) DenyDeviceAuthorizationWithResponse(ctx context.Context, userCode UserCodeParam, reqEditors ...RequestEditorFn) (*DenyDeviceAuthorizationResponse, error) {
+	rsp, err := c.DenyDeviceAuthorization(ctx, userCode, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDenyDeviceAuthorizationResponse(rsp)
+}
+
+// ListUserDevicesWithResponse List the devices signed in as you
+//
+// Devices you let sign in (`hags auth login` in a browser), live and
+// revoked, newest first. Their tokens aren't in your personal tokens:
+// each device renews its own.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/devices (the `ListUserDevices` operationId).
+func (c *ClientWithResponses) ListUserDevicesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListUserDevicesResponse, error) {
+	rsp, err := c.ListUserDevices(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListUserDevicesResponse(rsp)
+}
+
+// RevokeUserDeviceWithResponse Sign a device out
+//
+// Its token and its refresh token stop working at once. It may be the one asking.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /user/devices/{device_id} (the `RevokeUserDevice` operationId).
+func (c *ClientWithResponses) RevokeUserDeviceWithResponse(ctx context.Context, deviceId DeviceIDParam, reqEditors ...RequestEditorFn) (*RevokeUserDeviceResponse, error) {
+	rsp, err := c.RevokeUserDevice(ctx, deviceId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeUserDeviceResponse(rsp)
 }
 
 // ListFollowersWithResponse List who follows you
@@ -233902,6 +234759,208 @@ func ParseAddDirectConversationPersonResponse(rsp *http.Response) (*AddDirectCon
 			return nil, err
 		}
 		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetDeviceAuthorizationResponse parses an HTTP response from a GetDeviceAuthorizationWithResponse call
+func ParseGetDeviceAuthorizationResponse(rsp *http.Response) (*GetDeviceAuthorizationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetDeviceAuthorizationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DeviceAuthorization
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseApproveDeviceAuthorizationResponse parses an HTTP response from a ApproveDeviceAuthorizationWithResponse call
+func ParseApproveDeviceAuthorizationResponse(rsp *http.Response) (*ApproveDeviceAuthorizationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ApproveDeviceAuthorizationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDenyDeviceAuthorizationResponse parses an HTTP response from a DenyDeviceAuthorizationWithResponse call
+func ParseDenyDeviceAuthorizationResponse(rsp *http.Response) (*DenyDeviceAuthorizationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DenyDeviceAuthorizationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListUserDevicesResponse parses an HTTP response from a ListUserDevicesWithResponse call
+func ParseListUserDevicesResponse(rsp *http.Response) (*ListUserDevicesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListUserDevicesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest UserDeviceList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRevokeUserDeviceResponse parses an HTTP response from a RevokeUserDeviceWithResponse call
+func ParseRevokeUserDeviceResponse(rsp *http.Response) (*RevokeUserDeviceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevokeUserDeviceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFoundResponse

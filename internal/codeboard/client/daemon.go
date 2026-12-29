@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -126,6 +127,8 @@ func (d *Daemon) Run(ctx context.Context) error {
 		return err
 	}
 	d.config, d.pins, d.sessions, d.guards = cfg, map[string]func(){}, map[int64]*SessionStatus{}, newGuardCache()
+	// This process renews a device token kept in the file (tokens.go).
+	KeepTokens(d.Paths.Config, d.UserAgent)
 	d.started, d.idleSince, d.stopc = time.Now(), time.Now(), make(chan string, 1)
 
 	// The run lock is ours, so a socket left behind is stale.
@@ -502,22 +505,45 @@ func (d *Daemon) command(ctx context.Context, c *net.UnixConn, p shim.Preamble, 
 func (d *Daemon) setDefaults(env map[string]string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	cfg := d.config
-	next := map[string]string{}
-	for k, v := range cfg.Env {
-		next[k] = v
-	}
-	for k, v := range env {
-		if !slices.Contains(defaultable, k) {
-			return fmt.Errorf("%s isn't a setting the daemon keeps", k)
+	return d.updateConfig(func(cfg *DaemonConfig) error {
+		next := maps.Clone(cfg.Env)
+		if next == nil {
+			next = map[string]string{}
 		}
-		if v == "" {
-			delete(next, k)
-		} else {
-			next[k] = v
+		for k, v := range env {
+			if !slices.Contains(defaultable, k) {
+				return fmt.Errorf("%s isn't a setting the daemon keeps", k)
+			}
+			if v == "" {
+				delete(next, k)
+			} else {
+				next[k] = v
+			}
 		}
+		cfg.Env = next
+		return nil
+	})
+}
+
+// updateConfig changes the config file with f, and d.config to match. It
+// starts from the file, not d.config: another process may have renewed
+// the kept token since (tokens.go), and the file's lock keeps them in
+// turn. d.mu is held.
+var errNotWatched = errors.New("not on the watch list")
+
+func (d *Daemon) updateConfig(f func(*DaemonConfig) error) error {
+	unlock, err := shim.LockWait(d.Paths.Config+".lock", 30*time.Second)
+	if err != nil {
+		return err
 	}
-	cfg.Env = next
+	defer unlock()
+	cfg, err := LoadDaemonConfig(d.Paths.Config)
+	if err != nil {
+		return err
+	}
+	if err := f(&cfg); err != nil {
+		return err
+	}
 	if err := SaveDaemonConfig(d.Paths.Config, cfg); err != nil {
 		return err
 	}
@@ -583,13 +609,13 @@ func (d *Daemon) add(p shim.Preamble) (any, string, error) {
 	entry := WatchEntry{Dir: repo.Root, Env: env}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	next := d.config
-	next.Watch = slices.DeleteFunc(slices.Clone(d.config.Watch), func(w WatchEntry) bool { return w.Dir == entry.Dir })
-	next.Watch = append(next.Watch, entry)
-	if err := SaveDaemonConfig(d.Paths.Config, next); err != nil {
+	if err := d.updateConfig(func(cfg *DaemonConfig) error {
+		cfg.Watch = slices.DeleteFunc(slices.Clone(cfg.Watch), func(w WatchEntry) bool { return w.Dir == entry.Dir })
+		cfg.Watch = append(cfg.Watch, entry)
+		return nil
+	}); err != nil {
 		return nil, "", err
 	}
-	d.config = next
 	if release, ok := d.pins[entry.Dir]; ok {
 		release()
 		delete(d.pins, entry.Dir)
@@ -608,15 +634,19 @@ func (d *Daemon) remove(p shim.Preamble) (any, string, error) {
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	next := d.config
-	next.Watch = slices.DeleteFunc(slices.Clone(d.config.Watch), func(w WatchEntry) bool { return w.Dir == dir })
-	if len(next.Watch) == len(d.config.Watch) {
+	missing := false
+	if err := d.updateConfig(func(cfg *DaemonConfig) error {
+		n := len(cfg.Watch)
+		cfg.Watch = slices.DeleteFunc(slices.Clone(cfg.Watch), func(w WatchEntry) bool { return w.Dir == dir })
+		if missing = len(cfg.Watch) == n; missing {
+			return errNotWatched
+		}
+		return nil
+	}); missing {
 		return nil, shim.ReplyInvalid, fmt.Errorf("%s is not on the watch list", dir)
-	}
-	if err := SaveDaemonConfig(d.Paths.Config, next); err != nil {
+	} else if err != nil {
 		return nil, "", err
 	}
-	d.config = next
 	if release, ok := d.pins[dir]; ok {
 		release()
 		delete(d.pins, dir)

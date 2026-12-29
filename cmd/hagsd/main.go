@@ -15,7 +15,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"os/signal"
 	"strings"
@@ -85,31 +84,15 @@ func inProcess(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 		return 1
 	}
 	var in []byte
-	if shim.CommandReadsStdin(args) {
+	if shim.CommandReadsStdin(args, stdin) {
 		if in, err = io.ReadAll(io.LimitReader(stdin, shim.MaxStdin)); err != nil {
 			fmt.Fprintln(stderr, "hags:", err)
 			return 1
 		}
 	}
-	setDefaults := func(env map[string]string) error {
-		cfg, err := client.LoadDaemonConfig(paths.Config)
-		if err != nil {
-			return err
-		}
-		next := maps.Clone(cfg.Env)
-		if next == nil {
-			next = map[string]string{}
-		}
-		for k, v := range env {
-			if v == "" {
-				delete(next, k)
-			} else {
-				next[k] = v
-			}
-		}
-		cfg.Env = next
-		return client.SaveDaemonConfig(paths.Config, cfg)
-	}
+	setDefaults := func(env map[string]string) error { return client.UpdateDaemonEnv(paths.Config, env) }
+	// This process renews a device token kept in the file, too.
+	client.KeepTokens(paths.Config, userAgent())
 	return hags.Run(ctx, client.CommandCall{Dir: dir, Args: args, Getenv: client.LayerEnv(client.FilterEnv(client.CaptureEnv()), cfg.Env),
 		Stdin: in, Stdout: stdout, Stderr: stderr, SetDefaults: setDefaults}, userAgent())
 }

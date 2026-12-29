@@ -120,8 +120,8 @@ func (s Settings) REST(rt http.RoundTripper, userAgent string) (*hagane.ClientWi
 	}
 	return hagane.NewClientWithResponses(strings.TrimRight(s.URL, "/")+"/api/v1",
 		hagane.WithHTTPClient(&http.Client{Timeout: 2 * time.Minute, Transport: rt}),
-		hagane.WithRequestEditorFn(func(_ context.Context, r *http.Request) error {
-			r.Header.Set("Authorization", "Bearer "+s.Token)
+		hagane.WithRequestEditorFn(func(ctx context.Context, r *http.Request) error {
+			r.Header.Set("Authorization", "Bearer "+Bearer(ctx, s.Token))
 			if userAgent != "" {
 				r.Header.Set("User-Agent", userAgent)
 			}

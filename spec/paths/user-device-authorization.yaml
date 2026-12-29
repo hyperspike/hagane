@@ -1,0 +1,23 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/UserCodeParam'
+get:
+  operationId: getDeviceAuthorization
+  summary: See a device that asks to sign in as you
+  description: |
+    The device that showed this user code (hags, from `hags auth login`),
+    from where and when it asked, and what it asked for. Only a signed-in
+    session looks one up. 404 when no device is waiting with that code:
+    codes last 15 minutes.
+  tags: [users]
+  x-permission: user.tokens.read
+  x-surface: ui
+  x-agent: deny
+  responses:
+    '200':
+      description: The device waiting.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/DeviceAuthorization'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

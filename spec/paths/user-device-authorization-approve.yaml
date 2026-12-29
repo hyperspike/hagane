@@ -1,0 +1,22 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/UserCodeParam'
+post:
+  operationId: approveDeviceAuthorization
+  summary: Let a device sign in as you
+  description: |
+    The device gets a token that acts as you, within the scopes it asked
+    for, and renews it itself. It lives 8 hours and is renewed while the
+    device is used at least every 90 days, for at most 366 days. Revoke the
+    device in your settings to end it. Approve only a code you got from a
+    device of your own, just now.
+  tags: [users]
+  x-permission: user.tokens.write
+  x-surface: ui
+  x-agent: deny
+  x-step-up: true
+  x-audit: {event: user.device.approved}
+  responses:
+    '204': {description: Approved. The device signs in at its next poll.}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -1,0 +1,15 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/DeviceIDParam'
+delete:
+  operationId: revokeUserDevice
+  summary: Sign a device out
+  description: Its token and its refresh token stop working at once. It may be the one asking.
+  tags: [users]
+  x-permission: user.tokens.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: user.device.revoked}
+  responses:
+    '204': {description: Signed out.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -823,6 +823,7 @@ type Credential struct {
 	DbscPrevHash      []byte
 	DbscPrevExpires   *time.Time
 	RotatedFrom       *uuid.UUID
+	DeviceGrantID     *uuid.UUID
 }
 
 type DeletedBranch struct {
@@ -901,6 +902,32 @@ type DeploymentStatus struct {
 	EnvironmentUrl string
 	CreatorID      *uuid.UUID
 	CreatedAt      time.Time
+}
+
+type DeviceGrant struct {
+	ID               uuid.UUID
+	ClientID         string
+	DeviceName       string
+	DeviceCodeHash   []byte
+	UserCode         string
+	Scopes           []string
+	State            string
+	SourceIp         string
+	UserAgent        string
+	CreatedAt        time.Time
+	ExpiresAt        time.Time
+	PolledAt         *time.Time
+	PrincipalID      *uuid.UUID
+	EnterpriseID     *uuid.UUID
+	Permissions      []string
+	DecidedAt        *time.Time
+	RefreshHash      []byte
+	PrevRefreshHash  []byte
+	RefreshExpiresAt *time.Time
+	RefreshedAt      *time.Time
+	CredentialID     *uuid.UUID
+	RevokedAt        *time.Time
+	RevokeReason     string
 }
 
 type EmailPreference struct {

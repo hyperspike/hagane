@@ -16272,6 +16272,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/user/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the devices signed in as you
+         * @description Devices you let sign in (`hags auth login` in a browser), live and
+         *     revoked, newest first. Their tokens aren't in your personal tokens:
+         *     each device renews its own.
+         */
+        get: operations["listUserDevices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/devices/{device_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: components["parameters"]["DeviceIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Sign a device out
+         * @description Its token and its refresh token stop working at once. It may be the one asking.
+         */
+        delete: operations["revokeUserDevice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/device-authorizations/{user_code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The code the device shows, with or without its hyphen, in either case. */
+                user_code: components["parameters"]["UserCodeParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * See a device that asks to sign in as you
+         * @description The device that showed this user code (hags, from `hags auth login`),
+         *     from where and when it asked, and what it asked for. Only a signed-in
+         *     session looks one up. 404 when no device is waiting with that code:
+         *     codes last 15 minutes.
+         */
+        get: operations["getDeviceAuthorization"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/device-authorizations/{user_code}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The code the device shows, with or without its hyphen, in either case. */
+                user_code: components["parameters"]["UserCodeParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Let a device sign in as you
+         * @description The device gets a token that acts as you, within the scopes it asked
+         *     for, and renews it itself. It lives 8 hours and is renewed while the
+         *     device is used at least every 90 days, for at most 366 days. Revoke the
+         *     device in your settings to end it. Approve only a code you got from a
+         *     device of your own, just now.
+         */
+        post: operations["approveDeviceAuthorization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/device-authorizations/{user_code}/deny": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The code the device shows, with or without its hyphen, in either case. */
+                user_code: components["parameters"]["UserCodeParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refuse a device that asks to sign in as you
+         * @description The device is told no at its next poll, and its code no longer works.
+         */
+        post: operations["denyDeviceAuthorization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/approvals/{approval_id}": {
         parameters: {
             query?: never;
@@ -21599,6 +21719,77 @@ export interface components {
         };
         UserSessionList: {
             items: components["schemas"]["UserSession"][];
+        };
+        /** @description A device waiting for you to let it sign in. */
+        DeviceAuthorization: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description The program asking.
+             * @enum {string}
+             */
+            client: "hags";
+            /** @description The name it gave, its host's name; empty when it gave none. */
+            device_name: string;
+            /** @description The scopes it asked for; empty for everything you may do. */
+            scopes: string[];
+            /** @description The address it asked from. */
+            source_ip: string;
+            /** @description How it named itself. */
+            user_agent: string;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When its code stops working.
+             */
+            expires_at: string;
+        };
+        UserDevice: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            client: "hags";
+            device_name: string;
+            /** @description What its tokens may do; empty for everything you may. */
+            permissions: string[];
+            /** @description The address it signed in from. */
+            source_ip: string;
+            user_agent: string;
+            /**
+             * Format: date-time
+             * @description When you approved it.
+             */
+            signed_in_at: string;
+            /**
+             * Format: date-time
+             * @description When it last renewed its token.
+             */
+            renewed_at?: string;
+            /**
+             * Format: date-time
+             * @description To the minute; absent when it hasn't been used.
+             */
+            last_used_at?: string;
+            /**
+             * Format: date-time
+             * @description When it is signed out unless it renews before.
+             */
+            expires_at?: string;
+            /** @enum {string} */
+            state: "signed_in" | "revoked";
+            /** Format: date-time */
+            revoked_at?: string;
+            /**
+             * @description person: someone revoked it. reused: a refresh token was used twice,
+             *     so someone else had a copy. credential: its token was revoked
+             *     another way (a security finding, being frozen or removed).
+             * @enum {string}
+             */
+            revoked_because?: "person" | "reused" | "credential";
+        };
+        UserDeviceList: {
+            items: components["schemas"]["UserDevice"][];
         };
         AuthenticatedUser: {
             login: string;
@@ -27392,6 +27583,9 @@ export interface components {
         TrustDomainParam: string;
         StreamIDParam: string;
         SessionIDParam: string;
+        DeviceIDParam: string;
+        /** @description The code the device shows, with or without its hyphen, in either case. */
+        UserCodeParam: string;
         TokenIDParam: string;
         RulesetIDParam: string;
         RepoIDParam: string;
@@ -53831,6 +54025,123 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Signed out. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listUserDevices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your devices. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserDeviceList"];
+                };
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    revokeUserDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: components["parameters"]["DeviceIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed out. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getDeviceAuthorization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The code the device shows, with or without its hyphen, in either case. */
+                user_code: components["parameters"]["UserCodeParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The device waiting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceAuthorization"];
+                };
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    approveDeviceAuthorization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The code the device shows, with or without its hyphen, in either case. */
+                user_code: components["parameters"]["UserCodeParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Approved. The device signs in at its next poll. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    denyDeviceAuthorization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The code the device shows, with or without its hyphen, in either case. */
+                user_code: components["parameters"]["UserCodeParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Refused. */
             204: {
                 headers: {
                     [name: string]: unknown;

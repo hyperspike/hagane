@@ -383,36 +383,33 @@ func (s *Server) WagResources() []string {
 }
 
 // OAuthToken is POST /oauth/token: a workload authorization grant
-// (RFC 7523 jwt-bearer, no client authentication) for a wag token. No
-// CORS, no cookies.
+// (RFC 7523 jwt-bearer, no client authentication) for a wag token, or
+// hags' device code and refresh token (devices.go). No CORS, no cookies.
 func (s *Server) OAuthToken() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			w.Header().Set("Allow", http.MethodPost)
-			oauthError(w, http.StatusMethodNotAllowed, "invalid_request", "POST a token request.")
+		if !s.oauthForm(w, r) {
+			return
+		}
+		form := r.PostForm
+		switch form.Get("grant_type") {
+		case deviceCodeGrant:
+			if s.takeGrantBudget(w, r, "") {
+				s.deviceToken(w, r)
+			}
+			return
+		case "refresh_token":
+			if s.takeGrantBudget(w, r, "") {
+				s.refreshToken(w, r)
+			}
+			return
+		case jwtBearer:
+		default:
+			oauthError(w, http.StatusBadRequest, "unsupported_grant_type", "The grants served are "+jwtBearer+" (a workload authorization grant), "+
+				deviceCodeGrant+" and refresh_token (hags signing in).")
 			return
 		}
 		if s.wag == nil {
 			oauthError(w, http.StatusServiceUnavailable, "temporarily_unavailable", "Hagane doesn't accept workload authorization grants here.")
-			return
-		}
-		if st := s.maintenanceState(); !st.Writable() { // a token is a write
-			w.Header().Set("Retry-After", retryAfterSeconds(st, s.now()))
-			oauthError(w, http.StatusServiceUnavailable, "temporarily_unavailable", st.Message())
-			return
-		}
-		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
-		if ct, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";"); strings.TrimSpace(ct) != "application/x-www-form-urlencoded" {
-			oauthError(w, http.StatusBadRequest, "invalid_request", "The request must be a form (application/x-www-form-urlencoded).")
-			return
-		}
-		if err := r.ParseForm(); err != nil {
-			oauthError(w, http.StatusBadRequest, "invalid_request", "The form can't be read.")
-			return
-		}
-		form := r.PostForm
-		if form.Get("grant_type") != jwtBearer {
-			oauthError(w, http.StatusBadRequest, "unsupported_grant_type", "Only "+jwtBearer+" (a workload authorization grant) is served.")
 			return
 		}
 		assertion := form.Get("assertion")
@@ -649,7 +646,8 @@ func (s *Server) OAuthMetadata() http.Handler {
 		writeMetadata(w, map[string]any{
 			"issuer":                                 s.baseURL,
 			"token_endpoint":                         s.baseURL + OAuthTokenPath,
-			"grant_types_supported":                  []string{jwtBearer},
+			"grant_types_supported":                  []string{jwtBearer, deviceCodeGrant, "refresh_token"},
+			"device_authorization_endpoint":          s.baseURL + DeviceCodePath,
 			"token_endpoint_auth_methods_supported":  []string{"none"},
 			"authorization_grant_profiles_supported": []string{"urn:ietf:params:oauth:grant-profile:wag"},
 			"scopes_supported":                       scopeNames(),

@@ -82,7 +82,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return execHagsd(exe, append([]string{"cli"}, args...), stderr)
 	}
 	var in []byte
-	if shim.CommandReadsStdin(args) {
+	if shim.CommandReadsStdin(args, stdin) {
 		if in, err = io.ReadAll(io.LimitReader(stdin, shim.MaxStdin+1)); err != nil {
 			fmt.Fprintln(stderr, "hags:", err)
 			return 1

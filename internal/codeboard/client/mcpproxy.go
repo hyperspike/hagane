@@ -64,7 +64,7 @@ type bearerTransport struct {
 
 func (b bearerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	r = r.Clone(r.Context())
-	r.Header.Set("Authorization", "Bearer "+b.token)
+	r.Header.Set("Authorization", "Bearer "+Bearer(r.Context(), b.token))
 	if b.userAgent != "" {
 		r.Header.Set("User-Agent", b.userAgent)
 	}

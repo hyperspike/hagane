@@ -28780,6 +28780,130 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /user/devices:
+    get:
+      operationId: listUserDevices
+      summary: List the devices signed in as you
+      description: |
+        Devices you let sign in (`hags auth login` in a browser), live and
+        revoked, newest first. Their tokens aren't in your personal tokens:
+        each device renews its own.
+      tags:
+        - users
+      x-permission: user.tokens.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: Your devices.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserDeviceList'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/devices/{device_id}:
+    parameters:
+      - $ref: '#/components/parameters/DeviceIDParam'
+    delete:
+      operationId: revokeUserDevice
+      summary: Sign a device out
+      description: Its token and its refresh token stop working at once. It may be the one asking.
+      tags:
+        - users
+      x-permission: user.tokens.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: user.device.revoked
+      responses:
+        '204':
+          description: Signed out.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/device-authorizations/{user_code}:
+    parameters:
+      - $ref: '#/components/parameters/UserCodeParam'
+    get:
+      operationId: getDeviceAuthorization
+      summary: See a device that asks to sign in as you
+      description: |
+        The device that showed this user code (hags, from `hags auth login`),
+        from where and when it asked, and what it asked for. Only a signed-in
+        session looks one up. 404 when no device is waiting with that code:
+        codes last 15 minutes.
+      tags:
+        - users
+      x-permission: user.tokens.read
+      x-surface: ui
+      x-agent: deny
+      responses:
+        '200':
+          description: The device waiting.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceAuthorization'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/device-authorizations/{user_code}/approve:
+    parameters:
+      - $ref: '#/components/parameters/UserCodeParam'
+    post:
+      operationId: approveDeviceAuthorization
+      summary: Let a device sign in as you
+      description: |
+        The device gets a token that acts as you, within the scopes it asked
+        for, and renews it itself. It lives 8 hours and is renewed while the
+        device is used at least every 90 days, for at most 366 days. Revoke the
+        device in your settings to end it. Approve only a code you got from a
+        device of your own, just now.
+      tags:
+        - users
+      x-permission: user.tokens.write
+      x-surface: ui
+      x-agent: deny
+      x-step-up: true
+      x-audit:
+        event: user.device.approved
+      responses:
+        '204':
+          description: Approved. The device signs in at its next poll.
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/device-authorizations/{user_code}/deny:
+    parameters:
+      - $ref: '#/components/parameters/UserCodeParam'
+    post:
+      operationId: denyDeviceAuthorization
+      summary: Refuse a device that asks to sign in as you
+      description: The device is told no at its next poll, and its code no longer works.
+      tags:
+        - users
+      x-permission: user.tokens.write
+      x-surface: ui
+      x-agent: deny
+      x-audit:
+        event: user.device.denied
+      responses:
+        '204':
+          description: Refused.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /approvals/{approval_id}:
     parameters:
       - $ref: '#/components/parameters/ApprovalIDParam'
@@ -29171,6 +29295,21 @@ components:
       schema:
         type: string
         format: uuid
+    DeviceIDParam:
+      name: device_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    UserCodeParam:
+      name: user_code
+      in: path
+      required: true
+      description: The code the device shows, with or without its hyphen, in either case.
+      schema:
+        type: string
+        pattern: ^[A-Za-z]{4}-?[A-Za-z]{4}$
     TokenIDParam:
       name: token_id
       in: path
@@ -41628,6 +41767,122 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/UserSession'
+    DeviceAuthorization:
+      type: object
+      description: A device waiting for you to let it sign in.
+      required:
+        - id
+        - client
+        - device_name
+        - scopes
+        - source_ip
+        - user_agent
+        - created_at
+        - expires_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        client:
+          type: string
+          enum:
+            - hags
+          description: The program asking.
+        device_name:
+          type: string
+          description: The name it gave, its host's name; empty when it gave none.
+        scopes:
+          type: array
+          items:
+            type: string
+          description: The scopes it asked for; empty for everything you may do.
+        source_ip:
+          type: string
+          description: The address it asked from.
+        user_agent:
+          type: string
+          description: How it named itself.
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+          description: When its code stops working.
+    UserDevice:
+      type: object
+      required:
+        - id
+        - client
+        - device_name
+        - permissions
+        - source_ip
+        - user_agent
+        - signed_in_at
+        - state
+      properties:
+        id:
+          type: string
+          format: uuid
+        client:
+          type: string
+          enum:
+            - hags
+        device_name:
+          type: string
+        permissions:
+          type: array
+          items:
+            type: string
+          description: What its tokens may do; empty for everything you may.
+        source_ip:
+          type: string
+          description: The address it signed in from.
+        user_agent:
+          type: string
+        signed_in_at:
+          type: string
+          format: date-time
+          description: When you approved it.
+        renewed_at:
+          type: string
+          format: date-time
+          description: When it last renewed its token.
+        last_used_at:
+          type: string
+          format: date-time
+          description: To the minute; absent when it hasn't been used.
+        expires_at:
+          type: string
+          format: date-time
+          description: When it is signed out unless it renews before.
+        state:
+          type: string
+          enum:
+            - signed_in
+            - revoked
+        revoked_at:
+          type: string
+          format: date-time
+        revoked_because:
+          type: string
+          enum:
+            - person
+            - reused
+            - credential
+          description: |
+            person: someone revoked it. reused: a refresh token was used twice,
+            so someone else had a copy. credential: its token was revoked
+            another way (a security finding, being frozen or removed).
+    UserDeviceList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserDevice'
     AuthenticatedUser:
       type: object
       required:

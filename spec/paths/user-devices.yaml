@@ -1,0 +1,19 @@
+get:
+  operationId: listUserDevices
+  summary: List the devices signed in as you
+  description: |
+    Devices you let sign in (`hags auth login` in a browser), live and
+    revoked, newest first. Their tokens aren't in your personal tokens:
+    each device renews its own.
+  tags: [users]
+  x-permission: user.tokens.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: Your devices.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/UserDeviceList'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -348,3 +348,50 @@ TokenApprovalList:
   required: [items]
   properties:
     items: {type: array, items: {$ref: '#/TokenApproval'}}
+DeviceAuthorization:
+  type: object
+  description: A device waiting for you to let it sign in.
+  required: [id, client, device_name, scopes, source_ip, user_agent, created_at, expires_at]
+  properties:
+    id: {type: string, format: uuid}
+    client: {type: string, enum: [hags], description: The program asking.}
+    device_name: {type: string, description: 'The name it gave, its host''s name; empty when it gave none.'}
+    scopes:
+      type: array
+      items: {type: string}
+      description: The scopes it asked for; empty for everything you may do.
+    source_ip: {type: string, description: The address it asked from.}
+    user_agent: {type: string, description: How it named itself.}
+    created_at: {type: string, format: date-time}
+    expires_at: {type: string, format: date-time, description: When its code stops working.}
+UserDevice:
+  type: object
+  required: [id, client, device_name, permissions, source_ip, user_agent, signed_in_at, state]
+  properties:
+    id: {type: string, format: uuid}
+    client: {type: string, enum: [hags]}
+    device_name: {type: string}
+    permissions:
+      type: array
+      items: {type: string}
+      description: What its tokens may do; empty for everything you may.
+    source_ip: {type: string, description: The address it signed in from.}
+    user_agent: {type: string}
+    signed_in_at: {type: string, format: date-time, description: When you approved it.}
+    renewed_at: {type: string, format: date-time, description: When it last renewed its token.}
+    last_used_at: {type: string, format: date-time, description: To the minute; absent when it hasn't been used.}
+    expires_at: {type: string, format: date-time, description: When it is signed out unless it renews before.}
+    state: {type: string, enum: [signed_in, revoked]}
+    revoked_at: {type: string, format: date-time}
+    revoked_because:
+      type: string
+      enum: [person, reused, credential]
+      description: |
+        person: someone revoked it. reused: a refresh token was used twice,
+        so someone else had a copy. credential: its token was revoked
+        another way (a security finding, being frozen or removed).
+UserDeviceList:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/UserDevice'}}

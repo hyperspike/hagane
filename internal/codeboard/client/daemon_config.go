@@ -28,7 +28,7 @@ type WatchEntry struct {
 }
 
 // secretVars are the settings that are credentials.
-var secretVars = []string{"HAGANE_TOKEN"}
+var secretVars = []string{"HAGANE_TOKEN", RefreshTokenVar}
 
 // watchVars are what a watch entry keeps of the environment it was added
 // from: the defaultable settings and the repository. Host session

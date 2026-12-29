@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -37,7 +38,7 @@ const Usage = `usage: hags <command> [flags]
   release list|view|create
   repo view
   api [-X METHOD] PATH [-f key=value]... [--input FILE]
-  auth login|status|logout
+  auth login|status|logout   login with no token piped in signs in in a browser
 
 Each takes --repo OWNER/REPO (default: HAGANE_REPO, else the git remote on
 HAGANE_URL's host) and, where it lists or shows, --json. A body or notes
@@ -311,7 +312,7 @@ func (c *cmd) raw(method, path string, q url.Values, body any, token string) (in
 	if err != nil {
 		return 0, nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Authorization", "Bearer "+client.Bearer(c.ctx, token))
 	req.Header.Set("Accept", "application/json")
 	if rd != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -1112,16 +1113,14 @@ func (c *cmd) api(args []string) error {
 func (c *cmd) authLogin(args []string) error {
 	fs := c.flags("auth login", false, false)
 	u := fs.String("url", c.Getenv("HAGANE_URL"), "Hagane's URL")
+	scopes := fs.String("scopes", "", "in a browser: the scopes to ask for, comma-separated (default: everything you may)")
+	noBrowser := fs.Bool("no-browser", false, "in a browser: print the page's address, and don't open it")
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
 	base := strings.TrimRight(strings.TrimSpace(*u), "/")
 	if pu, err := url.Parse(base); err != nil || pu.Host == "" || pu.Scheme != "https" && pu.Scheme != "http" {
-		return errors.New("give Hagane's URL: hags auth login --url https://hagane.example < token")
-	}
-	token := strings.TrimSpace(string(c.Stdin))
-	if token == "" {
-		return errors.New("pipe a personal access token in: hags auth login --url " + base + " < token.txt")
+		return errors.New("give Hagane's URL: hags auth login --url https://hagane.example")
 	}
 	if c.SetDefaults == nil {
 		return errors.New("signing in keeps the token in hagsd's config file, and no daemon is running (is HAGS_DAEMON off?)")
@@ -1133,17 +1132,96 @@ func (c *cmd) authLogin(args []string) error {
 		}
 		return prev(k)
 	}
+	keep := map[string]string{"HAGANE_URL": base}
+	token := strings.TrimSpace(string(c.Stdin))
+	if token != "" {
+		// A pasted token: it renews nothing.
+		keep["HAGANE_TOKEN"] = token
+		keep[client.RefreshTokenVar], keep[client.TokenExpiresVar], keep[client.DeviceIDVar] = "", "", ""
+	} else {
+		t, err := c.deviceLogin(base, *scopes, !*noBrowser)
+		if err != nil {
+			return err
+		}
+		token = t.AccessToken
+		for k, v := range t.Env(time.Now()) {
+			keep[k] = v
+		}
+	}
 	var me hagane.AuthenticatedUser
 	if _, raw, err := c.raw(http.MethodGet, "/user", nil, nil, token); err != nil {
 		return fmt.Errorf("that token didn't sign in to %s: %w", base, err)
 	} else if err := json.Unmarshal(raw, &me); err != nil {
 		return err
 	}
-	if err := c.SetDefaults(map[string]string{"HAGANE_URL": base, "HAGANE_TOKEN": token}); err != nil {
+	if err := c.SetDefaults(keep); err != nil {
 		return err
 	}
 	fmt.Fprintf(c.Stdout, "Signed in to %s as %s.\n", base, me.Login)
 	return nil
+}
+
+// deviceLogin signs in in a browser (RFC 8628): it shows a code, opens
+// the page to type it in, and waits for the person to approve it.
+func (c *cmd) deviceLogin(base, scopes string, browser bool) (client.Token, error) {
+	hc, err := c.http()
+	if err != nil {
+		return client.Token{}, err
+	}
+	host, _ := os.Hostname()
+	form := url.Values{"device_name": {host}}
+	if scopes != "" {
+		form.Set("scope", strings.Join(strings.FieldsFunc(scopes, func(r rune) bool { return r == ',' || r == ' ' }), " "))
+	}
+	var dc struct {
+		DeviceCode      string `json:"device_code"`
+		UserCode        string `json:"user_code"`
+		VerificationURI string `json:"verification_uri"`
+		Complete        string `json:"verification_uri_complete"`
+		ExpiresIn       int    `json:"expires_in"`
+		Interval        int    `json:"interval"`
+	}
+	if err := client.PostForm(c.ctx, hc, base, "/oauth/device/code", c.ua, form, &dc); err != nil {
+		return client.Token{}, fmt.Errorf("%s didn't start a sign-in: %w", base, err)
+	}
+	fmt.Fprintf(c.Stdout, "Your one-time code: %s\nApprove it at %s\n", dc.UserCode, dc.VerificationURI)
+	if browser && openBrowser(c.ctx, dc.Complete) == nil {
+		fmt.Fprintln(c.Stdout, "(Opened it in your browser. Check that the page shows the same code.)")
+	}
+	fmt.Fprintln(c.Stdout, "Waiting for you to approve it...")
+	wait := time.Duration(max(dc.Interval, 1)) * time.Second
+	deadline := time.Now().Add(time.Duration(dc.ExpiresIn) * time.Second)
+	for time.Now().Before(deadline) {
+		select {
+		case <-c.ctx.Done():
+			return client.Token{}, c.ctx.Err()
+		case <-time.After(wait):
+		}
+		t, err := client.RequestToken(c.ctx, hc, base, c.ua, url.Values{
+			"grant_type": {"urn:ietf:params:oauth:grant-type:device_code"}, "device_code": {dc.DeviceCode}})
+		var oe *client.OAuthError
+		switch {
+		case err == nil:
+			return t, nil
+		case errors.As(err, &oe) && oe.Code == "authorization_pending":
+		case errors.As(err, &oe) && oe.Code == "slow_down":
+			wait += 5 * time.Second
+		case errors.As(err, &oe) && oe.Code == "access_denied":
+			return client.Token{}, errors.New("the sign-in was refused in the browser")
+		default:
+			return client.Token{}, err
+		}
+	}
+	return client.Token{}, errors.New("the code expired before it was approved: run 'hags auth login' again")
+}
+
+// openBrowser opens u in this user's browser.
+func openBrowser(ctx context.Context, u string) error {
+	name := "xdg-open"
+	if runtime.GOOS == "darwin" {
+		name = "open"
+	}
+	return exec.CommandContext(ctx, name, u).Run() //nolint:gosec // G204: Hagane's own page, on its own URL
 }
 
 func (c *cmd) authStatus(args []string) error {
@@ -1163,6 +1241,9 @@ func (c *cmd) authStatus(args []string) error {
 		return c.printJSON(me)
 	}
 	fmt.Fprintf(c.Stdout, "%s as %s (%s, %s).\n", base, me.Login, me.Kind, me.Enterprise)
+	if c.Getenv(client.DeviceIDVar) != "" && c.Getenv(client.RefreshTokenVar) != "" {
+		fmt.Fprintln(c.Stdout, "Signed in in a browser: this device renews its own token. 'hags auth logout' signs it out.")
+	}
 	return nil
 }
 
@@ -1174,7 +1255,14 @@ func (c *cmd) authLogout(args []string) error {
 	if c.SetDefaults == nil {
 		return errors.New("no daemon is running, so there is no kept token")
 	}
-	if err := c.SetDefaults(map[string]string{"HAGANE_TOKEN": ""}); err != nil {
+	// A device signed in in a browser is signed out at Hagane too.
+	if dev := c.Getenv(client.DeviceIDVar); dev != "" {
+		if _, _, err := c.raw(http.MethodDelete, "/user/devices/"+url.PathEscape(dev), nil, nil, c.Getenv("HAGANE_TOKEN")); err != nil {
+			fmt.Fprintln(c.Stderr, "hags: Hagane didn't sign this device out (revoke it in your settings):", err)
+		}
+	}
+	if err := c.SetDefaults(map[string]string{"HAGANE_TOKEN": "", client.RefreshTokenVar: "", client.TokenExpiresVar: "",
+		client.DeviceIDVar: ""}); err != nil {
 		return err
 	}
 	fmt.Fprintln(c.Stdout, "Signed out: the daemon keeps no token now. HAGANE_TOKEN, if set, still applies.")

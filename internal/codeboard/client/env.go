@@ -21,7 +21,8 @@ var SessionEnv = shim.SessionEnv
 // may supply when a shim leaves them out: where and as whom to connect.
 // What identifies a session (the repository, the host's session id) never
 // comes from another session.
-var defaultable = []string{"HAGANE_URL", "HAGANE_TOKEN", "HAGANE_CA_FILE", "HAGANE_CLIENT_REPORT", localGraphEnv}
+var defaultable = []string{"HAGANE_URL", "HAGANE_TOKEN", "HAGANE_CA_FILE", "HAGANE_CLIENT_REPORT", localGraphEnv,
+	RefreshTokenVar, TokenExpiresVar, DeviceIDVar}
 
 // CaptureEnv is the SessionEnv variables set in this process's environment.
 func CaptureEnv() map[string]string { return shim.CaptureEnv() }

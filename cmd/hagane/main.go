@@ -1280,6 +1280,8 @@ func serve(ctx context.Context, args []string) error {
 	mux.Handle("/mcp", srv.MCPAuth(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return gw }, nil)))
 	// Outside agents' workload authorization grants (docs/design/wag.md).
 	mux.Handle(server.OAuthTokenPath, srv.OAuthToken())
+	// hags signing in from a browser (RFC 8628).
+	mux.Handle(server.DeviceCodePath, srv.DeviceCode())
 	mux.Handle("/.well-known/oauth-authorization-server", srv.OAuthMetadata())
 	mux.Handle(server.MCPResourceMetadataPath, srv.MCPResourceMetadata())
 	mux.Handle("/.well-known/oauth-protected-resource", srv.MCPResourceMetadata())

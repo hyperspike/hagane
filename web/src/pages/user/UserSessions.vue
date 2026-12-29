@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Your settings › Sessions: where you're signed in, and signing out one of
-// them or every other one.
+// them or every other one; and the devices hags signed in in a browser.
 import { computed, ref } from "vue";
 import { api } from "@/api/client";
 import ErrorState from "@/components/ErrorState.vue";
@@ -14,6 +14,9 @@ import { describeUserAgent } from "@/lib/useragent";
 
 const round = ref(0);
 const sessions = useLoad(() => `${session.user?.login}#sessions#${round.value}`, () => call(api.GET("/user/sessions")));
+const devices = useLoad(() => `${session.user?.login}#devices#${round.value}`, () => call(api.GET("/user/devices")));
+const liveDevices = computed(() => devices.data?.items.filter((d) => d.state === "signed_in") ?? []);
+const revokeDevice = (id: string) => run(() => done(api.DELETE("/user/devices/{device_id}", { params: { path: { device_id: id } } })));
 const others = computed(() => sessions.data?.items.filter((s) => !s.current).length ?? 0);
 /** The session about to be signed out, or "others". */
 const confirming = ref("");
@@ -87,6 +90,45 @@ const revokeOthers = () => run(() => done(api.DELETE("/user/sessions")));
           </button>
           <span v-else class="field-row">
             <button type="button" class="btn btn-small btn-danger" :disabled="busy" @click="revoke(s.id)">Sign it out</button>
+            <button type="button" class="btn btn-small" @click="confirming = ''">Cancel</button>
+          </span>
+        </li>
+      </ul>
+    </section>
+    <section class="box" aria-labelledby="ud-h">
+      <header class="box-header head">
+        <h3 id="ud-h" class="h">Devices</h3>
+      </header>
+      <p class="small secondary pad">
+        Where <span class="mono">hags auth login</span> signed in in a browser. Each device renews its own token while it's used, so they aren't in your API tokens.
+      </p>
+      <ErrorState v-if="devices.error" :error="devices.error" />
+      <Loading v-else-if="!devices.data" />
+      <p v-else-if="!liveDevices.length" class="small secondary pad">No device is signed in.</p>
+      <ul v-else class="list">
+        <li v-for="d in liveDevices" :key="d.id" class="box-row row">
+          <Icon name="code" class="muted" />
+          <div class="grow">
+            <p><strong>{{ d.device_name || "A device with no name" }}</strong> <span class="small secondary">({{ d.client }})</span></p>
+            <p class="small secondary">
+              Signed in<template v-if="d.source_ip"> from <span class="mono">{{ d.source_ip }}</span></template>, <RelTime :at="d.signed_in_at" />
+            </p>
+            <p class="small secondary">
+              <template v-if="d.last_used_at">Last used <RelTime :at="d.last_used_at" /></template><template v-else>Not used yet</template>
+              <template v-if="d.expires_at"> · Signed out <RelTime :at="d.expires_at" /> unless it renews</template>
+            </p>
+          </div>
+          <button
+            v-if="confirming !== d.id"
+            type="button"
+            class="btn btn-small"
+            :aria-label="`Sign out ${d.device_name || 'the device'}`"
+            @click="confirming = d.id"
+          >
+            Sign out
+          </button>
+          <span v-else class="field-row">
+            <button type="button" class="btn btn-small btn-danger" :disabled="busy" @click="revokeDevice(d.id)">Sign it out</button>
             <button type="button" class="btn btn-small" @click="confirming = ''">Cancel</button>
           </span>
         </li>

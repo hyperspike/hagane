@@ -116,9 +116,15 @@ func Command(c Config, args []string, stdin []byte, stderr io.Writer) (int, erro
 }
 
 // CommandReadsStdin reports whether a hags command line reads stdin: a
-// flag's value of "-", or 'auth login' (the token).
-func CommandReadsStdin(args []string) bool {
+// flag's value of "-", or 'auth login' (a token piped in). At a terminal,
+// 'auth login' reads none: it signs in in a browser instead.
+func CommandReadsStdin(args []string, stdin io.Reader) bool {
 	if len(args) >= 2 && args[0] == "auth" && args[1] == "login" {
+		if f, ok := stdin.(*os.File); ok {
+			if fi, err := f.Stat(); err == nil && fi.Mode()&os.ModeCharDevice != 0 {
+				return false
+			}
+		}
 		return true
 	}
 	for _, a := range args {
