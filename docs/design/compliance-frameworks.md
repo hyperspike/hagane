@@ -201,7 +201,7 @@ There are new permissions in the catalogue: `enterprise.compliance.read`, `enter
 | **F4** | Reports: status as of a date, violations, chain of custody; the signed auditor's package and `hags compliance verify`; the auditor role, with its audited reads and guest accounts | 00723 |
 | **F5** | The templates: SOC 2, ISO 27001:2022, PCI DSS v4.0.1, NIST SP 800-218, DORA, NIS 2, and Agent governance; each ships only after a compliance reviewer signs off | – |
 
-F1 needs nothing new. Using `required_evidence` as a control needs [evidence](evidence.md) A4, which is built (00713); the reviewer agent's findings are `Agent review`.
+F1 needs nothing new. Using `required_evidence` as a control needs [evidence](evidence.md) A4, which is built (00653); the reviewer agent's findings are `Agent review`.
 
 ## Not doing
 

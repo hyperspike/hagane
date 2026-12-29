@@ -1470,7 +1470,7 @@ func serve(ctx context.Context, args []string) error {
 	}
 	// Chat: messages past their org's or enterprise's retention, unless held (00186).
 	go srv.RunChatExpiry(ctx, 10*time.Minute)
-	// Evidence: versions past the audit window, unless held (00710).
+	// Evidence: versions past the audit window, unless held (00650).
 	go srv.RunEvidencePruning(ctx, 24*time.Hour)
 	go srv.RunPackageGarbage(ctx, 10*time.Minute)
 	go srv.RunAttestations(ctx, time.Minute)

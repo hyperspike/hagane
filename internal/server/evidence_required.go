@@ -1,6 +1,6 @@
 package server
 
-// Required evidence, A4 (00713, docs/design/evidence.md decision 15): the
+// Required evidence, A4 (00653, docs/design/evidence.md decision 15): the
 // required_evidence ruleset rule. Each piece it names must have, as its
 // latest version, one that names the pull request's head, written by one
 // of the piece's writers from the base repository, and, where the rule

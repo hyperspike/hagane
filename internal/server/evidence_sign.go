@@ -1,6 +1,6 @@
 package server
 
-// Evidence, A3 (00712, docs/design/evidence.md decision 14): versions
+// Evidence, A3 (00652, docs/design/evidence.md decision 14): versions
 // signed with the attestations key. A version written by a job, an agent
 // task or an agent is signed always, a person's when they ask (sign on
 // create, put or update). The write never waits on it: once it has

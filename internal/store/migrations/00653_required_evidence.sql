@@ -65,7 +65,7 @@ END $$;
 CREATE TRIGGER evidence_versions_nudge AFTER INSERT ON evidence_versions
   FOR EACH ROW WHEN (NEW.commit_sha IS NOT NULL) EXECUTE FUNCTION hagane_evidence_nudge();
 
--- 00712's, nudging the auto-merges of the pull requests whose head the
+-- 00652's, nudging the auto-merges of the pull requests whose head the
 -- version names once it is signed.
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION hagane_evidence_signed(vid uuid, bundle_ bytea, key text, now_at timestamptz) RETURNS void

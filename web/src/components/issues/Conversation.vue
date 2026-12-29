@@ -135,7 +135,7 @@ const unhideComment = (x: IssueComment) =>
   props.t.act(() => done(api.DELETE("/repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/hidden", { params: { path: { ...path.value, comment_id: x.id } } })));
 // An agent task about this issue (00161): asked (or held), its pull request, and its end.
 const AGENT_TASK_KINDS = ["agent_task_started", "agent_task_held", "agent_task_pull_opened", "agent_task_finished"];
-// Evidence added or deleted (00710); a new version has no entry.
+// Evidence added or deleted (00650); a new version has no entry.
 const EVIDENCE_KINDS = ["evidence_created", "evidence_deleted"];
 const ISSUE_KINDS = new Set([...EVIDENCE_KINDS, "typed", "untyped", "field_changed", "comment", "closed", "reopened", "renamed", "labeled", "unlabeled", "assigned", "unassigned", "milestoned", "demilestoned", "locked", "unlocked", "made_confidential", "made_public", "referenced", "transferred", "estimated", "time_spent", "override_started", "override_ended", ...AGENT_TASK_KINDS, ...RELATION_KINDS]);
 

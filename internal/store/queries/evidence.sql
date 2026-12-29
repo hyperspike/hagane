@@ -1,4 +1,4 @@
--- Evidence (00710): artifacts on issues and pull requests, and their versions.
+-- Evidence (00650): artifacts on issues and pull requests, and their versions.
 
 -- name: LockEvidence :exec
 -- Takes turns on an issue's evidence until the transaction ends, so two
@@ -75,9 +75,9 @@ SELECT b.id FROM evidence_bodies b WHERE b.artifact_id = sqlc.arg(artifact_id) A
 LIMIT 1;
 
 -- name: InsertEvidenceVersion :one
--- Who wrote it, and from what, comes from the credential (00710's trigger).
+-- Who wrote it, and from what, comes from the credential (00650's trigger).
 -- sign asks for it to be signed (A3); a job's, an agent task's and an
--- agent's are signed whether asked or not (00712's trigger).
+-- agent's are signed whether asked or not (00652's trigger).
 INSERT INTO evidence_versions (artifact_id, repo_id, issue_id, version, body_id, url, commit_sha, restored_from, on_behalf_of, created_at,
   sign_next_at)
 VALUES (sqlc.arg(artifact_id), sqlc.arg(repo_id), sqlc.arg(issue_id), sqlc.arg(version), sqlc.narg(body_id), sqlc.narg(url),
@@ -98,7 +98,7 @@ UPDATE evidence SET deleted_at = sqlc.arg(at)::timestamptz, deleted_by = sqlc.ar
 WHERE id = sqlc.arg(id) AND deleted_at IS NULL;
 
 -- name: EvidenceHidden :one
--- Of versions, those an agent may not read here (00710).
+-- Of versions, those an agent may not read here (00650).
 SELECT hagane_agent_evidence_hidden(sqlc.arg(repo)::uuid, sqlc.arg(ids)::uuid[])::uuid[] AS ids;
 
 -- name: SetEvidenceAttachments :exec
@@ -121,7 +121,7 @@ SELECT days, audit_days FROM hagane_enterprise_evidence_retention(sqlc.arg(enter
 SELECT ok::boolean AS ok, was FROM hagane_set_enterprise_evidence_retention(sqlc.arg(enterprise_id)::uuid, sqlc.narg(days)::int);
 
 -- name: EvidenceSignClaim :many
--- Versions due to be signed (or the one id), for five minutes (00712).
+-- Versions due to be signed (or the one id), for five minutes (00652).
 SELECT x.id::uuid AS id, x.repo_id::uuid AS repo_id, x.tries::int AS tries, x.digest::text AS digest, x.facts::jsonb AS facts
 FROM hagane_evidence_sign_claim(sqlc.narg(id)::uuid, sqlc.arg(lim)::int, sqlc.arg(now)::timestamptz) x;
 
@@ -133,5 +133,5 @@ SELECT hagane_evidence_sign_failed(sqlc.arg(id)::uuid, sqlc.arg(error)::text, sq
 
 -- name: EvidenceFromBase :one
 -- Whether a version was written from its repository, as required_evidence
--- needs (00713).
+-- needs (00653).
 SELECT hagane_evidence_from_base(sqlc.arg(id)::uuid)::boolean AS ok;

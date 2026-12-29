@@ -470,7 +470,7 @@ func TestEvidenceWebhooks(t *testing.T) {
 // TestEvidenceAttachments: an image in a Markdown version is as readable
 // as the evidence: by those who read the issue while it lives, by no one
 // else once it is deleted, and not by an agent the version is hidden from
-// (00711). An HTML version links to none.
+// (00651). An HTML version links to none.
 func TestEvidenceAttachments(t *testing.T) {
 	t.Parallel()
 	h := attachHarness{newHarness(t), t}

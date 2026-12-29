@@ -1,6 +1,6 @@
 -- +goose Up
 -- Evidence, A2 (docs/design/evidence.md): an image in a Markdown version
--- is read as the version is. 00710 linked it through the version, so it
+-- is read as the version is. 00650 linked it through the version, so it
 -- follows the issue and goes when the evidence is deleted; here it is also
 -- not read by an agent the version is hidden from, on a repo that hides
 -- files from agents (hagane_agent_evidence_hidden), as the version's body

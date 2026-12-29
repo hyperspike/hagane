@@ -118,7 +118,7 @@ SELECT hagane_evidence_from_base($1::uuid)::boolean AS ok
 `
 
 // Whether a version was written from its repository, as required_evidence
-// needs (00713).
+// needs (00653).
 func (q *Queries) EvidenceFromBase(ctx context.Context, id uuid.UUID) (bool, error) {
 	row := q.db.QueryRow(ctx, evidenceFromBase, id)
 	var ok bool
@@ -135,7 +135,7 @@ type EvidenceHiddenParams struct {
 	Ids  []uuid.UUID
 }
 
-// Of versions, those an agent may not read here (00710).
+// Of versions, those an agent may not read here (00650).
 func (q *Queries) EvidenceHidden(ctx context.Context, arg EvidenceHiddenParams) ([]uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, evidenceHidden, arg.Repo, arg.Ids)
 	var ids []uuid.UUID
@@ -162,7 +162,7 @@ type EvidenceSignClaimRow struct {
 	Facts  []byte
 }
 
-// Versions due to be signed (or the one id), for five minutes (00712).
+// Versions due to be signed (or the one id), for five minutes (00652).
 func (q *Queries) EvidenceSignClaim(ctx context.Context, arg EvidenceSignClaimParams) ([]EvidenceSignClaimRow, error) {
 	rows, err := q.db.Query(ctx, evidenceSignClaim, arg.ID, arg.Lim, arg.Now)
 	if err != nil {
@@ -474,9 +474,9 @@ type InsertEvidenceVersionRow struct {
 	ToSign          bool
 }
 
-// Who wrote it, and from what, comes from the credential (00710's trigger).
+// Who wrote it, and from what, comes from the credential (00650's trigger).
 // sign asks for it to be signed (A3); a job's, an agent task's and an
-// agent's are signed whether asked or not (00712's trigger).
+// agent's are signed whether asked or not (00652's trigger).
 func (q *Queries) InsertEvidenceVersion(ctx context.Context, arg InsertEvidenceVersionParams) (InsertEvidenceVersionRow, error) {
 	row := q.db.QueryRow(ctx, insertEvidenceVersion,
 		arg.ArtifactID,
@@ -591,7 +591,7 @@ const lockEvidence = `-- name: LockEvidence :exec
 SELECT pg_advisory_xact_lock(hashtextextended('evidence:' || $1::uuid::text, 0))
 `
 
-// Evidence (00710): artifacts on issues and pull requests, and their versions.
+// Evidence (00650): artifacts on issues and pull requests, and their versions.
 // Takes turns on an issue's evidence until the transaction ends, so two
 // writers can't take one number or one name.
 func (q *Queries) LockEvidence(ctx context.Context, issueID uuid.UUID) error {

@@ -1,6 +1,6 @@
 # Evidence: artifacts on issues and pull requests (design, 2026-12-29)
 
-*Proposed 2026-12-29. Dan decided on 2026-12-29: a new artifact type, not a view over what Hagane already has ([forge gaps](../research/forge-gaps.md#open-questions)); it is called **Evidence**; only the base repo's writers meet a required artifact; versions are kept for an audit window of 13 months by default ([Decided](#decided-dan-2026-12-29)). Migrations claimed: 00710–00719. A1 is built (00710, 2026-12-29): the API on both paths, versions and restore, the hidden-files rule, pruning, webhooks, the org export and `hags`. A2 is built (00711, 2026-12-29): the SPA's section, tab and side panel, and images through attachments. A3 is built (00712, 2026-12-29): signed versions, the signature operations and `hags evidence verify`. A4 is built (00713, 2026-12-29): the `required_evidence` ruleset rule in the merge box, the merge queue and auto-merge, and the reviewer agent's findings published as signed evidence, `Agent review`. All four slices are built.*
+*Proposed 2026-12-29. Dan decided on 2026-12-29: a new artifact type, not a view over what Hagane already has ([forge gaps](../research/forge-gaps.md#open-questions)); it is called **Evidence**; only the base repo's writers meet a required artifact; versions are kept for an audit window of 13 months by default ([Decided](#decided-dan-2026-12-29)). Migrations claimed: 00650–00659 (renumbered from 00710–00719 at landing, so the 00626–00649 claims below stay landable). A1 is built (00650, 2026-12-29): the API on both paths, versions and restore, the hidden-files rule, pruning, webhooks, the org export and `hags`. A2 is built (00651, 2026-12-29): the SPA's section, tab and side panel, and images through attachments. A3 is built (00652, 2026-12-29): signed versions, the signature operations and `hags evidence verify`. A4 is built (00653, 2026-12-29): the `required_evidence` ruleset rule in the merge box, the merge queue and auto-merge, and the reviewer agent's findings published as signed evidence, `Agent review`. All four slices are built.*
 
 People, CI jobs and agents produce things about a piece of work that are neither a comment nor a file in the repo: a plan, test evidence, a visual diff, a security review, a link to the thread where it was decided. Today they go into comments, where they scroll away, get edited without trace, and can't be found by the next agent. GitHub made these a resource of their own: [issue artifacts](https://blog.github.com/changelog/2026-12-10-issue-artifacts-ga/) (GA 2026-12-10) and [pull request artifacts](https://blog.github.com/changelog/2026-12-15-pull-request-artifacts-public-preview/) (preview 2026-12-15).
 
@@ -78,7 +78,7 @@ The `/pulls/{number}/artifacts` operations are the same and use the pull request
 
 For Actions, a job's token writes them under `issues: write` or `pull-requests: write`, the scopes GitHub's sample workflow uses. No new scope is needed.
 
-## Tables (00710)
+## Tables (00650)
 
 - `evidence`:
   - `id`, `repo_id`, `issue_id`, `number` (per issue), `name`, `type`, `description`;
@@ -99,14 +99,14 @@ Row security comes from the issue's policy, as comments' does. `attachment_links
 
 | Slice | What | Migration |
 |---|---|---|
-| **A1** | The tables, the API for issues and pull requests, versions and restore, Markdown, plans and links, permissions, agents' taint and the hidden-files rule, the audit window and its pruning, the outbox and webhooks, audit, the org export and import, `hags` | 00710 |
-| **A2** | The SPA: the Evidence section and tab, the side panel, versions and their diff, outdated commits; `embedded_html` in its sandboxed frame; images through attachments | 00711 |
-| **A3** | Signed versions and `hags evidence verify`; the attestations worker signs them | 00712 |
-| **A4** | `required_evidence` in rulesets and the merge box; the reviewer agent publishes its findings as a signed artifact | 00713 |
+| **A1** | The tables, the API for issues and pull requests, versions and restore, Markdown, plans and links, permissions, agents' taint and the hidden-files rule, the audit window and its pruning, the outbox and webhooks, audit, the org export and import, `hags` | 00650 |
+| **A2** | The SPA: the Evidence section and tab, the side panel, versions and their diff, outdated commits; `embedded_html` in its sandboxed frame; images through attachments | 00651 |
+| **A3** | Signed versions and `hags evidence verify`; the attestations worker signs them | 00652 |
+| **A4** | `required_evidence` in rulesets and the merge box; the reviewer agent publishes its findings as a signed artifact | 00653 |
 
 A1 and A2 are what GitHub has. A3 and A4 are what it doesn't, and what the compliance frameworks design will rely on.
 
-### As built: A1 (00710)
+### As built: A1 (00650)
 
 What A1 settled that the design left open:
 
@@ -119,7 +119,7 @@ What A1 settled that the design left open:
 - **Import**: provenance (`run`, `job`, `agent_task`, `by_agent`) and signatures come in as they were exported; accounts not matched become `ghost`.
 - **Not in A1**: mentions in evidence don't notify; the signature operation and its column's use are A3's.
 
-### As built: A2 (00711)
+### As built: A2 (00651)
 
 What A2 settled that the design left open:
 
@@ -128,19 +128,19 @@ What A2 settled that the design left open:
 - **Who may write** is read from the API: anyone who may comment adds evidence (`viewer_can.comment`, as the API's own rule), and `viewer_can.publish` and `.delete` on a piece decide its buttons. A new version from the SPA is a `PUT` by name with `If-Match` on the version shown, so it never writes over one published meanwhile; a 412 shows the newer one. Restore is the API's restore; the description is a `PATCH` and makes no version. On a pull request every call takes the pulls path.
 - **The diff** is computed in the browser between any two Markdown versions (`lib/evidence.ts`, Myers over lines, three lines of context). Past 1,000 changed lines it says the versions are too different instead. HTML versions aren't diffed.
 - **HTML** is an `<iframe sandbox="">` loading the version's `/content` URL, on white, 60% of the window high (more when full screen), with a download link; it never sizes itself, since it has no script to say how tall it is. Tried in headless Chromium: its script didn't run, its form and top navigation were refused, an `https` image was refused by `img-src data:`, and the frame's origin was `null` with no access to cookies.
-- **Images through attachments** needed only one change. 00710 already linked a Markdown version's attachments through the version, so an image follows the issue's row security and goes when the evidence is deleted. 00711 also hides the link from an agent the version is hidden from (`hagane_agent_evidence_hidden`), as the body is. An agent can't link an image it can't read, as anywhere else.
+- **Images through attachments** needed only one change. 00650 already linked a Markdown version's attachments through the version, so an image follows the issue's row security and goes when the evidence is deleted. 00651 also hides the link from an agent the version is hidden from (`hagane_agent_evidence_hidden`), as the body is. An agent can't link an image it can't read, as anywhere else.
 - **The signature's state** is shown on each version, with the body's SHA-256. A2 showed Unsigned, Signed and Signing failed; A4 brought it to A3's states: Unsigned, Waiting for signature, Signing failed (trying again), **Signed only when `verified`**, and Signature not verified otherwise (a revoked key, an import from another Hagane, a signature that isn't this version's).
 - **Not in A2**: more than 100 versions in the panel (the API pages them; the panel says so and shows the newest 100); a preview of a new version before publishing it; comments on evidence.
 
-### As built: A3 (00712)
+### As built: A3 (00652)
 
 What A3 settled that the design left open:
 
 - **Which versions are signed.** Always: those written with a job's token, an agent task's, or by an agent (`by_agent`: its own token, a WAG grant, or a job of an agent's run). The design said jobs and agent tasks; an agent's own token is signed too, as its pushes are attested ([attestations](attestations.md) §3), so the reviewer agent's findings are signed however it runs. A person's (or a bot's own token's) only on request.
-- **How a person asks**: `sign: true` on `createIssueArtifact`, `putIssueArtifact` and `updateIssueArtifact` (on update only when it adds a version), and `hags … evidence publish --sign`. It is one optional field GitHub clients never send, so a tool written for GitHub works unchanged. Restoring a signed version (or one waiting to be) signs the new one. There is no operation to sign a version afterwards: publish it again with `sign` (a PATCH with only `commit_oid` and `sign` writes the same content anew). Versions written before 00712 stay unsigned.
+- **How a person asks**: `sign: true` on `createIssueArtifact`, `putIssueArtifact` and `updateIssueArtifact` (on update only when it adds a version), and `hags … evidence publish --sign`. It is one optional field GitHub clients never send, so a tool written for GitHub works unchanged. Restoring a signed version (or one waiting to be) signs the new one. There is no operation to sign a version afterwards: publish it again with `sign` (a PATCH with only `commit_oid` and `sign` writes the same content anew). Versions written before 00652 stay unsigned.
 - **The subject.** One subject, named `owner/repo/issues|pulls/N/artifacts/M/versions/V`, whose digest is the SHA-256 of the body's bytes as stored, which is what the content operation serves, so `cosign verify-blob-attestation` takes the downloaded body as its blob. **A link's subject is the SHA-256 of its URL**, exactly as stored, and the predicate's `version.url` holds the URL.
 - **The predicate** (`https://hagane.dev/evidence/v1`, `attest.EvidencePredicate`): `instance` (the base URL), `repository {id, owner, name}`, `issue {id, number, kind}` (`kind` is `pull` for a pull request), `artifact {id, number, name, type}`, `version {id, number, created_at, restored_from, size, url}`, `commit`, `writer` and `on_behalf_of` (`{id, login, kind}`), `run {id, number, workflow}`, `job {id, name}`, `agent_task {id, number}` and `by_agent`. They are read when it is signed, not copied at the write: ids don't change, and the run's, job's and task's numbers and names are the version's own columns, kept when those go. A repo renamed between the write and a retry is named as it is then.
-- **Stored** whole, as attestations are: the Sigstore bundle (v0.3), with the key's id as its hint, in `evidence_versions.signature`. 00712 adds `sign_next_at` (due to be signed; null when not to be, or done) and `signed_at`, and uses A1's `sign_tries` and `sign_error`. The trigger decides who is signed, so a request can ask for signing but can't refuse it.
+- **Stored** whole, as attestations are: the Sigstore bundle (v0.3), with the key's id as its hint, in `evidence_versions.signature`. 00652 adds `sign_next_at` (due to be signed; null when not to be, or done) and `signed_at`, and uses A1's `sign_tries` and `sign_error`. The trigger decides who is signed, so a request can ask for signing but can't refuse it.
 - **When.** Once the write has committed, in the request (as a push's attestation is, at most 10 s); if that fails, the attestations worker (`RunAttestations`, every minute) tries again after a minute, then two, up to an hour, claiming versions for five minutes with `SKIP LOCKED`. The write never fails for it. Without a key (no secret store and no `HAGANE_ATTEST_KEY`) versions wait as pending. Each signing is audited as `evidence.signed`, by `hagane` (system), with the numbers, the key and the tries that failed first; not the name, which on a confidential issue is the issue's.
 - **The state on the API** is `signature {state, verified, key_id, signed_at, tries, error}`, with `state` `unsigned`, `pending`, `signed` or `failed` (a try failed; the worker keeps trying). **`verified`** is worked out on every read: the bundle checks against a key published now (so not a revoked one), and its statement is about this version: its id, the repo's id, the issue, artifact and version numbers, the commit, and the digest, both the stored SHA-256 and, when the version is read with its body, the body itself.
 - **`getIssueArtifactSignature` / `getPullArtifactSignature`** serve the bundle's bytes as stored (`application/json`); 404 `not_signed` while it isn't signed, and the hidden-files rule as for the version itself.
@@ -151,7 +151,7 @@ Checked (`internal/server/evidence_sign_test.go`, `internal/hags`, `internal/att
 
 Not checked: a real agent task's token end to end (its predicate field is tested from the version's columns), a WAG agent, OpenBao Transit, and the SPA's showing of `verified` (A2's).
 
-### As built: A4 (00713)
+### As built: A4 (00653)
 
 What A4 settled that the design left open:
 
@@ -170,7 +170,7 @@ What A4 settled that the design left open:
   An older version that met the rule doesn't vouch for a newer one that doesn't: what the pull request shows is what counts.
 - **The merge box** gets a blocker of kind `evidence` per rule that isn't met, whose `message` names each piece, and whose new `evidence` list says, for each, `name`, `number` and `version` (when there is a piece), `signed`, and `reason`: `missing`, `outdated` (not on the head), `writer` (not one of the writers, or not from the base repo), `pending` (waiting for its signature, including a try that failed and is being made again), `unsigned`, or `unverified`. The SPA lists them beside the approval rules, each linked to the piece (`#evidence-N` on the Evidence tab), or to the tab when there is none. Evaluate mode and bypass actors work as for every rule: the blocker is marked and doesn't block.
 - **No new operations.** The rule is stored with the ruleset's other rules, so the org export and import carry it, as `rulesets.jsonl`'s `rules`. The op count is unchanged.
-- **Merging, the queue and auto-merge** read the blockers as they do every rule's: `mergePull` is refused (409 `merge_blocked`), `enqueuePull` too. A queued entry isn't checked again when its evidence changes, as it isn't for approvals. **Auto-merge is tried again** when a version that names a commit is written (`evidence_versions_nudge`, an `AFTER INSERT` trigger, for the pull requests at that head) and when one is signed (`hagane_evidence_signed`, 00713's), since signing happens after the write has committed and nothing else would wake it. 00180's trigger wakes the worker.
+- **Merging, the queue and auto-merge** read the blockers as they do every rule's: `mergePull` is refused (409 `merge_blocked`), `enqueuePull` too. A queued entry isn't checked again when its evidence changes, as it isn't for approvals. **Auto-merge is tried again** when a version that names a commit is written (`evidence_versions_nudge`, an `AFTER INSERT` trigger, for the pull requests at that head) and when one is signed (`hagane_evidence_signed`, 00653's), since signing happens after the write has committed and nothing else would wake it. 00180's trigger wakes the worker.
 - **The reviewer agent** (`hagane-reviewer review`, [reviewer agent](reviewer-agent.md)) publishes its findings, after posting its comment review, as the pull request's evidence **`Agent review`**: a new version each review, `generic`, about the head it compared, with the review's text and its line comments (all of them, even when the head moved and the review was posted without them), mentions defused. It is written with the task's token, so it is the agent's, `by_agent`, with the task's number, and signed as every agent's version is. `REVIEWER_EVIDENCE` names it otherwise, or `none` publishes none. A publish that is refused (the name is someone else's evidence, and the agent may not add a version to it) fails the task, leaving the review posted. So "a security review by the review agent, signed, on the head" is:
 
   ```json

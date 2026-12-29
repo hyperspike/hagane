@@ -1,13 +1,13 @@
 package server
 
-// Evidence, A1 (00710, docs/design/evidence.md): GitHub's issue and pull
+// Evidence, A1 (00650, docs/design/evidence.md): GitHub's issue and pull
 // request artifacts, by another name. A piece of evidence belongs to an
 // issue (a pull request is one), so the issues and pulls paths are one
 // implementation; on the pulls path the number must be a pull request's.
 // Row security is the issue's, so a confidential issue's evidence is as
 // confidential; who may add a version (its creator, or one who can
 // triage) is decided here. Every change is a new version, written with
-// its provenance taken from the credential by 00710's trigger. Reads are
+// its provenance taken from the credential by 00650's trigger. Reads are
 // agent-tainted, and on a repo that hides files from agents an agent
 // reads only the versions people, it or its own runs wrote.
 

@@ -129,7 +129,7 @@ BEGIN
 END $$;
 -- +goose StatementEnd
 
--- 00710's, with when each version was signed, and a signature's base64 on
+-- 00650's, with when each version was signed, and a signature's base64 on
 -- one line (encode breaks it every 76 characters).
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION hagane_export_evidence(rid uuid) RETURNS SETOF jsonb
@@ -152,7 +152,7 @@ BEGIN
 END $$;
 -- +goose StatementEnd
 
--- 00710's, with when a signature was made.
+-- 00650's, with when a signature was made.
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION hagane_org_import_evidence(iid uuid, rid uuid, recs jsonb) RETURNS void
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -184,7 +184,7 @@ BEGIN
       RETURNING id INTO vid;
       -- A signature comes as it was, signed by the exporting Hagane's key;
       -- what is unsigned isn't signed here, as this Hagane didn't see it
-      -- written (00712).
+      -- written (00652).
       UPDATE evidence_versions SET signature = decode(v->>'signature', 'base64'),
         signed_at = coalesce((v->>'signed_at')::timestamptz, (v->>'created_at')::timestamptz)
       WHERE id = vid AND v ? 'signature';

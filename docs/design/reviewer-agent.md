@@ -198,7 +198,7 @@ Without a gateway, in order of preference:
 - **00470:** `review_agent` and `review_by`; `review` as a task source; `hagane_agent_task_reviewer`, the settings functions with the review agent, and `hagane_agent_task_review` for the worker.
 - **Server:** `AgentTaskSettings.review_agent` and the `review` source in the spec, and the worker reads `pull.opened` and `pull.ready_for_review`. No new operations.
 - **00543:** `review_on_push` (with a check that it needs a review agent, and a trigger that clears it when the agent goes); the settings functions with it; `hagane_agent_task_review` replaced, one open review task per pull request and a requester who reads pull requests; `hagane_agent_task_rereview` for `pull.synchronize`. `AgentTaskSettings.review_on_push` in the spec; still no new operations (815).
-- **A4 (evidence):** `REVIEWER_EVIDENCE` and `DefaultEvidence`; `Findings`; the publish after the review. No migration of the reviewer's own; the rule is [evidence](evidence.md)'s (00713).
+- **A4 (evidence):** `REVIEWER_EVIDENCE` and `DefaultEvidence`; `Findings`; the publish after the review. No migration of the reviewer's own; the rule is [evidence](evidence.md)'s (00653).
 - **Notices:** `scripts/notices.sh` and `scripts/notices.mjs` do both binaries; `docs/licences-reviewer.csv`; `cmd/hagane-reviewer/THIRD_PARTY_NOTICES.txt`, embedded; `hagane-reviewer notices`; the Dockerfile copies them.
 - **SPA:** the review agent in Settings › Agent tasks, and the `review` source's words.
 - **`internal/reviewer`** and **`cmd/hagane-reviewer`** as above.
