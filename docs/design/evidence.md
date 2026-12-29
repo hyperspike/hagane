@@ -1,6 +1,6 @@
 # Evidence: artifacts on issues and pull requests (design, 2026-12-29)
 
-*Proposed 2026-12-29. Dan decided on 2026-12-29: a new artifact type, not a view over what Hagane already has ([forge gaps](../research/forge-gaps.md#open-questions)); it is called **Evidence**; only the base repo's writers meet a required artifact; versions are kept for an audit window of 13 months by default ([Decided](#decided-dan-2026-12-29)). Migrations claimed: 00710–00719.*
+*Proposed 2026-12-29. Dan decided on 2026-12-29: a new artifact type, not a view over what Hagane already has ([forge gaps](../research/forge-gaps.md#open-questions)); it is called **Evidence**; only the base repo's writers meet a required artifact; versions are kept for an audit window of 13 months by default ([Decided](#decided-dan-2026-12-29)). Migrations claimed: 00710–00719. A1 is built (00710, 2026-12-29): the API on both paths, versions and restore, the hidden-files rule, pruning, webhooks, the org export and `hags`.*
 
 People, CI jobs and agents produce things about a piece of work that are neither a comment nor a file in the repo: a plan, test evidence, a visual diff, a security review, a link to the thread where it was decided. Today they go into comments, where they scroll away, get edited without trace, and can't be found by the next agent. GitHub made these a resource of their own: [issue artifacts](https://blog.github.com/changelog/2026-12-10-issue-artifacts-ga/) (GA 2026-12-10) and [pull request artifacts](https://blog.github.com/changelog/2026-12-15-pull-request-artifacts-public-preview/) (preview 2026-12-15).
 
@@ -105,6 +105,19 @@ Row security comes from the issue's policy, as comments' does. `attachment_links
 | **A4** | `required_evidence` in rulesets and the merge box; the reviewer agent publishes its findings as a signed artifact | 00713 |
 
 A1 and A2 are what GitHub has. A3 and A4 are what it doesn't, and what the compliance frameworks design will rely on.
+
+### As built: A1 (00710)
+
+What A1 settled that the design left open:
+
+- **Retention settings** are their own operations, as chat's are: `getOrganizationEvidenceRetention` and `updateOrganizationEvidenceRetention` (`org.security.read` and `.write`), `getEnterpriseEvidenceRetention` and `updateEnterpriseEvidenceRetention` (`enterprise.retention.*`). The window is the longest of the audit window, the enterprise's and the org's days, 395 when none is set; an org's shorter than its enterprise's changes nothing.
+- **`If-Match`** on a PUT is optional, and names the latest version (`"3"`); a stale one is a 412.
+- **`commit_oid` on a list** is `current` (the latest version names the head, or no commit: a pull request's default), `all` (an issue's default) or a full SHA.
+- **Bodies** are text in `evidence_bodies`, one row per distinct body of a piece of evidence, compressed by Postgres, so the export and import are SQL like the rest. They count as the repo's attachments in storage use.
+- **Agents**: a version hidden from an agent is listed with an empty body and `hidden_from_agents`; reading or restoring it is a 403 `hidden_from_agents`.
+- **Events** are `issue.evidence.created|versioned|deleted` (`pull.evidence.*` on a pull request), GitHub's `issue_artifact` and `pull_request_artifact` to github-format hooks; Gitea has no equivalent. The timeline gains `evidence_created` and `evidence_deleted`.
+- **Import**: provenance (`run`, `job`, `agent_task`, `by_agent`) and signatures come in as they were exported; accounts not matched become `ghost`.
+- **Not in A1**: mentions in evidence don't notify; the signature operation and its column's use are A3's.
 
 ## Not doing
 
