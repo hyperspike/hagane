@@ -134,61 +134,64 @@ const removeStream = (s: Stream) =>
             it opens nothing now: the receiver can't manage or poll its streams until it has a new token. Push streams still deliver.
           </p>
           <p v-if="r.streams.length === 0" class="small secondary">No streams: the receiver hasn't made one.</p>
-          <table v-else class="streams small">
-            <thead>
-              <tr>
-                <th scope="col">Stream</th>
-                <th scope="col">Events</th>
-                <th scope="col">Names people by</th>
-                <th scope="col">Status</th>
-                <th scope="col">Last delivery</th>
-                <th v-if="write" scope="col"><span class="sr-only">Actions</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="s in r.streams" :key="s.id">
-                <td>
-                  <span class="tag tag-outline small">{{ method(s) }}</span> <span class="mono url">{{ s.endpoint_url }}</span>
-                  <div v-if="s.description" class="secondary">{{ s.description }}</div>
-                </td>
-                <td>
-                  <span v-if="s.events_delivered.length === 0" class="secondary">none</span>
-                  <span v-else :title="s.events_delivered.join('\n')">{{ s.events_delivered.map(short).join(", ") }}</span>
-                </td>
-                <td>
-                  <label v-if="write" class="check">
-                    <input type="checkbox" :checked="s.include_email" :disabled="busy" @change="setEmail(s, ($event.target as HTMLInputElement).checked)" />
-                    Email address too
-                  </label>
-                  <span v-else>{{ s.include_email ? "id and email address" : "id only" }}</span>
-                  <div v-if="s.include_email" class="secondary">The receiver sees each person's email address.</div>
-                </td>
-                <td>
-                  {{ s.status }}<span v-if="s.status !== 'enabled'" class="secondary"> {{ setBy(s) }}</span
-                  ><span v-if="s.status_reason" class="secondary"> ({{ s.status_reason }})</span>
-                  <div v-if="s.status !== 'enabled' && s.status_by === 'owner'" class="secondary">The receiver can't change this.</div>
-                  <div v-if="s.queued > 0" class="secondary">{{ s.queued }} waiting</div>
-                </td>
-                <td>
-                  {{ method(s) === "push" ? when(s.last_success_at) : "polled" }}
-                  <div v-if="s.last_error" class="text-danger">{{ s.last_error }}</div>
-                </td>
-                <td v-if="write" class="actions">
-                  <button v-if="s.status !== 'enabled'" type="button" class="btn btn-small" :disabled="busy" @click="setStatus(s, 'enabled')">Enable</button>
-                  <button v-if="s.status === 'enabled'" type="button" class="btn btn-small" :disabled="busy" @click="setStatus(s, 'paused')">Pause</button>
-                  <button v-if="s.status !== 'disabled'" type="button" class="btn btn-small" :disabled="busy" @click="setStatus(s, 'disabled')">Disable</button>
-                  <button type="button" class="btn btn-small btn-danger" :disabled="busy" @click="removeStream(s)">Remove</button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+          <div v-else class="scroll">
+            <table class="streams small">
+              <thead>
+                <tr>
+                  <th scope="col">Stream</th>
+                  <th scope="col">Events</th>
+                  <th scope="col">Names people by</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Last delivery</th>
+                  <th v-if="write" scope="col"><span class="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="s in r.streams" :key="s.id">
+                  <td>
+                    <span class="tag tag-outline small">{{ method(s) }}</span> <span class="mono url">{{ s.endpoint_url }}</span>
+                    <div v-if="s.description" class="secondary">{{ s.description }}</div>
+                  </td>
+                  <td>
+                    <span v-if="s.events_delivered.length === 0" class="secondary">none</span>
+                    <span v-else :title="s.events_delivered.join('\n')">{{ s.events_delivered.map(short).join(", ") }}</span>
+                  </td>
+                  <td>
+                    <label v-if="write" class="check">
+                      <input type="checkbox" :checked="s.include_email" :disabled="busy" @change="setEmail(s, ($event.target as HTMLInputElement).checked)" />
+                      Email address too
+                    </label>
+                    <span v-else>{{ s.include_email ? "id and email address" : "id only" }}</span>
+                    <div v-if="s.include_email" class="secondary">The receiver sees each person's email address.</div>
+                  </td>
+                  <td>
+                    {{ s.status }}<span v-if="s.status !== 'enabled'" class="secondary"> {{ setBy(s) }}</span
+                    ><span v-if="s.status_reason" class="secondary"> ({{ s.status_reason }})</span>
+                    <div v-if="s.status !== 'enabled' && s.status_by === 'owner'" class="secondary">The receiver can't change this.</div>
+                    <div v-if="s.queued > 0" class="secondary">{{ s.queued }} waiting</div>
+                  </td>
+                  <td>
+                    {{ method(s) === "push" ? when(s.last_success_at) : "polled" }}
+                    <div v-if="s.last_error" class="text-danger">{{ s.last_error }}</div>
+                  </td>
+                  <td v-if="write" class="actions">
+                    <button v-if="s.status !== 'enabled'" type="button" class="btn btn-small" :disabled="busy" @click="setStatus(s, 'enabled')">Enable</button>
+                    <button v-if="s.status === 'enabled'" type="button" class="btn btn-small" :disabled="busy" @click="setStatus(s, 'paused')">Pause</button>
+                    <button v-if="s.status !== 'disabled'" type="button" class="btn btn-small" :disabled="busy" @click="setStatus(s, 'disabled')">Disable</button>
+                    <button type="button" class="btn btn-small btn-danger" :disabled="busy" @click="removeStream(s)">Remove</button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
           <template v-if="write">
             <button v-if="pushing !== r.id && r.streams.length < 5" type="button" class="btn btn-small start" @click="pushing = r.id">Add a push stream</button>
             <form v-else-if="pushing === r.id" class="stack" @submit.prevent="addStream(r.id)">
               <fieldset :disabled="busy" class="plain stack">
                 <div class="field">
                   <label :for="`ssft-url-${r.id}`">Push to</label>
-                  <input :id="`ssft-url-${r.id}`" v-model="push.endpoint_url" type="url" class="input mono" required maxlength="1000" pattern="https://.*" spellcheck="false" />
+                  <input :id="`ssft-url-${r.id}`" v-model="push.endpoint_url" type="url" class="input mono" required maxlength="1000" pattern="https://.*" spellcheck="false" :aria-describedby="`ssft-url-hint-${r.id}`" />
+                  <p :id="`ssft-url-hint-${r.id}`" class="small secondary">An https:// URL, always: even where the operator allows private addresses, plain http isn't.</p>
                 </div>
                 <div class="field">
                   <label :for="`ssft-auth-${r.id}`">Authorization header <span class="muted">(optional)</span></label>
@@ -215,7 +218,18 @@ const removeStream = (s: Stream) =>
         <fieldset :disabled="busy" class="plain stack">
           <div class="field">
             <label for="ssft-name">New receiver</label>
-            <input id="ssft-name" v-model="form.name" class="input" required maxlength="100" pattern="[A-Za-z0-9][A-Za-z0-9 ._\-]*" placeholder="Name" />
+            <input
+              id="ssft-name"
+              v-model="form.name"
+              class="input"
+              required
+              maxlength="100"
+              pattern="[A-Za-z0-9][A-Za-z0-9 ._\-]*"
+              title="Letters, digits, spaces, dots, underscores and hyphens, starting with a letter or digit"
+              aria-describedby="ssft-name-hint"
+              placeholder="Name"
+            />
+            <p id="ssft-name-hint" class="small secondary">Letters, digits, spaces, dots, underscores and hyphens, starting with a letter or digit; at most 100.</p>
           </div>
           <div class="field">
             <label for="ssft-aud">Audience <span class="muted">(optional: each push stream's URL)</span></label>
@@ -272,6 +286,11 @@ const removeStream = (s: Stream) =>
 
 .url {
   overflow-wrap: anywhere;
+}
+
+.scroll {
+  overflow-x: auto;
+  max-width: 100%;
 }
 
 .streams {
