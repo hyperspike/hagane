@@ -453,18 +453,26 @@ API: `GET /user/security/sightings`, `/user/security/signals` (cursor, class, si
 *As built (slice 4b, 2026-12-25):*
 - The pages are `/enterprises/:enterprise/settings/security` (`EnterpriseSecurity.vue`) and `/:org/settings/security` (`OrgSecurity.vue`). They share their sections (`components/security/`):
   - **Findings:** open, confirmed, dismissed, resolved or all. A finding opens to its evidence and is decided (false alarm, confirm, resolved) with a note. Its person opens in People.
-  - **People and agents:** look up a login. Freeze or thaw them, or one credential, with a reason they'll see. Revoke a credential. Their activity shows, the org's only on the org page. Their places show on the enterprise page; org owners have no sightings endpoint, because sightings carry no org.
+  - **People and agents:** look up a login. Freeze or thaw them, or one credential, with a reason they'll see. Revoke a credential. Their activity shows, the org's only on the org page. Their places show on both pages, the org's own on the org page (see the org sightings note below).
   - **Rules** (enterprise only): mode, thresholds (0 keeps a default) and exclusions. A change made with an agent's session waits for approval.
   - **Settings** (enterprise only): retention, geo, org owners' addresses, and per-person views.
 - **Works-council mode** is `per_person_views` (Hagane migration 00174, default on). Off:
-  - `listEnterpriseSignals`, `listOrgSignals` and `listEnterpriseSightings` answer 403 `per_person_views_off`;
+  - `listEnterpriseSignals`, `listOrgSignals`, `listEnterpriseSightings` and (later) `listOrgSightings` answer 403 `per_person_views_off`;
   - lists and decisions return findings with their evidence withheld (`summary.withheld`);
   - `getEnterpriseSecurityFinding` and `getOrgSecurityFinding` return the evidence, audited as `security.evidence.viewed`;
   - your own page is unchanged.
 - Not built yet:
   - custom rules, the rule test runner and the Sigma export (§4.4), which have no API yet;
-  - stream classes;
-  - an org-scoped sightings view.
+  - stream classes.
+
+*As built (org sightings, 2026-12-29):*
+- A sighting names no org: `authenticate` writes it before the request has resolved one. So the org's are kept apart, in the signals database's `org_sightings` (signals migration 0008): one row per (org, credential, network, ASN, UA family), with the same columns as `sightings`.
+- `authorize` writes one once a request on a repo, org or project has passed it, once an hour per place and org (the `sight_org` gate, on the rate limiter's Valkey as `sight` is). Who and where is the request's credential; the enterprise is the org's. An impersonating admin's session and a WAG token write none, as with sightings.
+- It goes through the signals writer as a row of the pseudo-class `sighting.org`, which `Store.Insert` sends to `signals_insert_org_sightings`, in the same transaction as the batch's signals. It is never a signal: the detector, streams, the hourly use counts and the enterprise's `sightings` see each use once, as before.
+- Retention clears an org sighting's address and city as it does a sighting's (`signals_clear_org_sightings`); a legal hold keeps them.
+- `listOrgSightings` (`GET /orgs/{org}/sightings`: actor, limit) is `org.audit.read`, session-only (`x-surface: ui`) and `x-agent: deny`. It answers 403 `per_person_views_off` in works-council mode, and empties `last_ip` unless `org_owners_see_addresses` is on.
+- People shows places, as cards with a world map when there are cities, on both pages: on the org page, those of the org.
+- Not covered: git over SSH, LFS, registry and archive downloads, which don't pass through `authorize`. Their signals already name the org.
 ## 8. API, spec and metrics
 
 New operations, about 30 by count:

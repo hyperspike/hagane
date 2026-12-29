@@ -281,6 +281,10 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 			return nil, frozenProblem(p)
 		}
 		var inOrg uuid.UUID // the org a write here is refused in, to someone blocked from it
+		// orgLogin names inOrg, for its enterprise, when the repo's row
+		// hasn't said (orgEnterprise).
+		var orgEnterprise uuid.UUID
+		orgLogin := ""
 		switch meta.Resource {
 		case "repo":
 			arg := db.AuthorizeRepoParams{Owner: r.PathValue("owner"), Name: r.PathValue("repo")}
@@ -335,7 +339,7 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 			ctx = context.WithValue(ctx, repoKey, repo)
 			ctx = context.WithValue(ctx, viewerKey, perms)
 			ctx = secrets.ForOrg(ctx, row.OrgID)
-			inOrg = row.OrgID
+			inOrg, orgEnterprise = row.OrgID, row.EnterpriseID
 		case "org":
 			a, err := q(ctx).AuthorizeOrg(ctx, r.PathValue("org"))
 			if store.NotFound(err) {
@@ -353,7 +357,7 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 			ctx = context.WithValue(ctx, viewerKey, a.Effective)
 			ctx = context.WithValue(ctx, orgIDKey, a.OrgID)
 			ctx = secrets.ForOrg(ctx, a.OrgID)
-			inOrg = a.OrgID
+			inOrg, orgLogin = a.OrgID, r.PathValue("org")
 		case "team":
 			a, err := q(ctx).AuthorizeTeam(ctx, db.AuthorizeTeamParams{OrgLogin: r.PathValue("org"), Slug: r.PathValue("team")})
 			if store.NotFound(err) {
@@ -394,7 +398,7 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 			if a.OrgID != uuid.Nil {
 				ctx = secrets.ForOrg(ctx, a.OrgID)
 			}
-			inOrg = a.OrgID
+			inOrg, orgLogin = a.OrgID, r.PathValue("owner")
 			ctx = context.WithValue(ctx, viewerKey, a.Effective)
 		case "enterprise":
 			a, err := q(ctx).AuthorizeEnterprise(ctx, r.PathValue("enterprise"))
@@ -459,6 +463,8 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 			return nil, err
 		}
 		passedAuthorize(ctx)
+		// Used on the org's resources: the org's owners see from where.
+		s.sightOrg(r, p, cred, inOrg, orgEnterprise, orgLogin)
 		return f(ctx, w, r, req)
 	}
 }

@@ -201,6 +201,73 @@ func TestSightings(t *testing.T) {
 	want(t, "not bob", b, err, 403)
 }
 
+// TestOrgSightings: a credential used on an org's resources is an org
+// sighting, once an hour a place, for the org's owners and on the session
+// API only; what the caller does outside the org isn't the org's, and the
+// enterprise's sightings and signals count the use once.
+func TestOrgSightings(t *testing.T) {
+	t.Parallel()
+	h := newGeoHarness(t)
+	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
+	for range 3 {
+		r, err := bob.GetRepositoryWithResponse(ctx, "acme", "widgets")
+		want(t, "bob reads", r, err, 200)
+	}
+	me, err := bob.GetAuthenticatedUserWithResponse(ctx)
+	want(t, "bob, himself", me, err, 200)
+	if err := h.srv.Server.FlushSignals(ctx); err != nil {
+		t.Fatal(err)
+	}
+	ui := h.ui(fixture.SessionAlice)
+	l, err := ui.ListOrgSightingsWithResponse(ctx, "acme", &client.ListOrgSightingsParams{Actor: ptr("bob")})
+	want(t, "the org's owner", l, err, 200)
+	if len(l.JSON200.Items) != 1 {
+		t.Fatalf("bob's in acme %+v", l.JSON200.Items)
+	}
+	g := l.JSON200.Items[0]
+	if g.Actor != "bob" || g.Network != "127.0.0.0/24" || g.Asn != 64500 || g.AsnName != "Loopback Net" || g.LastIp == "" || g.Seen != 1 {
+		t.Fatalf("bob's sighting %+v", g)
+	}
+	// The enterprise's sighting, and its credential.use signal, once.
+	e, err := alice.ListEnterpriseSightingsWithResponse(ctx, "acme", &client.ListEnterpriseSightingsParams{Actor: ptr("bob")})
+	want(t, "the enterprise's", e, err, 200)
+	if len(e.JSON200.Items) != 1 || e.JSON200.Items[0].Seen != 1 {
+		t.Fatalf("enterprise %+v", e.JSON200.Items)
+	}
+	bobs := 0
+	for _, g := range stored(t, h.srv, fixture.EnterpriseAcme, signals.CredentialUse) {
+		if g.OrgID != nil {
+			t.Fatalf("a use with an org %+v", g)
+		}
+		if g.PrincipalID.String() == fixture.Bob {
+			bobs++
+		}
+	}
+	if bobs != 1 {
+		t.Fatalf("bob's uses: %d", bobs)
+	}
+	if rows := stored(t, h.srv, fixture.EnterpriseAcme, signals.OrgSighting); len(rows) != 0 {
+		t.Fatalf("org sightings as signals %+v", rows)
+	}
+	// Bob's session on /api/ui is a credential too; he isn't an owner.
+	b, err := h.ui(fixture.SessionBob).ListOrgSightingsWithResponse(ctx, "acme", nil)
+	want(t, "not bob", b, err, 403)
+	// Kept from org owners, an address is its network alone.
+	off := false
+	u, err := alice.UpdateSignalSettingsWithResponse(ctx, "acme", client.UpdateSignalSettings{OrgOwnersSeeAddresses: &off})
+	want(t, "addresses kept", u, err, 200)
+	l, err = ui.ListOrgSightingsWithResponse(ctx, "acme", &client.ListOrgSightingsParams{Actor: ptr("bob")})
+	want(t, "without addresses", l, err, 200)
+	if len(l.JSON200.Items) != 1 || l.JSON200.Items[0].LastIp != "" || l.JSON200.Items[0].Network != "127.0.0.0/24" {
+		t.Fatalf("without addresses %+v", l.JSON200.Items)
+	}
+	// Session only: a token can't read it.
+	resp, _ := call{method: "GET", path: "/api/v1/orgs/acme/sightings", token: fixture.TokenAlice}.do(t, h.ts)
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("a token: %d", resp.StatusCode)
+	}
+}
+
 // TestSignalRateLimited: a 429 is a refusal, once a minute a caller.
 func TestSignalRateLimited(t *testing.T) {
 	t.Parallel()

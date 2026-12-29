@@ -377,6 +377,11 @@ func TestWorksCouncil(t *testing.T) {
 	want(t, "the org's signals", os, err, 403)
 	si, err := alice.ListEnterpriseSightingsWithResponse(ctx, "acme", nil)
 	want(t, "sightings", si, err, 403)
+	osi, err := h.ui(fixture.SessionAlice).ListOrgSightingsWithResponse(ctx, "acme", nil)
+	want(t, "the org's sightings", osi, err, 403)
+	if code(t, osi.Body) != "per_person_views_off" {
+		t.Fatalf("code %s", osi.Body)
+	}
 
 	l, err := alice.ListEnterpriseSecurityFindingsWithResponse(ctx, "acme", nil)
 	want(t, "findings", l, err, 200)

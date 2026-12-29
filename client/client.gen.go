@@ -22221,6 +22221,13 @@ type GetOrgVulnerabilitySummaryParams struct {
 	Repo *string `form:"repo,omitempty" json:"repo,omitempty"`
 }
 
+// ListOrgSightingsParams defines parameters for ListOrgSightings.
+type ListOrgSightingsParams struct {
+	// Actor The principal's login.
+	Actor *string     `form:"actor,omitempty" json:"actor,omitempty"`
+	Limit *LimitParam `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListOrgSignalsParams defines parameters for ListOrgSignals.
 type ListOrgSignalsParams struct {
 	// Actor The principal's login.
@@ -30068,6 +30075,19 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /orgs/{org}/security/vulnerabilities/summary (the `GetOrgVulnerabilitySummary` operationId).
 	GetOrgVulnerabilitySummary(ctx context.Context, org OrgParam, params *GetOrgVulnerabilitySummaryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListOrgSightings List where credentials were used from on the org's resources
+	//
+	// Org sightings: one for each credential, network, ASN and user-agent
+	// family it was used with on the org's repos, projects and endpoints.
+	// A member's sign-ins, personal repos and other orgs aren't the org's.
+	// Newest first, at most limit. Unless the enterprise lets org owners see
+	// addresses (org_owners_see_addresses), last_ip is empty.
+	// In works-council mode (per_person_views off) owners get 403 per_person_views_off.
+	// Session only.
+	//
+	// Corresponds with GET /orgs/{org}/sightings (the `ListOrgSightings` operationId).
+	ListOrgSightings(ctx context.Context, org OrgParam, params *ListOrgSightingsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListOrgSignals Read an org's security signals
 	//
@@ -45974,6 +45994,29 @@ func (c *Client) ListOrgVulnerabilities(ctx context.Context, org OrgParam, param
 // Corresponds with GET /orgs/{org}/security/vulnerabilities/summary (the `GetOrgVulnerabilitySummary` operationId).
 func (c *Client) GetOrgVulnerabilitySummary(ctx context.Context, org OrgParam, params *GetOrgVulnerabilitySummaryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetOrgVulnerabilitySummaryRequest(c.Server, org, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListOrgSightings List where credentials were used from on the org's resources
+//
+// Org sightings: one for each credential, network, ASN and user-agent
+// family it was used with on the org's repos, projects and endpoints.
+// A member's sign-ins, personal repos and other orgs aren't the org's.
+// Newest first, at most limit. Unless the enterprise lets org owners see
+// addresses (org_owners_see_addresses), last_ip is empty.
+// In works-council mode (per_person_views off) owners get 403 per_person_views_off.
+// Session only.
+//
+// Corresponds with GET /orgs/{org}/sightings (the `ListOrgSightings` operationId).
+func (c *Client) ListOrgSightings(ctx context.Context, org OrgParam, params *ListOrgSightingsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgSightingsRequest(c.Server, org, params)
 	if err != nil {
 		return nil, err
 	}
@@ -77621,6 +77664,79 @@ func NewGetOrgVulnerabilitySummaryRequest(server string, org OrgParam, params *G
 		if params.Repo != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "repo", *params.Repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListOrgSightingsRequest constructs an http.Request for the ListOrgSightings method
+func NewListOrgSightingsRequest(server string, org OrgParam, params *ListOrgSightingsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/sightings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Actor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "actor", *params.Actor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -115208,6 +115324,21 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /orgs/{org}/security/vulnerabilities/summary (the `GetOrgVulnerabilitySummary` operationId).
 	GetOrgVulnerabilitySummaryWithResponse(ctx context.Context, org OrgParam, params *GetOrgVulnerabilitySummaryParams, reqEditors ...RequestEditorFn) (*GetOrgVulnerabilitySummaryResponse, error)
 
+	// ListOrgSightingsWithResponse List where credentials were used from on the org's resources
+	//
+	// Org sightings: one for each credential, network, ASN and user-agent
+	// family it was used with on the org's repos, projects and endpoints.
+	// A member's sign-ins, personal repos and other orgs aren't the org's.
+	// Newest first, at most limit. Unless the enterprise lets org owners see
+	// addresses (org_owners_see_addresses), last_ip is empty.
+	// In works-council mode (per_person_views off) owners get 403 per_person_views_off.
+	// Session only.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/sightings (the `ListOrgSightings` operationId).
+	ListOrgSightingsWithResponse(ctx context.Context, org OrgParam, params *ListOrgSightingsParams, reqEditors ...RequestEditorFn) (*ListOrgSightingsResponse, error)
+
 	// ListOrgSignalsWithResponse Read an org's security signals
 	//
 	// The signals about the org's repos: clones, fetches and refusals of
@@ -144178,6 +144309,75 @@ func (r GetOrgVulnerabilitySummaryResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetOrgVulnerabilitySummaryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListOrgSightingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SightingList
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgSightingsResponse) GetJSON200() *SightingList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListOrgSightingsResponse) GetApplicationproblemJSON403() *ErrorResponse {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOrgSightingsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ListOrgSightingsResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgSightingsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgSightingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgSightingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgSightingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgSightingsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -184485,6 +184685,27 @@ func (c *ClientWithResponses) GetOrgVulnerabilitySummaryWithResponse(ctx context
 	return ParseGetOrgVulnerabilitySummaryResponse(rsp)
 }
 
+// ListOrgSightingsWithResponse List where credentials were used from on the org's resources
+//
+// Org sightings: one for each credential, network, ASN and user-agent
+// family it was used with on the org's repos, projects and endpoints.
+// A member's sign-ins, personal repos and other orgs aren't the org's.
+// Newest first, at most limit. Unless the enterprise lets org owners see
+// addresses (org_owners_see_addresses), last_ip is empty.
+// In works-council mode (per_person_views off) owners get 403 per_person_views_off.
+// Session only.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/sightings (the `ListOrgSightings` operationId).
+func (c *ClientWithResponses) ListOrgSightingsWithResponse(ctx context.Context, org OrgParam, params *ListOrgSightingsParams, reqEditors ...RequestEditorFn) (*ListOrgSightingsResponse, error) {
+	rsp, err := c.ListOrgSightings(ctx, org, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgSightingsResponse(rsp)
+}
+
 // ListOrgSignalsWithResponse Read an org's security signals
 //
 // The signals about the org's repos: clones, fetches and refusals of
@@ -212376,6 +212597,60 @@ func ParseGetOrgVulnerabilitySummaryResponse(rsp *http.Response) (*GetOrgVulnera
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListOrgSightingsResponse parses an HTTP response from a ListOrgSightingsWithResponse call
+func ParseListOrgSightingsResponse(rsp *http.Response) (*ListOrgSightingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgSightingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SightingList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

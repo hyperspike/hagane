@@ -412,6 +412,45 @@ func (s *Server) sight(r *http.Request, p *Principal, c *Credential) {
 	s.recordSignal(r.Context(), g)
 }
 
+// sightOrg records that c was used on org's resources from where r came
+// from (§7.2): an org sighting, for the org's owners, once an hour per
+// place and org. sight has written the enterprise's sighting already; this
+// one is never a signal, so nothing counts the use twice. The sighting is
+// the org's enterprise's: eid, or else the enterprise of the org named
+// login.
+func (s *Server) sightOrg(r *http.Request, p *Principal, c *Credential, org, eid uuid.UUID, login string) {
+	// An impersonating admin's session isn't the person's credential, and
+	// an outside agent has no place (see sight).
+	if s.signals == nil || p == nil || c == nil || c.Kind == "wag" || p.Impersonation != nil || org == uuid.Nil {
+		return
+	}
+	ip := sourceIP(r)
+	network := geoip.Network(ip)
+	if network == "" {
+		return
+	}
+	ua := geoip.UAFamily(r.UserAgent())
+	info := s.geo.Lookup(ip, geoip.GeoOff)
+	key := org.String() + "|" + c.ID + "|" + network + "|" + ua
+	if info.ASN != 0 {
+		key += "|" + itoa64(info.ASN)
+	}
+	if first, _ := s.onceAnHour(r.Context(), "sight_org", key); !first {
+		return
+	}
+	if eid == uuid.Nil {
+		e, o, ok := s.sigOrgs.get(r.Context(), s, login)
+		if !ok || o != org {
+			return
+		}
+		eid = e
+	}
+	pid, cid := uuid.MustParse(p.ID), uuid.MustParse(c.ID)
+	s.recordSignal(r.Context(), signals.Signal{At: s.now(), EnterpriseID: eid, OrgID: &org,
+		Class: signals.OrgSighting, PrincipalID: &pid, PrincipalKind: p.Kind, CredentialID: &cid, SourceIP: ip,
+		Detail: map[string]any{"network": network, "ua_family": ua}})
+}
+
 func itoa64(n int64) string {
 	if n == 0 {
 		return "0"

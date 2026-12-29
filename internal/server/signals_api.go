@@ -498,6 +498,49 @@ func (s *Server) ListEnterpriseSightings(ctx context.Context, req api.ListEnterp
 	return api.ListEnterpriseSightings200JSONResponse(out), nil
 }
 
+// ListOrgSightings is where credentials were used from on the org's
+// resources (§7.2): the org's sightings, not the enterprise's, so a
+// member's sign-ins and their other orgs stay out of it.
+func (s *Server) ListOrgSightings(ctx context.Context, req api.ListOrgSightingsRequestObject) (api.ListOrgSightingsResponseObject, error) {
+	if s.sigStore == nil {
+		return nil, s.noSignals()
+	}
+	oid, err := orgID(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	eid, err := q(ctx).OrgEnterprise(ctx, oid)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	if err := needPerPerson(ctx, eid); err != nil {
+		return nil, err
+	}
+	sq := signals.SightingQuery{EnterpriseID: eid, OrgID: &oid, Limit: limitOr(req.Params.Limit)}
+	if a := req.Params.Actor; a != "" {
+		ids, err := q(ctx).SignalPrincipalByLogin(ctx, db.SignalPrincipalByLoginParams{EnterpriseID: eid, Login: a})
+		if err != nil {
+			return nil, internalError(err)
+		}
+		if len(ids) == 0 {
+			return api.ListOrgSightings200JSONResponse{Items: []api.Sighting{}}, nil
+		}
+		sq.PrincipalID = &ids[0]
+	}
+	out, err := s.sightingList(ctx, sq)
+	if err != nil {
+		return nil, err
+	}
+	// An enterprise may keep its addresses from org owners (§2.5): then
+	// the network is all they see of a place.
+	if !s.sigSettings.get(ctx, s, eid).orgAddresses {
+		for i := range out.Items {
+			out.Items[i].LastIp = ""
+		}
+	}
+	return api.ListOrgSightings200JSONResponse(out), nil
+}
+
 func (s *Server) ListMySightings(ctx context.Context, req api.ListMySightingsRequestObject) (api.ListMySightingsResponseObject, error) {
 	if s.sigStore == nil {
 		return nil, s.noSignals()

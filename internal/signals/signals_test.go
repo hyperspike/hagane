@@ -328,3 +328,57 @@ func TestSightings(t *testing.T) {
 		t.Fatalf("held %+v", other)
 	}
 }
+
+// TestOrgSightings: org sightings are kept apart from the enterprise's,
+// one per org and place, and are never signals; retention clears their
+// full address too.
+func TestOrgSightings(t *testing.T) {
+	t.Parallel()
+	st, _ := fresh(t)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	eid, o1, o2, who, cred := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	org := func(at time.Time, oid uuid.UUID, ip string) signals.Signal {
+		return signals.Signal{At: at, EnterpriseID: eid, OrgID: ptr(oid), Class: signals.OrgSighting, PrincipalID: ptr(who),
+			PrincipalKind: "user", CredentialID: ptr(cred), SourceIP: ip, ASN: 64500, Country: "NL", City: "Amsterdam",
+			Detail: map[string]any{"network": "203.0.113.0/24", "ua_family": "curl", "lat": 52.4, "lon": 4.9}}
+	}
+	if err := st.Insert(ctx, []signals.Signal{
+		org(now.Add(-2*time.Hour), o1, "203.0.113.7"),
+		org(now.Add(-time.Hour), o1, "203.0.113.8"),
+		org(now, o2, "203.0.113.9"),
+		{At: now, EnterpriseID: eid, Class: signals.CredentialUse, PrincipalID: ptr(who), CredentialID: ptr(cred), SourceIP: "203.0.113.9",
+			Detail: map[string]any{"network": "203.0.113.0/24", "ua_family": "curl"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.Sightings(ctx, signals.SightingQuery{EnterpriseID: eid, OrgID: ptr(o1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Seen != 2 || got[0].LastIP != "203.0.113.8" || got[0].City != "Amsterdam" || got[0].Lat == nil ||
+		!got[0].FirstSeen.Equal(now.Add(-2*time.Hour)) || got[0].PrincipalID == nil || *got[0].PrincipalID != who {
+		t.Fatalf("o1 %+v", got)
+	}
+	if got, _ := st.Sightings(ctx, signals.SightingQuery{EnterpriseID: eid, OrgID: ptr(o2), PrincipalID: ptr(who)}); len(got) != 1 || got[0].Seen != 1 {
+		t.Fatalf("o2 %+v", got)
+	}
+	// The enterprise's sighting is the credential.use's alone.
+	if got, _ := st.Sightings(ctx, signals.SightingQuery{EnterpriseID: eid}); len(got) != 1 || got[0].Seen != 1 {
+		t.Fatalf("enterprise %+v", got)
+	}
+	// Org sightings are not signals.
+	if rows, err := st.List(ctx, signals.Query{EnterpriseID: eid}); err != nil || len(rows) != 1 || rows[0].Class != signals.CredentialUse {
+		t.Fatalf("signals %+v (%v)", rows, err)
+	}
+	// Another enterprise reads none of them.
+	if got, _ := st.Sightings(ctx, signals.SightingQuery{EnterpriseID: uuid.New(), OrgID: ptr(o1)}); len(got) != 0 {
+		t.Fatalf("elsewhere %+v", got)
+	}
+	if err := st.Maintain(ctx, now.AddDate(0, 0, 31), map[uuid.UUID]int{eid: 30}, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = st.Sightings(ctx, signals.SightingQuery{EnterpriseID: eid, OrgID: ptr(o1)})
+	if len(got) != 1 || got[0].LastIP != "" || got[0].City != "" || got[0].Lat != nil || got[0].Network != "203.0.113.0/24" {
+		t.Fatalf("after retention %+v", got)
+	}
+}

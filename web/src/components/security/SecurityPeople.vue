@@ -1,14 +1,16 @@
 <script setup lang="ts">
 // One member, or agent or bot, as an enterprise's or org's owners see
 // them: freeze or thaw them, or one credential, revoke a credential, and
-// (unless the enterprise is in works-council mode) what they did and,
-// for an enterprise's owners, where from.
+// (unless the enterprise is in works-council mode) what they did and
+// where from: anywhere for an enterprise's owners, on the org's
+// resources for an org's.
 import { computed, ref, watch } from "vue";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
 import LoadMore from "@/components/LoadMore.vue";
 import Loading from "@/components/Loading.vue";
 import RelTime from "@/components/RelTime.vue";
+import { plural } from "@/lib/format";
 import { ApiError, useLoad } from "@/lib/load";
 import { failure } from "@/lib/mutate";
 import { usePaged } from "@/lib/paged";
@@ -37,9 +39,11 @@ const signals = usePaged(
 );
 const sightings = useLoad(
   () => `${key.value}#sightings`,
-  () => (noOne.value ? null : memberSightings(props.scope, login.value)) ?? Promise.resolve({ items: [] }),
+  () => (noOne.value ? Promise.resolve({ items: [] }) : memberSightings(props.scope, login.value)),
 );
-const councilMode = computed(() => signals.error instanceof ApiError && signals.error.status === 403);
+const councilMode = computed(
+  () => (signals.error instanceof ApiError && signals.error.status === 403) || (sightings.error instanceof ApiError && sightings.error.status === 403),
+);
 const lines = computed(() => activity(signals.items));
 const placeList = computed(() => places(sightings.data?.items ?? []));
 const cityList = computed(() => cities(sightings.data?.items ?? []));
@@ -134,22 +138,28 @@ const kinds: Record<string, string> = { session: "Session", token: "Token", ssh_
           </li>
         </ul>
 
-        <template v-if="scope.kind === 'enterprise' && !councilMode">
-          <h4 class="sub">Where from</h4>
+        <template v-if="!councilMode">
+          <h4 class="sub">Where from<template v-if="scope.kind === 'org'"> on this org's resources</template></h4>
           <ErrorState v-if="sightings.error" :error="sightings.error" />
+          <Loading v-else-if="!sightings.data" />
           <p v-else-if="!placeList.length" class="box-empty">No sightings.</p>
-          <div v-if="cityList.length" class="pad"><WorldMap :cities="cityList" /></div>
-          <ul v-else class="list">
-            <li v-for="p in placeList" :key="p.key" class="box-row">
-              <Icon name="globe" class="muted" />
-              <div class="grow">
-                <p>{{ p.name }}<span v-for="t in p.tags" :key="t" class="tag tag-outline small here">{{ t }}</span></p>
-                <p class="small secondary">
-                  {{ p.networks.join(", ") }} · <RelTime :at="p.firstSeen" /> to <RelTime :at="p.lastSeen" /> · {{ p.seen }} h<template v-if="p.agents.length"> · {{ p.agents.join(", ") }}</template>
+          <template v-else>
+            <div v-if="cityList.length" class="pad"><WorldMap :cities="cityList" /></div>
+            <ul class="places" aria-label="Places">
+              <li v-for="p in placeList" :key="p.key" class="box place">
+                <p class="place-name">
+                  <Icon :name="p.tags.length ? 'shield' : 'globe'" class="muted" />
+                  <strong>{{ p.name }}</strong>
+                  <span v-for="t in p.tags" :key="t" class="tag tag-outline small">{{ t }}</span>
                 </p>
-              </div>
-            </li>
-          </ul>
+                <p class="small secondary">
+                  {{ p.networks.length === 1 ? p.networks[0] : plural(p.networks.length, "network") }}<template v-if="p.country"> · {{ p.country }}</template>
+                </p>
+                <p class="small secondary">First <RelTime :at="p.firstSeen" /> · last <RelTime :at="p.lastSeen" /></p>
+                <p class="small secondary">{{ plural(p.credentials.length, "credential") }} · {{ plural(p.seen, "hour") }}</p>
+              </li>
+            </ul>
+          </template>
         </template>
 
         <h4 class="sub">Activity<template v-if="scope.kind === 'org'"> in this org</template></h4>
@@ -196,10 +206,37 @@ const kinds: Record<string, string> = { session: "Session", token: "Token", ssh_
   padding: var(--space-3) var(--space-4) 0;
 }
 
-.list {
+.list,
+.places {
   list-style: none;
   margin: 0;
   padding: 0;
+}
+
+.places {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.place {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+}
+
+.place p {
+  margin: 0;
+}
+
+.place-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
 }
 
 .box-row p {

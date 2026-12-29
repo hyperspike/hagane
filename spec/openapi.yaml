@@ -322,6 +322,8 @@ paths:
     $ref: paths/org-audit-export.yaml
   /orgs/{org}/signals:
     $ref: paths/org-signals.yaml
+  /orgs/{org}/sightings:
+    $ref: paths/org-sightings.yaml
   /enterprises/{enterprise}/signals:
     $ref: paths/enterprise-signals.yaml
   /enterprises/{enterprise}/signals/verify:

@@ -1724,6 +1724,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/sightings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List where credentials were used from on the org's resources
+         * @description Org sightings: one for each credential, network, ASN and user-agent
+         *     family it was used with on the org's repos, projects and endpoints.
+         *     A member's sign-ins, personal repos and other orgs aren't the org's.
+         *     Newest first, at most limit. Unless the enterprise lets org owners see
+         *     addresses (org_owners_see_addresses), last_ip is empty.
+         *     In works-council mode (per_person_views off) owners get 403 per_person_views_off.
+         *     Session only.
+         */
+        get: operations["listOrgSightings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enterprises/{enterprise}/signals": {
         parameters: {
             query?: never;
@@ -30924,6 +30952,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SignalPage"];
+                };
+            };
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listOrgSightings: {
+        parameters: {
+            query?: {
+                /** @description The principal's login. */
+                actor?: string;
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The org's sightings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SightingList"];
                 };
             };
             403: components["responses"]["ErrorResponse"];

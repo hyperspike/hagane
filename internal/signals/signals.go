@@ -52,6 +52,12 @@ const (
 	CredentialCreated = "credential.created" // a token or key added: detail.kind, and detail.created_id when it's a credential
 )
 
+// OrgSighting is not a signal's class: a row of it in a batch is an org
+// sighting (§7.2), a credential used on an org's resources, which Insert
+// keeps in org_sightings and never writes as a signal. Its row is shaped
+// as credential.use's, with the org.
+const OrgSighting = "sighting.org"
+
 // Outcomes.
 const (
 	Allowed = "allowed"
@@ -138,17 +144,47 @@ type Store struct {
 var columns = []string{"at", "enterprise_id", "org_id", "repo_id", "class", "principal_id", "principal_kind", "on_behalf_of",
 	"credential_id", "run", "source_ip", "asn", "country", "city", "user_agent", "request_id", "outcome", "detail"}
 
-// Insert writes a batch in one statement, through signals_insert.
+// Insert writes a batch through signals_insert, and its org sightings
+// (class OrgSighting) through signals_insert_org_sightings.
 func (s *Store) Insert(ctx context.Context, batch []Signal) error {
 	if s == nil || len(batch) == 0 {
 		return nil
 	}
-	b, err := json.Marshal(batch)
-	if err != nil {
+	var sigs, orgs []Signal
+	for _, g := range batch {
+		if g.Class == OrgSighting {
+			orgs = append(orgs, g)
+		} else {
+			sigs = append(sigs, g)
+		}
+	}
+	if len(orgs) == 0 {
+		b, err := json.Marshal(sigs)
+		if err != nil {
+			return err
+		}
+		_, err = s.Pool.Exec(ctx, `SELECT signals_insert($1::jsonb)`, b)
 		return err
 	}
-	_, err = s.Pool.Exec(ctx, `SELECT signals_insert($1::jsonb)`, b)
-	return err
+	// One transaction, so a batch is written or dropped whole.
+	return pgx.BeginTxFunc(ctx, s.Pool, pgx.TxOptions{}, func(tx pgx.Tx) error {
+		for _, part := range []struct {
+			rows []Signal
+			fn   string
+		}{{sigs, "signals_insert"}, {orgs, "signals_insert_org_sightings"}} {
+			if len(part.rows) == 0 {
+				continue
+			}
+			b, err := json.Marshal(part.rows)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `SELECT `+part.fn+`($1::jsonb)`, b); err != nil {
+				return fmt.Errorf("signals: %s: %w", part.fn, err)
+			}
+		}
+		return nil
+	})
 }
 
 // Query selects signals, newest first. EnterpriseID is required; the rest
@@ -603,6 +639,9 @@ func (s *Store) Maintain(ctx context.Context, now time.Time, retention map[uuid.
 		if _, err := s.Pool.Exec(ctx, `SELECT signals_clear_sightings($1, $2)`, eid, day.AddDate(0, 0, -d)); err != nil {
 			return fmt.Errorf("signals: sightings: %w", err)
 		}
+		if _, err := s.Pool.Exec(ctx, `SELECT signals_clear_org_sightings($1, $2)`, eid, day.AddDate(0, 0, -d)); err != nil {
+			return fmt.Errorf("signals: org sightings: %w", err)
+		}
 		if d >= longest && !anyHeld {
 			continue
 		}
@@ -633,9 +672,12 @@ type Sighting struct {
 }
 
 // SightingQuery picks an enterprise's sightings: a principal's, or one
-// credential's, or all of them; newest first.
+// credential's, or all of them; newest first. With OrgID, the org's
+// sightings (§7.2) instead: only those of credentials used on its
+// resources.
 type SightingQuery struct {
 	EnterpriseID uuid.UUID
+	OrgID        *uuid.UUID
 	PrincipalID  *uuid.UUID
 	CredentialID *uuid.UUID
 	Limit        int
@@ -654,10 +696,20 @@ func (s *Store) Sightings(ctx context.Context, q SightingQuery) ([]Sighting, err
 		if _, err := tx.Exec(ctx, `SELECT set_config('hagane.enterprise_id', $1, true)`, q.EnterpriseID.String()); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, `SELECT credential_id, principal_id, network, asn, ua_family, first_seen, last_seen, seen,
+		sql := `SELECT credential_id, principal_id, network, asn, ua_family, first_seen, last_seen, seen,
 			coalesce(last_ip, ''), country, city, lat, lon
 			FROM sightings WHERE enterprise_id = $1 AND ($2::uuid IS NULL OR principal_id = $2) AND ($3::uuid IS NULL OR credential_id = $3)
-			ORDER BY last_seen DESC LIMIT $4`, q.EnterpriseID, q.PrincipalID, q.CredentialID, q.Limit)
+			ORDER BY last_seen DESC LIMIT $4`
+		args := []any{q.EnterpriseID, q.PrincipalID, q.CredentialID, q.Limit}
+		if q.OrgID != nil {
+			sql = `SELECT credential_id, principal_id, network, asn, ua_family, first_seen, last_seen, seen,
+			coalesce(last_ip, ''), country, city, lat, lon
+			FROM org_sightings WHERE enterprise_id = $1 AND org_id = $5 AND ($2::uuid IS NULL OR principal_id = $2)
+			  AND ($3::uuid IS NULL OR credential_id = $3)
+			ORDER BY last_seen DESC LIMIT $4`
+			args = append(args, *q.OrgID)
+		}
+		rows, err := tx.Query(ctx, sql, args...)
 		if err != nil {
 			return err
 		}

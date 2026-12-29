@@ -104,10 +104,12 @@ export function memberSignals(s: SecurityScope, actor: string, cursor?: string):
 }
 
 /** A member's sightings: the enterprise's owners only see sign-ins. */
-export function memberSightings(s: SecurityScope, actor: string): Promise<SightingList> | null {
+/** Where someone's credentials were used from: anywhere in the enterprise,
+ * or, for an org's owners, on the org's resources only. */
+export function memberSightings(s: SecurityScope, actor: string): Promise<SightingList> {
   return s.kind === "enterprise"
     ? call(api.GET("/enterprises/{enterprise}/sightings", { params: { path: { enterprise: s.slug }, query: { actor, limit: 100 } } }))
-    : null;
+    : call(api.GET("/orgs/{org}/sightings", { params: { path: { org: s.login }, query: { actor, limit: 100 } } }));
 }
 
 export const scopeKey = (s: SecurityScope) => (s.kind === "enterprise" ? `e:${s.slug}` : `o:${s.login}`);
