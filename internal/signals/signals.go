@@ -839,11 +839,15 @@ func (w *Writer) Run(ctx context.Context) {
 			return
 		case g := <-w.ch:
 			batch = append(batch, g)
-			if len(batch) >= w.Batch {
+			if len(batch) >= w.Batch && ctx.Err() == nil {
 				write(ctx)
 			}
 		case <-t.C:
-			write(ctx)
+			// Once ctx has ended, the batch waits for the drain above, which
+			// writes it past the cancel: written with ctx, it would be dropped.
+			if ctx.Err() == nil {
+				write(ctx)
+			}
 		}
 	}
 }
