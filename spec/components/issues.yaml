@@ -309,6 +309,8 @@ TimelineItem:
     override that names the thread (startEmergencyOverride): data
     override (its id), reason and ends_at, with its holder as actor;
     override_ended is one ended early, data override. transferred: it moved here, data from_number (its number in the repository before). estimated: data minutes (0 removed it) and from; time_spent: data minutes and spent_on.
+    evidence_created and evidence_deleted are a piece of evidence added or deleted (listIssueArtifacts): data
+    number, name and type, and versions for a delete. Its new versions aren't listed.
     On what was imported, assigned and unassigned have imported_assignee,
     and review_requested and review_request_removed imported_reviewer: a
     login on the forge it came from, and no user's here.
@@ -331,7 +333,8 @@ TimelineItem:
              parent_added, parent_removed, sub_issue_added, sub_issue_removed, blocked_by_added, blocked_by_removed,
              blocking_added, blocking_removed, related_added, related_removed,
              typed, untyped, field_changed, added_to_project, removed_from_project, project_status_changed, converted_from_draft,
-             agent_task_started, agent_task_finished, agent_task_pull_opened, agent_task_held, override_started, override_ended, transferred, estimated, time_spent]
+             agent_task_started, agent_task_finished, agent_task_pull_opened, agent_task_held, override_started, override_ended, transferred, estimated, time_spent,
+             evidence_created, evidence_deleted]
       x-enum-varnames: [TimelineComment, TimelineClosed, TimelineReopened, TimelineRenamed, TimelineLabeled, TimelineUnlabeled,
                         TimelineAssigned, TimelineUnassigned, TimelineMilestoned, TimelineDemilestoned, TimelineLocked, TimelineUnlocked,
                         TimelineMadeConfidential, TimelineMadePublic, TimelineMerged, TimelineBaseChanged, TimelineHeadUpdated, TimelineConvertedToDraft, TimelineReadyForReview,
@@ -344,7 +347,8 @@ TimelineItem:
                         TimelineTyped, TimelineUntyped, TimelineFieldChanged, TimelineAddedToProject, TimelineRemovedFromProject,
                         TimelineProjectStatusChanged, TimelineConvertedFromDraft,
                         TimelineAgentTaskStarted, TimelineAgentTaskFinished, TimelineAgentTaskPullOpened, TimelineAgentTaskHeld, TimelineOverrideStarted, TimelineOverrideEnded,
-                        TimelineTransferred, TimelineEstimated, TimelineTimeSpent]
+                        TimelineTransferred, TimelineEstimated, TimelineTimeSpent,
+                        TimelineEvidenceCreated, TimelineEvidenceDeleted]
     at: {type: string, format: date-time}
     actor: {$ref: '#/PrincipalRef'}
     comment: {$ref: '#/IssueComment'}
@@ -381,6 +385,8 @@ Event:
         issue.links_changed (blocks), issue.related_changed,
         issue.sub_issues_completed (its last open sub-issue closed),
         issue.typed, issue.untyped, issue.field_changed,
+        issue.evidence.created, issue.evidence.versioned,
+        issue.evidence.deleted (pull.evidence.* on a pull request),
         issue_comment.created,
         issue_comment.edited, issue_comment.deleted, and likewise for
         pull requests, reviews, pushes and the rest. Changes to a repo are

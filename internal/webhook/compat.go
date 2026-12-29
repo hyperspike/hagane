@@ -66,6 +66,8 @@ var translated = map[string]bool{
 	"project_item.created": false, "project_item.edited": false, "project_item.archived": false, "project_item.restored": false,
 	"project_item.deleted": false, "project_item.converted": false, "project_item.reordered": false,
 	"deployment.created": false, "deployment_status.created": false, "deployment_protection_rule.requested": false,
+	"issue.evidence.created": false, "issue.evidence.versioned": false, "issue.evidence.deleted": false,
+	"pull.evidence.created": false, "pull.evidence.versioned": false, "pull.evidence.deleted": false,
 }
 
 // Translates says whether format has an equivalent of event type typ.
@@ -163,6 +165,9 @@ func translate(format, base string, d db.WebhookDueRow, context []byte) ([]messa
 	switch d.Type {
 	case "issue.parent_changed", "issue.sub_issues_changed", "issue.links_changed":
 		return t.relation()
+	case "issue.evidence.created", "issue.evidence.versioned", "issue.evidence.deleted",
+		"pull.evidence.created", "pull.evidence.versioned", "pull.evidence.deleted":
+		return t.artifact(d.Type[strings.LastIndex(d.Type, ".")+1:])
 	}
 	switch family {
 	case "push":
@@ -1007,6 +1012,34 @@ func (t *translation) comment(action string) ([]message, error) {
 		o["node_id"], o["author_association"], o["issue_url"] = "", "NONE", is["url"]
 	}
 	return []message{t.event("issue_comment", typ, b)}, nil
+}
+
+// --- evidence ---
+
+// artifact is GitHub's issue_artifact or pull_request_artifact event:
+// created, updated (a version, or the description) or deleted.
+func (t *translation) artifact(action string) ([]message, error) {
+	var a api.IssueArtifact
+	if err := t.field("artifact", &a); err != nil {
+		return nil, err
+	}
+	if action == "versioned" {
+		action = "updated"
+	}
+	o := obj{"id": numID(a.Id.String()), "number": a.Number, "type": string(a.Type), "name": a.Name, "description": a.Description,
+		"body": a.Body, "html_url": a.HtmlUrl, "creator": t.person(a.Creator), "updated_by_actor": t.optPerson(a.UpdatedByActor),
+		"created_at": optTime(a.CreatedAt), "updated_at": optTime(a.UpdatedAt), "version": a.Version}
+	if a.Url != "" {
+		o["url"] = a.Url
+	}
+	if t.ctx.IsPull {
+		o["commit_oid"] = nil
+		if a.CommitOid != "" {
+			o["commit_oid"] = a.CommitOid
+		}
+		return []message{t.event("pull_request_artifact", "", obj{"action": action, "pull_request": t.pullObj(), "artifact": o})}, nil
+	}
+	return []message{t.event("issue_artifact", "", obj{"action": action, "issue": t.issueObj(), "artifact": o})}, nil
 }
 
 // --- reviews ---

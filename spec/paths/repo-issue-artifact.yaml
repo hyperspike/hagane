@@ -1,0 +1,113 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ArtifactParam'}
+get:
+  operationId: getIssueArtifact
+  summary: Get a piece of evidence and its versions
+  description: |
+    By number or by name. Its versions, newest first, paged by cursor and limit, without their bodies.
+  tags: [issues]
+  x-permission: repo.issues.read
+  x-permission-pull: repo.pulls.read
+  x-surface: both
+  x-agent: allow
+  x-agent-taint: untrusted
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/RenderParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/CursorParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/LimitParam'}
+  responses:
+    '200':
+      description: The evidence.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IssueArtifactDetail'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: putIssueArtifact
+  summary: Publish evidence by name, a new piece or a new version
+  description: |
+    {artifact} is the name (all digits is 422). It creates the evidence, or adds a version to it: its creator
+    may, and anyone who can triage. A type that isn't the evidence's is 409. If-Match, when sent, must be the
+    latest version, quoted (412 otherwise).
+  tags: [issues]
+  x-permission: repo.issues.create
+  x-permission-pull: repo.pulls.create
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: issue.evidence.published}
+  parameters:
+    - name: If-Match
+      in: header
+      description: The latest version, quoted, as "3".
+      schema: {type: string, maxLength: 64}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/PutIssueArtifact'}
+  responses:
+    '200':
+      description: A new version.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IssueArtifact'}
+    '201':
+      description: New evidence.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IssueArtifact'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '412': {$ref: '../openapi.yaml#/components/responses/PreconditionFailedResponse'}
+    '422': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+patch:
+  operationId: updateIssueArtifact
+  summary: Change a piece of evidence
+  description: |
+    By number or by name. A body, url or commit_oid adds a version (the commit is the latest version's when
+    left out); a description alone changes only that. Its creator, or one who can triage.
+  tags: [issues]
+  x-permission: repo.issues.create
+  x-permission-pull: repo.pulls.create
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: issue.evidence.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateIssueArtifact'}
+  responses:
+    '200':
+      description: The evidence as it is now.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IssueArtifact'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteIssueArtifact
+  summary: Delete a piece of evidence
+  description: |
+    By number or by name; its creator, or one who can triage. It and every version are hidden at once, and kept
+    for the audit window from now (getOrganizationEvidenceRetention), then purged; a legal hold keeps them
+    longer. Audited with its name and how many versions it had.
+  tags: [issues]
+  x-permission: repo.issues.create
+  x-permission-pull: repo.pulls.create
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: issue.evidence.deleted}
+  responses:
+    '204': {description: Deleted.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

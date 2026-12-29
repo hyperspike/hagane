@@ -88,6 +88,22 @@ func (s *Server) renderBodies(f StrictHandlerFunc, _ string) StrictHandlerFunc {
 			for i := range v.Items {
 				add(v.Items[i].Body, &v.Items[i].BodyHtml)
 			}
+		case api.ListIssueArtifacts200JSONResponse:
+			addArtifacts(add, v.Items)
+		case api.ListPullArtifacts200JSONResponse:
+			addArtifacts(add, v.Items)
+		case api.GetIssueArtifact200JSONResponse:
+			addArtifact(add, &v.Artifact)
+			resp = &v
+		case api.GetPullArtifact200JSONResponse:
+			addArtifact(add, &v.Artifact)
+			resp = &v
+		case api.GetIssueArtifactVersion200JSONResponse:
+			addVersion(add, (*api.IssueArtifactVersion)(&v))
+			resp = &v
+		case api.GetPullArtifactVersion200JSONResponse:
+			addVersion(add, (*api.IssueArtifactVersion)(&v))
+			resp = &v
 		case api.ListIssueTimeline200JSONResponse:
 			for i := range v.Items {
 				if v.Items[i].Kind == api.TimelineComment {
@@ -120,7 +136,16 @@ func (s *Server) renderBodies(f StrictHandlerFunc, _ string) StrictHandlerFunc {
 		if issue != nil {
 			return api.GetIssue200JSONResponse(*issue), nil
 		}
-		if v, ok := resp.(*api.GetSecurityAdvisory200JSONResponse); ok {
+		switch v := resp.(type) {
+		case *api.GetSecurityAdvisory200JSONResponse:
+			return *v, nil
+		case *api.GetIssueArtifact200JSONResponse:
+			return *v, nil
+		case *api.GetPullArtifact200JSONResponse:
+			return *v, nil
+		case *api.GetIssueArtifactVersion200JSONResponse:
+			return *v, nil
+		case *api.GetPullArtifactVersion200JSONResponse:
 			return *v, nil
 		}
 		switch resp.(type) {
@@ -179,4 +204,25 @@ func (s *Server) renderConversation(ctx context.Context, resp any) (any, error) 
 		return api.UpdateConversationMessage200JSONResponse(*ms[0]), nil
 	}
 	return resp, nil
+}
+
+// Evidence's Markdown (generic and plan) renders as issue bodies do; an
+// embedded_html body never does (decision 10), nor one hidden from the
+// agent asking.
+func addArtifacts(add func(string, *string), as []api.IssueArtifact) {
+	for i := range as {
+		addArtifact(add, &as[i])
+	}
+}
+
+func addArtifact(add func(string, *string), a *api.IssueArtifact) {
+	if markdownType(string(a.Type)) && !a.HiddenFromAgents {
+		add(a.Body, &a.BodyHtml)
+	}
+}
+
+func addVersion(add func(string, *string), v *api.IssueArtifactVersion) {
+	if markdownType(string(v.Type)) && !v.HiddenFromAgents {
+		add(v.Body, &v.BodyHtml)
+	}
 }

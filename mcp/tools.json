@@ -2907,6 +2907,103 @@
     }
   },
   {
+    "name": "create_issue_artifact",
+    "title": "Add evidence to an issue",
+    "description": "Add evidence to an issue. Its first version, written as the token's principal, from its job, run or agent task. 409 name_taken when the\nissue has evidence of that name, 409 locked on a locked one unless you can triage, 422 too_many past 100\npieces of evidence.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "body": {
+              "description": "Markdown up to 1 MiB, or HTML up to 2 MiB; not for a link.",
+              "type": "string"
+            },
+            "commit_oid": {
+              "description": "A commit of the repo the version is about. On a pull request it is the head when left out.",
+              "type": "string"
+            },
+            "description": {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "name": {
+              "description": "Unique on the issue, case ignored: letters, digits, combining marks, spaces, ., - and _, starting with a letter or digit, not all digits.",
+              "maxLength": 231,
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": {
+              "description": "generic and plan are Markdown (a plan's checkboxes are its progress),\nlink is a name and a URL, embedded_html a self-contained HTML document,\nserved only by the content operation, sandboxed. Set at creation; it\ncan't change.\n",
+              "enum": [
+                "generic",
+                "plan",
+                "link",
+                "embedded_html"
+              ],
+              "type": "string"
+            },
+            "url": {
+              "description": "A link's URL, http or https.",
+              "maxLength": 2000,
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "createIssueArtifact",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/issues/{number}/artifacts"
+    }
+  },
+  {
     "name": "create_issue_chat_message",
     "title": "Write in an issue's chat thread",
     "description": "Write in an issue's chat thread. Commenting's permission. 409 locked on a locked issue unless you can\ntriage, archived on an archived repo, chat_off when the org's chat is off.\nClosing keywords in chat close nothing: chat is not the record.",
@@ -4086,6 +4183,103 @@
     }
   },
   {
+    "name": "create_pull_artifact",
+    "title": "Add evidence to a pull request",
+    "description": "Add evidence to a pull request. Its first version, written as the token's principal, from its job, run or agent task. 409 name_taken when the\npull request has evidence of that name, 409 locked on a locked one unless you can triage, 422 too_many past 100\npieces of evidence. 404 when the number is an issue's.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "properties": {
+            "body": {
+              "description": "Markdown up to 1 MiB, or HTML up to 2 MiB; not for a link.",
+              "type": "string"
+            },
+            "commit_oid": {
+              "description": "A commit of the repo the version is about. On a pull request it is the head when left out.",
+              "type": "string"
+            },
+            "description": {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "name": {
+              "description": "Unique on the issue, case ignored: letters, digits, combining marks, spaces, ., - and _, starting with a letter or digit, not all digits.",
+              "maxLength": 231,
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": {
+              "description": "generic and plan are Markdown (a plan's checkboxes are its progress),\nlink is a name and a URL, embedded_html a self-contained HTML document,\nserved only by the content operation, sandboxed. Set at creation; it\ncan't change.\n",
+              "enum": [
+                "generic",
+                "plan",
+                "link",
+                "embedded_html"
+              ],
+              "type": "string"
+            },
+            "url": {
+              "description": "A link's URL, http or https.",
+              "maxLength": 2000,
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "createPullArtifact",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/artifacts"
+    }
+  },
+  {
     "name": "create_pull_review",
     "title": "Review a pull request",
     "description": "Review a pull request. Submits a review with its line comments. Authors can only comment on their\nown. Reviewing answers a request for the reviewer's review.",
@@ -4811,6 +5005,72 @@
       "id": "deleteEnterpriseSecurityRule",
       "method": "DELETE",
       "path": "/enterprises/{enterprise}/security/rules/{rule_id}"
+    }
+  },
+  {
+    "name": "delete_issue_artifact",
+    "title": "Delete a piece of evidence",
+    "description": "Delete a piece of evidence. By number or by name; its creator, or one who can triage. It and every version are hidden at once, and kept\nfor the audit window from now (getOrganizationEvidenceRetention), then purged; a legal hold keeps them\nlonger. Audited with its name and how many versions it had.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact": {
+          "description": "A piece of evidence's number on its issue, or its name.",
+          "maxLength": 231,
+          "minLength": 1,
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "artifact": {
+          "in": "path",
+          "name": "artifact"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "deleteIssueArtifact",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}"
     }
   },
   {
@@ -5607,6 +5867,72 @@
       "id": "deletePackageVersion",
       "method": "DELETE",
       "path": "/repos/{owner}/{repo}/packages/versions/{digest}"
+    }
+  },
+  {
+    "name": "delete_pull_artifact",
+    "title": "Delete a piece of evidence",
+    "description": "Delete a piece of evidence. By number or by name; its creator, or one who can triage. It and every version are hidden at once, and kept\nfor the audit window from now (getOrganizationEvidenceRetention), then purged; a legal hold keeps them\nlonger. Audited with its name and how many versions it had. 404 when the number is an issue's.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact": {
+          "description": "A piece of evidence's number on its issue, or its name.",
+          "maxLength": 231,
+          "minLength": 1,
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "artifact": {
+          "in": "path",
+          "name": "artifact"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "deletePullArtifact",
+      "method": "DELETE",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}"
     }
   },
   {
@@ -9624,6 +9950,263 @@
     }
   },
   {
+    "name": "get_issue_artifact",
+    "title": "Get a piece of evidence and its versions",
+    "description": "Get a piece of evidence and its versions. By number or by name. Its versions, newest first, paged by cursor and limit, without their bodies.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact": {
+          "description": "A piece of evidence's number on its issue, or its name.",
+          "maxLength": 231,
+          "minLength": 1,
+          "type": "string"
+        },
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "render": {
+          "description": "html adds `body_html` to the issues, comments and reviews in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
+          "enum": [
+            "html"
+          ],
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "artifact": {
+          "in": "path",
+          "name": "artifact"
+        },
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "render": {
+          "in": "query",
+          "name": "render"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getIssueArtifact",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}"
+    }
+  },
+  {
+    "name": "get_issue_artifact_content",
+    "title": "Download a version's evidence as it was written",
+    "description": "Download a version's evidence as it was written. The raw body: Markdown as text/markdown, HTML as text/html with a CSP of\nsandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data: and nosniff, so it runs no\nscript, loads nothing and has an opaque origin. A link has none (404). 403 hidden_from_agents to an\nagent the version is hidden from.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact": {
+          "description": "A piece of evidence's number on its issue, or its name.",
+          "maxLength": 231,
+          "minLength": 1,
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "artifact",
+        "number",
+        "owner",
+        "repo",
+        "version"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "artifact": {
+          "in": "path",
+          "name": "artifact"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "version": {
+          "in": "path",
+          "name": "version"
+        }
+      },
+      "id": "getIssueArtifactContent",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}/content"
+    }
+  },
+  {
+    "name": "get_issue_artifact_version",
+    "title": "Get a version of a piece of evidence",
+    "description": "Get a version of a piece of evidence. With its body (body_html too for Markdown, with render=html), who wrote it and from what. An embedded_html\nbody is only text here; getIssueArtifactContent serves it. 403 hidden_from_agents to an agent the version\nis hidden from.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact": {
+          "description": "A piece of evidence's number on its issue, or its name.",
+          "maxLength": 231,
+          "minLength": 1,
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "render": {
+          "description": "html adds `body_html` to the issues, comments and reviews in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
+          "enum": [
+            "html"
+          ],
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "artifact",
+        "number",
+        "owner",
+        "repo",
+        "version"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "artifact": {
+          "in": "path",
+          "name": "artifact"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "render": {
+          "in": "query",
+          "name": "render"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "version": {
+          "in": "path",
+          "name": "version"
+        }
+      },
+      "id": "getIssueArtifactVersion",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}"
+    }
+  },
+  {
     "name": "get_issue_chat",
     "title": "See an issue's chat thread",
     "description": "See an issue's chat thread. Its conversation id, which streamChat follows, how far you have read it,\nand what you may do in it. A pull request is an issue here too. enabled\nis false when the org's chat is off; the thread then can't be read.",
@@ -11390,6 +11973,263 @@
       "id": "getPullApprovalRules",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/pulls/{number}/approval-rules"
+    }
+  },
+  {
+    "name": "get_pull_artifact",
+    "title": "Get a piece of evidence and its versions",
+    "description": "Get a piece of evidence and its versions. By number or by name. Its versions, newest first, paged by cursor and limit, without their bodies. 404 when the number is an issue's.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact": {
+          "description": "A piece of evidence's number on its issue, or its name.",
+          "maxLength": 231,
+          "minLength": 1,
+          "type": "string"
+        },
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "render": {
+          "description": "html adds `body_html` to the issues, comments and reviews in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
+          "enum": [
+            "html"
+          ],
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "artifact": {
+          "in": "path",
+          "name": "artifact"
+        },
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "render": {
+          "in": "query",
+          "name": "render"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getPullArtifact",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}"
+    }
+  },
+  {
+    "name": "get_pull_artifact_content",
+    "title": "Download a version's evidence as it was written",
+    "description": "Download a version's evidence as it was written. The raw body: Markdown as text/markdown, HTML as text/html with a CSP of\nsandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data: and nosniff, so it runs no\nscript, loads nothing and has an opaque origin. A link has none (404). 403 hidden_from_agents to an\nagent the version is hidden from. 404 when the number is an issue's.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact": {
+          "description": "A piece of evidence's number on its issue, or its name.",
+          "maxLength": 231,
+          "minLength": 1,
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "artifact",
+        "number",
+        "owner",
+        "repo",
+        "version"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "artifact": {
+          "in": "path",
+          "name": "artifact"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "version": {
+          "in": "path",
+          "name": "version"
+        }
+      },
+      "id": "getPullArtifactContent",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}/content"
+    }
+  },
+  {
+    "name": "get_pull_artifact_version",
+    "title": "Get a version of a piece of evidence",
+    "description": "Get a version of a piece of evidence. With its body (body_html too for Markdown, with render=html), who wrote it and from what. An embedded_html\nbody is only text here; getPullArtifactContent serves it. 403 hidden_from_agents to an agent the version\nis hidden from. 404 when the number is an issue's.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact": {
+          "description": "A piece of evidence's number on its issue, or its name.",
+          "maxLength": 231,
+          "minLength": 1,
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "render": {
+          "description": "html adds `body_html` to the issues, comments and reviews in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
+          "enum": [
+            "html"
+          ],
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "artifact",
+        "number",
+        "owner",
+        "repo",
+        "version"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "artifact": {
+          "in": "path",
+          "name": "artifact"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "render": {
+          "in": "query",
+          "name": "render"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "version": {
+          "in": "path",
+          "name": "version"
+        }
+      },
+      "id": "getPullArtifactVersion",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}"
     }
   },
   {
@@ -16033,6 +16873,114 @@
     }
   },
   {
+    "name": "list_issue_artifacts",
+    "title": "List the evidence on an issue",
+    "description": "List the evidence on an issue. Evidence (artifacts, as GitHub calls them) by number, each as its latest version has it.\ncommit_oid is current (the default on a pull request: the latest version names the head, or no commit),\na commit's full SHA, or all (the default on an issue).",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "commit_oid": {
+          "description": "current, a commit's full SHA, or all.",
+          "maxLength": 64,
+          "type": "string"
+        },
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "render": {
+          "description": "html adds `body_html` to the issues, comments and reviews in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
+          "enum": [
+            "html"
+          ],
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "type": {
+          "description": "generic and plan are Markdown (a plan's checkboxes are its progress),\nlink is a name and a URL, embedded_html a self-contained HTML document,\nserved only by the content operation, sandboxed. Set at creation; it\ncan't change.\n",
+          "enum": [
+            "generic",
+            "plan",
+            "link",
+            "embedded_html"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "commit_oid": {
+          "in": "query",
+          "name": "commit_oid"
+        },
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "render": {
+          "in": "query",
+          "name": "render"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "type": {
+          "in": "query",
+          "name": "type"
+        }
+      },
+      "id": "listIssueArtifacts",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/issues/{number}/artifacts"
+    }
+  },
+  {
     "name": "list_issue_blocked_by",
     "title": "List the issues that block an issue",
     "description": "List the issues that block an issue. Only those you can read. An issue is blocked while any of them is open; that stops nothing.",
@@ -19155,6 +20103,114 @@
       "id": "listPropertyDefinitions",
       "method": "GET",
       "path": "/enterprises/{enterprise}/properties"
+    }
+  },
+  {
+    "name": "list_pull_artifacts",
+    "title": "List the evidence on a pull request",
+    "description": "List the evidence on a pull request. Evidence (artifacts, as GitHub calls them) by number, each as its latest version has it.\ncommit_oid is current (the default on a pull request: the latest version names the head, or no commit),\na commit's full SHA, or all (the default on an issue). 404 when the number is an issue's.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "commit_oid": {
+          "description": "current, a commit's full SHA, or all.",
+          "maxLength": 64,
+          "type": "string"
+        },
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "render": {
+          "description": "html adds `body_html` to the issues, comments and reviews in the answer: the\nMarkdown body as sanitized HTML, as getRenderedFile renders a README\nat the default branch. Insert it only through a sanitizer again\n(ui-security.md §2.2).\n",
+          "enum": [
+            "html"
+          ],
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "type": {
+          "description": "generic and plan are Markdown (a plan's checkboxes are its progress),\nlink is a name and a URL, embedded_html a self-contained HTML document,\nserved only by the content operation, sandboxed. Set at creation; it\ncan't change.\n",
+          "enum": [
+            "generic",
+            "plan",
+            "link",
+            "embedded_html"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "commit_oid": {
+          "in": "query",
+          "name": "commit_oid"
+        },
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "render": {
+          "in": "query",
+          "name": "render"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "type": {
+          "in": "query",
+          "name": "type"
+        }
+      },
+      "id": "listPullArtifacts",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/artifacts"
     }
   },
   {
@@ -22673,6 +23729,216 @@
     }
   },
   {
+    "name": "put_issue_artifact",
+    "title": "Publish evidence by name, a new piece or a new version",
+    "description": "Publish evidence by name, a new piece or a new version. {artifact} is the name (all digits is 422). It creates the evidence, or adds a version to it: its creator\nmay, and anyone who can triage. A type that isn't the evidence's is 409. If-Match, when sent, must be the\nlatest version, quoted (412 otherwise).",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact": {
+          "description": "A piece of evidence's number on its issue, or its name.",
+          "maxLength": 231,
+          "minLength": 1,
+          "type": "string"
+        },
+        "body": {
+          "properties": {
+            "body": {
+              "type": "string"
+            },
+            "commit_oid": {
+              "type": "string"
+            },
+            "description": {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "type": {
+              "description": "generic and plan are Markdown (a plan's checkboxes are its progress),\nlink is a name and a URL, embedded_html a self-contained HTML document,\nserved only by the content operation, sandboxed. Set at creation; it\ncan't change.\n",
+              "enum": [
+                "generic",
+                "plan",
+                "link",
+                "embedded_html"
+              ],
+              "type": "string"
+            },
+            "url": {
+              "maxLength": 2000,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "if_match": {
+          "description": "The latest version, quoted, as \"3\".",
+          "maxLength": 64,
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact",
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "artifact": {
+          "in": "path",
+          "name": "artifact"
+        },
+        "if_match": {
+          "in": "header",
+          "name": "If-Match"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "putIssueArtifact",
+      "method": "PUT",
+      "path": "/repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}"
+    }
+  },
+  {
+    "name": "put_pull_artifact",
+    "title": "Publish evidence by name, a new piece or a new version",
+    "description": "Publish evidence by name, a new piece or a new version. {artifact} is the name (all digits is 422). It creates the evidence, or adds a version to it: its creator\nmay, and anyone who can triage. A type that isn't the evidence's is 409. If-Match, when sent, must be the\nlatest version, quoted (412 otherwise). 404 when the number is an issue's.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact": {
+          "description": "A piece of evidence's number on its issue, or its name.",
+          "maxLength": 231,
+          "minLength": 1,
+          "type": "string"
+        },
+        "body": {
+          "properties": {
+            "body": {
+              "type": "string"
+            },
+            "commit_oid": {
+              "type": "string"
+            },
+            "description": {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "type": {
+              "description": "generic and plan are Markdown (a plan's checkboxes are its progress),\nlink is a name and a URL, embedded_html a self-contained HTML document,\nserved only by the content operation, sandboxed. Set at creation; it\ncan't change.\n",
+              "enum": [
+                "generic",
+                "plan",
+                "link",
+                "embedded_html"
+              ],
+              "type": "string"
+            },
+            "url": {
+              "maxLength": 2000,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "if_match": {
+          "description": "The latest version, quoted, as \"3\".",
+          "maxLength": 64,
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact",
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "artifact": {
+          "in": "path",
+          "name": "artifact"
+        },
+        "if_match": {
+          "in": "header",
+          "name": "If-Match"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "putPullArtifact",
+      "method": "PUT",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}"
+    }
+  },
+  {
     "name": "query_graph",
     "title": "Ask a code graph a question",
     "description": "Ask a code graph a question. Answer a question with the part of a branch's code graph that's\nrelevant to it, sized to a token budget: the nodes whose names match the\nquestion's words are expanded along their edges, best first, and returned\nas compact text with the edges among them. Use it first for how and where\nquestions, then getGraphNode or getGraphSource for details.",
@@ -24531,6 +25797,156 @@
       "id": "restoreBranch",
       "method": "POST",
       "path": "/repos/{owner}/{repo}/branches/{branch}/restore"
+    }
+  },
+  {
+    "name": "restore_issue_artifact_version",
+    "title": "Restore an earlier version of a piece of evidence",
+    "description": "Restore an earlier version of a piece of evidence. Writes it again as the newest version, by you, from your job, run or agent task, with restored_from.\nIts creator, or one who can triage. Not of a version hidden from you, an agent (403).",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact": {
+          "description": "A piece of evidence's number on its issue, or its name.",
+          "maxLength": 231,
+          "minLength": 1,
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "artifact",
+        "number",
+        "owner",
+        "repo",
+        "version"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "artifact": {
+          "in": "path",
+          "name": "artifact"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "version": {
+          "in": "path",
+          "name": "version"
+        }
+      },
+      "id": "restoreIssueArtifactVersion",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}/restore"
+    }
+  },
+  {
+    "name": "restore_pull_artifact_version",
+    "title": "Restore an earlier version of a piece of evidence",
+    "description": "Restore an earlier version of a piece of evidence. Writes it again as the newest version, by you, from your job, run or agent task, with restored_from.\nIts creator, or one who can triage. Not of a version hidden from you, an agent (403). 404 when the number is an issue's.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact": {
+          "description": "A piece of evidence's number on its issue, or its name.",
+          "maxLength": 231,
+          "minLength": 1,
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "artifact",
+        "number",
+        "owner",
+        "repo",
+        "version"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "artifact": {
+          "in": "path",
+          "name": "artifact"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "version": {
+          "in": "path",
+          "name": "version"
+        }
+      },
+      "id": "restorePullArtifactVersion",
+      "method": "POST",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}/restore"
     }
   },
   {
@@ -26642,6 +28058,93 @@
     }
   },
   {
+    "name": "update_issue_artifact",
+    "title": "Change a piece of evidence",
+    "description": "Change a piece of evidence. By number or by name. A body, url or commit_oid adds a version (the commit is the latest version's when\nleft out); a description alone changes only that. Its creator, or one who can triage.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact": {
+          "description": "A piece of evidence's number on its issue, or its name.",
+          "maxLength": 231,
+          "minLength": 1,
+          "type": "string"
+        },
+        "body": {
+          "description": "A body, url or commit_oid adds a version; a description alone changes only the description.",
+          "properties": {
+            "body": {
+              "type": "string"
+            },
+            "commit_oid": {
+              "type": "string"
+            },
+            "description": {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "url": {
+              "maxLength": 2000,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact",
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "artifact": {
+          "in": "path",
+          "name": "artifact"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "updateIssueArtifact",
+      "method": "PATCH",
+      "path": "/repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}"
+    }
+  },
+  {
     "name": "update_issue_chat_message",
     "title": "Edit your chat message",
     "description": "Edit your chat message. Only your own. What it said before is kept, and its readers can see it.",
@@ -27541,6 +29044,93 @@
       "id": "updatePull",
       "method": "PATCH",
       "path": "/repos/{owner}/{repo}/pulls/{number}"
+    }
+  },
+  {
+    "name": "update_pull_artifact",
+    "title": "Change a piece of evidence",
+    "description": "Change a piece of evidence. By number or by name. A body, url or commit_oid adds a version (the commit is the latest version's when\nleft out); a description alone changes only that. Its creator, or one who can triage. 404 when the number is an issue's.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact": {
+          "description": "A piece of evidence's number on its issue, or its name.",
+          "maxLength": 231,
+          "minLength": 1,
+          "type": "string"
+        },
+        "body": {
+          "description": "A body, url or commit_oid adds a version; a description alone changes only the description.",
+          "properties": {
+            "body": {
+              "type": "string"
+            },
+            "commit_oid": {
+              "type": "string"
+            },
+            "description": {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "url": {
+              "maxLength": 2000,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact",
+        "body",
+        "number",
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "artifact": {
+          "in": "path",
+          "name": "artifact"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "updatePullArtifact",
+      "method": "PATCH",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}"
     }
   },
   {

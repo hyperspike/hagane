@@ -1,0 +1,45 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: getEnterpriseEvidenceRetention
+  summary: See how long the enterprise keeps evidence
+  description: |
+    Beyond the audit window: its audit retention, or 13 months where the audit log is kept for ever. Null keeps
+    evidence for the window.
+  tags: [issues]
+  x-permission: enterprise.retention.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The retention.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/EnterpriseEvidenceRetention'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: updateEnterpriseEvidenceRetention
+  summary: Set how long the enterprise keeps evidence
+  description: |
+    1 to 36500 days, or null for the audit window. It only lengthens the window. It applies to what exists
+    already, at the daily pruning. A legal hold keeps everything it covers.
+  tags: [issues]
+  x-permission: enterprise.retention.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: enterprise.evidence.retention.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateEvidenceRetention'}
+  responses:
+    '200':
+      description: The retention.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/EnterpriseEvidenceRetention'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -1,0 +1,155 @@
+# Evidence (docs/design/evidence.md): artifacts on issues and pull
+# requests, with GitHub's paths and field names.
+IssueArtifactType:
+  type: string
+  description: |
+    generic and plan are Markdown (a plan's checkboxes are its progress),
+    link is a name and a URL, embedded_html a self-contained HTML document,
+    served only by the content operation, sandboxed. Set at creation; it
+    can't change.
+  enum: [generic, plan, link, embedded_html]
+  x-enum-varnames: [ArtifactGeneric, ArtifactPlan, ArtifactLink, ArtifactEmbeddedHtml]
+IssueArtifact:
+  type: object
+  description: |
+    A piece of evidence on an issue or pull request, as its latest version
+    has it. body is that version's (empty for a link, whose url is set
+    instead; empty too, with hidden_from_agents, for an agent the version
+    is hidden from).
+  required: [id, number, type, name, description, body, version, creator, created_at, updated_at, html_url, outdated, hidden_from_agents, viewer_can]
+  properties:
+    id: {type: string, format: uuid}
+    number: {type: integer, description: 'Scoped to its issue.'}
+    type: {$ref: '#/IssueArtifactType'}
+    name: {type: string}
+    description: {type: string}
+    body: {type: string}
+    body_html: {type: string, description: 'A Markdown body as sanitized HTML; only with render=html.'}
+    url: {type: string, description: "A link's URL."}
+    commit_oid: {type: string, nullable: true, description: 'The commit the latest version is about.'}
+    outdated: {type: boolean, description: "On a pull request, the latest version names a commit that isn't the head."}
+    version: {type: integer, description: 'The latest version. If-Match takes it quoted, as "3".'}
+    creator: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    updated_by_actor: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    hidden_from_agents: {type: boolean, description: "The latest version is hidden from you, an agent, on a repo that hides files from agents: it wasn't written by a person, by you, or by one of your runs."}
+    html_url: {type: string}
+    created_at: {type: string, format: date-time}
+    updated_at: {type: string, format: date-time}
+    viewer_can:
+      type: object
+      required: [publish, delete]
+      properties:
+        publish: {type: boolean, description: 'Add a version: its creator, or one who can triage.'}
+        delete: {type: boolean}
+IssueArtifactPage:
+  type: object
+  required: [items]
+  properties:
+    items: {type: array, items: {$ref: '#/IssueArtifact'}}
+    next_cursor: {type: string, nullable: true}
+IssueArtifactProvenance:
+  type: object
+  description: |
+    Where a version came from, from Hagane's own records of the token that
+    wrote it, never from the request: the Actions run (its number) and job
+    (its name), the agent task (its number), and whether an agent wrote it.
+  required: [agent]
+  properties:
+    run: {type: integer, format: int64}
+    job: {type: string}
+    agent_task: {type: integer, format: int64}
+    agent: {type: boolean}
+IssueArtifactVersion:
+  type: object
+  description: |
+    A version, which never changes. body is listed only by
+    getIssueArtifactVersion, and not to an agent it is hidden from.
+  required: [version, name, type, size, sha256, actor, provenance, signature, outdated, hidden_from_agents, created_at]
+  properties:
+    version: {type: integer}
+    name: {type: string}
+    type: {$ref: '#/IssueArtifactType'}
+    body: {type: string}
+    body_html: {type: string, description: 'A Markdown body as sanitized HTML; only with render=html.'}
+    url: {type: string, description: "A link's URL."}
+    commit_oid: {type: string, nullable: true}
+    outdated: {type: boolean}
+    size: {type: integer, format: int64, description: "The body's bytes; 0 for a link."}
+    sha256: {type: string, description: "The body's SHA-256, hex; empty for a link."}
+    restored_from: {type: integer, description: 'The version it wrote again (restoreIssueArtifactVersion).'}
+    actor: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    on_behalf_of: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
+    provenance: {$ref: '#/IssueArtifactProvenance'}
+    signature:
+      type: object
+      required: [state]
+      properties:
+        state: {type: string, enum: [unsigned, signed, failed], x-enum-varnames: [SignatureUnsigned, SignatureSigned, SignatureFailed]}
+    hidden_from_agents: {type: boolean}
+    created_at: {type: string, format: date-time}
+IssueArtifactDetail:
+  type: object
+  description: A piece of evidence and a page of its versions, newest first, without their bodies.
+  required: [artifact, versions, total_count, has_next_page]
+  properties:
+    artifact: {$ref: '#/IssueArtifact'}
+    versions: {type: array, items: {$ref: '#/IssueArtifactVersion'}}
+    total_count: {type: integer}
+    has_next_page: {type: boolean}
+    next_cursor: {type: string, nullable: true}
+CreateIssueArtifact:
+  type: object
+  required: [name]
+  properties:
+    type: {$ref: '#/IssueArtifactType'}
+    name: {type: string, minLength: 1, maxLength: 231, description: 'Unique on the issue, case ignored: letters, digits, combining marks, spaces, ., - and _, starting with a letter or digit, not all digits.'}
+    description: {type: string, maxLength: 1000}
+    body: {type: string, description: 'Markdown up to 1 MiB, or HTML up to 2 MiB; not for a link.'}
+    url: {type: string, maxLength: 2000, description: "A link's URL, http or https."}
+    commit_oid: {type: string, description: 'A commit of the repo the version is about. On a pull request it is the head when left out.'}
+PutIssueArtifact:
+  type: object
+  properties:
+    type: {$ref: '#/IssueArtifactType'}
+    description: {type: string, maxLength: 1000}
+    body: {type: string}
+    url: {type: string, maxLength: 2000}
+    commit_oid: {type: string}
+UpdateIssueArtifact:
+  type: object
+  description: A body, url or commit_oid adds a version; a description alone changes only the description.
+  properties:
+    description: {type: string, maxLength: 1000, x-go-type-skip-optional-pointer: false}
+    body: {type: string, x-go-type-skip-optional-pointer: false}
+    url: {type: string, maxLength: 2000, x-go-type-skip-optional-pointer: false}
+    commit_oid: {type: string, x-go-type-skip-optional-pointer: false}
+OrgEvidenceRetention:
+  type: object
+  description: |
+    How long the org's evidence is kept: the audit window, which is the
+    enterprise's audit retention or, where the audit log is kept for ever,
+    13 months (window_days counts that as 395), lengthened by the
+    enterprise's days and the org's. The longest wins: an org lengthens
+    the window, never shortens it. A legal hold keeps everything.
+  required: [days, enterprise_days, audit_days, window_days]
+  properties:
+    days: {type: integer, nullable: true, x-go-type-skip-optional-pointer: false, description: "The org's own, or null."}
+    enterprise_days: {type: integer, nullable: true, x-go-type-skip-optional-pointer: false}
+    audit_days: {type: integer, nullable: true, x-go-type-skip-optional-pointer: false, description: "The enterprise's audit retention; null keeps the audit log for ever."}
+    window_days: {type: integer}
+UpdateEvidenceRetention:
+  type: object
+  required: [days]
+  properties:
+    days: {type: integer, nullable: true, minimum: 1, maximum: 36500, x-go-type-skip-optional-pointer: false}
+EnterpriseEvidenceRetention:
+  type: object
+  description: |
+    How long the enterprise keeps evidence beyond the audit window (its
+    audit retention, or 13 months where the audit log is kept for ever).
+    Null keeps it for the window; an org may lengthen it for its own repos.
+  required: [days, audit_days, window_days]
+  properties:
+    days: {type: integer, nullable: true, x-go-type-skip-optional-pointer: false}
+    audit_days: {type: integer, nullable: true, x-go-type-skip-optional-pointer: false}
+    window_days: {type: integer}

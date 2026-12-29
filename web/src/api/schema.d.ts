@@ -205,6 +205,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/evidence-retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * See how long an org keeps evidence
+         * @description Evidence's versions are kept for the audit window, the longest of the enterprise's audit retention (13 months
+         *     where the audit log is kept for ever), the enterprise's evidence days and the org's; the latest version of
+         *     each live piece is kept however old.
+         */
+        get: operations["getOrganizationEvidenceRetention"];
+        /**
+         * Set how long an org keeps evidence
+         * @description 1 to 36500 days, or null for the enterprise's window. It only lengthens the window: a shorter one than the
+         *     enterprise's has no effect. It applies to what exists already, at the daily pruning.
+         */
+        put: operations["updateOrganizationEvidenceRetention"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/avatar": {
         parameters: {
             query?: never;
@@ -3875,6 +3904,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/enterprises/{enterprise}/evidence-retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * See how long the enterprise keeps evidence
+         * @description Beyond the audit window: its audit retention, or 13 months where the audit log is kept for ever. Null keeps
+         *     evidence for the window.
+         */
+        get: operations["getEnterpriseEvidenceRetention"];
+        /**
+         * Set how long the enterprise keeps evidence
+         * @description 1 to 36500 days, or null for the audit window. It only lengthens the window. It applies to what exists
+         *     already, at the daily pruning. A legal hold keeps everything it covers.
+         */
+        put: operations["updateEnterpriseEvidenceRetention"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enterprises/{enterprise}/identity-providers": {
         parameters: {
             query?: never;
@@ -6520,6 +6578,173 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/issues/{number}/artifacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the evidence on an issue
+         * @description Evidence (artifacts, as GitHub calls them) by number, each as its latest version has it.
+         *     commit_oid is current (the default on a pull request: the latest version names the head, or no commit),
+         *     a commit's full SHA, or all (the default on an issue).
+         */
+        get: operations["listIssueArtifacts"];
+        put?: never;
+        /**
+         * Add evidence to an issue
+         * @description Its first version, written as the token's principal, from its job, run or agent task. 409 name_taken when the
+         *     issue has evidence of that name, 409 locked on a locked one unless you can triage, 422 too_many past 100
+         *     pieces of evidence.
+         */
+        post: operations["createIssueArtifact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description A piece of evidence's number on its issue, or its name. */
+                artifact: components["parameters"]["ArtifactParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a piece of evidence and its versions
+         * @description By number or by name. Its versions, newest first, paged by cursor and limit, without their bodies.
+         */
+        get: operations["getIssueArtifact"];
+        /**
+         * Publish evidence by name, a new piece or a new version
+         * @description {artifact} is the name (all digits is 422). It creates the evidence, or adds a version to it: its creator
+         *     may, and anyone who can triage. A type that isn't the evidence's is 409. If-Match, when sent, must be the
+         *     latest version, quoted (412 otherwise).
+         */
+        put: operations["putIssueArtifact"];
+        post?: never;
+        /**
+         * Delete a piece of evidence
+         * @description By number or by name; its creator, or one who can triage. It and every version are hidden at once, and kept
+         *     for the audit window from now (getOrganizationEvidenceRetention), then purged; a legal hold keeps them
+         *     longer. Audited with its name and how many versions it had.
+         */
+        delete: operations["deleteIssueArtifact"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a piece of evidence
+         * @description By number or by name. A body, url or commit_oid adds a version (the commit is the latest version's when
+         *     left out); a description alone changes only that. Its creator, or one who can triage.
+         */
+        patch: operations["updateIssueArtifact"];
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description A piece of evidence's number on its issue, or its name. */
+                artifact: components["parameters"]["ArtifactParam"];
+                version: components["parameters"]["ArtifactVersionParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a version of a piece of evidence
+         * @description With its body (body_html too for Markdown, with render=html), who wrote it and from what. An embedded_html
+         *     body is only text here; getIssueArtifactContent serves it. 403 hidden_from_agents to an agent the version
+         *     is hidden from.
+         */
+        get: operations["getIssueArtifactVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description A piece of evidence's number on its issue, or its name. */
+                artifact: components["parameters"]["ArtifactParam"];
+                version: components["parameters"]["ArtifactVersionParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download a version's evidence as it was written
+         * @description The raw body: Markdown as text/markdown, HTML as text/html with a CSP of
+         *     sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data: and nosniff, so it runs no
+         *     script, loads nothing and has an opaque origin. A link has none (404). 403 hidden_from_agents to an
+         *     agent the version is hidden from.
+         */
+        get: operations["getIssueArtifactContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description A piece of evidence's number on its issue, or its name. */
+                artifact: components["parameters"]["ArtifactParam"];
+                version: components["parameters"]["ArtifactVersionParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore an earlier version of a piece of evidence
+         * @description Writes it again as the newest version, by you, from your job, run or agent task, with restored_from.
+         *     Its creator, or one who can triage. Not of a version hidden from you, an agent (403).
+         */
+        post: operations["restoreIssueArtifactVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/issues/{number}/chat": {
         parameters: {
             query?: never;
@@ -7853,6 +8078,173 @@ export interface paths {
         post?: never;
         /** Withdraw a team's review request */
         delete: operations["removePullTeamReviewRequest"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/artifacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the evidence on a pull request
+         * @description Evidence (artifacts, as GitHub calls them) by number, each as its latest version has it.
+         *     commit_oid is current (the default on a pull request: the latest version names the head, or no commit),
+         *     a commit's full SHA, or all (the default on an issue). 404 when the number is an issue's.
+         */
+        get: operations["listPullArtifacts"];
+        put?: never;
+        /**
+         * Add evidence to a pull request
+         * @description Its first version, written as the token's principal, from its job, run or agent task. 409 name_taken when the
+         *     pull request has evidence of that name, 409 locked on a locked one unless you can triage, 422 too_many past 100
+         *     pieces of evidence. 404 when the number is an issue's.
+         */
+        post: operations["createPullArtifact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description A piece of evidence's number on its issue, or its name. */
+                artifact: components["parameters"]["ArtifactParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a piece of evidence and its versions
+         * @description By number or by name. Its versions, newest first, paged by cursor and limit, without their bodies. 404 when the number is an issue's.
+         */
+        get: operations["getPullArtifact"];
+        /**
+         * Publish evidence by name, a new piece or a new version
+         * @description {artifact} is the name (all digits is 422). It creates the evidence, or adds a version to it: its creator
+         *     may, and anyone who can triage. A type that isn't the evidence's is 409. If-Match, when sent, must be the
+         *     latest version, quoted (412 otherwise). 404 when the number is an issue's.
+         */
+        put: operations["putPullArtifact"];
+        post?: never;
+        /**
+         * Delete a piece of evidence
+         * @description By number or by name; its creator, or one who can triage. It and every version are hidden at once, and kept
+         *     for the audit window from now (getOrganizationEvidenceRetention), then purged; a legal hold keeps them
+         *     longer. Audited with its name and how many versions it had. 404 when the number is an issue's.
+         */
+        delete: operations["deletePullArtifact"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a piece of evidence
+         * @description By number or by name. A body, url or commit_oid adds a version (the commit is the latest version's when
+         *     left out); a description alone changes only that. Its creator, or one who can triage. 404 when the number is an issue's.
+         */
+        patch: operations["updatePullArtifact"];
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description A piece of evidence's number on its issue, or its name. */
+                artifact: components["parameters"]["ArtifactParam"];
+                version: components["parameters"]["ArtifactVersionParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a version of a piece of evidence
+         * @description With its body (body_html too for Markdown, with render=html), who wrote it and from what. An embedded_html
+         *     body is only text here; getPullArtifactContent serves it. 403 hidden_from_agents to an agent the version
+         *     is hidden from. 404 when the number is an issue's.
+         */
+        get: operations["getPullArtifactVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description A piece of evidence's number on its issue, or its name. */
+                artifact: components["parameters"]["ArtifactParam"];
+                version: components["parameters"]["ArtifactVersionParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download a version's evidence as it was written
+         * @description The raw body: Markdown as text/markdown, HTML as text/html with a CSP of
+         *     sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data: and nosniff, so it runs no
+         *     script, loads nothing and has an opaque origin. A link has none (404). 403 hidden_from_agents to an
+         *     agent the version is hidden from. 404 when the number is an issue's.
+         */
+        get: operations["getPullArtifactContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description A piece of evidence's number on its issue, or its name. */
+                artifact: components["parameters"]["ArtifactParam"];
+                version: components["parameters"]["ArtifactVersionParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore an earlier version of a piece of evidence
+         * @description Writes it again as the newest version, by you, from your job, run or agent task, with restored_from.
+         *     Its creator, or one who can triage. Not of a version hidden from you, an agent (403). 404 when the number is an issue's.
+         */
+        post: operations["restorePullArtifactVersion"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -21722,6 +22114,168 @@ export interface components {
         IssueAssigneeLogins: {
             assignees: string[];
         };
+        /**
+         * @description generic and plan are Markdown (a plan's checkboxes are its progress),
+         *     link is a name and a URL, embedded_html a self-contained HTML document,
+         *     served only by the content operation, sandboxed. Set at creation; it
+         *     can't change.
+         * @enum {string}
+         */
+        IssueArtifactType: "generic" | "plan" | "link" | "embedded_html";
+        /**
+         * @description A piece of evidence on an issue or pull request, as its latest version
+         *     has it. body is that version's (empty for a link, whose url is set
+         *     instead; empty too, with hidden_from_agents, for an agent the version
+         *     is hidden from).
+         */
+        IssueArtifact: {
+            /** Format: uuid */
+            id: string;
+            /** @description Scoped to its issue. */
+            number: number;
+            type: components["schemas"]["IssueArtifactType"];
+            name: string;
+            description: string;
+            body: string;
+            /** @description A Markdown body as sanitized HTML; only with render=html. */
+            body_html?: string;
+            /** @description A link's URL. */
+            url?: string;
+            /** @description The commit the latest version is about. */
+            commit_oid?: string | null;
+            /** @description On a pull request, the latest version names a commit that isn't the head. */
+            outdated: boolean;
+            /** @description The latest version. If-Match takes it quoted, as "3". */
+            version: number;
+            creator: components["schemas"]["PrincipalRef"];
+            updated_by_actor?: components["schemas"]["PrincipalRef"];
+            /** @description The latest version is hidden from you, an agent, on a repo that hides files from agents: it wasn't written by a person, by you, or by one of your runs. */
+            hidden_from_agents: boolean;
+            html_url: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            viewer_can: {
+                /** @description Add a version: its creator, or one who can triage. */
+                publish: boolean;
+                delete: boolean;
+            };
+        };
+        IssueArtifactPage: {
+            items: components["schemas"]["IssueArtifact"][];
+            next_cursor?: string | null;
+        };
+        /**
+         * @description Where a version came from, from Hagane's own records of the token that
+         *     wrote it, never from the request: the Actions run (its number) and job
+         *     (its name), the agent task (its number), and whether an agent wrote it.
+         */
+        IssueArtifactProvenance: {
+            /** Format: int64 */
+            run?: number;
+            job?: string;
+            /** Format: int64 */
+            agent_task?: number;
+            agent: boolean;
+        };
+        /**
+         * @description A version, which never changes. body is listed only by
+         *     getIssueArtifactVersion, and not to an agent it is hidden from.
+         */
+        IssueArtifactVersion: {
+            version: number;
+            name: string;
+            type: components["schemas"]["IssueArtifactType"];
+            body?: string;
+            /** @description A Markdown body as sanitized HTML; only with render=html. */
+            body_html?: string;
+            /** @description A link's URL. */
+            url?: string;
+            commit_oid?: string | null;
+            outdated: boolean;
+            /**
+             * Format: int64
+             * @description The body's bytes; 0 for a link.
+             */
+            size: number;
+            /** @description The body's SHA-256, hex; empty for a link. */
+            sha256: string;
+            /** @description The version it wrote again (restoreIssueArtifactVersion). */
+            restored_from?: number;
+            actor: components["schemas"]["PrincipalRef"];
+            on_behalf_of?: components["schemas"]["PrincipalRef"];
+            provenance: components["schemas"]["IssueArtifactProvenance"];
+            signature: {
+                /** @enum {string} */
+                state: "unsigned" | "signed" | "failed";
+            };
+            hidden_from_agents: boolean;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @description A piece of evidence and a page of its versions, newest first, without their bodies. */
+        IssueArtifactDetail: {
+            artifact: components["schemas"]["IssueArtifact"];
+            versions: components["schemas"]["IssueArtifactVersion"][];
+            total_count: number;
+            has_next_page: boolean;
+            next_cursor?: string | null;
+        };
+        CreateIssueArtifact: {
+            type?: components["schemas"]["IssueArtifactType"];
+            /** @description Unique on the issue, case ignored: letters, digits, combining marks, spaces, ., - and _, starting with a letter or digit, not all digits. */
+            name: string;
+            description?: string;
+            /** @description Markdown up to 1 MiB, or HTML up to 2 MiB; not for a link. */
+            body?: string;
+            /** @description A link's URL, http or https. */
+            url?: string;
+            /** @description A commit of the repo the version is about. On a pull request it is the head when left out. */
+            commit_oid?: string;
+        };
+        PutIssueArtifact: {
+            type?: components["schemas"]["IssueArtifactType"];
+            description?: string;
+            body?: string;
+            url?: string;
+            commit_oid?: string;
+        };
+        /** @description A body, url or commit_oid adds a version; a description alone changes only the description. */
+        UpdateIssueArtifact: {
+            description?: string;
+            body?: string;
+            url?: string;
+            commit_oid?: string;
+        };
+        /**
+         * @description How long the org's evidence is kept: the audit window, which is the
+         *     enterprise's audit retention or, where the audit log is kept for ever,
+         *     13 months (window_days counts that as 395), lengthened by the
+         *     enterprise's days and the org's. The longest wins: an org lengthens
+         *     the window, never shortens it. A legal hold keeps everything.
+         */
+        OrgEvidenceRetention: {
+            /** @description The org's own, or null. */
+            days: number | null;
+            enterprise_days: number | null;
+            /** @description The enterprise's audit retention; null keeps the audit log for ever. */
+            audit_days: number | null;
+            window_days: number;
+        };
+        UpdateEvidenceRetention: {
+            days: number | null;
+        };
+        /**
+         * @description How long the enterprise keeps evidence beyond the audit window (its
+         *     audit retention, or 13 months where the audit log is kept for ever).
+         *     Null keeps it for the window; an org may lengthen it for its own repos.
+         */
+        EnterpriseEvidenceRetention: {
+            days: number | null;
+            audit_days: number | null;
+            window_days: number;
+        };
         IssueComment: {
             /** Format: uuid */
             id: string;
@@ -21794,6 +22348,8 @@ export interface components {
          *     override that names the thread (startEmergencyOverride): data
          *     override (its id), reason and ends_at, with its holder as actor;
          *     override_ended is one ended early, data override. transferred: it moved here, data from_number (its number in the repository before). estimated: data minutes (0 removed it) and from; time_spent: data minutes and spent_on.
+         *     evidence_created and evidence_deleted are a piece of evidence added or deleted (listIssueArtifacts): data
+         *     number, name and type, and versions for a delete. Its new versions aren't listed.
          *     On what was imported, assigned and unassigned have imported_assignee,
          *     and review_requested and review_request_removed imported_reviewer: a
          *     login on the forge it came from, and no user's here.
@@ -21809,7 +22365,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "made_confidential" | "made_public" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled" | "added_to_merge_queue" | "removed_from_merge_queue" | "line_commented" | "restacked" | "referenced" | "parent_added" | "parent_removed" | "sub_issue_added" | "sub_issue_removed" | "blocked_by_added" | "blocked_by_removed" | "blocking_added" | "blocking_removed" | "related_added" | "related_removed" | "typed" | "untyped" | "field_changed" | "added_to_project" | "removed_from_project" | "project_status_changed" | "converted_from_draft" | "agent_task_started" | "agent_task_finished" | "agent_task_pull_opened" | "agent_task_held" | "override_started" | "override_ended" | "transferred" | "estimated" | "time_spent";
+            kind: "comment" | "closed" | "reopened" | "renamed" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "milestoned" | "demilestoned" | "locked" | "unlocked" | "made_confidential" | "made_public" | "merged" | "base_changed" | "head_updated" | "converted_to_draft" | "ready_for_review" | "reviewed" | "review_dismissed" | "review_requested" | "review_request_removed" | "auto_merge_enabled" | "auto_merge_disabled" | "added_to_merge_queue" | "removed_from_merge_queue" | "line_commented" | "restacked" | "referenced" | "parent_added" | "parent_removed" | "sub_issue_added" | "sub_issue_removed" | "blocked_by_added" | "blocked_by_removed" | "blocking_added" | "blocking_removed" | "related_added" | "related_removed" | "typed" | "untyped" | "field_changed" | "added_to_project" | "removed_from_project" | "project_status_changed" | "converted_from_draft" | "agent_task_started" | "agent_task_finished" | "agent_task_pull_opened" | "agent_task_held" | "override_started" | "override_ended" | "transferred" | "estimated" | "time_spent" | "evidence_created" | "evidence_deleted";
             /** Format: date-time */
             at: string;
             actor?: components["schemas"]["PrincipalRef"];
@@ -21843,6 +22399,8 @@ export interface components {
              *     issue.links_changed (blocks), issue.related_changed,
              *     issue.sub_issues_completed (its last open sub-issue closed),
              *     issue.typed, issue.untyped, issue.field_changed,
+             *     issue.evidence.created, issue.evidence.versioned,
+             *     issue.evidence.deleted (pull.evidence.* on a pull request),
              *     issue_comment.created,
              *     issue_comment.edited, issue_comment.deleted, and likewise for
              *     pull requests, reviews, pushes and the rest. Changes to a repo are
@@ -28458,6 +29016,12 @@ export interface components {
         IfNoneMatchParam: string;
         /** @description Retrying with the same key returns the first result. */
         IdempotencyKeyParam: string;
+        /** @description A piece of evidence's number on its issue, or its name. */
+        ArtifactParam: string;
+        ArtifactVersionParam: number;
+        ArtifactTypeParam: components["schemas"]["IssueArtifactType"];
+        /** @description current, a commit's full SHA, or all. */
+        ArtifactCommitParam: string;
         IssueNumberParam: number;
         /** @description A security advisory's id, HGSA-xxxx-xxxx-xxxx. */
         GhsaIDParam: string;
@@ -28936,6 +29500,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrgChatRetention"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOrganizationEvidenceRetention: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The retention. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgEvidenceRetention"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateOrganizationEvidenceRetention: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEvidenceRetention"];
+            };
+        };
+        responses: {
+            /** @description The retention. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgEvidenceRetention"];
                 };
             };
             400: components["responses"]["BadRequestResponse"];
@@ -34941,6 +35558,61 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    getEnterpriseEvidenceRetention: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The retention. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnterpriseEvidenceRetention"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateEnterpriseEvidenceRetention: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEvidenceRetention"];
+            };
+        };
+        responses: {
+            /** @description The retention. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnterpriseEvidenceRetention"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     listEnterpriseIdentityProviders: {
         parameters: {
             query?: never;
@@ -39592,6 +40264,333 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    listIssueArtifacts: {
+        parameters: {
+            query?: {
+                type?: components["parameters"]["ArtifactTypeParam"];
+                /** @description current, a commit's full SHA, or all. */
+                commit_oid?: components["parameters"]["ArtifactCommitParam"];
+                /**
+                 * @description html adds `body_html` to the issues, comments and reviews in the answer: the
+                 *     Markdown body as sanitized HTML, as getRenderedFile renders a README
+                 *     at the default branch. Insert it only through a sanitizer again
+                 *     (ui-security.md §2.2).
+                 */
+                render?: components["parameters"]["RenderParam"];
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of evidence. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueArtifactPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createIssueArtifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateIssueArtifact"];
+            };
+        };
+        responses: {
+            /** @description Added. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueArtifact"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            422: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getIssueArtifact: {
+        parameters: {
+            query?: {
+                /**
+                 * @description html adds `body_html` to the issues, comments and reviews in the answer: the
+                 *     Markdown body as sanitized HTML, as getRenderedFile renders a README
+                 *     at the default branch. Insert it only through a sanitizer again
+                 *     (ui-security.md §2.2).
+                 */
+                render?: components["parameters"]["RenderParam"];
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description A piece of evidence's number on its issue, or its name. */
+                artifact: components["parameters"]["ArtifactParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The evidence. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueArtifactDetail"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    putIssueArtifact: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The latest version, quoted, as "3". */
+                "If-Match"?: string;
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description A piece of evidence's number on its issue, or its name. */
+                artifact: components["parameters"]["ArtifactParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutIssueArtifact"];
+            };
+        };
+        responses: {
+            /** @description A new version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueArtifact"];
+                };
+            };
+            /** @description New evidence. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueArtifact"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            412: components["responses"]["PreconditionFailedResponse"];
+            422: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteIssueArtifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description A piece of evidence's number on its issue, or its name. */
+                artifact: components["parameters"]["ArtifactParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateIssueArtifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description A piece of evidence's number on its issue, or its name. */
+                artifact: components["parameters"]["ArtifactParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIssueArtifact"];
+            };
+        };
+        responses: {
+            /** @description The evidence as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueArtifact"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getIssueArtifactVersion: {
+        parameters: {
+            query?: {
+                /**
+                 * @description html adds `body_html` to the issues, comments and reviews in the answer: the
+                 *     Markdown body as sanitized HTML, as getRenderedFile renders a README
+                 *     at the default branch. Insert it only through a sanitizer again
+                 *     (ui-security.md §2.2).
+                 */
+                render?: components["parameters"]["RenderParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description A piece of evidence's number on its issue, or its name. */
+                artifact: components["parameters"]["ArtifactParam"];
+                version: components["parameters"]["ArtifactVersionParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueArtifactVersion"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getIssueArtifactContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description A piece of evidence's number on its issue, or its name. */
+                artifact: components["parameters"]["ArtifactParam"];
+                version: components["parameters"]["ArtifactVersionParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The body. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/markdown": string;
+                    "text/html": string;
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    restoreIssueArtifactVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description A piece of evidence's number on its issue, or its name. */
+                artifact: components["parameters"]["ArtifactParam"];
+                version: components["parameters"]["ArtifactVersionParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The evidence, with the new version. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueArtifact"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     getIssueChat: {
         parameters: {
             query?: never;
@@ -41673,6 +42672,333 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listPullArtifacts: {
+        parameters: {
+            query?: {
+                type?: components["parameters"]["ArtifactTypeParam"];
+                /** @description current, a commit's full SHA, or all. */
+                commit_oid?: components["parameters"]["ArtifactCommitParam"];
+                /**
+                 * @description html adds `body_html` to the issues, comments and reviews in the answer: the
+                 *     Markdown body as sanitized HTML, as getRenderedFile renders a README
+                 *     at the default branch. Insert it only through a sanitizer again
+                 *     (ui-security.md §2.2).
+                 */
+                render?: components["parameters"]["RenderParam"];
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of evidence. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueArtifactPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createPullArtifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateIssueArtifact"];
+            };
+        };
+        responses: {
+            /** @description Added. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueArtifact"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            422: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getPullArtifact: {
+        parameters: {
+            query?: {
+                /**
+                 * @description html adds `body_html` to the issues, comments and reviews in the answer: the
+                 *     Markdown body as sanitized HTML, as getRenderedFile renders a README
+                 *     at the default branch. Insert it only through a sanitizer again
+                 *     (ui-security.md §2.2).
+                 */
+                render?: components["parameters"]["RenderParam"];
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description A piece of evidence's number on its issue, or its name. */
+                artifact: components["parameters"]["ArtifactParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The evidence. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueArtifactDetail"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    putPullArtifact: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The latest version, quoted, as "3". */
+                "If-Match"?: string;
+            };
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description A piece of evidence's number on its issue, or its name. */
+                artifact: components["parameters"]["ArtifactParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutIssueArtifact"];
+            };
+        };
+        responses: {
+            /** @description A new version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueArtifact"];
+                };
+            };
+            /** @description New evidence. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueArtifact"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            412: components["responses"]["PreconditionFailedResponse"];
+            422: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deletePullArtifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description A piece of evidence's number on its issue, or its name. */
+                artifact: components["parameters"]["ArtifactParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updatePullArtifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description A piece of evidence's number on its issue, or its name. */
+                artifact: components["parameters"]["ArtifactParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIssueArtifact"];
+            };
+        };
+        responses: {
+            /** @description The evidence as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueArtifact"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getPullArtifactVersion: {
+        parameters: {
+            query?: {
+                /**
+                 * @description html adds `body_html` to the issues, comments and reviews in the answer: the
+                 *     Markdown body as sanitized HTML, as getRenderedFile renders a README
+                 *     at the default branch. Insert it only through a sanitizer again
+                 *     (ui-security.md §2.2).
+                 */
+                render?: components["parameters"]["RenderParam"];
+            };
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description A piece of evidence's number on its issue, or its name. */
+                artifact: components["parameters"]["ArtifactParam"];
+                version: components["parameters"]["ArtifactVersionParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueArtifactVersion"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getPullArtifactContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description A piece of evidence's number on its issue, or its name. */
+                artifact: components["parameters"]["ArtifactParam"];
+                version: components["parameters"]["ArtifactVersionParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The body. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/markdown": string;
+                    "text/html": string;
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    restorePullArtifactVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description A piece of evidence's number on its issue, or its name. */
+                artifact: components["parameters"]["ArtifactParam"];
+                version: components["parameters"]["ArtifactVersionParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The evidence, with the new version. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueArtifact"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

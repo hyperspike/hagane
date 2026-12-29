@@ -602,6 +602,64 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/evidence-retention:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: getOrganizationEvidenceRetention
+      summary: See how long an org keeps evidence
+      description: |
+        Evidence's versions are kept for the audit window, the longest of the enterprise's audit retention (13 months
+        where the audit log is kept for ever), the enterprise's evidence days and the org's; the latest version of
+        each live piece is kept however old.
+      tags:
+        - issues
+      x-permission: org.security.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The retention.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgEvidenceRetention'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: updateOrganizationEvidenceRetention
+      summary: Set how long an org keeps evidence
+      description: |
+        1 to 36500 days, or null for the enterprise's window. It only lengthens the window: a shorter one than the
+        enterprise's has no effect. It applies to what exists already, at the daily pruning.
+      tags:
+        - issues
+      x-permission: org.security.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: org.evidence.retention.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateEvidenceRetention'
+      responses:
+        '200':
+          description: The retention.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgEvidenceRetention'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /orgs/{org}/avatar:
     parameters:
       - $ref: '#/components/parameters/OrgParam'
@@ -7115,6 +7173,63 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/evidence-retention:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: getEnterpriseEvidenceRetention
+      summary: See how long the enterprise keeps evidence
+      description: |
+        Beyond the audit window: its audit retention, or 13 months where the audit log is kept for ever. Null keeps
+        evidence for the window.
+      tags:
+        - issues
+      x-permission: enterprise.retention.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The retention.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnterpriseEvidenceRetention'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: updateEnterpriseEvidenceRetention
+      summary: Set how long the enterprise keeps evidence
+      description: |
+        1 to 36500 days, or null for the audit window. It only lengthens the window. It applies to what exists
+        already, at the daily pruning. A legal hold keeps everything it covers.
+      tags:
+        - issues
+      x-permission: enterprise.retention.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: enterprise.evidence.retention.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateEvidenceRetention'
+      responses:
+        '200':
+          description: The retention.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnterpriseEvidenceRetention'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/identity-providers:
     parameters:
       - $ref: '#/components/parameters/EnterpriseParam'
@@ -11990,6 +12105,331 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/artifacts:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    get:
+      operationId: listIssueArtifacts
+      summary: List the evidence on an issue
+      description: |
+        Evidence (artifacts, as GitHub calls them) by number, each as its latest version has it.
+        commit_oid is current (the default on a pull request: the latest version names the head, or no commit),
+        a commit's full SHA, or all (the default on an issue).
+      tags:
+        - issues
+      x-permission: repo.issues.read
+      x-permission-pull: repo.pulls.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: untrusted
+      parameters:
+        - $ref: '#/components/parameters/ArtifactTypeParam'
+        - $ref: '#/components/parameters/ArtifactCommitParam'
+        - $ref: '#/components/parameters/RenderParam'
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of evidence.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueArtifactPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createIssueArtifact
+      summary: Add evidence to an issue
+      description: |
+        Its first version, written as the token's principal, from its job, run or agent task. 409 name_taken when the
+        issue has evidence of that name, 409 locked on a locked one unless you can triage, 422 too_many past 100
+        pieces of evidence.
+      tags:
+        - issues
+      x-permission: repo.issues.create
+      x-permission-pull: repo.pulls.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: issue.evidence.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateIssueArtifact'
+      responses:
+        '201':
+          description: Added.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueArtifact'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+      - $ref: '#/components/parameters/ArtifactParam'
+    get:
+      operationId: getIssueArtifact
+      summary: Get a piece of evidence and its versions
+      description: |
+        By number or by name. Its versions, newest first, paged by cursor and limit, without their bodies.
+      tags:
+        - issues
+      x-permission: repo.issues.read
+      x-permission-pull: repo.pulls.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: untrusted
+      parameters:
+        - $ref: '#/components/parameters/RenderParam'
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: The evidence.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueArtifactDetail'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: putIssueArtifact
+      summary: Publish evidence by name, a new piece or a new version
+      description: |
+        {artifact} is the name (all digits is 422). It creates the evidence, or adds a version to it: its creator
+        may, and anyone who can triage. A type that isn't the evidence's is 409. If-Match, when sent, must be the
+        latest version, quoted (412 otherwise).
+      tags:
+        - issues
+      x-permission: repo.issues.create
+      x-permission-pull: repo.pulls.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: issue.evidence.published
+      parameters:
+        - name: If-Match
+          in: header
+          description: The latest version, quoted, as "3".
+          schema:
+            type: string
+            maxLength: 64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutIssueArtifact'
+      responses:
+        '200':
+          description: A new version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueArtifact'
+        '201':
+          description: New evidence.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueArtifact'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        '412':
+          $ref: '#/components/responses/PreconditionFailedResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateIssueArtifact
+      summary: Change a piece of evidence
+      description: |
+        By number or by name. A body, url or commit_oid adds a version (the commit is the latest version's when
+        left out); a description alone changes only that. Its creator, or one who can triage.
+      tags:
+        - issues
+      x-permission: repo.issues.create
+      x-permission-pull: repo.pulls.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: issue.evidence.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateIssueArtifact'
+      responses:
+        '200':
+          description: The evidence as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueArtifact'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteIssueArtifact
+      summary: Delete a piece of evidence
+      description: |
+        By number or by name; its creator, or one who can triage. It and every version are hidden at once, and kept
+        for the audit window from now (getOrganizationEvidenceRetention), then purged; a legal hold keeps them
+        longer. Audited with its name and how many versions it had.
+      tags:
+        - issues
+      x-permission: repo.issues.create
+      x-permission-pull: repo.pulls.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: issue.evidence.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+      - $ref: '#/components/parameters/ArtifactParam'
+      - $ref: '#/components/parameters/ArtifactVersionParam'
+    get:
+      operationId: getIssueArtifactVersion
+      summary: Get a version of a piece of evidence
+      description: |
+        With its body (body_html too for Markdown, with render=html), who wrote it and from what. An embedded_html
+        body is only text here; getIssueArtifactContent serves it. 403 hidden_from_agents to an agent the version
+        is hidden from.
+      tags:
+        - issues
+      x-permission: repo.issues.read
+      x-permission-pull: repo.pulls.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: untrusted
+      parameters:
+        - $ref: '#/components/parameters/RenderParam'
+      responses:
+        '200':
+          description: The version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueArtifactVersion'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}/content:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+      - $ref: '#/components/parameters/ArtifactParam'
+      - $ref: '#/components/parameters/ArtifactVersionParam'
+    get:
+      operationId: getIssueArtifactContent
+      summary: Download a version's evidence as it was written
+      description: |
+        The raw body: Markdown as text/markdown, HTML as text/html with a CSP of
+        sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data: and nosniff, so it runs no
+        script, loads nothing and has an opaque origin. A link has none (404). 403 hidden_from_agents to an
+        agent the version is hidden from.
+      tags:
+        - issues
+      x-permission: repo.issues.read
+      x-permission-pull: repo.pulls.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: untrusted
+      responses:
+        '200':
+          description: The body.
+          content:
+            text/markdown:
+              schema:
+                type: string
+                format: binary
+            text/html:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}/restore:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+      - $ref: '#/components/parameters/ArtifactParam'
+      - $ref: '#/components/parameters/ArtifactVersionParam'
+    post:
+      operationId: restoreIssueArtifactVersion
+      summary: Restore an earlier version of a piece of evidence
+      description: |
+        Writes it again as the newest version, by you, from your job, run or agent task, with restored_from.
+        Its creator, or one who can triage. Not of a version hidden from you, an agent (403).
+      tags:
+        - issues
+      x-permission: repo.issues.create
+      x-permission-pull: repo.pulls.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: issue.evidence.restored
+      responses:
+        '201':
+          description: The evidence, with the new version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueArtifact'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/issues/{number}/chat:
     parameters:
       - $ref: '#/components/parameters/OwnerParam'
@@ -14172,6 +14612,331 @@ paths:
                 $ref: '#/components/schemas/Pull'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/pulls/{number}/artifacts:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+    get:
+      operationId: listPullArtifacts
+      summary: List the evidence on a pull request
+      description: |
+        Evidence (artifacts, as GitHub calls them) by number, each as its latest version has it.
+        commit_oid is current (the default on a pull request: the latest version names the head, or no commit),
+        a commit's full SHA, or all (the default on an issue). 404 when the number is an issue's.
+      tags:
+        - issues
+      x-permission: repo.issues.read
+      x-permission-pull: repo.pulls.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: untrusted
+      parameters:
+        - $ref: '#/components/parameters/ArtifactTypeParam'
+        - $ref: '#/components/parameters/ArtifactCommitParam'
+        - $ref: '#/components/parameters/RenderParam'
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of evidence.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueArtifactPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createPullArtifact
+      summary: Add evidence to a pull request
+      description: |
+        Its first version, written as the token's principal, from its job, run or agent task. 409 name_taken when the
+        pull request has evidence of that name, 409 locked on a locked one unless you can triage, 422 too_many past 100
+        pieces of evidence. 404 when the number is an issue's.
+      tags:
+        - issues
+      x-permission: repo.issues.create
+      x-permission-pull: repo.pulls.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: pull.evidence.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateIssueArtifact'
+      responses:
+        '201':
+          description: Added.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueArtifact'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+      - $ref: '#/components/parameters/ArtifactParam'
+    get:
+      operationId: getPullArtifact
+      summary: Get a piece of evidence and its versions
+      description: |
+        By number or by name. Its versions, newest first, paged by cursor and limit, without their bodies. 404 when the number is an issue's.
+      tags:
+        - issues
+      x-permission: repo.issues.read
+      x-permission-pull: repo.pulls.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: untrusted
+      parameters:
+        - $ref: '#/components/parameters/RenderParam'
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: The evidence.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueArtifactDetail'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      operationId: putPullArtifact
+      summary: Publish evidence by name, a new piece or a new version
+      description: |
+        {artifact} is the name (all digits is 422). It creates the evidence, or adds a version to it: its creator
+        may, and anyone who can triage. A type that isn't the evidence's is 409. If-Match, when sent, must be the
+        latest version, quoted (412 otherwise). 404 when the number is an issue's.
+      tags:
+        - issues
+      x-permission: repo.issues.create
+      x-permission-pull: repo.pulls.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: pull.evidence.published
+      parameters:
+        - name: If-Match
+          in: header
+          description: The latest version, quoted, as "3".
+          schema:
+            type: string
+            maxLength: 64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutIssueArtifact'
+      responses:
+        '200':
+          description: A new version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueArtifact'
+        '201':
+          description: New evidence.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueArtifact'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        '412':
+          $ref: '#/components/responses/PreconditionFailedResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updatePullArtifact
+      summary: Change a piece of evidence
+      description: |
+        By number or by name. A body, url or commit_oid adds a version (the commit is the latest version's when
+        left out); a description alone changes only that. Its creator, or one who can triage. 404 when the number is an issue's.
+      tags:
+        - issues
+      x-permission: repo.issues.create
+      x-permission-pull: repo.pulls.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: pull.evidence.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateIssueArtifact'
+      responses:
+        '200':
+          description: The evidence as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueArtifact'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deletePullArtifact
+      summary: Delete a piece of evidence
+      description: |
+        By number or by name; its creator, or one who can triage. It and every version are hidden at once, and kept
+        for the audit window from now (getOrganizationEvidenceRetention), then purged; a legal hold keeps them
+        longer. Audited with its name and how many versions it had. 404 when the number is an issue's.
+      tags:
+        - issues
+      x-permission: repo.issues.create
+      x-permission-pull: repo.pulls.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: pull.evidence.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+      - $ref: '#/components/parameters/ArtifactParam'
+      - $ref: '#/components/parameters/ArtifactVersionParam'
+    get:
+      operationId: getPullArtifactVersion
+      summary: Get a version of a piece of evidence
+      description: |
+        With its body (body_html too for Markdown, with render=html), who wrote it and from what. An embedded_html
+        body is only text here; getPullArtifactContent serves it. 403 hidden_from_agents to an agent the version
+        is hidden from. 404 when the number is an issue's.
+      tags:
+        - issues
+      x-permission: repo.issues.read
+      x-permission-pull: repo.pulls.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: untrusted
+      parameters:
+        - $ref: '#/components/parameters/RenderParam'
+      responses:
+        '200':
+          description: The version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueArtifactVersion'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}/content:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+      - $ref: '#/components/parameters/ArtifactParam'
+      - $ref: '#/components/parameters/ArtifactVersionParam'
+    get:
+      operationId: getPullArtifactContent
+      summary: Download a version's evidence as it was written
+      description: |
+        The raw body: Markdown as text/markdown, HTML as text/html with a CSP of
+        sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data: and nosniff, so it runs no
+        script, loads nothing and has an opaque origin. A link has none (404). 403 hidden_from_agents to an
+        agent the version is hidden from. 404 when the number is an issue's.
+      tags:
+        - issues
+      x-permission: repo.issues.read
+      x-permission-pull: repo.pulls.read
+      x-surface: both
+      x-agent: allow
+      x-agent-taint: untrusted
+      responses:
+        '200':
+          description: The body.
+          content:
+            text/markdown:
+              schema:
+                type: string
+                format: binary
+            text/html:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}/restore:
+    parameters:
+      - $ref: '#/components/parameters/OwnerParam'
+      - $ref: '#/components/parameters/RepoParam'
+      - $ref: '#/components/parameters/IssueNumberParam'
+      - $ref: '#/components/parameters/ArtifactParam'
+      - $ref: '#/components/parameters/ArtifactVersionParam'
+    post:
+      operationId: restorePullArtifactVersion
+      summary: Restore an earlier version of a piece of evidence
+      description: |
+        Writes it again as the newest version, by you, from your job, run or agent task, with restored_from.
+        Its creator, or one who can triage. Not of a version hidden from you, an agent (403). 404 when the number is an issue's.
+      tags:
+        - issues
+      x-permission: repo.issues.create
+      x-permission-pull: repo.pulls.create
+      x-surface: both
+      x-agent: allow
+      x-audit:
+        event: pull.evidence.restored
+      responses:
+        '201':
+          description: The evidence, with the new version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueArtifact'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /repos/{owner}/{repo}/secret-scanning:
@@ -30424,6 +31189,34 @@ components:
       schema:
         type: string
         maxLength: 128
+    ArtifactParam:
+      name: artifact
+      in: path
+      required: true
+      description: A piece of evidence's number on its issue, or its name.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 231
+    ArtifactVersionParam:
+      name: version
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    ArtifactTypeParam:
+      name: type
+      in: query
+      schema:
+        $ref: '#/components/schemas/IssueArtifactType'
+    ArtifactCommitParam:
+      name: commit_oid
+      in: query
+      description: current, a commit's full SHA, or all.
+      schema:
+        type: string
+        maxLength: 64
     IssueNumberParam:
       name: number
       in: path
@@ -41536,6 +42329,348 @@ components:
             type: string
             minLength: 1
             maxLength: 100
+    IssueArtifactType:
+      type: string
+      description: |
+        generic and plan are Markdown (a plan's checkboxes are its progress),
+        link is a name and a URL, embedded_html a self-contained HTML document,
+        served only by the content operation, sandboxed. Set at creation; it
+        can't change.
+      enum:
+        - generic
+        - plan
+        - link
+        - embedded_html
+      x-enum-varnames:
+        - ArtifactGeneric
+        - ArtifactPlan
+        - ArtifactLink
+        - ArtifactEmbeddedHtml
+    IssueArtifact:
+      type: object
+      description: |
+        A piece of evidence on an issue or pull request, as its latest version
+        has it. body is that version's (empty for a link, whose url is set
+        instead; empty too, with hidden_from_agents, for an agent the version
+        is hidden from).
+      required:
+        - id
+        - number
+        - type
+        - name
+        - description
+        - body
+        - version
+        - creator
+        - created_at
+        - updated_at
+        - html_url
+        - outdated
+        - hidden_from_agents
+        - viewer_can
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: integer
+          description: Scoped to its issue.
+        type:
+          $ref: '#/components/schemas/IssueArtifactType'
+        name:
+          type: string
+        description:
+          type: string
+        body:
+          type: string
+        body_html:
+          type: string
+          description: A Markdown body as sanitized HTML; only with render=html.
+        url:
+          type: string
+          description: A link's URL.
+        commit_oid:
+          type: string
+          nullable: true
+          description: The commit the latest version is about.
+        outdated:
+          type: boolean
+          description: On a pull request, the latest version names a commit that isn't the head.
+        version:
+          type: integer
+          description: The latest version. If-Match takes it quoted, as "3".
+        creator:
+          $ref: '#/components/schemas/PrincipalRef'
+        updated_by_actor:
+          $ref: '#/components/schemas/PrincipalRef'
+        hidden_from_agents:
+          type: boolean
+          description: 'The latest version is hidden from you, an agent, on a repo that hides files from agents: it wasn''t written by a person, by you, or by one of your runs.'
+        html_url:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        viewer_can:
+          type: object
+          required:
+            - publish
+            - delete
+          properties:
+            publish:
+              type: boolean
+              description: 'Add a version: its creator, or one who can triage.'
+            delete:
+              type: boolean
+    IssueArtifactPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/IssueArtifact'
+        next_cursor:
+          type: string
+          nullable: true
+    IssueArtifactProvenance:
+      type: object
+      description: |
+        Where a version came from, from Hagane's own records of the token that
+        wrote it, never from the request: the Actions run (its number) and job
+        (its name), the agent task (its number), and whether an agent wrote it.
+      required:
+        - agent
+      properties:
+        run:
+          type: integer
+          format: int64
+        job:
+          type: string
+        agent_task:
+          type: integer
+          format: int64
+        agent:
+          type: boolean
+    IssueArtifactVersion:
+      type: object
+      description: |
+        A version, which never changes. body is listed only by
+        getIssueArtifactVersion, and not to an agent it is hidden from.
+      required:
+        - version
+        - name
+        - type
+        - size
+        - sha256
+        - actor
+        - provenance
+        - signature
+        - outdated
+        - hidden_from_agents
+        - created_at
+      properties:
+        version:
+          type: integer
+        name:
+          type: string
+        type:
+          $ref: '#/components/schemas/IssueArtifactType'
+        body:
+          type: string
+        body_html:
+          type: string
+          description: A Markdown body as sanitized HTML; only with render=html.
+        url:
+          type: string
+          description: A link's URL.
+        commit_oid:
+          type: string
+          nullable: true
+        outdated:
+          type: boolean
+        size:
+          type: integer
+          format: int64
+          description: The body's bytes; 0 for a link.
+        sha256:
+          type: string
+          description: The body's SHA-256, hex; empty for a link.
+        restored_from:
+          type: integer
+          description: The version it wrote again (restoreIssueArtifactVersion).
+        actor:
+          $ref: '#/components/schemas/PrincipalRef'
+        on_behalf_of:
+          $ref: '#/components/schemas/PrincipalRef'
+        provenance:
+          $ref: '#/components/schemas/IssueArtifactProvenance'
+        signature:
+          type: object
+          required:
+            - state
+          properties:
+            state:
+              type: string
+              enum:
+                - unsigned
+                - signed
+                - failed
+              x-enum-varnames:
+                - SignatureUnsigned
+                - SignatureSigned
+                - SignatureFailed
+        hidden_from_agents:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+    IssueArtifactDetail:
+      type: object
+      description: A piece of evidence and a page of its versions, newest first, without their bodies.
+      required:
+        - artifact
+        - versions
+        - total_count
+        - has_next_page
+      properties:
+        artifact:
+          $ref: '#/components/schemas/IssueArtifact'
+        versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/IssueArtifactVersion'
+        total_count:
+          type: integer
+        has_next_page:
+          type: boolean
+        next_cursor:
+          type: string
+          nullable: true
+    CreateIssueArtifact:
+      type: object
+      required:
+        - name
+      properties:
+        type:
+          $ref: '#/components/schemas/IssueArtifactType'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 231
+          description: 'Unique on the issue, case ignored: letters, digits, combining marks, spaces, ., - and _, starting with a letter or digit, not all digits.'
+        description:
+          type: string
+          maxLength: 1000
+        body:
+          type: string
+          description: Markdown up to 1 MiB, or HTML up to 2 MiB; not for a link.
+        url:
+          type: string
+          maxLength: 2000
+          description: A link's URL, http or https.
+        commit_oid:
+          type: string
+          description: A commit of the repo the version is about. On a pull request it is the head when left out.
+    PutIssueArtifact:
+      type: object
+      properties:
+        type:
+          $ref: '#/components/schemas/IssueArtifactType'
+        description:
+          type: string
+          maxLength: 1000
+        body:
+          type: string
+        url:
+          type: string
+          maxLength: 2000
+        commit_oid:
+          type: string
+    UpdateIssueArtifact:
+      type: object
+      description: A body, url or commit_oid adds a version; a description alone changes only the description.
+      properties:
+        description:
+          type: string
+          maxLength: 1000
+          x-go-type-skip-optional-pointer: false
+        body:
+          type: string
+          x-go-type-skip-optional-pointer: false
+        url:
+          type: string
+          maxLength: 2000
+          x-go-type-skip-optional-pointer: false
+        commit_oid:
+          type: string
+          x-go-type-skip-optional-pointer: false
+    OrgEvidenceRetention:
+      type: object
+      description: |
+        How long the org's evidence is kept: the audit window, which is the
+        enterprise's audit retention or, where the audit log is kept for ever,
+        13 months (window_days counts that as 395), lengthened by the
+        enterprise's days and the org's. The longest wins: an org lengthens
+        the window, never shortens it. A legal hold keeps everything.
+      required:
+        - days
+        - enterprise_days
+        - audit_days
+        - window_days
+      properties:
+        days:
+          type: integer
+          nullable: true
+          x-go-type-skip-optional-pointer: false
+          description: The org's own, or null.
+        enterprise_days:
+          type: integer
+          nullable: true
+          x-go-type-skip-optional-pointer: false
+        audit_days:
+          type: integer
+          nullable: true
+          x-go-type-skip-optional-pointer: false
+          description: The enterprise's audit retention; null keeps the audit log for ever.
+        window_days:
+          type: integer
+    UpdateEvidenceRetention:
+      type: object
+      required:
+        - days
+      properties:
+        days:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 36500
+          x-go-type-skip-optional-pointer: false
+    EnterpriseEvidenceRetention:
+      type: object
+      description: |
+        How long the enterprise keeps evidence beyond the audit window (its
+        audit retention, or 13 months where the audit log is kept for ever).
+        Null keeps it for the window; an org may lengthen it for its own repos.
+      required:
+        - days
+        - audit_days
+        - window_days
+      properties:
+        days:
+          type: integer
+          nullable: true
+          x-go-type-skip-optional-pointer: false
+        audit_days:
+          type: integer
+          nullable: true
+          x-go-type-skip-optional-pointer: false
+        window_days:
+          type: integer
     IssueComment:
       type: object
       required:
@@ -41657,6 +42792,8 @@ components:
         override that names the thread (startEmergencyOverride): data
         override (its id), reason and ends_at, with its holder as actor;
         override_ended is one ended early, data override. transferred: it moved here, data from_number (its number in the repository before). estimated: data minutes (0 removed it) and from; time_spent: data minutes and spent_on.
+        evidence_created and evidence_deleted are a piece of evidence added or deleted (listIssueArtifacts): data
+        number, name and type, and versions for a delete. Its new versions aren't listed.
         On what was imported, assigned and unassigned have imported_assignee,
         and review_requested and review_request_removed imported_reviewer: a
         login on the forge it came from, and no user's here.
@@ -41734,6 +42871,8 @@ components:
             - transferred
             - estimated
             - time_spent
+            - evidence_created
+            - evidence_deleted
           x-enum-varnames:
             - TimelineComment
             - TimelineClosed
@@ -41791,6 +42930,8 @@ components:
             - TimelineTransferred
             - TimelineEstimated
             - TimelineTimeSpent
+            - TimelineEvidenceCreated
+            - TimelineEvidenceDeleted
         at:
           type: string
           format: date-time
@@ -41848,6 +42989,8 @@ components:
             issue.links_changed (blocks), issue.related_changed,
             issue.sub_issues_completed (its last open sub-issue closed),
             issue.typed, issue.untyped, issue.field_changed,
+            issue.evidence.created, issue.evidence.versioned,
+            issue.evidence.deleted (pull.evidence.* on a pull request),
             issue_comment.created,
             issue_comment.edited, issue_comment.deleted, and likewise for
             pull requests, reviews, pushes and the rest. Changes to a repo are

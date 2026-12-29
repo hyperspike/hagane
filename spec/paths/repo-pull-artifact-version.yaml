@@ -1,0 +1,29 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ArtifactParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ArtifactVersionParam'}
+get:
+  operationId: getPullArtifactVersion
+  summary: Get a version of a piece of evidence
+  description: |
+    With its body (body_html too for Markdown, with render=html), who wrote it and from what. An embedded_html
+    body is only text here; getPullArtifactContent serves it. 403 hidden_from_agents to an agent the version
+    is hidden from. 404 when the number is an issue's.
+  tags: [issues]
+  x-permission: repo.issues.read
+  x-permission-pull: repo.pulls.read
+  x-surface: both
+  x-agent: allow
+  x-agent-taint: untrusted
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/RenderParam'}
+  responses:
+    '200':
+      description: The version.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IssueArtifactVersion'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

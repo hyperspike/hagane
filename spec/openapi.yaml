@@ -216,6 +216,8 @@ paths:
     $ref: paths/org-channels.yaml
   /orgs/{org}/chat-retention:
     $ref: paths/org-chat-retention.yaml
+  /orgs/{org}/evidence-retention:
+    $ref: paths/org-evidence-retention.yaml
   /orgs/{org}/avatar:
     $ref: paths/org-avatar.yaml
   /orgs/{org}/package-settings:
@@ -502,6 +504,8 @@ paths:
     $ref: paths/enterprise-storage-org.yaml
   /enterprises/{enterprise}/chat-retention:
     $ref: paths/enterprise-chat-retention.yaml
+  /enterprises/{enterprise}/evidence-retention:
+    $ref: paths/enterprise-evidence-retention.yaml
   /enterprises/{enterprise}/identity-providers:
     $ref: paths/enterprise-idps.yaml
   /enterprises/{enterprise}/identity-providers/{idp}:
@@ -700,6 +704,16 @@ paths:
     $ref: paths/repo-issue-comment-reactions.yaml
   /repos/{owner}/{repo}/issues/{number}/comments/{comment_id}/reactions/{content}:
     $ref: paths/repo-issue-comment-reaction.yaml
+  /repos/{owner}/{repo}/issues/{number}/artifacts:
+    $ref: paths/repo-issue-artifacts.yaml
+  /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}:
+    $ref: paths/repo-issue-artifact.yaml
+  /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}:
+    $ref: paths/repo-issue-artifact-version.yaml
+  /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}/content:
+    $ref: paths/repo-issue-artifact-content.yaml
+  /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}/restore:
+    $ref: paths/repo-issue-artifact-restore.yaml
   /repos/{owner}/{repo}/issues/{number}/chat:
     $ref: paths/repo-issue-chat.yaml
   /repos/{owner}/{repo}/issues/{number}/chat/messages:
@@ -796,6 +810,16 @@ paths:
     $ref: paths/repo-pull-reviewer.yaml
   /repos/{owner}/{repo}/pulls/{number}/requested-teams/{team}:
     $ref: paths/repo-pull-team-reviewer.yaml
+  /repos/{owner}/{repo}/pulls/{number}/artifacts:
+    $ref: paths/repo-pull-artifacts.yaml
+  /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}:
+    $ref: paths/repo-pull-artifact.yaml
+  /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}:
+    $ref: paths/repo-pull-artifact-version.yaml
+  /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}/content:
+    $ref: paths/repo-pull-artifact-content.yaml
+  /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}/restore:
+    $ref: paths/repo-pull-artifact-restore.yaml
   /repos/{owner}/{repo}/secret-scanning:
     $ref: paths/repo-secret-scanning.yaml
   /repos/{owner}/{repo}/security-advisories:
@@ -1967,6 +1991,26 @@ components:
       in: header
       description: Retrying with the same key returns the first result.
       schema: {type: string, maxLength: 128}
+    ArtifactParam:
+      name: artifact
+      in: path
+      required: true
+      description: A piece of evidence's number on its issue, or its name.
+      schema: {type: string, minLength: 1, maxLength: 231}
+    ArtifactVersionParam:
+      name: version
+      in: path
+      required: true
+      schema: {type: integer, minimum: 1}
+    ArtifactTypeParam:
+      name: type
+      in: query
+      schema: {$ref: '#/components/schemas/IssueArtifactType'}
+    ArtifactCommitParam:
+      name: commit_oid
+      in: query
+      description: current, a commit's full SHA, or all.
+      schema: {type: string, maxLength: 64}
     IssueNumberParam:
       name: number
       in: path
@@ -3218,6 +3262,30 @@ components:
       $ref: components/issues.yaml#/IssueLabelNames
     IssueAssigneeLogins:
       $ref: components/issues.yaml#/IssueAssigneeLogins
+    IssueArtifactType:
+      $ref: components/evidence.yaml#/IssueArtifactType
+    IssueArtifact:
+      $ref: components/evidence.yaml#/IssueArtifact
+    IssueArtifactPage:
+      $ref: components/evidence.yaml#/IssueArtifactPage
+    IssueArtifactProvenance:
+      $ref: components/evidence.yaml#/IssueArtifactProvenance
+    IssueArtifactVersion:
+      $ref: components/evidence.yaml#/IssueArtifactVersion
+    IssueArtifactDetail:
+      $ref: components/evidence.yaml#/IssueArtifactDetail
+    CreateIssueArtifact:
+      $ref: components/evidence.yaml#/CreateIssueArtifact
+    PutIssueArtifact:
+      $ref: components/evidence.yaml#/PutIssueArtifact
+    UpdateIssueArtifact:
+      $ref: components/evidence.yaml#/UpdateIssueArtifact
+    OrgEvidenceRetention:
+      $ref: components/evidence.yaml#/OrgEvidenceRetention
+    UpdateEvidenceRetention:
+      $ref: components/evidence.yaml#/UpdateEvidenceRetention
+    EnterpriseEvidenceRetention:
+      $ref: components/evidence.yaml#/EnterpriseEvidenceRetention
     IssueComment:
       $ref: components/issues.yaml#/IssueComment
     IssueCommentPage:

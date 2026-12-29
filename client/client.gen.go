@@ -2343,6 +2343,51 @@ func (e ImportState) Valid() bool {
 	}
 }
 
+// Defines values for IssueArtifactType.
+const (
+	ArtifactEmbeddedHtml IssueArtifactType = "embedded_html"
+	ArtifactGeneric      IssueArtifactType = "generic"
+	ArtifactLink         IssueArtifactType = "link"
+	ArtifactPlan         IssueArtifactType = "plan"
+)
+
+// Valid indicates whether the value is a known member of the IssueArtifactType enum.
+func (e IssueArtifactType) Valid() bool {
+	switch e {
+	case ArtifactEmbeddedHtml:
+		return true
+	case ArtifactGeneric:
+		return true
+	case ArtifactLink:
+		return true
+	case ArtifactPlan:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IssueArtifactVersionSignatureState.
+const (
+	SignatureFailed   IssueArtifactVersionSignatureState = "failed"
+	SignatureSigned   IssueArtifactVersionSignatureState = "signed"
+	SignatureUnsigned IssueArtifactVersionSignatureState = "unsigned"
+)
+
+// Valid indicates whether the value is a known member of the IssueArtifactVersionSignatureState enum.
+func (e IssueArtifactVersionSignatureState) Valid() bool {
+	switch e {
+	case SignatureFailed:
+		return true
+	case SignatureSigned:
+		return true
+	case SignatureUnsigned:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IssueFieldKind.
 const (
 	FieldDate         IssueFieldKind = "date"
@@ -5554,6 +5599,8 @@ const (
 	TimelineConvertedToDraft      TimelineItemKind = "converted_to_draft"
 	TimelineDemilestoned          TimelineItemKind = "demilestoned"
 	TimelineEstimated             TimelineItemKind = "estimated"
+	TimelineEvidenceCreated       TimelineItemKind = "evidence_created"
+	TimelineEvidenceDeleted       TimelineItemKind = "evidence_deleted"
 	TimelineFieldChanged          TimelineItemKind = "field_changed"
 	TimelineHeadUpdated           TimelineItemKind = "head_updated"
 	TimelineLabeled               TimelineItemKind = "labeled"
@@ -5634,6 +5681,10 @@ func (e TimelineItemKind) Valid() bool {
 	case TimelineDemilestoned:
 		return true
 	case TimelineEstimated:
+		return true
+	case TimelineEvidenceCreated:
+		return true
+	case TimelineEvidenceDeleted:
 		return true
 	case TimelineFieldChanged:
 		return true
@@ -7347,6 +7398,51 @@ func (e GetIssueParamsRender) Valid() bool {
 	}
 }
 
+// Defines values for ListIssueArtifactsParamsRender.
+const (
+	ListIssueArtifactsParamsRenderRenderHTML ListIssueArtifactsParamsRender = "html"
+)
+
+// Valid indicates whether the value is a known member of the ListIssueArtifactsParamsRender enum.
+func (e ListIssueArtifactsParamsRender) Valid() bool {
+	switch e {
+	case ListIssueArtifactsParamsRenderRenderHTML:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetIssueArtifactParamsRender.
+const (
+	GetIssueArtifactParamsRenderRenderHTML GetIssueArtifactParamsRender = "html"
+)
+
+// Valid indicates whether the value is a known member of the GetIssueArtifactParamsRender enum.
+func (e GetIssueArtifactParamsRender) Valid() bool {
+	switch e {
+	case GetIssueArtifactParamsRenderRenderHTML:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetIssueArtifactVersionParamsRender.
+const (
+	GetIssueArtifactVersionParamsRenderRenderHTML GetIssueArtifactVersionParamsRender = "html"
+)
+
+// Valid indicates whether the value is a known member of the GetIssueArtifactVersionParamsRender enum.
+func (e GetIssueArtifactVersionParamsRender) Valid() bool {
+	switch e {
+	case GetIssueArtifactVersionParamsRenderRenderHTML:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListIssueChatMessagesParamsRender.
 const (
 	ListIssueChatMessagesParamsRenderRenderHTML ListIssueChatMessagesParamsRender = "html"
@@ -7500,6 +7596,51 @@ func (e ListPullsParamsSort) Valid() bool {
 	case ListPullsParamsSortPullSortCreated:
 		return true
 	case ListPullsParamsSortPullSortUpdated:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListPullArtifactsParamsRender.
+const (
+	ListPullArtifactsParamsRenderRenderHTML ListPullArtifactsParamsRender = "html"
+)
+
+// Valid indicates whether the value is a known member of the ListPullArtifactsParamsRender enum.
+func (e ListPullArtifactsParamsRender) Valid() bool {
+	switch e {
+	case ListPullArtifactsParamsRenderRenderHTML:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetPullArtifactParamsRender.
+const (
+	GetPullArtifactParamsRenderRenderHTML GetPullArtifactParamsRender = "html"
+)
+
+// Valid indicates whether the value is a known member of the GetPullArtifactParamsRender enum.
+func (e GetPullArtifactParamsRender) Valid() bool {
+	switch e {
+	case GetPullArtifactParamsRenderRenderHTML:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetPullArtifactVersionParamsRender.
+const (
+	GetPullArtifactVersionParamsRenderRenderHTML GetPullArtifactVersionParamsRender = "html"
+)
+
+// Valid indicates whether the value is a known member of the GetPullArtifactVersionParamsRender enum.
+func (e GetPullArtifactVersionParamsRender) Valid() bool {
+	switch e {
+	case GetPullArtifactVersionParamsRenderRenderHTML:
 		return true
 	default:
 		return false
@@ -10750,6 +10891,28 @@ type CreateIssue struct {
 	Type *string `json:"type,omitempty"`
 }
 
+// CreateIssueArtifact defines model for CreateIssueArtifact.
+type CreateIssueArtifact struct {
+	// Body Markdown up to 1 MiB, or HTML up to 2 MiB; not for a link.
+	Body *string `json:"body,omitempty"`
+
+	// CommitOid A commit of the repo the version is about. On a pull request it is the head when left out.
+	CommitOid   *string `json:"commit_oid,omitempty"`
+	Description *string `json:"description,omitempty"`
+
+	// Name Unique on the issue, case ignored: letters, digits, combining marks, spaces, ., - and _, starting with a letter or digit, not all digits.
+	Name string `json:"name"`
+
+	// Type generic and plan are Markdown (a plan's checkboxes are its progress),
+	// link is a name and a URL, embedded_html a self-contained HTML document,
+	// served only by the content operation, sandboxed. Set at creation; it
+	// can't change.
+	Type *IssueArtifactType `json:"type,omitempty"`
+
+	// Url A link's URL, http or https.
+	Url *string `json:"url,omitempty"`
+}
+
 // CreateIssueField defines model for CreateIssueField.
 type CreateIssueField struct {
 	DataType    IssueFieldKind `json:"data_type"`
@@ -11530,6 +11693,15 @@ type EnterpriseChatRetention struct {
 	DirectDays *int `json:"direct_days"`
 }
 
+// EnterpriseEvidenceRetention How long the enterprise keeps evidence beyond the audit window (its
+// audit retention, or 13 months where the audit log is kept for ever).
+// Null keeps it for the window; an org may lengthen it for its own repos.
+type EnterpriseEvidenceRetention struct {
+	AuditDays  *int `json:"audit_days"`
+	Days       *int `json:"days"`
+	WindowDays int  `json:"window_days"`
+}
+
 // EnterpriseIdentityProvider defines model for EnterpriseIdentityProvider.
 type EnterpriseIdentityProvider struct {
 	// AutoProvision An unknown subject's first sign-in creates a user.
@@ -11669,6 +11841,8 @@ type Event struct {
 	// issue.links_changed (blocks), issue.related_changed,
 	// issue.sub_issues_completed (its last open sub-issue closed),
 	// issue.typed, issue.untyped, issue.field_changed,
+	// issue.evidence.created, issue.evidence.versioned,
+	// issue.evidence.deleted (pull.evidence.* on a pull request),
 	// issue_comment.created,
 	// issue_comment.edited, issue_comment.deleted, and likewise for
 	// pull requests, reviews, pushes and the rest. Changes to a repo are
@@ -14223,6 +14397,143 @@ type Issue struct {
 	} `json:"viewer_can"`
 }
 
+// IssueArtifact A piece of evidence on an issue or pull request, as its latest version
+// has it. body is that version's (empty for a link, whose url is set
+// instead; empty too, with hidden_from_agents, for an agent the version
+// is hidden from).
+type IssueArtifact struct {
+	Body string `json:"body"`
+
+	// BodyHtml A Markdown body as sanitized HTML; only with render=html.
+	BodyHtml *string `json:"body_html,omitempty"`
+
+	// CommitOid The commit the latest version is about.
+	CommitOid *string   `json:"commit_oid"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Creator Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	Creator     PrincipalRef `json:"creator"`
+	Description string       `json:"description"`
+
+	// HiddenFromAgents The latest version is hidden from you, an agent, on a repo that hides files from agents: it wasn't written by a person, by you, or by one of your runs.
+	HiddenFromAgents bool               `json:"hidden_from_agents"`
+	HtmlUrl          string             `json:"html_url"`
+	Id               openapi_types.UUID `json:"id"`
+	Name             string             `json:"name"`
+
+	// Number Scoped to its issue.
+	Number int `json:"number"`
+
+	// Outdated On a pull request, the latest version names a commit that isn't the head.
+	Outdated bool `json:"outdated"`
+
+	// Type generic and plan are Markdown (a plan's checkboxes are its progress),
+	// link is a name and a URL, embedded_html a self-contained HTML document,
+	// served only by the content operation, sandboxed. Set at creation; it
+	// can't change.
+	Type      IssueArtifactType `json:"type"`
+	UpdatedAt time.Time         `json:"updated_at"`
+
+	// UpdatedByActor Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	UpdatedByActor *PrincipalRef `json:"updated_by_actor,omitempty"`
+
+	// Url A link's URL.
+	Url *string `json:"url,omitempty"`
+
+	// Version The latest version. If-Match takes it quoted, as "3".
+	Version   int `json:"version"`
+	ViewerCan struct {
+		Delete bool `json:"delete"`
+
+		// Publish Add a version: its creator, or one who can triage.
+		Publish bool `json:"publish"`
+	} `json:"viewer_can"`
+}
+
+// IssueArtifactDetail A piece of evidence and a page of its versions, newest first, without their bodies.
+type IssueArtifactDetail struct {
+	// Artifact A piece of evidence on an issue or pull request, as its latest version
+	// has it. body is that version's (empty for a link, whose url is set
+	// instead; empty too, with hidden_from_agents, for an agent the version
+	// is hidden from).
+	Artifact    IssueArtifact          `json:"artifact"`
+	HasNextPage bool                   `json:"has_next_page"`
+	NextCursor  *string                `json:"next_cursor"`
+	TotalCount  int                    `json:"total_count"`
+	Versions    []IssueArtifactVersion `json:"versions"`
+}
+
+// IssueArtifactPage defines model for IssueArtifactPage.
+type IssueArtifactPage struct {
+	Items      []IssueArtifact `json:"items"`
+	NextCursor *string         `json:"next_cursor"`
+}
+
+// IssueArtifactProvenance Where a version came from, from Hagane's own records of the token that
+// wrote it, never from the request: the Actions run (its number) and job
+// (its name), the agent task (its number), and whether an agent wrote it.
+type IssueArtifactProvenance struct {
+	Agent     bool    `json:"agent"`
+	AgentTask *int64  `json:"agent_task,omitempty"`
+	Job       *string `json:"job,omitempty"`
+	Run       *int64  `json:"run,omitempty"`
+}
+
+// IssueArtifactType generic and plan are Markdown (a plan's checkboxes are its progress),
+// link is a name and a URL, embedded_html a self-contained HTML document,
+// served only by the content operation, sandboxed. Set at creation; it
+// can't change.
+type IssueArtifactType string
+
+// IssueArtifactVersion A version, which never changes. body is listed only by
+// getIssueArtifactVersion, and not to an agent it is hidden from.
+type IssueArtifactVersion struct {
+	// Actor Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	Actor PrincipalRef `json:"actor"`
+	Body  *string      `json:"body,omitempty"`
+
+	// BodyHtml A Markdown body as sanitized HTML; only with render=html.
+	BodyHtml         *string   `json:"body_html,omitempty"`
+	CommitOid        *string   `json:"commit_oid"`
+	CreatedAt        time.Time `json:"created_at"`
+	HiddenFromAgents bool      `json:"hidden_from_agents"`
+	Name             string    `json:"name"`
+
+	// OnBehalfOf Who did something. Absent fields are empty, as for a principal that was purged (login "ghost").
+	OnBehalfOf *PrincipalRef `json:"on_behalf_of,omitempty"`
+	Outdated   bool          `json:"outdated"`
+
+	// Provenance Where a version came from, from Hagane's own records of the token that
+	// wrote it, never from the request: the Actions run (its number) and job
+	// (its name), the agent task (its number), and whether an agent wrote it.
+	Provenance IssueArtifactProvenance `json:"provenance"`
+
+	// RestoredFrom The version it wrote again (restoreIssueArtifactVersion).
+	RestoredFrom *int `json:"restored_from,omitempty"`
+
+	// Sha256 The body's SHA-256, hex; empty for a link.
+	Sha256    string `json:"sha256"`
+	Signature struct {
+		State IssueArtifactVersionSignatureState `json:"state"`
+	} `json:"signature"`
+
+	// Size The body's bytes; 0 for a link.
+	Size int64 `json:"size"`
+
+	// Type generic and plan are Markdown (a plan's checkboxes are its progress),
+	// link is a name and a URL, embedded_html a self-contained HTML document,
+	// served only by the content operation, sandboxed. Set at creation; it
+	// can't change.
+	Type IssueArtifactType `json:"type"`
+
+	// Url A link's URL.
+	Url     *string `json:"url,omitempty"`
+	Version int     `json:"version"`
+}
+
+// IssueArtifactVersionSignatureState defines model for IssueArtifactVersion.Signature.State.
+type IssueArtifactVersionSignatureState string
+
 // IssueAssigneeLogins defines model for IssueAssigneeLogins.
 type IssueAssigneeLogins struct {
 	Assignees []string `json:"assignees"`
@@ -15770,6 +16081,21 @@ type OrgEmailSettings struct {
 // adds the title and the text. A confidential issue's mail is always
 // link.
 type OrgEmailSettingsContent string
+
+// OrgEvidenceRetention How long the org's evidence is kept: the audit window, which is the
+// enterprise's audit retention or, where the audit log is kept for ever,
+// 13 months (window_days counts that as 395), lengthened by the
+// enterprise's days and the org's. The longest wins: an org lengthens
+// the window, never shortens it. A legal hold keeps everything.
+type OrgEvidenceRetention struct {
+	// AuditDays The enterprise's audit retention; null keeps the audit log for ever.
+	AuditDays *int `json:"audit_days"`
+
+	// Days The org's own, or null.
+	Days           *int `json:"days"`
+	EnterpriseDays *int `json:"enterprise_days"`
+	WindowDays     int  `json:"window_days"`
+}
 
 // OrgExport defines model for OrgExport.
 type OrgExport struct {
@@ -17472,6 +17798,20 @@ type PutEnvironment struct {
 
 	// WaitTimer Minutes; 0 or none, no timer.
 	WaitTimer *int `json:"wait_timer,omitempty"`
+}
+
+// PutIssueArtifact defines model for PutIssueArtifact.
+type PutIssueArtifact struct {
+	Body        *string `json:"body,omitempty"`
+	CommitOid   *string `json:"commit_oid,omitempty"`
+	Description *string `json:"description,omitempty"`
+
+	// Type generic and plan are Markdown (a plan's checkboxes are its progress),
+	// link is a name and a URL, embedded_html a self-contained HTML document,
+	// served only by the content operation, sandboxed. Set at creation; it
+	// can't change.
+	Type *IssueArtifactType `json:"type,omitempty"`
+	Url  *string            `json:"url,omitempty"`
 }
 
 // RateBudget A token bucket that holds `burst` requests and refills at `per_hour`.
@@ -20143,6 +20483,8 @@ type TierThresholdsFrom struct {
 // override that names the thread (startEmergencyOverride): data
 // override (its id), reason and ends_at, with its holder as actor;
 // override_ended is one ended early, data override. transferred: it moved here, data from_number (its number in the repository before). estimated: data minutes (0 removed it) and from; time_spent: data minutes and spent_on.
+// evidence_created and evidence_deleted are a piece of evidence added or deleted (listIssueArtifacts): data
+// number, name and type, and versions for a delete. Its new versions aren't listed.
 // On what was imported, assigned and unassigned have imported_assignee,
 // and review_requested and review_request_removed imported_reviewer: a
 // login on the forge it came from, and no user's here.
@@ -20511,6 +20853,11 @@ type UpdateEnterpriseIdentityProvider struct {
 	SessionTtl                     *int      `json:"session_ttl,omitempty"`
 }
 
+// UpdateEvidenceRetention defines model for UpdateEvidenceRetention.
+type UpdateEvidenceRetention struct {
+	Days *int `json:"days"`
+}
+
 // UpdateGraphSettings defines model for UpdateGraphSettings.
 type UpdateGraphSettings struct {
 	FetchDependencies *bool `json:"fetch_dependencies,omitempty"`
@@ -20558,6 +20905,14 @@ type UpdateIssue struct {
 
 // UpdateIssueStateReason With state closed (default completed).
 type UpdateIssueStateReason string
+
+// UpdateIssueArtifact A body, url or commit_oid adds a version; a description alone changes only the description.
+type UpdateIssueArtifact struct {
+	Body        *string `json:"body,omitempty"`
+	CommitOid   *string `json:"commit_oid,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Url         *string `json:"url,omitempty"`
+}
 
 // UpdateIssueField Its kind doesn't change. options, when given, is the whole list: an option left out goes, and its values with it.
 type UpdateIssueField struct {
@@ -21628,8 +21983,23 @@ type ApprovalHeaderParam = openapi_types.UUID
 // ApprovalIDParam defines model for ApprovalIDParam.
 type ApprovalIDParam = openapi_types.UUID
 
+// ArtifactCommitParam defines model for ArtifactCommitParam.
+type ArtifactCommitParam = string
+
 // ArtifactIDParam defines model for ArtifactIDParam.
 type ArtifactIDParam = int64
+
+// ArtifactParam defines model for ArtifactParam.
+type ArtifactParam = string
+
+// ArtifactTypeParam generic and plan are Markdown (a plan's checkboxes are its progress),
+// link is a name and a URL, embedded_html a self-contained HTML document,
+// served only by the content operation, sandboxed. Set at creation; it
+// can't change.
+type ArtifactTypeParam = IssueArtifactType
+
+// ArtifactVersionParam defines model for ArtifactVersionParam.
+type ArtifactVersionParam = int
 
 // BranchParam defines model for BranchParam.
 type BranchParam = string
@@ -23938,6 +24308,61 @@ type GetIssueParams struct {
 // GetIssueParamsRender defines parameters for GetIssue.
 type GetIssueParamsRender string
 
+// ListIssueArtifactsParams defines parameters for ListIssueArtifacts.
+type ListIssueArtifactsParams struct {
+	Type *ArtifactTypeParam `form:"type,omitempty" json:"type,omitempty"`
+
+	// CommitOid current, a commit's full SHA, or all.
+	CommitOid *ArtifactCommitParam `form:"commit_oid,omitempty" json:"commit_oid,omitempty"`
+
+	// Render html adds `body_html` to the issues, comments and reviews in the answer: the
+	// Markdown body as sanitized HTML, as getRenderedFile renders a README
+	// at the default branch. Insert it only through a sanitizer again
+	// (ui-security.md §2.2).
+	Render *ListIssueArtifactsParamsRender `form:"render,omitempty" json:"render,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListIssueArtifactsParamsRender defines parameters for ListIssueArtifacts.
+type ListIssueArtifactsParamsRender string
+
+// GetIssueArtifactParams defines parameters for GetIssueArtifact.
+type GetIssueArtifactParams struct {
+	// Render html adds `body_html` to the issues, comments and reviews in the answer: the
+	// Markdown body as sanitized HTML, as getRenderedFile renders a README
+	// at the default branch. Insert it only through a sanitizer again
+	// (ui-security.md §2.2).
+	Render *GetIssueArtifactParamsRender `form:"render,omitempty" json:"render,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetIssueArtifactParamsRender defines parameters for GetIssueArtifact.
+type GetIssueArtifactParamsRender string
+
+// PutIssueArtifactParams defines parameters for PutIssueArtifact.
+type PutIssueArtifactParams struct {
+	// IfMatch The latest version, quoted, as "3".
+	IfMatch *string `json:"If-Match,omitempty"`
+}
+
+// GetIssueArtifactVersionParams defines parameters for GetIssueArtifactVersion.
+type GetIssueArtifactVersionParams struct {
+	// Render html adds `body_html` to the issues, comments and reviews in the answer: the
+	// Markdown body as sanitized HTML, as getRenderedFile renders a README
+	// at the default branch. Insert it only through a sanitizer again
+	// (ui-security.md §2.2).
+	Render *GetIssueArtifactVersionParamsRender `form:"render,omitempty" json:"render,omitempty"`
+}
+
+// GetIssueArtifactVersionParamsRender defines parameters for GetIssueArtifactVersion.
+type GetIssueArtifactVersionParamsRender string
+
 // ListIssueChatMessagesParams defines parameters for ListIssueChatMessages.
 type ListIssueChatMessagesParams struct {
 	// Render html adds `body_html` to the issues, comments and reviews in the answer: the
@@ -24232,6 +24657,61 @@ type ListPullsParamsState string
 
 // ListPullsParamsSort defines parameters for ListPulls.
 type ListPullsParamsSort string
+
+// ListPullArtifactsParams defines parameters for ListPullArtifacts.
+type ListPullArtifactsParams struct {
+	Type *ArtifactTypeParam `form:"type,omitempty" json:"type,omitempty"`
+
+	// CommitOid current, a commit's full SHA, or all.
+	CommitOid *ArtifactCommitParam `form:"commit_oid,omitempty" json:"commit_oid,omitempty"`
+
+	// Render html adds `body_html` to the issues, comments and reviews in the answer: the
+	// Markdown body as sanitized HTML, as getRenderedFile renders a README
+	// at the default branch. Insert it only through a sanitizer again
+	// (ui-security.md §2.2).
+	Render *ListPullArtifactsParamsRender `form:"render,omitempty" json:"render,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListPullArtifactsParamsRender defines parameters for ListPullArtifacts.
+type ListPullArtifactsParamsRender string
+
+// GetPullArtifactParams defines parameters for GetPullArtifact.
+type GetPullArtifactParams struct {
+	// Render html adds `body_html` to the issues, comments and reviews in the answer: the
+	// Markdown body as sanitized HTML, as getRenderedFile renders a README
+	// at the default branch. Insert it only through a sanitizer again
+	// (ui-security.md §2.2).
+	Render *GetPullArtifactParamsRender `form:"render,omitempty" json:"render,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetPullArtifactParamsRender defines parameters for GetPullArtifact.
+type GetPullArtifactParamsRender string
+
+// PutPullArtifactParams defines parameters for PutPullArtifact.
+type PutPullArtifactParams struct {
+	// IfMatch The latest version, quoted, as "3".
+	IfMatch *string `json:"If-Match,omitempty"`
+}
+
+// GetPullArtifactVersionParams defines parameters for GetPullArtifactVersion.
+type GetPullArtifactVersionParams struct {
+	// Render html adds `body_html` to the issues, comments and reviews in the answer: the
+	// Markdown body as sanitized HTML, as getRenderedFile renders a README
+	// at the default branch. Insert it only through a sanitizer again
+	// (ui-security.md §2.2).
+	Render *GetPullArtifactVersionParamsRender `form:"render,omitempty" json:"render,omitempty"`
+}
+
+// GetPullArtifactVersionParamsRender defines parameters for GetPullArtifactVersion.
+type GetPullArtifactVersionParamsRender string
 
 // ListPullReviewCommentsParams defines parameters for ListPullReviewComments.
 type ListPullReviewCommentsParams struct {
@@ -24859,6 +25339,9 @@ type CreateEnterpriseBotTokenJSONRequestBody = CreateWorkloadToken
 // UpdateEnterpriseChatRetentionJSONRequestBody defines body for UpdateEnterpriseChatRetention for application/json ContentType.
 type UpdateEnterpriseChatRetentionJSONRequestBody = EnterpriseChatRetention
 
+// UpdateEnterpriseEvidenceRetentionJSONRequestBody defines body for UpdateEnterpriseEvidenceRetention for application/json ContentType.
+type UpdateEnterpriseEvidenceRetentionJSONRequestBody = UpdateEvidenceRetention
+
 // CreateEnterpriseIdentityProviderJSONRequestBody defines body for CreateEnterpriseIdentityProvider for application/json ContentType.
 type CreateEnterpriseIdentityProviderJSONRequestBody = CreateEnterpriseIdentityProvider
 
@@ -25122,6 +25605,9 @@ type UpdateOrganizationChatRetentionJSONRequestBody = OrgChatRetention
 
 // UpdateOrganizationEmailJSONRequestBody defines body for UpdateOrganizationEmail for application/json ContentType.
 type UpdateOrganizationEmailJSONRequestBody = OrgEmailSettings
+
+// UpdateOrganizationEvidenceRetentionJSONRequestBody defines body for UpdateOrganizationEvidenceRetention for application/json ContentType.
+type UpdateOrganizationEvidenceRetentionJSONRequestBody = UpdateEvidenceRetention
 
 // CreateOrgExportImportJSONRequestBody defines body for CreateOrgExportImport for application/json ContentType.
 type CreateOrgExportImportJSONRequestBody = CreateOrgExportImport
@@ -25429,6 +25915,15 @@ type BulkUpdateIssuesJSONRequestBody = BulkUpdateIssues
 // UpdateIssueJSONRequestBody defines body for UpdateIssue for application/json ContentType.
 type UpdateIssueJSONRequestBody = UpdateIssue
 
+// CreateIssueArtifactJSONRequestBody defines body for CreateIssueArtifact for application/json ContentType.
+type CreateIssueArtifactJSONRequestBody = CreateIssueArtifact
+
+// UpdateIssueArtifactJSONRequestBody defines body for UpdateIssueArtifact for application/json ContentType.
+type UpdateIssueArtifactJSONRequestBody = UpdateIssueArtifact
+
+// PutIssueArtifactJSONRequestBody defines body for PutIssueArtifact for application/json ContentType.
+type PutIssueArtifactJSONRequestBody = PutIssueArtifact
+
 // AddIssueAssigneesJSONRequestBody defines body for AddIssueAssignees for application/json ContentType.
 type AddIssueAssigneesJSONRequestBody = IssueAssigneeLogins
 
@@ -25542,6 +26037,15 @@ type CreatePullJSONRequestBody = CreatePull
 
 // UpdatePullJSONRequestBody defines body for UpdatePull for application/json ContentType.
 type UpdatePullJSONRequestBody = UpdatePull
+
+// CreatePullArtifactJSONRequestBody defines body for CreatePullArtifact for application/json ContentType.
+type CreatePullArtifactJSONRequestBody = CreateIssueArtifact
+
+// UpdatePullArtifactJSONRequestBody defines body for UpdatePullArtifact for application/json ContentType.
+type UpdatePullArtifactJSONRequestBody = UpdateIssueArtifact
+
+// PutPullArtifactJSONRequestBody defines body for PutPullArtifact for application/json ContentType.
+type PutPullArtifactJSONRequestBody = PutIssueArtifact
 
 // EnablePullAutoMergeJSONRequestBody defines body for EnablePullAutoMerge for application/json ContentType.
 type EnablePullAutoMergeJSONRequestBody = EnableAutoMerge
@@ -26705,6 +27209,34 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /enterprises/{enterprise}/deleted-orgs/{deleted_org}/restore (the `RestoreOrganization` operationId).
 	RestoreOrganization(ctx context.Context, enterprise EnterpriseParam, deletedOrg DeletedOrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetEnterpriseEvidenceRetention See how long the enterprise keeps evidence
+	//
+	// Beyond the audit window: its audit retention, or 13 months where the audit log is kept for ever. Null keeps
+	// evidence for the window.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/evidence-retention (the `GetEnterpriseEvidenceRetention` operationId).
+	GetEnterpriseEvidenceRetention(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateEnterpriseEvidenceRetentionWithBody Set how long the enterprise keeps evidence
+	//
+	// 1 to 36500 days, or null for the audit window. It only lengthens the window. It applies to what exists
+	// already, at the daily pruning. A legal hold keeps everything it covers.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/evidence-retention (the `UpdateEnterpriseEvidenceRetention` operationId).
+	UpdateEnterpriseEvidenceRetentionWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateEnterpriseEvidenceRetention Set how long the enterprise keeps evidence
+	//
+	// 1 to 36500 days, or null for the audit window. It only lengthens the window. It applies to what exists
+	// already, at the daily pruning. A legal hold keeps everything it covers.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/evidence-retention (the `UpdateEnterpriseEvidenceRetention` operationId).
+	UpdateEnterpriseEvidenceRetention(ctx context.Context, enterprise EnterpriseParam, body UpdateEnterpriseEvidenceRetentionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetEnterpriseHealth Get the cell's health
 	//
@@ -29731,6 +30263,35 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /orgs/{org}/email (the `UpdateOrganizationEmail` operationId).
 	UpdateOrganizationEmail(ctx context.Context, org OrgParam, body UpdateOrganizationEmailJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrganizationEvidenceRetention See how long an org keeps evidence
+	//
+	// Evidence's versions are kept for the audit window, the longest of the enterprise's audit retention (13 months
+	// where the audit log is kept for ever), the enterprise's evidence days and the org's; the latest version of
+	// each live piece is kept however old.
+	//
+	// Corresponds with GET /orgs/{org}/evidence-retention (the `GetOrganizationEvidenceRetention` operationId).
+	GetOrganizationEvidenceRetention(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateOrganizationEvidenceRetentionWithBody Set how long an org keeps evidence
+	//
+	// 1 to 36500 days, or null for the enterprise's window. It only lengthens the window: a shorter one than the
+	// enterprise's has no effect. It applies to what exists already, at the daily pruning.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/evidence-retention (the `UpdateOrganizationEvidenceRetention` operationId).
+	UpdateOrganizationEvidenceRetentionWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateOrganizationEvidenceRetention Set how long an org keeps evidence
+	//
+	// 1 to 36500 days, or null for the enterprise's window. It only lengthens the window: a shorter one than the
+	// enterprise's has no effect. It applies to what exists already, at the daily pruning.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /orgs/{org}/evidence-retention (the `UpdateOrganizationEvidenceRetention` operationId).
+	UpdateOrganizationEvidenceRetention(ctx context.Context, org OrgParam, body UpdateOrganizationEvidenceRetentionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListOrgExportImports List the org's imports of exports
 	//
@@ -33639,6 +34200,122 @@ type ClientInterface interface {
 	// Corresponds with PATCH /repos/{owner}/{repo}/issues/{number} (the `UpdateIssue` operationId).
 	UpdateIssue(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body UpdateIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListIssueArtifacts List the evidence on an issue
+	//
+	// Evidence (artifacts, as GitHub calls them) by number, each as its latest version has it.
+	// commit_oid is current (the default on a pull request: the latest version names the head, or no commit),
+	// a commit's full SHA, or all (the default on an issue).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/artifacts (the `ListIssueArtifacts` operationId).
+	ListIssueArtifacts(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListIssueArtifactsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateIssueArtifactWithBody Add evidence to an issue
+	//
+	// Its first version, written as the token's principal, from its job, run or agent task. 409 name_taken when the
+	// issue has evidence of that name, 409 locked on a locked one unless you can triage, 422 too_many past 100
+	// pieces of evidence.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/artifacts (the `CreateIssueArtifact` operationId).
+	CreateIssueArtifactWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateIssueArtifact Add evidence to an issue
+	//
+	// Its first version, written as the token's principal, from its job, run or agent task. 409 name_taken when the
+	// issue has evidence of that name, 409 locked on a locked one unless you can triage, 422 too_many past 100
+	// pieces of evidence.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/artifacts (the `CreateIssueArtifact` operationId).
+	CreateIssueArtifact(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body CreateIssueArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteIssueArtifact Delete a piece of evidence
+	//
+	// By number or by name; its creator, or one who can triage. It and every version are hidden at once, and kept
+	// for the audit window from now (getOrganizationEvidenceRetention), then purged; a legal hold keeps them
+	// longer. Audited with its name and how many versions it had.
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact} (the `DeleteIssueArtifact` operationId).
+	DeleteIssueArtifact(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetIssueArtifact Get a piece of evidence and its versions
+	//
+	// By number or by name. Its versions, newest first, paged by cursor and limit, without their bodies.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact} (the `GetIssueArtifact` operationId).
+	GetIssueArtifact(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *GetIssueArtifactParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateIssueArtifactWithBody Change a piece of evidence
+	//
+	// By number or by name. A body, url or commit_oid adds a version (the commit is the latest version's when
+	// left out); a description alone changes only that. Its creator, or one who can triage.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact} (the `UpdateIssueArtifact` operationId).
+	UpdateIssueArtifactWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateIssueArtifact Change a piece of evidence
+	//
+	// By number or by name. A body, url or commit_oid adds a version (the commit is the latest version's when
+	// left out); a description alone changes only that. Its creator, or one who can triage.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact} (the `UpdateIssueArtifact` operationId).
+	UpdateIssueArtifact(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, body UpdateIssueArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutIssueArtifactWithBody Publish evidence by name, a new piece or a new version
+	//
+	// {artifact} is the name (all digits is 422). It creates the evidence, or adds a version to it: its creator
+	// may, and anyone who can triage. A type that isn't the evidence's is 409. If-Match, when sent, must be the
+	// latest version, quoted (412 otherwise).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact} (the `PutIssueArtifact` operationId).
+	PutIssueArtifactWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *PutIssueArtifactParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutIssueArtifact Publish evidence by name, a new piece or a new version
+	//
+	// {artifact} is the name (all digits is 422). It creates the evidence, or adds a version to it: its creator
+	// may, and anyone who can triage. A type that isn't the evidence's is 409. If-Match, when sent, must be the
+	// latest version, quoted (412 otherwise).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact} (the `PutIssueArtifact` operationId).
+	PutIssueArtifact(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *PutIssueArtifactParams, body PutIssueArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetIssueArtifactVersion Get a version of a piece of evidence
+	//
+	// With its body (body_html too for Markdown, with render=html), who wrote it and from what. An embedded_html
+	// body is only text here; getIssueArtifactContent serves it. 403 hidden_from_agents to an agent the version
+	// is hidden from.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version} (the `GetIssueArtifactVersion` operationId).
+	GetIssueArtifactVersion(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, params *GetIssueArtifactVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetIssueArtifactContent Download a version's evidence as it was written
+	//
+	// The raw body: Markdown as text/markdown, HTML as text/html with a CSP of
+	// sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data: and nosniff, so it runs no
+	// script, loads nothing and has an opaque origin. A link has none (404). 403 hidden_from_agents to an
+	// agent the version is hidden from.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}/content (the `GetIssueArtifactContent` operationId).
+	GetIssueArtifactContent(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RestoreIssueArtifactVersion Restore an earlier version of a piece of evidence
+	//
+	// Writes it again as the newest version, by you, from your job, run or agent task, with restored_from.
+	// Its creator, or one who can triage. Not of a version hidden from you, an agent (403).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}/restore (the `RestoreIssueArtifactVersion` operationId).
+	RestoreIssueArtifactVersion(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// AddIssueAssigneesWithBody Assign people to an issue
 	//
 	// Each must be able to read the repo's issues; at most 10 per issue (400).
@@ -34810,6 +35487,122 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/approval-rules (the `GetPullApprovalRules` operationId).
 	GetPullApprovalRules(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListPullArtifacts List the evidence on a pull request
+	//
+	// Evidence (artifacts, as GitHub calls them) by number, each as its latest version has it.
+	// commit_oid is current (the default on a pull request: the latest version names the head, or no commit),
+	// a commit's full SHA, or all (the default on an issue). 404 when the number is an issue's.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/artifacts (the `ListPullArtifacts` operationId).
+	ListPullArtifacts(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListPullArtifactsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreatePullArtifactWithBody Add evidence to a pull request
+	//
+	// Its first version, written as the token's principal, from its job, run or agent task. 409 name_taken when the
+	// pull request has evidence of that name, 409 locked on a locked one unless you can triage, 422 too_many past 100
+	// pieces of evidence. 404 when the number is an issue's.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/artifacts (the `CreatePullArtifact` operationId).
+	CreatePullArtifactWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreatePullArtifact Add evidence to a pull request
+	//
+	// Its first version, written as the token's principal, from its job, run or agent task. 409 name_taken when the
+	// pull request has evidence of that name, 409 locked on a locked one unless you can triage, 422 too_many past 100
+	// pieces of evidence. 404 when the number is an issue's.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/artifacts (the `CreatePullArtifact` operationId).
+	CreatePullArtifact(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body CreatePullArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeletePullArtifact Delete a piece of evidence
+	//
+	// By number or by name; its creator, or one who can triage. It and every version are hidden at once, and kept
+	// for the audit window from now (getOrganizationEvidenceRetention), then purged; a legal hold keeps them
+	// longer. Audited with its name and how many versions it had. 404 when the number is an issue's.
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact} (the `DeletePullArtifact` operationId).
+	DeletePullArtifact(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPullArtifact Get a piece of evidence and its versions
+	//
+	// By number or by name. Its versions, newest first, paged by cursor and limit, without their bodies. 404 when the number is an issue's.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact} (the `GetPullArtifact` operationId).
+	GetPullArtifact(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *GetPullArtifactParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdatePullArtifactWithBody Change a piece of evidence
+	//
+	// By number or by name. A body, url or commit_oid adds a version (the commit is the latest version's when
+	// left out); a description alone changes only that. Its creator, or one who can triage. 404 when the number is an issue's.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact} (the `UpdatePullArtifact` operationId).
+	UpdatePullArtifactWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdatePullArtifact Change a piece of evidence
+	//
+	// By number or by name. A body, url or commit_oid adds a version (the commit is the latest version's when
+	// left out); a description alone changes only that. Its creator, or one who can triage. 404 when the number is an issue's.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact} (the `UpdatePullArtifact` operationId).
+	UpdatePullArtifact(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, body UpdatePullArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutPullArtifactWithBody Publish evidence by name, a new piece or a new version
+	//
+	// {artifact} is the name (all digits is 422). It creates the evidence, or adds a version to it: its creator
+	// may, and anyone who can triage. A type that isn't the evidence's is 409. If-Match, when sent, must be the
+	// latest version, quoted (412 otherwise). 404 when the number is an issue's.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact} (the `PutPullArtifact` operationId).
+	PutPullArtifactWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *PutPullArtifactParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutPullArtifact Publish evidence by name, a new piece or a new version
+	//
+	// {artifact} is the name (all digits is 422). It creates the evidence, or adds a version to it: its creator
+	// may, and anyone who can triage. A type that isn't the evidence's is 409. If-Match, when sent, must be the
+	// latest version, quoted (412 otherwise). 404 when the number is an issue's.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact} (the `PutPullArtifact` operationId).
+	PutPullArtifact(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *PutPullArtifactParams, body PutPullArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPullArtifactVersion Get a version of a piece of evidence
+	//
+	// With its body (body_html too for Markdown, with render=html), who wrote it and from what. An embedded_html
+	// body is only text here; getPullArtifactContent serves it. 403 hidden_from_agents to an agent the version
+	// is hidden from. 404 when the number is an issue's.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version} (the `GetPullArtifactVersion` operationId).
+	GetPullArtifactVersion(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, params *GetPullArtifactVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPullArtifactContent Download a version's evidence as it was written
+	//
+	// The raw body: Markdown as text/markdown, HTML as text/html with a CSP of
+	// sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data: and nosniff, so it runs no
+	// script, loads nothing and has an opaque origin. A link has none (404). 403 hidden_from_agents to an
+	// agent the version is hidden from. 404 when the number is an issue's.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}/content (the `GetPullArtifactContent` operationId).
+	GetPullArtifactContent(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RestorePullArtifactVersion Restore an earlier version of a piece of evidence
+	//
+	// Writes it again as the newest version, by you, from your job, run or agent task, with restored_from.
+	// Its creator, or one who can triage. Not of a version hidden from you, an agent (403). 404 when the number is an issue's.
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}/restore (the `RestorePullArtifactVersion` operationId).
+	RestorePullArtifactVersion(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DisablePullAutoMerge Stop a pull request's auto-merge
 	//
@@ -38740,6 +39533,64 @@ func (c *Client) ListDeletedOrgs(ctx context.Context, enterprise EnterpriseParam
 // Corresponds with POST /enterprises/{enterprise}/deleted-orgs/{deleted_org}/restore (the `RestoreOrganization` operationId).
 func (c *Client) RestoreOrganization(ctx context.Context, enterprise EnterpriseParam, deletedOrg DeletedOrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRestoreOrganizationRequest(c.Server, enterprise, deletedOrg)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetEnterpriseEvidenceRetention See how long the enterprise keeps evidence
+//
+// Beyond the audit window: its audit retention, or 13 months where the audit log is kept for ever. Null keeps
+// evidence for the window.
+//
+// Corresponds with GET /enterprises/{enterprise}/evidence-retention (the `GetEnterpriseEvidenceRetention` operationId).
+func (c *Client) GetEnterpriseEvidenceRetention(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetEnterpriseEvidenceRetentionRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateEnterpriseEvidenceRetentionWithBody Set how long the enterprise keeps evidence
+//
+// 1 to 36500 days, or null for the audit window. It only lengthens the window. It applies to what exists
+// already, at the daily pruning. A legal hold keeps everything it covers.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/evidence-retention (the `UpdateEnterpriseEvidenceRetention` operationId).
+func (c *Client) UpdateEnterpriseEvidenceRetentionWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateEnterpriseEvidenceRetentionRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateEnterpriseEvidenceRetention Set how long the enterprise keeps evidence
+//
+// 1 to 36500 days, or null for the audit window. It only lengthens the window. It applies to what exists
+// already, at the daily pruning. A legal hold keeps everything it covers.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /enterprises/{enterprise}/evidence-retention (the `UpdateEnterpriseEvidenceRetention` operationId).
+func (c *Client) UpdateEnterpriseEvidenceRetention(ctx context.Context, enterprise EnterpriseParam, body UpdateEnterpriseEvidenceRetentionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateEnterpriseEvidenceRetentionRequest(c.Server, enterprise, body)
 	if err != nil {
 		return nil, err
 	}
@@ -44896,6 +45747,65 @@ func (c *Client) UpdateOrganizationEmailWithBody(ctx context.Context, org OrgPar
 // Corresponds with PUT /orgs/{org}/email (the `UpdateOrganizationEmail` operationId).
 func (c *Client) UpdateOrganizationEmail(ctx context.Context, org OrgParam, body UpdateOrganizationEmailJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateOrganizationEmailRequest(c.Server, org, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrganizationEvidenceRetention See how long an org keeps evidence
+//
+// Evidence's versions are kept for the audit window, the longest of the enterprise's audit retention (13 months
+// where the audit log is kept for ever), the enterprise's evidence days and the org's; the latest version of
+// each live piece is kept however old.
+//
+// Corresponds with GET /orgs/{org}/evidence-retention (the `GetOrganizationEvidenceRetention` operationId).
+func (c *Client) GetOrganizationEvidenceRetention(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrganizationEvidenceRetentionRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateOrganizationEvidenceRetentionWithBody Set how long an org keeps evidence
+//
+// 1 to 36500 days, or null for the enterprise's window. It only lengthens the window: a shorter one than the
+// enterprise's has no effect. It applies to what exists already, at the daily pruning.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/evidence-retention (the `UpdateOrganizationEvidenceRetention` operationId).
+func (c *Client) UpdateOrganizationEvidenceRetentionWithBody(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateOrganizationEvidenceRetentionRequestWithBody(c.Server, org, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateOrganizationEvidenceRetention Set how long an org keeps evidence
+//
+// 1 to 36500 days, or null for the enterprise's window. It only lengthens the window: a shorter one than the
+// enterprise's has no effect. It applies to what exists already, at the daily pruning.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /orgs/{org}/evidence-retention (the `UpdateOrganizationEvidenceRetention` operationId).
+func (c *Client) UpdateOrganizationEvidenceRetention(ctx context.Context, org OrgParam, body UpdateOrganizationEvidenceRetentionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateOrganizationEvidenceRetentionRequest(c.Server, org, body)
 	if err != nil {
 		return nil, err
 	}
@@ -53083,6 +53993,242 @@ func (c *Client) UpdateIssue(ctx context.Context, owner OwnerParam, repo RepoPar
 	return c.Client.Do(req)
 }
 
+// ListIssueArtifacts List the evidence on an issue
+//
+// Evidence (artifacts, as GitHub calls them) by number, each as its latest version has it.
+// commit_oid is current (the default on a pull request: the latest version names the head, or no commit),
+// a commit's full SHA, or all (the default on an issue).
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/artifacts (the `ListIssueArtifacts` operationId).
+func (c *Client) ListIssueArtifacts(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListIssueArtifactsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListIssueArtifactsRequest(c.Server, owner, repo, number, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateIssueArtifactWithBody Add evidence to an issue
+//
+// Its first version, written as the token's principal, from its job, run or agent task. 409 name_taken when the
+// issue has evidence of that name, 409 locked on a locked one unless you can triage, 422 too_many past 100
+// pieces of evidence.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/artifacts (the `CreateIssueArtifact` operationId).
+func (c *Client) CreateIssueArtifactWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateIssueArtifactRequestWithBody(c.Server, owner, repo, number, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateIssueArtifact Add evidence to an issue
+//
+// Its first version, written as the token's principal, from its job, run or agent task. 409 name_taken when the
+// issue has evidence of that name, 409 locked on a locked one unless you can triage, 422 too_many past 100
+// pieces of evidence.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/artifacts (the `CreateIssueArtifact` operationId).
+func (c *Client) CreateIssueArtifact(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body CreateIssueArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateIssueArtifactRequest(c.Server, owner, repo, number, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteIssueArtifact Delete a piece of evidence
+//
+// By number or by name; its creator, or one who can triage. It and every version are hidden at once, and kept
+// for the audit window from now (getOrganizationEvidenceRetention), then purged; a legal hold keeps them
+// longer. Audited with its name and how many versions it had.
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact} (the `DeleteIssueArtifact` operationId).
+func (c *Client) DeleteIssueArtifact(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteIssueArtifactRequest(c.Server, owner, repo, number, artifact)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetIssueArtifact Get a piece of evidence and its versions
+//
+// By number or by name. Its versions, newest first, paged by cursor and limit, without their bodies.
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact} (the `GetIssueArtifact` operationId).
+func (c *Client) GetIssueArtifact(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *GetIssueArtifactParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetIssueArtifactRequest(c.Server, owner, repo, number, artifact, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateIssueArtifactWithBody Change a piece of evidence
+//
+// By number or by name. A body, url or commit_oid adds a version (the commit is the latest version's when
+// left out); a description alone changes only that. Its creator, or one who can triage.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact} (the `UpdateIssueArtifact` operationId).
+func (c *Client) UpdateIssueArtifactWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateIssueArtifactRequestWithBody(c.Server, owner, repo, number, artifact, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateIssueArtifact Change a piece of evidence
+//
+// By number or by name. A body, url or commit_oid adds a version (the commit is the latest version's when
+// left out); a description alone changes only that. Its creator, or one who can triage.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact} (the `UpdateIssueArtifact` operationId).
+func (c *Client) UpdateIssueArtifact(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, body UpdateIssueArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateIssueArtifactRequest(c.Server, owner, repo, number, artifact, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutIssueArtifactWithBody Publish evidence by name, a new piece or a new version
+//
+// {artifact} is the name (all digits is 422). It creates the evidence, or adds a version to it: its creator
+// may, and anyone who can triage. A type that isn't the evidence's is 409. If-Match, when sent, must be the
+// latest version, quoted (412 otherwise).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact} (the `PutIssueArtifact` operationId).
+func (c *Client) PutIssueArtifactWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *PutIssueArtifactParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutIssueArtifactRequestWithBody(c.Server, owner, repo, number, artifact, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutIssueArtifact Publish evidence by name, a new piece or a new version
+//
+// {artifact} is the name (all digits is 422). It creates the evidence, or adds a version to it: its creator
+// may, and anyone who can triage. A type that isn't the evidence's is 409. If-Match, when sent, must be the
+// latest version, quoted (412 otherwise).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact} (the `PutIssueArtifact` operationId).
+func (c *Client) PutIssueArtifact(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *PutIssueArtifactParams, body PutIssueArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutIssueArtifactRequest(c.Server, owner, repo, number, artifact, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetIssueArtifactVersion Get a version of a piece of evidence
+//
+// With its body (body_html too for Markdown, with render=html), who wrote it and from what. An embedded_html
+// body is only text here; getIssueArtifactContent serves it. 403 hidden_from_agents to an agent the version
+// is hidden from.
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version} (the `GetIssueArtifactVersion` operationId).
+func (c *Client) GetIssueArtifactVersion(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, params *GetIssueArtifactVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetIssueArtifactVersionRequest(c.Server, owner, repo, number, artifact, version, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetIssueArtifactContent Download a version's evidence as it was written
+//
+// The raw body: Markdown as text/markdown, HTML as text/html with a CSP of
+// sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data: and nosniff, so it runs no
+// script, loads nothing and has an opaque origin. A link has none (404). 403 hidden_from_agents to an
+// agent the version is hidden from.
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}/content (the `GetIssueArtifactContent` operationId).
+func (c *Client) GetIssueArtifactContent(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetIssueArtifactContentRequest(c.Server, owner, repo, number, artifact, version)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RestoreIssueArtifactVersion Restore an earlier version of a piece of evidence
+//
+// Writes it again as the newest version, by you, from your job, run or agent task, with restored_from.
+// Its creator, or one who can triage. Not of a version hidden from you, an agent (403).
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}/restore (the `RestoreIssueArtifactVersion` operationId).
+func (c *Client) RestoreIssueArtifactVersion(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRestoreIssueArtifactVersionRequest(c.Server, owner, repo, number, artifact, version)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // AddIssueAssigneesWithBody Assign people to an issue
 //
 // Each must be able to read the repo's issues; at most 10 per issue (400).
@@ -55675,6 +56821,242 @@ func (c *Client) UpdatePull(ctx context.Context, owner OwnerParam, repo RepoPara
 // Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/approval-rules (the `GetPullApprovalRules` operationId).
 func (c *Client) GetPullApprovalRules(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetPullApprovalRulesRequest(c.Server, owner, repo, number)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListPullArtifacts List the evidence on a pull request
+//
+// Evidence (artifacts, as GitHub calls them) by number, each as its latest version has it.
+// commit_oid is current (the default on a pull request: the latest version names the head, or no commit),
+// a commit's full SHA, or all (the default on an issue). 404 when the number is an issue's.
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/artifacts (the `ListPullArtifacts` operationId).
+func (c *Client) ListPullArtifacts(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListPullArtifactsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListPullArtifactsRequest(c.Server, owner, repo, number, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreatePullArtifactWithBody Add evidence to a pull request
+//
+// Its first version, written as the token's principal, from its job, run or agent task. 409 name_taken when the
+// pull request has evidence of that name, 409 locked on a locked one unless you can triage, 422 too_many past 100
+// pieces of evidence. 404 when the number is an issue's.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/artifacts (the `CreatePullArtifact` operationId).
+func (c *Client) CreatePullArtifactWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePullArtifactRequestWithBody(c.Server, owner, repo, number, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreatePullArtifact Add evidence to a pull request
+//
+// Its first version, written as the token's principal, from its job, run or agent task. 409 name_taken when the
+// pull request has evidence of that name, 409 locked on a locked one unless you can triage, 422 too_many past 100
+// pieces of evidence. 404 when the number is an issue's.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/artifacts (the `CreatePullArtifact` operationId).
+func (c *Client) CreatePullArtifact(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body CreatePullArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePullArtifactRequest(c.Server, owner, repo, number, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeletePullArtifact Delete a piece of evidence
+//
+// By number or by name; its creator, or one who can triage. It and every version are hidden at once, and kept
+// for the audit window from now (getOrganizationEvidenceRetention), then purged; a legal hold keeps them
+// longer. Audited with its name and how many versions it had. 404 when the number is an issue's.
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact} (the `DeletePullArtifact` operationId).
+func (c *Client) DeletePullArtifact(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeletePullArtifactRequest(c.Server, owner, repo, number, artifact)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPullArtifact Get a piece of evidence and its versions
+//
+// By number or by name. Its versions, newest first, paged by cursor and limit, without their bodies. 404 when the number is an issue's.
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact} (the `GetPullArtifact` operationId).
+func (c *Client) GetPullArtifact(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *GetPullArtifactParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPullArtifactRequest(c.Server, owner, repo, number, artifact, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdatePullArtifactWithBody Change a piece of evidence
+//
+// By number or by name. A body, url or commit_oid adds a version (the commit is the latest version's when
+// left out); a description alone changes only that. Its creator, or one who can triage. 404 when the number is an issue's.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact} (the `UpdatePullArtifact` operationId).
+func (c *Client) UpdatePullArtifactWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdatePullArtifactRequestWithBody(c.Server, owner, repo, number, artifact, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdatePullArtifact Change a piece of evidence
+//
+// By number or by name. A body, url or commit_oid adds a version (the commit is the latest version's when
+// left out); a description alone changes only that. Its creator, or one who can triage. 404 when the number is an issue's.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact} (the `UpdatePullArtifact` operationId).
+func (c *Client) UpdatePullArtifact(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, body UpdatePullArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdatePullArtifactRequest(c.Server, owner, repo, number, artifact, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutPullArtifactWithBody Publish evidence by name, a new piece or a new version
+//
+// {artifact} is the name (all digits is 422). It creates the evidence, or adds a version to it: its creator
+// may, and anyone who can triage. A type that isn't the evidence's is 409. If-Match, when sent, must be the
+// latest version, quoted (412 otherwise). 404 when the number is an issue's.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact} (the `PutPullArtifact` operationId).
+func (c *Client) PutPullArtifactWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *PutPullArtifactParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutPullArtifactRequestWithBody(c.Server, owner, repo, number, artifact, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutPullArtifact Publish evidence by name, a new piece or a new version
+//
+// {artifact} is the name (all digits is 422). It creates the evidence, or adds a version to it: its creator
+// may, and anyone who can triage. A type that isn't the evidence's is 409. If-Match, when sent, must be the
+// latest version, quoted (412 otherwise). 404 when the number is an issue's.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact} (the `PutPullArtifact` operationId).
+func (c *Client) PutPullArtifact(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *PutPullArtifactParams, body PutPullArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutPullArtifactRequest(c.Server, owner, repo, number, artifact, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPullArtifactVersion Get a version of a piece of evidence
+//
+// With its body (body_html too for Markdown, with render=html), who wrote it and from what. An embedded_html
+// body is only text here; getPullArtifactContent serves it. 403 hidden_from_agents to an agent the version
+// is hidden from. 404 when the number is an issue's.
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version} (the `GetPullArtifactVersion` operationId).
+func (c *Client) GetPullArtifactVersion(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, params *GetPullArtifactVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPullArtifactVersionRequest(c.Server, owner, repo, number, artifact, version, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPullArtifactContent Download a version's evidence as it was written
+//
+// The raw body: Markdown as text/markdown, HTML as text/html with a CSP of
+// sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data: and nosniff, so it runs no
+// script, loads nothing and has an opaque origin. A link has none (404). 403 hidden_from_agents to an
+// agent the version is hidden from. 404 when the number is an issue's.
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}/content (the `GetPullArtifactContent` operationId).
+func (c *Client) GetPullArtifactContent(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPullArtifactContentRequest(c.Server, owner, repo, number, artifact, version)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RestorePullArtifactVersion Restore an earlier version of a piece of evidence
+//
+// Writes it again as the newest version, by you, from your job, run or agent task, with restored_from.
+// Its creator, or one who can triage. Not of a version hidden from you, an agent (403). 404 when the number is an issue's.
+//
+// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}/restore (the `RestorePullArtifactVersion` operationId).
+func (c *Client) RestorePullArtifactVersion(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRestorePullArtifactVersionRequest(c.Server, owner, repo, number, artifact, version)
 	if err != nil {
 		return nil, err
 	}
@@ -63630,6 +65012,87 @@ func NewRestoreOrganizationRequest(server string, enterprise EnterpriseParam, de
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewGetEnterpriseEvidenceRetentionRequest constructs an http.Request for the GetEnterpriseEvidenceRetention method
+func NewGetEnterpriseEvidenceRetentionRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/evidence-retention"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateEnterpriseEvidenceRetentionRequest calls the generic UpdateEnterpriseEvidenceRetention builder with application/json body
+func NewUpdateEnterpriseEvidenceRetentionRequest(server string, enterprise EnterpriseParam, body UpdateEnterpriseEvidenceRetentionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateEnterpriseEvidenceRetentionRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewUpdateEnterpriseEvidenceRetentionRequestWithBody constructs an http.Request for the UpdateEnterpriseEvidenceRetention method, with any body, and a specified content type
+func NewUpdateEnterpriseEvidenceRetentionRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/evidence-retention"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -74756,6 +76219,87 @@ func NewUpdateOrganizationEmailRequestWithBody(server string, org OrgParam, cont
 	}
 
 	operationPath := "/orgs/" + pathParam0 + "/email"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetOrganizationEvidenceRetentionRequest constructs an http.Request for the GetOrganizationEvidenceRetention method
+func NewGetOrganizationEvidenceRetentionRequest(server string, org OrgParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/evidence-retention"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateOrganizationEvidenceRetentionRequest calls the generic UpdateOrganizationEvidenceRetention builder with application/json body
+func NewUpdateOrganizationEvidenceRetentionRequest(server string, org OrgParam, body UpdateOrganizationEvidenceRetentionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateOrganizationEvidenceRetentionRequestWithBody(server, org, "application/json", bodyReader)
+}
+
+// NewUpdateOrganizationEvidenceRetentionRequestWithBody constructs an http.Request for the UpdateOrganizationEvidenceRetention method, with any body, and a specified content type
+func NewUpdateOrganizationEvidenceRetentionRequestWithBody(server string, org OrgParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/orgs/" + pathParam0 + "/evidence-retention"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -95740,6 +97284,715 @@ func NewUpdateIssueRequestWithBody(server string, owner OwnerParam, repo RepoPar
 	return req, nil
 }
 
+// NewListIssueArtifactsRequest constructs an http.Request for the ListIssueArtifacts method
+func NewListIssueArtifactsRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListIssueArtifactsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/artifacts"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Type != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "type", *params.Type, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.CommitOid != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "commit_oid", *params.CommitOid, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Render != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "render", *params.Render, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateIssueArtifactRequest calls the generic CreateIssueArtifact builder with application/json body
+func NewCreateIssueArtifactRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, body CreateIssueArtifactJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateIssueArtifactRequestWithBody(server, owner, repo, number, "application/json", bodyReader)
+}
+
+// NewCreateIssueArtifactRequestWithBody constructs an http.Request for the CreateIssueArtifact method, with any body, and a specified content type
+func NewCreateIssueArtifactRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/artifacts"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteIssueArtifactRequest constructs an http.Request for the DeleteIssueArtifact method
+func NewDeleteIssueArtifactRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "artifact", artifact, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/artifacts/" + pathParam3
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetIssueArtifactRequest constructs an http.Request for the GetIssueArtifact method
+func NewGetIssueArtifactRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *GetIssueArtifactParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "artifact", artifact, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/artifacts/" + pathParam3
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Render != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "render", *params.Render, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateIssueArtifactRequest calls the generic UpdateIssueArtifact builder with application/json body
+func NewUpdateIssueArtifactRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, body UpdateIssueArtifactJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateIssueArtifactRequestWithBody(server, owner, repo, number, artifact, "application/json", bodyReader)
+}
+
+// NewUpdateIssueArtifactRequestWithBody constructs an http.Request for the UpdateIssueArtifact method, with any body, and a specified content type
+func NewUpdateIssueArtifactRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "artifact", artifact, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/artifacts/" + pathParam3
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewPutIssueArtifactRequest calls the generic PutIssueArtifact builder with application/json body
+func NewPutIssueArtifactRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *PutIssueArtifactParams, body PutIssueArtifactJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutIssueArtifactRequestWithBody(server, owner, repo, number, artifact, params, "application/json", bodyReader)
+}
+
+// NewPutIssueArtifactRequestWithBody constructs an http.Request for the PutIssueArtifact method, with any body, and a specified content type
+func NewPutIssueArtifactRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *PutIssueArtifactParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "artifact", artifact, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/artifacts/" + pathParam3
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IfMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetIssueArtifactVersionRequest constructs an http.Request for the GetIssueArtifactVersion method
+func NewGetIssueArtifactVersionRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, params *GetIssueArtifactVersionParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "artifact", artifact, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam4 string
+
+	pathParam4, err = runtime.StyleParamWithOptions("simple", false, "version", version, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/artifacts/" + pathParam3 + "/versions/" + pathParam4
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Render != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "render", *params.Render, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetIssueArtifactContentRequest constructs an http.Request for the GetIssueArtifactContent method
+func NewGetIssueArtifactContentRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "artifact", artifact, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam4 string
+
+	pathParam4, err = runtime.StyleParamWithOptions("simple", false, "version", version, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/artifacts/" + pathParam3 + "/versions/" + pathParam4 + "/content"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRestoreIssueArtifactVersionRequest constructs an http.Request for the RestoreIssueArtifactVersion method
+func NewRestoreIssueArtifactVersionRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "artifact", artifact, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam4 string
+
+	pathParam4, err = runtime.StyleParamWithOptions("simple", false, "version", version, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/artifacts/" + pathParam3 + "/versions/" + pathParam4 + "/restore"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewAddIssueAssigneesRequest calls the generic AddIssueAssignees builder with application/json body
 func NewAddIssueAssigneesRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, body AddIssueAssigneesJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -102527,6 +104780,715 @@ func NewGetPullApprovalRulesRequest(server string, owner OwnerParam, repo RepoPa
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListPullArtifactsRequest constructs an http.Request for the ListPullArtifacts method
+func NewListPullArtifactsRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListPullArtifactsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/artifacts"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Type != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "type", *params.Type, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.CommitOid != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "commit_oid", *params.CommitOid, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Render != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "render", *params.Render, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreatePullArtifactRequest calls the generic CreatePullArtifact builder with application/json body
+func NewCreatePullArtifactRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, body CreatePullArtifactJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreatePullArtifactRequestWithBody(server, owner, repo, number, "application/json", bodyReader)
+}
+
+// NewCreatePullArtifactRequestWithBody constructs an http.Request for the CreatePullArtifact method, with any body, and a specified content type
+func NewCreatePullArtifactRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/artifacts"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeletePullArtifactRequest constructs an http.Request for the DeletePullArtifact method
+func NewDeletePullArtifactRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "artifact", artifact, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/artifacts/" + pathParam3
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetPullArtifactRequest constructs an http.Request for the GetPullArtifact method
+func NewGetPullArtifactRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *GetPullArtifactParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "artifact", artifact, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/artifacts/" + pathParam3
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Render != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "render", *params.Render, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdatePullArtifactRequest calls the generic UpdatePullArtifact builder with application/json body
+func NewUpdatePullArtifactRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, body UpdatePullArtifactJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdatePullArtifactRequestWithBody(server, owner, repo, number, artifact, "application/json", bodyReader)
+}
+
+// NewUpdatePullArtifactRequestWithBody constructs an http.Request for the UpdatePullArtifact method, with any body, and a specified content type
+func NewUpdatePullArtifactRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "artifact", artifact, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/artifacts/" + pathParam3
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewPutPullArtifactRequest calls the generic PutPullArtifact builder with application/json body
+func NewPutPullArtifactRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *PutPullArtifactParams, body PutPullArtifactJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutPullArtifactRequestWithBody(server, owner, repo, number, artifact, params, "application/json", bodyReader)
+}
+
+// NewPutPullArtifactRequestWithBody constructs an http.Request for the PutPullArtifact method, with any body, and a specified content type
+func NewPutPullArtifactRequestWithBody(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *PutPullArtifactParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "artifact", artifact, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/artifacts/" + pathParam3
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IfMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetPullArtifactVersionRequest constructs an http.Request for the GetPullArtifactVersion method
+func NewGetPullArtifactVersionRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, params *GetPullArtifactVersionParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "artifact", artifact, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam4 string
+
+	pathParam4, err = runtime.StyleParamWithOptions("simple", false, "version", version, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/artifacts/" + pathParam3 + "/versions/" + pathParam4
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Render != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "render", *params.Render, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetPullArtifactContentRequest constructs an http.Request for the GetPullArtifactContent method
+func NewGetPullArtifactContentRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "artifact", artifact, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam4 string
+
+	pathParam4, err = runtime.StyleParamWithOptions("simple", false, "version", version, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/artifacts/" + pathParam3 + "/versions/" + pathParam4 + "/content"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRestorePullArtifactVersionRequest constructs an http.Request for the RestorePullArtifactVersion method
+func NewRestorePullArtifactVersionRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "artifact", artifact, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam4 string
+
+	pathParam4, err = runtime.StyleParamWithOptions("simple", false, "version", version, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/artifacts/" + pathParam3 + "/versions/" + pathParam4 + "/restore"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -113437,6 +116399,36 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /enterprises/{enterprise}/deleted-orgs/{deleted_org}/restore (the `RestoreOrganization` operationId).
 	RestoreOrganizationWithResponse(ctx context.Context, enterprise EnterpriseParam, deletedOrg DeletedOrgParam, reqEditors ...RequestEditorFn) (*RestoreOrganizationResponse, error)
 
+	// GetEnterpriseEvidenceRetentionWithResponse See how long the enterprise keeps evidence
+	//
+	// Beyond the audit window: its audit retention, or 13 months where the audit log is kept for ever. Null keeps
+	// evidence for the window.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/evidence-retention (the `GetEnterpriseEvidenceRetention` operationId).
+	GetEnterpriseEvidenceRetentionWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetEnterpriseEvidenceRetentionResponse, error)
+
+	// UpdateEnterpriseEvidenceRetentionWithBodyWithResponse Set how long the enterprise keeps evidence
+	//
+	// 1 to 36500 days, or null for the audit window. It only lengthens the window. It applies to what exists
+	// already, at the daily pruning. A legal hold keeps everything it covers.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/evidence-retention (the `UpdateEnterpriseEvidenceRetention` operationId).
+	UpdateEnterpriseEvidenceRetentionWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateEnterpriseEvidenceRetentionResponse, error)
+
+	// UpdateEnterpriseEvidenceRetentionWithResponse Set how long the enterprise keeps evidence
+	//
+	// 1 to 36500 days, or null for the audit window. It only lengthens the window. It applies to what exists
+	// already, at the daily pruning. A legal hold keeps everything it covers.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /enterprises/{enterprise}/evidence-retention (the `UpdateEnterpriseEvidenceRetention` operationId).
+	UpdateEnterpriseEvidenceRetentionWithResponse(ctx context.Context, enterprise EnterpriseParam, body UpdateEnterpriseEvidenceRetentionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateEnterpriseEvidenceRetentionResponse, error)
+
 	// GetEnterpriseHealthWithResponse Get the cell's health
 	//
 	// What the cell runs and how its parts are: the processes and their
@@ -116734,6 +119726,37 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /orgs/{org}/email (the `UpdateOrganizationEmail` operationId).
 	UpdateOrganizationEmailWithResponse(ctx context.Context, org OrgParam, body UpdateOrganizationEmailJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrganizationEmailResponse, error)
+
+	// GetOrganizationEvidenceRetentionWithResponse See how long an org keeps evidence
+	//
+	// Evidence's versions are kept for the audit window, the longest of the enterprise's audit retention (13 months
+	// where the audit log is kept for ever), the enterprise's evidence days and the org's; the latest version of
+	// each live piece is kept however old.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/evidence-retention (the `GetOrganizationEvidenceRetention` operationId).
+	GetOrganizationEvidenceRetentionWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrganizationEvidenceRetentionResponse, error)
+
+	// UpdateOrganizationEvidenceRetentionWithBodyWithResponse Set how long an org keeps evidence
+	//
+	// 1 to 36500 days, or null for the enterprise's window. It only lengthens the window: a shorter one than the
+	// enterprise's has no effect. It applies to what exists already, at the daily pruning.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/evidence-retention (the `UpdateOrganizationEvidenceRetention` operationId).
+	UpdateOrganizationEvidenceRetentionWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrganizationEvidenceRetentionResponse, error)
+
+	// UpdateOrganizationEvidenceRetentionWithResponse Set how long an org keeps evidence
+	//
+	// 1 to 36500 days, or null for the enterprise's window. It only lengthens the window: a shorter one than the
+	// enterprise's has no effect. It applies to what exists already, at the daily pruning.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/evidence-retention (the `UpdateOrganizationEvidenceRetention` operationId).
+	UpdateOrganizationEvidenceRetentionWithResponse(ctx context.Context, org OrgParam, body UpdateOrganizationEvidenceRetentionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrganizationEvidenceRetentionResponse, error)
 
 	// ListOrgExportImportsWithResponse List the org's imports of exports
 	//
@@ -121082,6 +124105,134 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /repos/{owner}/{repo}/issues/{number} (the `UpdateIssue` operationId).
 	UpdateIssueWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body UpdateIssueJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateIssueResponse, error)
 
+	// ListIssueArtifactsWithResponse List the evidence on an issue
+	//
+	// Evidence (artifacts, as GitHub calls them) by number, each as its latest version has it.
+	// commit_oid is current (the default on a pull request: the latest version names the head, or no commit),
+	// a commit's full SHA, or all (the default on an issue).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/artifacts (the `ListIssueArtifacts` operationId).
+	ListIssueArtifactsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListIssueArtifactsParams, reqEditors ...RequestEditorFn) (*ListIssueArtifactsResponse, error)
+
+	// CreateIssueArtifactWithBodyWithResponse Add evidence to an issue
+	//
+	// Its first version, written as the token's principal, from its job, run or agent task. 409 name_taken when the
+	// issue has evidence of that name, 409 locked on a locked one unless you can triage, 422 too_many past 100
+	// pieces of evidence.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/artifacts (the `CreateIssueArtifact` operationId).
+	CreateIssueArtifactWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateIssueArtifactResponse, error)
+
+	// CreateIssueArtifactWithResponse Add evidence to an issue
+	//
+	// Its first version, written as the token's principal, from its job, run or agent task. 409 name_taken when the
+	// issue has evidence of that name, 409 locked on a locked one unless you can triage, 422 too_many past 100
+	// pieces of evidence.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/artifacts (the `CreateIssueArtifact` operationId).
+	CreateIssueArtifactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body CreateIssueArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateIssueArtifactResponse, error)
+
+	// DeleteIssueArtifactWithResponse Delete a piece of evidence
+	//
+	// By number or by name; its creator, or one who can triage. It and every version are hidden at once, and kept
+	// for the audit window from now (getOrganizationEvidenceRetention), then purged; a legal hold keeps them
+	// longer. Audited with its name and how many versions it had.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact} (the `DeleteIssueArtifact` operationId).
+	DeleteIssueArtifactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, reqEditors ...RequestEditorFn) (*DeleteIssueArtifactResponse, error)
+
+	// GetIssueArtifactWithResponse Get a piece of evidence and its versions
+	//
+	// By number or by name. Its versions, newest first, paged by cursor and limit, without their bodies.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact} (the `GetIssueArtifact` operationId).
+	GetIssueArtifactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *GetIssueArtifactParams, reqEditors ...RequestEditorFn) (*GetIssueArtifactResponse, error)
+
+	// UpdateIssueArtifactWithBodyWithResponse Change a piece of evidence
+	//
+	// By number or by name. A body, url or commit_oid adds a version (the commit is the latest version's when
+	// left out); a description alone changes only that. Its creator, or one who can triage.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact} (the `UpdateIssueArtifact` operationId).
+	UpdateIssueArtifactWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateIssueArtifactResponse, error)
+
+	// UpdateIssueArtifactWithResponse Change a piece of evidence
+	//
+	// By number or by name. A body, url or commit_oid adds a version (the commit is the latest version's when
+	// left out); a description alone changes only that. Its creator, or one who can triage.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact} (the `UpdateIssueArtifact` operationId).
+	UpdateIssueArtifactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, body UpdateIssueArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateIssueArtifactResponse, error)
+
+	// PutIssueArtifactWithBodyWithResponse Publish evidence by name, a new piece or a new version
+	//
+	// {artifact} is the name (all digits is 422). It creates the evidence, or adds a version to it: its creator
+	// may, and anyone who can triage. A type that isn't the evidence's is 409. If-Match, when sent, must be the
+	// latest version, quoted (412 otherwise).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact} (the `PutIssueArtifact` operationId).
+	PutIssueArtifactWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *PutIssueArtifactParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutIssueArtifactResponse, error)
+
+	// PutIssueArtifactWithResponse Publish evidence by name, a new piece or a new version
+	//
+	// {artifact} is the name (all digits is 422). It creates the evidence, or adds a version to it: its creator
+	// may, and anyone who can triage. A type that isn't the evidence's is 409. If-Match, when sent, must be the
+	// latest version, quoted (412 otherwise).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact} (the `PutIssueArtifact` operationId).
+	PutIssueArtifactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *PutIssueArtifactParams, body PutIssueArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*PutIssueArtifactResponse, error)
+
+	// GetIssueArtifactVersionWithResponse Get a version of a piece of evidence
+	//
+	// With its body (body_html too for Markdown, with render=html), who wrote it and from what. An embedded_html
+	// body is only text here; getIssueArtifactContent serves it. 403 hidden_from_agents to an agent the version
+	// is hidden from.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version} (the `GetIssueArtifactVersion` operationId).
+	GetIssueArtifactVersionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, params *GetIssueArtifactVersionParams, reqEditors ...RequestEditorFn) (*GetIssueArtifactVersionResponse, error)
+
+	// GetIssueArtifactContentWithResponse Download a version's evidence as it was written
+	//
+	// The raw body: Markdown as text/markdown, HTML as text/html with a CSP of
+	// sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data: and nosniff, so it runs no
+	// script, loads nothing and has an opaque origin. A link has none (404). 403 hidden_from_agents to an
+	// agent the version is hidden from.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}/content (the `GetIssueArtifactContent` operationId).
+	GetIssueArtifactContentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*GetIssueArtifactContentResponse, error)
+
+	// RestoreIssueArtifactVersionWithResponse Restore an earlier version of a piece of evidence
+	//
+	// Writes it again as the newest version, by you, from your job, run or agent task, with restored_from.
+	// Its creator, or one who can triage. Not of a version hidden from you, an agent (403).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}/restore (the `RestoreIssueArtifactVersion` operationId).
+	RestoreIssueArtifactVersionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*RestoreIssueArtifactVersionResponse, error)
+
 	// AddIssueAssigneesWithBodyWithResponse Assign people to an issue
 	//
 	// Each must be able to read the repo's issues; at most 10 per issue (400).
@@ -122387,6 +125538,134 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/approval-rules (the `GetPullApprovalRules` operationId).
 	GetPullApprovalRulesWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, reqEditors ...RequestEditorFn) (*GetPullApprovalRulesResponse, error)
+
+	// ListPullArtifactsWithResponse List the evidence on a pull request
+	//
+	// Evidence (artifacts, as GitHub calls them) by number, each as its latest version has it.
+	// commit_oid is current (the default on a pull request: the latest version names the head, or no commit),
+	// a commit's full SHA, or all (the default on an issue). 404 when the number is an issue's.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/artifacts (the `ListPullArtifacts` operationId).
+	ListPullArtifactsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListPullArtifactsParams, reqEditors ...RequestEditorFn) (*ListPullArtifactsResponse, error)
+
+	// CreatePullArtifactWithBodyWithResponse Add evidence to a pull request
+	//
+	// Its first version, written as the token's principal, from its job, run or agent task. 409 name_taken when the
+	// pull request has evidence of that name, 409 locked on a locked one unless you can triage, 422 too_many past 100
+	// pieces of evidence. 404 when the number is an issue's.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/artifacts (the `CreatePullArtifact` operationId).
+	CreatePullArtifactWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePullArtifactResponse, error)
+
+	// CreatePullArtifactWithResponse Add evidence to a pull request
+	//
+	// Its first version, written as the token's principal, from its job, run or agent task. 409 name_taken when the
+	// pull request has evidence of that name, 409 locked on a locked one unless you can triage, 422 too_many past 100
+	// pieces of evidence. 404 when the number is an issue's.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/artifacts (the `CreatePullArtifact` operationId).
+	CreatePullArtifactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body CreatePullArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePullArtifactResponse, error)
+
+	// DeletePullArtifactWithResponse Delete a piece of evidence
+	//
+	// By number or by name; its creator, or one who can triage. It and every version are hidden at once, and kept
+	// for the audit window from now (getOrganizationEvidenceRetention), then purged; a legal hold keeps them
+	// longer. Audited with its name and how many versions it had. 404 when the number is an issue's.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact} (the `DeletePullArtifact` operationId).
+	DeletePullArtifactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, reqEditors ...RequestEditorFn) (*DeletePullArtifactResponse, error)
+
+	// GetPullArtifactWithResponse Get a piece of evidence and its versions
+	//
+	// By number or by name. Its versions, newest first, paged by cursor and limit, without their bodies. 404 when the number is an issue's.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact} (the `GetPullArtifact` operationId).
+	GetPullArtifactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *GetPullArtifactParams, reqEditors ...RequestEditorFn) (*GetPullArtifactResponse, error)
+
+	// UpdatePullArtifactWithBodyWithResponse Change a piece of evidence
+	//
+	// By number or by name. A body, url or commit_oid adds a version (the commit is the latest version's when
+	// left out); a description alone changes only that. Its creator, or one who can triage. 404 when the number is an issue's.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact} (the `UpdatePullArtifact` operationId).
+	UpdatePullArtifactWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePullArtifactResponse, error)
+
+	// UpdatePullArtifactWithResponse Change a piece of evidence
+	//
+	// By number or by name. A body, url or commit_oid adds a version (the commit is the latest version's when
+	// left out); a description alone changes only that. Its creator, or one who can triage. 404 when the number is an issue's.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact} (the `UpdatePullArtifact` operationId).
+	UpdatePullArtifactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, body UpdatePullArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePullArtifactResponse, error)
+
+	// PutPullArtifactWithBodyWithResponse Publish evidence by name, a new piece or a new version
+	//
+	// {artifact} is the name (all digits is 422). It creates the evidence, or adds a version to it: its creator
+	// may, and anyone who can triage. A type that isn't the evidence's is 409. If-Match, when sent, must be the
+	// latest version, quoted (412 otherwise). 404 when the number is an issue's.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact} (the `PutPullArtifact` operationId).
+	PutPullArtifactWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *PutPullArtifactParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutPullArtifactResponse, error)
+
+	// PutPullArtifactWithResponse Publish evidence by name, a new piece or a new version
+	//
+	// {artifact} is the name (all digits is 422). It creates the evidence, or adds a version to it: its creator
+	// may, and anyone who can triage. A type that isn't the evidence's is 409. If-Match, when sent, must be the
+	// latest version, quoted (412 otherwise). 404 when the number is an issue's.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact} (the `PutPullArtifact` operationId).
+	PutPullArtifactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *PutPullArtifactParams, body PutPullArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*PutPullArtifactResponse, error)
+
+	// GetPullArtifactVersionWithResponse Get a version of a piece of evidence
+	//
+	// With its body (body_html too for Markdown, with render=html), who wrote it and from what. An embedded_html
+	// body is only text here; getPullArtifactContent serves it. 403 hidden_from_agents to an agent the version
+	// is hidden from. 404 when the number is an issue's.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version} (the `GetPullArtifactVersion` operationId).
+	GetPullArtifactVersionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, params *GetPullArtifactVersionParams, reqEditors ...RequestEditorFn) (*GetPullArtifactVersionResponse, error)
+
+	// GetPullArtifactContentWithResponse Download a version's evidence as it was written
+	//
+	// The raw body: Markdown as text/markdown, HTML as text/html with a CSP of
+	// sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data: and nosniff, so it runs no
+	// script, loads nothing and has an opaque origin. A link has none (404). 403 hidden_from_agents to an
+	// agent the version is hidden from. 404 when the number is an issue's.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}/content (the `GetPullArtifactContent` operationId).
+	GetPullArtifactContentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*GetPullArtifactContentResponse, error)
+
+	// RestorePullArtifactVersionWithResponse Restore an earlier version of a piece of evidence
+	//
+	// Writes it again as the newest version, by you, from your job, run or agent task, with restored_from.
+	// Its creator, or one who can triage. Not of a version hidden from you, an agent (403). 404 when the number is an issue's.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}/restore (the `RestorePullArtifactVersion` operationId).
+	RestorePullArtifactVersionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*RestorePullArtifactVersionResponse, error)
 
 	// DisablePullAutoMergeWithResponse Stop a pull request's auto-merge
 	//
@@ -128726,6 +132005,123 @@ func (r RestoreOrganizationResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RestoreOrganizationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetEnterpriseEvidenceRetentionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EnterpriseEvidenceRetention
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetEnterpriseEvidenceRetentionResponse) GetJSON200() *EnterpriseEvidenceRetention {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetEnterpriseEvidenceRetentionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetEnterpriseEvidenceRetentionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetEnterpriseEvidenceRetentionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetEnterpriseEvidenceRetentionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetEnterpriseEvidenceRetentionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetEnterpriseEvidenceRetentionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateEnterpriseEvidenceRetentionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EnterpriseEvidenceRetention
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateEnterpriseEvidenceRetentionResponse) GetJSON200() *EnterpriseEvidenceRetention {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateEnterpriseEvidenceRetentionResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateEnterpriseEvidenceRetentionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateEnterpriseEvidenceRetentionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateEnterpriseEvidenceRetentionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateEnterpriseEvidenceRetentionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateEnterpriseEvidenceRetentionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateEnterpriseEvidenceRetentionResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -142188,6 +145584,123 @@ func (r UpdateOrganizationEmailResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateOrganizationEmailResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOrganizationEvidenceRetentionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgEvidenceRetention
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrganizationEvidenceRetentionResponse) GetJSON200() *OrgEvidenceRetention {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOrganizationEvidenceRetentionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrganizationEvidenceRetentionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrganizationEvidenceRetentionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrganizationEvidenceRetentionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrganizationEvidenceRetentionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrganizationEvidenceRetentionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateOrganizationEvidenceRetentionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgEvidenceRetention
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateOrganizationEvidenceRetentionResponse) GetJSON200() *OrgEvidenceRetention {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateOrganizationEvidenceRetentionResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateOrganizationEvidenceRetentionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateOrganizationEvidenceRetentionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateOrganizationEvidenceRetentionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateOrganizationEvidenceRetentionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateOrganizationEvidenceRetentionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateOrganizationEvidenceRetentionResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -162367,6 +165880,571 @@ func (r UpdateIssueResponse) ContentType() string {
 	return ""
 }
 
+type ListIssueArtifactsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IssueArtifactPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListIssueArtifactsResponse) GetJSON200() *IssueArtifactPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListIssueArtifactsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListIssueArtifactsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListIssueArtifactsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListIssueArtifactsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListIssueArtifactsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListIssueArtifactsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateIssueArtifactResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *IssueArtifact
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateIssueArtifactResponse) GetJSON201() *IssueArtifact {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateIssueArtifactResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateIssueArtifactResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateIssueArtifactResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CreateIssueArtifactResponse) GetApplicationproblemJSON422() *ErrorResponse {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateIssueArtifactResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateIssueArtifactResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateIssueArtifactResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateIssueArtifactResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateIssueArtifactResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteIssueArtifactResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteIssueArtifactResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeleteIssueArtifactResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteIssueArtifactResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteIssueArtifactResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteIssueArtifactResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteIssueArtifactResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteIssueArtifactResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetIssueArtifactResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IssueArtifactDetail
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetIssueArtifactResponse) GetJSON200() *IssueArtifactDetail {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetIssueArtifactResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetIssueArtifactResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetIssueArtifactResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetIssueArtifactResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetIssueArtifactResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetIssueArtifactResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateIssueArtifactResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IssueArtifact
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateIssueArtifactResponse) GetJSON200() *IssueArtifact {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateIssueArtifactResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateIssueArtifactResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdateIssueArtifactResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateIssueArtifactResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateIssueArtifactResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateIssueArtifactResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateIssueArtifactResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateIssueArtifactResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutIssueArtifactResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IssueArtifact
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *IssueArtifact
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *PreconditionFailedResponse
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutIssueArtifactResponse) GetJSON200() *IssueArtifact {
+	return r.JSON200
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r PutIssueArtifactResponse) GetJSON201() *IssueArtifact {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r PutIssueArtifactResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PutIssueArtifactResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r PutIssueArtifactResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r PutIssueArtifactResponse) GetApplicationproblemJSON412() *PreconditionFailedResponse {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r PutIssueArtifactResponse) GetApplicationproblemJSON422() *ErrorResponse {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r PutIssueArtifactResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r PutIssueArtifactResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutIssueArtifactResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutIssueArtifactResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutIssueArtifactResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetIssueArtifactVersionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IssueArtifactVersion
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetIssueArtifactVersionResponse) GetJSON200() *IssueArtifactVersion {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetIssueArtifactVersionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetIssueArtifactVersionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetIssueArtifactVersionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetIssueArtifactVersionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetIssueArtifactVersionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetIssueArtifactVersionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetIssueArtifactContentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetIssueArtifactContentResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetIssueArtifactContentResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetIssueArtifactContentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetIssueArtifactContentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetIssueArtifactContentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetIssueArtifactContentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RestoreIssueArtifactVersionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *IssueArtifact
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r RestoreIssueArtifactVersionResponse) GetJSON201() *IssueArtifact {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RestoreIssueArtifactVersionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RestoreIssueArtifactVersionResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RestoreIssueArtifactVersionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RestoreIssueArtifactVersionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RestoreIssueArtifactVersionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RestoreIssueArtifactVersionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RestoreIssueArtifactVersionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type AddIssueAssigneesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -168879,6 +172957,571 @@ func (r GetPullApprovalRulesResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetPullApprovalRulesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListPullArtifactsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IssueArtifactPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListPullArtifactsResponse) GetJSON200() *IssueArtifactPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListPullArtifactsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListPullArtifactsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListPullArtifactsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListPullArtifactsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListPullArtifactsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListPullArtifactsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreatePullArtifactResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *IssueArtifact
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreatePullArtifactResponse) GetJSON201() *IssueArtifact {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreatePullArtifactResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreatePullArtifactResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreatePullArtifactResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CreatePullArtifactResponse) GetApplicationproblemJSON422() *ErrorResponse {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreatePullArtifactResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreatePullArtifactResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreatePullArtifactResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreatePullArtifactResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreatePullArtifactResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeletePullArtifactResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeletePullArtifactResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeletePullArtifactResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeletePullArtifactResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeletePullArtifactResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeletePullArtifactResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeletePullArtifactResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeletePullArtifactResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPullArtifactResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IssueArtifactDetail
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPullArtifactResponse) GetJSON200() *IssueArtifactDetail {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPullArtifactResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetPullArtifactResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPullArtifactResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPullArtifactResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPullArtifactResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPullArtifactResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdatePullArtifactResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IssueArtifact
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdatePullArtifactResponse) GetJSON200() *IssueArtifact {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdatePullArtifactResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdatePullArtifactResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdatePullArtifactResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdatePullArtifactResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdatePullArtifactResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdatePullArtifactResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdatePullArtifactResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdatePullArtifactResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutPullArtifactResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IssueArtifact
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *IssueArtifact
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *PreconditionFailedResponse
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutPullArtifactResponse) GetJSON200() *IssueArtifact {
+	return r.JSON200
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r PutPullArtifactResponse) GetJSON201() *IssueArtifact {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r PutPullArtifactResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PutPullArtifactResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r PutPullArtifactResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r PutPullArtifactResponse) GetApplicationproblemJSON412() *PreconditionFailedResponse {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r PutPullArtifactResponse) GetApplicationproblemJSON422() *ErrorResponse {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r PutPullArtifactResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r PutPullArtifactResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutPullArtifactResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutPullArtifactResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutPullArtifactResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPullArtifactVersionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IssueArtifactVersion
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPullArtifactVersionResponse) GetJSON200() *IssueArtifactVersion {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPullArtifactVersionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetPullArtifactVersionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPullArtifactVersionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPullArtifactVersionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPullArtifactVersionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPullArtifactVersionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPullArtifactContentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPullArtifactContentResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetPullArtifactContentResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPullArtifactContentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPullArtifactContentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPullArtifactContentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPullArtifactContentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RestorePullArtifactVersionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *IssueArtifact
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r RestorePullArtifactVersionResponse) GetJSON201() *IssueArtifact {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RestorePullArtifactVersionResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RestorePullArtifactVersionResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RestorePullArtifactVersionResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RestorePullArtifactVersionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RestorePullArtifactVersionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RestorePullArtifactVersionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RestorePullArtifactVersionResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -181958,6 +186601,54 @@ func (c *ClientWithResponses) RestoreOrganizationWithResponse(ctx context.Contex
 	return ParseRestoreOrganizationResponse(rsp)
 }
 
+// GetEnterpriseEvidenceRetentionWithResponse See how long the enterprise keeps evidence
+//
+// Beyond the audit window: its audit retention, or 13 months where the audit log is kept for ever. Null keeps
+// evidence for the window.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/evidence-retention (the `GetEnterpriseEvidenceRetention` operationId).
+func (c *ClientWithResponses) GetEnterpriseEvidenceRetentionWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*GetEnterpriseEvidenceRetentionResponse, error) {
+	rsp, err := c.GetEnterpriseEvidenceRetention(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetEnterpriseEvidenceRetentionResponse(rsp)
+}
+
+// UpdateEnterpriseEvidenceRetentionWithBodyWithResponse Set how long the enterprise keeps evidence
+//
+// 1 to 36500 days, or null for the audit window. It only lengthens the window. It applies to what exists
+// already, at the daily pruning. A legal hold keeps everything it covers.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/evidence-retention (the `UpdateEnterpriseEvidenceRetention` operationId).
+func (c *ClientWithResponses) UpdateEnterpriseEvidenceRetentionWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateEnterpriseEvidenceRetentionResponse, error) {
+	rsp, err := c.UpdateEnterpriseEvidenceRetentionWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateEnterpriseEvidenceRetentionResponse(rsp)
+}
+
+// UpdateEnterpriseEvidenceRetentionWithResponse Set how long the enterprise keeps evidence
+//
+// 1 to 36500 days, or null for the audit window. It only lengthens the window. It applies to what exists
+// already, at the daily pruning. A legal hold keeps everything it covers.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /enterprises/{enterprise}/evidence-retention (the `UpdateEnterpriseEvidenceRetention` operationId).
+func (c *ClientWithResponses) UpdateEnterpriseEvidenceRetentionWithResponse(ctx context.Context, enterprise EnterpriseParam, body UpdateEnterpriseEvidenceRetentionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateEnterpriseEvidenceRetentionResponse, error) {
+	rsp, err := c.UpdateEnterpriseEvidenceRetention(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateEnterpriseEvidenceRetentionResponse(rsp)
+}
+
 // GetEnterpriseHealthWithResponse Get the cell's health
 //
 // What the cell runs and how its parts are: the processes and their
@@ -187132,6 +191823,55 @@ func (c *ClientWithResponses) UpdateOrganizationEmailWithResponse(ctx context.Co
 		return nil, err
 	}
 	return ParseUpdateOrganizationEmailResponse(rsp)
+}
+
+// GetOrganizationEvidenceRetentionWithResponse See how long an org keeps evidence
+//
+// Evidence's versions are kept for the audit window, the longest of the enterprise's audit retention (13 months
+// where the audit log is kept for ever), the enterprise's evidence days and the org's; the latest version of
+// each live piece is kept however old.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/evidence-retention (the `GetOrganizationEvidenceRetention` operationId).
+func (c *ClientWithResponses) GetOrganizationEvidenceRetentionWithResponse(ctx context.Context, org OrgParam, reqEditors ...RequestEditorFn) (*GetOrganizationEvidenceRetentionResponse, error) {
+	rsp, err := c.GetOrganizationEvidenceRetention(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrganizationEvidenceRetentionResponse(rsp)
+}
+
+// UpdateOrganizationEvidenceRetentionWithBodyWithResponse Set how long an org keeps evidence
+//
+// 1 to 36500 days, or null for the enterprise's window. It only lengthens the window: a shorter one than the
+// enterprise's has no effect. It applies to what exists already, at the daily pruning.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/evidence-retention (the `UpdateOrganizationEvidenceRetention` operationId).
+func (c *ClientWithResponses) UpdateOrganizationEvidenceRetentionWithBodyWithResponse(ctx context.Context, org OrgParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrganizationEvidenceRetentionResponse, error) {
+	rsp, err := c.UpdateOrganizationEvidenceRetentionWithBody(ctx, org, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateOrganizationEvidenceRetentionResponse(rsp)
+}
+
+// UpdateOrganizationEvidenceRetentionWithResponse Set how long an org keeps evidence
+//
+// 1 to 36500 days, or null for the enterprise's window. It only lengthens the window: a shorter one than the
+// enterprise's has no effect. It applies to what exists already, at the daily pruning.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/evidence-retention (the `UpdateOrganizationEvidenceRetention` operationId).
+func (c *ClientWithResponses) UpdateOrganizationEvidenceRetentionWithResponse(ctx context.Context, org OrgParam, body UpdateOrganizationEvidenceRetentionJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrganizationEvidenceRetentionResponse, error) {
+	rsp, err := c.UpdateOrganizationEvidenceRetention(ctx, org, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateOrganizationEvidenceRetentionResponse(rsp)
 }
 
 // ListOrgExportImportsWithResponse List the org's imports of exports
@@ -194043,6 +198783,206 @@ func (c *ClientWithResponses) UpdateIssueWithResponse(ctx context.Context, owner
 	return ParseUpdateIssueResponse(rsp)
 }
 
+// ListIssueArtifactsWithResponse List the evidence on an issue
+//
+// Evidence (artifacts, as GitHub calls them) by number, each as its latest version has it.
+// commit_oid is current (the default on a pull request: the latest version names the head, or no commit),
+// a commit's full SHA, or all (the default on an issue).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/artifacts (the `ListIssueArtifacts` operationId).
+func (c *ClientWithResponses) ListIssueArtifactsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListIssueArtifactsParams, reqEditors ...RequestEditorFn) (*ListIssueArtifactsResponse, error) {
+	rsp, err := c.ListIssueArtifacts(ctx, owner, repo, number, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListIssueArtifactsResponse(rsp)
+}
+
+// CreateIssueArtifactWithBodyWithResponse Add evidence to an issue
+//
+// Its first version, written as the token's principal, from its job, run or agent task. 409 name_taken when the
+// issue has evidence of that name, 409 locked on a locked one unless you can triage, 422 too_many past 100
+// pieces of evidence.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/artifacts (the `CreateIssueArtifact` operationId).
+func (c *ClientWithResponses) CreateIssueArtifactWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateIssueArtifactResponse, error) {
+	rsp, err := c.CreateIssueArtifactWithBody(ctx, owner, repo, number, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateIssueArtifactResponse(rsp)
+}
+
+// CreateIssueArtifactWithResponse Add evidence to an issue
+//
+// Its first version, written as the token's principal, from its job, run or agent task. 409 name_taken when the
+// issue has evidence of that name, 409 locked on a locked one unless you can triage, 422 too_many past 100
+// pieces of evidence.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/artifacts (the `CreateIssueArtifact` operationId).
+func (c *ClientWithResponses) CreateIssueArtifactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body CreateIssueArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateIssueArtifactResponse, error) {
+	rsp, err := c.CreateIssueArtifact(ctx, owner, repo, number, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateIssueArtifactResponse(rsp)
+}
+
+// DeleteIssueArtifactWithResponse Delete a piece of evidence
+//
+// By number or by name; its creator, or one who can triage. It and every version are hidden at once, and kept
+// for the audit window from now (getOrganizationEvidenceRetention), then purged; a legal hold keeps them
+// longer. Audited with its name and how many versions it had.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact} (the `DeleteIssueArtifact` operationId).
+func (c *ClientWithResponses) DeleteIssueArtifactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, reqEditors ...RequestEditorFn) (*DeleteIssueArtifactResponse, error) {
+	rsp, err := c.DeleteIssueArtifact(ctx, owner, repo, number, artifact, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteIssueArtifactResponse(rsp)
+}
+
+// GetIssueArtifactWithResponse Get a piece of evidence and its versions
+//
+// By number or by name. Its versions, newest first, paged by cursor and limit, without their bodies.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact} (the `GetIssueArtifact` operationId).
+func (c *ClientWithResponses) GetIssueArtifactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *GetIssueArtifactParams, reqEditors ...RequestEditorFn) (*GetIssueArtifactResponse, error) {
+	rsp, err := c.GetIssueArtifact(ctx, owner, repo, number, artifact, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetIssueArtifactResponse(rsp)
+}
+
+// UpdateIssueArtifactWithBodyWithResponse Change a piece of evidence
+//
+// By number or by name. A body, url or commit_oid adds a version (the commit is the latest version's when
+// left out); a description alone changes only that. Its creator, or one who can triage.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact} (the `UpdateIssueArtifact` operationId).
+func (c *ClientWithResponses) UpdateIssueArtifactWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateIssueArtifactResponse, error) {
+	rsp, err := c.UpdateIssueArtifactWithBody(ctx, owner, repo, number, artifact, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateIssueArtifactResponse(rsp)
+}
+
+// UpdateIssueArtifactWithResponse Change a piece of evidence
+//
+// By number or by name. A body, url or commit_oid adds a version (the commit is the latest version's when
+// left out); a description alone changes only that. Its creator, or one who can triage.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact} (the `UpdateIssueArtifact` operationId).
+func (c *ClientWithResponses) UpdateIssueArtifactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, body UpdateIssueArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateIssueArtifactResponse, error) {
+	rsp, err := c.UpdateIssueArtifact(ctx, owner, repo, number, artifact, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateIssueArtifactResponse(rsp)
+}
+
+// PutIssueArtifactWithBodyWithResponse Publish evidence by name, a new piece or a new version
+//
+// {artifact} is the name (all digits is 422). It creates the evidence, or adds a version to it: its creator
+// may, and anyone who can triage. A type that isn't the evidence's is 409. If-Match, when sent, must be the
+// latest version, quoted (412 otherwise).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact} (the `PutIssueArtifact` operationId).
+func (c *ClientWithResponses) PutIssueArtifactWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *PutIssueArtifactParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutIssueArtifactResponse, error) {
+	rsp, err := c.PutIssueArtifactWithBody(ctx, owner, repo, number, artifact, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutIssueArtifactResponse(rsp)
+}
+
+// PutIssueArtifactWithResponse Publish evidence by name, a new piece or a new version
+//
+// {artifact} is the name (all digits is 422). It creates the evidence, or adds a version to it: its creator
+// may, and anyone who can triage. A type that isn't the evidence's is 409. If-Match, when sent, must be the
+// latest version, quoted (412 otherwise).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact} (the `PutIssueArtifact` operationId).
+func (c *ClientWithResponses) PutIssueArtifactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *PutIssueArtifactParams, body PutIssueArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*PutIssueArtifactResponse, error) {
+	rsp, err := c.PutIssueArtifact(ctx, owner, repo, number, artifact, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutIssueArtifactResponse(rsp)
+}
+
+// GetIssueArtifactVersionWithResponse Get a version of a piece of evidence
+//
+// With its body (body_html too for Markdown, with render=html), who wrote it and from what. An embedded_html
+// body is only text here; getIssueArtifactContent serves it. 403 hidden_from_agents to an agent the version
+// is hidden from.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version} (the `GetIssueArtifactVersion` operationId).
+func (c *ClientWithResponses) GetIssueArtifactVersionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, params *GetIssueArtifactVersionParams, reqEditors ...RequestEditorFn) (*GetIssueArtifactVersionResponse, error) {
+	rsp, err := c.GetIssueArtifactVersion(ctx, owner, repo, number, artifact, version, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetIssueArtifactVersionResponse(rsp)
+}
+
+// GetIssueArtifactContentWithResponse Download a version's evidence as it was written
+//
+// The raw body: Markdown as text/markdown, HTML as text/html with a CSP of
+// sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data: and nosniff, so it runs no
+// script, loads nothing and has an opaque origin. A link has none (404). 403 hidden_from_agents to an
+// agent the version is hidden from.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}/content (the `GetIssueArtifactContent` operationId).
+func (c *ClientWithResponses) GetIssueArtifactContentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*GetIssueArtifactContentResponse, error) {
+	rsp, err := c.GetIssueArtifactContent(ctx, owner, repo, number, artifact, version, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetIssueArtifactContentResponse(rsp)
+}
+
+// RestoreIssueArtifactVersionWithResponse Restore an earlier version of a piece of evidence
+//
+// Writes it again as the newest version, by you, from your job, run or agent task, with restored_from.
+// Its creator, or one who can triage. Not of a version hidden from you, an agent (403).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}/restore (the `RestoreIssueArtifactVersion` operationId).
+func (c *ClientWithResponses) RestoreIssueArtifactVersionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*RestoreIssueArtifactVersionResponse, error) {
+	rsp, err := c.RestoreIssueArtifactVersion(ctx, owner, repo, number, artifact, version, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRestoreIssueArtifactVersionResponse(rsp)
+}
+
 // AddIssueAssigneesWithBodyWithResponse Assign people to an issue
 //
 // Each must be able to read the repo's issues; at most 10 per issue (400).
@@ -196205,6 +201145,206 @@ func (c *ClientWithResponses) GetPullApprovalRulesWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParseGetPullApprovalRulesResponse(rsp)
+}
+
+// ListPullArtifactsWithResponse List the evidence on a pull request
+//
+// Evidence (artifacts, as GitHub calls them) by number, each as its latest version has it.
+// commit_oid is current (the default on a pull request: the latest version names the head, or no commit),
+// a commit's full SHA, or all (the default on an issue). 404 when the number is an issue's.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/artifacts (the `ListPullArtifacts` operationId).
+func (c *ClientWithResponses) ListPullArtifactsWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, params *ListPullArtifactsParams, reqEditors ...RequestEditorFn) (*ListPullArtifactsResponse, error) {
+	rsp, err := c.ListPullArtifacts(ctx, owner, repo, number, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListPullArtifactsResponse(rsp)
+}
+
+// CreatePullArtifactWithBodyWithResponse Add evidence to a pull request
+//
+// Its first version, written as the token's principal, from its job, run or agent task. 409 name_taken when the
+// pull request has evidence of that name, 409 locked on a locked one unless you can triage, 422 too_many past 100
+// pieces of evidence. 404 when the number is an issue's.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/artifacts (the `CreatePullArtifact` operationId).
+func (c *ClientWithResponses) CreatePullArtifactWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePullArtifactResponse, error) {
+	rsp, err := c.CreatePullArtifactWithBody(ctx, owner, repo, number, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreatePullArtifactResponse(rsp)
+}
+
+// CreatePullArtifactWithResponse Add evidence to a pull request
+//
+// Its first version, written as the token's principal, from its job, run or agent task. 409 name_taken when the
+// pull request has evidence of that name, 409 locked on a locked one unless you can triage, 422 too_many past 100
+// pieces of evidence. 404 when the number is an issue's.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/artifacts (the `CreatePullArtifact` operationId).
+func (c *ClientWithResponses) CreatePullArtifactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, body CreatePullArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePullArtifactResponse, error) {
+	rsp, err := c.CreatePullArtifact(ctx, owner, repo, number, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreatePullArtifactResponse(rsp)
+}
+
+// DeletePullArtifactWithResponse Delete a piece of evidence
+//
+// By number or by name; its creator, or one who can triage. It and every version are hidden at once, and kept
+// for the audit window from now (getOrganizationEvidenceRetention), then purged; a legal hold keeps them
+// longer. Audited with its name and how many versions it had. 404 when the number is an issue's.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact} (the `DeletePullArtifact` operationId).
+func (c *ClientWithResponses) DeletePullArtifactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, reqEditors ...RequestEditorFn) (*DeletePullArtifactResponse, error) {
+	rsp, err := c.DeletePullArtifact(ctx, owner, repo, number, artifact, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeletePullArtifactResponse(rsp)
+}
+
+// GetPullArtifactWithResponse Get a piece of evidence and its versions
+//
+// By number or by name. Its versions, newest first, paged by cursor and limit, without their bodies. 404 when the number is an issue's.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact} (the `GetPullArtifact` operationId).
+func (c *ClientWithResponses) GetPullArtifactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *GetPullArtifactParams, reqEditors ...RequestEditorFn) (*GetPullArtifactResponse, error) {
+	rsp, err := c.GetPullArtifact(ctx, owner, repo, number, artifact, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPullArtifactResponse(rsp)
+}
+
+// UpdatePullArtifactWithBodyWithResponse Change a piece of evidence
+//
+// By number or by name. A body, url or commit_oid adds a version (the commit is the latest version's when
+// left out); a description alone changes only that. Its creator, or one who can triage. 404 when the number is an issue's.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact} (the `UpdatePullArtifact` operationId).
+func (c *ClientWithResponses) UpdatePullArtifactWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePullArtifactResponse, error) {
+	rsp, err := c.UpdatePullArtifactWithBody(ctx, owner, repo, number, artifact, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdatePullArtifactResponse(rsp)
+}
+
+// UpdatePullArtifactWithResponse Change a piece of evidence
+//
+// By number or by name. A body, url or commit_oid adds a version (the commit is the latest version's when
+// left out); a description alone changes only that. Its creator, or one who can triage. 404 when the number is an issue's.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact} (the `UpdatePullArtifact` operationId).
+func (c *ClientWithResponses) UpdatePullArtifactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, body UpdatePullArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePullArtifactResponse, error) {
+	rsp, err := c.UpdatePullArtifact(ctx, owner, repo, number, artifact, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdatePullArtifactResponse(rsp)
+}
+
+// PutPullArtifactWithBodyWithResponse Publish evidence by name, a new piece or a new version
+//
+// {artifact} is the name (all digits is 422). It creates the evidence, or adds a version to it: its creator
+// may, and anyone who can triage. A type that isn't the evidence's is 409. If-Match, when sent, must be the
+// latest version, quoted (412 otherwise). 404 when the number is an issue's.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact} (the `PutPullArtifact` operationId).
+func (c *ClientWithResponses) PutPullArtifactWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *PutPullArtifactParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutPullArtifactResponse, error) {
+	rsp, err := c.PutPullArtifactWithBody(ctx, owner, repo, number, artifact, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutPullArtifactResponse(rsp)
+}
+
+// PutPullArtifactWithResponse Publish evidence by name, a new piece or a new version
+//
+// {artifact} is the name (all digits is 422). It creates the evidence, or adds a version to it: its creator
+// may, and anyone who can triage. A type that isn't the evidence's is 409. If-Match, when sent, must be the
+// latest version, quoted (412 otherwise). 404 when the number is an issue's.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact} (the `PutPullArtifact` operationId).
+func (c *ClientWithResponses) PutPullArtifactWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, params *PutPullArtifactParams, body PutPullArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*PutPullArtifactResponse, error) {
+	rsp, err := c.PutPullArtifact(ctx, owner, repo, number, artifact, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutPullArtifactResponse(rsp)
+}
+
+// GetPullArtifactVersionWithResponse Get a version of a piece of evidence
+//
+// With its body (body_html too for Markdown, with render=html), who wrote it and from what. An embedded_html
+// body is only text here; getPullArtifactContent serves it. 403 hidden_from_agents to an agent the version
+// is hidden from. 404 when the number is an issue's.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version} (the `GetPullArtifactVersion` operationId).
+func (c *ClientWithResponses) GetPullArtifactVersionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, params *GetPullArtifactVersionParams, reqEditors ...RequestEditorFn) (*GetPullArtifactVersionResponse, error) {
+	rsp, err := c.GetPullArtifactVersion(ctx, owner, repo, number, artifact, version, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPullArtifactVersionResponse(rsp)
+}
+
+// GetPullArtifactContentWithResponse Download a version's evidence as it was written
+//
+// The raw body: Markdown as text/markdown, HTML as text/html with a CSP of
+// sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data: and nosniff, so it runs no
+// script, loads nothing and has an opaque origin. A link has none (404). 403 hidden_from_agents to an
+// agent the version is hidden from. 404 when the number is an issue's.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}/content (the `GetPullArtifactContent` operationId).
+func (c *ClientWithResponses) GetPullArtifactContentWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*GetPullArtifactContentResponse, error) {
+	rsp, err := c.GetPullArtifactContent(ctx, owner, repo, number, artifact, version, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPullArtifactContentResponse(rsp)
+}
+
+// RestorePullArtifactVersionWithResponse Restore an earlier version of a piece of evidence
+//
+// Writes it again as the newest version, by you, from your job, run or agent task, with restored_from.
+// Its creator, or one who can triage. Not of a version hidden from you, an agent (403). 404 when the number is an issue's.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}/restore (the `RestorePullArtifactVersion` operationId).
+func (c *ClientWithResponses) RestorePullArtifactVersionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*RestorePullArtifactVersionResponse, error) {
+	rsp, err := c.RestorePullArtifactVersion(ctx, owner, repo, number, artifact, version, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRestorePullArtifactVersionResponse(rsp)
 }
 
 // DisablePullAutoMergeWithResponse Stop a pull request's auto-merge
@@ -203182,6 +208322,93 @@ func ParseRestoreOrganizationResponse(rsp *http.Response) (*RestoreOrganizationR
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetEnterpriseEvidenceRetentionResponse parses an HTTP response from a GetEnterpriseEvidenceRetentionWithResponse call
+func ParseGetEnterpriseEvidenceRetentionResponse(rsp *http.Response) (*GetEnterpriseEvidenceRetentionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetEnterpriseEvidenceRetentionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EnterpriseEvidenceRetention
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateEnterpriseEvidenceRetentionResponse parses an HTTP response from a UpdateEnterpriseEvidenceRetentionWithResponse call
+func ParseUpdateEnterpriseEvidenceRetentionResponse(rsp *http.Response) (*UpdateEnterpriseEvidenceRetentionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateEnterpriseEvidenceRetentionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EnterpriseEvidenceRetention
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse
@@ -213440,6 +218667,93 @@ func ParseUpdateOrganizationEmailResponse(rsp *http.Response) (*UpdateOrganizati
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest OrgEmailSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrganizationEvidenceRetentionResponse parses an HTTP response from a GetOrganizationEvidenceRetentionWithResponse call
+func ParseGetOrganizationEvidenceRetentionResponse(rsp *http.Response) (*GetOrganizationEvidenceRetentionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrganizationEvidenceRetentionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgEvidenceRetention
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateOrganizationEvidenceRetentionResponse parses an HTTP response from a UpdateOrganizationEvidenceRetentionWithResponse call
+func ParseUpdateOrganizationEvidenceRetentionResponse(rsp *http.Response) (*UpdateOrganizationEvidenceRetentionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateOrganizationEvidenceRetentionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgEvidenceRetention
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -229720,6 +235034,439 @@ func ParseUpdateIssueResponse(rsp *http.Response) (*UpdateIssueResponse, error) 
 	return response, nil
 }
 
+// ParseListIssueArtifactsResponse parses an HTTP response from a ListIssueArtifactsWithResponse call
+func ParseListIssueArtifactsResponse(rsp *http.Response) (*ListIssueArtifactsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListIssueArtifactsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IssueArtifactPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateIssueArtifactResponse parses an HTTP response from a CreateIssueArtifactWithResponse call
+func ParseCreateIssueArtifactResponse(rsp *http.Response) (*CreateIssueArtifactResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateIssueArtifactResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest IssueArtifact
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteIssueArtifactResponse parses an HTTP response from a DeleteIssueArtifactWithResponse call
+func ParseDeleteIssueArtifactResponse(rsp *http.Response) (*DeleteIssueArtifactResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteIssueArtifactResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetIssueArtifactResponse parses an HTTP response from a GetIssueArtifactWithResponse call
+func ParseGetIssueArtifactResponse(rsp *http.Response) (*GetIssueArtifactResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetIssueArtifactResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IssueArtifactDetail
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateIssueArtifactResponse parses an HTTP response from a UpdateIssueArtifactWithResponse call
+func ParseUpdateIssueArtifactResponse(rsp *http.Response) (*UpdateIssueArtifactResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateIssueArtifactResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IssueArtifact
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutIssueArtifactResponse parses an HTTP response from a PutIssueArtifactWithResponse call
+func ParsePutIssueArtifactResponse(rsp *http.Response) (*PutIssueArtifactResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutIssueArtifactResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IssueArtifact
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest IssueArtifact
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest PreconditionFailedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetIssueArtifactVersionResponse parses an HTTP response from a GetIssueArtifactVersionWithResponse call
+func ParseGetIssueArtifactVersionResponse(rsp *http.Response) (*GetIssueArtifactVersionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetIssueArtifactVersionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IssueArtifactVersion
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetIssueArtifactContentResponse parses an HTTP response from a GetIssueArtifactContentWithResponse call
+func ParseGetIssueArtifactContentResponse(rsp *http.Response) (*GetIssueArtifactContentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetIssueArtifactContentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRestoreIssueArtifactVersionResponse parses an HTTP response from a RestoreIssueArtifactVersionWithResponse call
+func ParseRestoreIssueArtifactVersionResponse(rsp *http.Response) (*RestoreIssueArtifactVersionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RestoreIssueArtifactVersionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest IssueArtifact
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseAddIssueAssigneesResponse parses an HTTP response from a AddIssueAssigneesWithResponse call
 func ParseAddIssueAssigneesResponse(rsp *http.Response) (*AddIssueAssigneesResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -234779,6 +240526,439 @@ func ParseGetPullApprovalRulesResponse(rsp *http.Response) (*GetPullApprovalRule
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListPullArtifactsResponse parses an HTTP response from a ListPullArtifactsWithResponse call
+func ParseListPullArtifactsResponse(rsp *http.Response) (*ListPullArtifactsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListPullArtifactsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IssueArtifactPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreatePullArtifactResponse parses an HTTP response from a CreatePullArtifactWithResponse call
+func ParseCreatePullArtifactResponse(rsp *http.Response) (*CreatePullArtifactResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreatePullArtifactResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest IssueArtifact
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeletePullArtifactResponse parses an HTTP response from a DeletePullArtifactWithResponse call
+func ParseDeletePullArtifactResponse(rsp *http.Response) (*DeletePullArtifactResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeletePullArtifactResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPullArtifactResponse parses an HTTP response from a GetPullArtifactWithResponse call
+func ParseGetPullArtifactResponse(rsp *http.Response) (*GetPullArtifactResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPullArtifactResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IssueArtifactDetail
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdatePullArtifactResponse parses an HTTP response from a UpdatePullArtifactWithResponse call
+func ParseUpdatePullArtifactResponse(rsp *http.Response) (*UpdatePullArtifactResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdatePullArtifactResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IssueArtifact
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutPullArtifactResponse parses an HTTP response from a PutPullArtifactWithResponse call
+func ParsePutPullArtifactResponse(rsp *http.Response) (*PutPullArtifactResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutPullArtifactResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IssueArtifact
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest IssueArtifact
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest PreconditionFailedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPullArtifactVersionResponse parses an HTTP response from a GetPullArtifactVersionWithResponse call
+func ParseGetPullArtifactVersionResponse(rsp *http.Response) (*GetPullArtifactVersionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPullArtifactVersionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IssueArtifactVersion
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPullArtifactContentResponse parses an HTTP response from a GetPullArtifactContentWithResponse call
+func ParseGetPullArtifactContentResponse(rsp *http.Response) (*GetPullArtifactContentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPullArtifactContentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRestorePullArtifactVersionResponse parses an HTTP response from a RestorePullArtifactVersionWithResponse call
+func ParseRestorePullArtifactVersionResponse(rsp *http.Response) (*RestorePullArtifactVersionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RestorePullArtifactVersionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest IssueArtifact
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

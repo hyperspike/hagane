@@ -1,0 +1,60 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+get:
+  operationId: listIssueArtifacts
+  summary: List the evidence on an issue
+  description: |
+    Evidence (artifacts, as GitHub calls them) by number, each as its latest version has it.
+    commit_oid is current (the default on a pull request: the latest version names the head, or no commit),
+    a commit's full SHA, or all (the default on an issue).
+  tags: [issues]
+  x-permission: repo.issues.read
+  x-permission-pull: repo.pulls.read
+  x-surface: both
+  x-agent: allow
+  x-agent-taint: untrusted
+  parameters:
+    - {$ref: '../openapi.yaml#/components/parameters/ArtifactTypeParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/ArtifactCommitParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/RenderParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/CursorParam'}
+    - {$ref: '../openapi.yaml#/components/parameters/LimitParam'}
+  responses:
+    '200':
+      description: A page of evidence.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IssueArtifactPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createIssueArtifact
+  summary: Add evidence to an issue
+  description: |
+    Its first version, written as the token's principal, from its job, run or agent task. 409 name_taken when the
+    issue has evidence of that name, 409 locked on a locked one unless you can triage, 422 too_many past 100
+    pieces of evidence.
+  tags: [issues]
+  x-permission: repo.issues.create
+  x-permission-pull: repo.pulls.create
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: issue.evidence.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateIssueArtifact'}
+  responses:
+    '201':
+      description: Added.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IssueArtifact'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '422': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

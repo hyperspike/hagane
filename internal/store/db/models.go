@@ -331,12 +331,13 @@ type Attachment struct {
 }
 
 type AttachmentLink struct {
-	AttachmentID  uuid.UUID
-	IssueID       *uuid.UUID
-	CommentID     *uuid.UUID
-	ReviewID      *uuid.UUID
-	LineID        *uuid.UUID
-	ChatMessageID *uuid.UUID
+	AttachmentID      uuid.UUID
+	IssueID           *uuid.UUID
+	CommentID         *uuid.UUID
+	ReviewID          *uuid.UUID
+	LineID            *uuid.UUID
+	ChatMessageID     *uuid.UUID
+	EvidenceVersionID *uuid.UUID
 }
 
 type Attestation struct {
@@ -995,6 +996,7 @@ type Enterprise struct {
 	DeviceBoundSessions     bool
 	LocalAccounts           string
 	LocalCredentials        string
+	EvidenceRetentionDays   *int32
 }
 
 type EnterpriseMember struct {
@@ -1055,6 +1057,58 @@ type Event struct {
 	Payload       []byte
 	At            time.Time
 	ProjectID     *uuid.UUID
+}
+
+type Evidence struct {
+	ID            uuid.UUID
+	RepoID        uuid.UUID
+	IssueID       uuid.UUID
+	Number        int32
+	Name          string
+	Type          string
+	Description   string
+	CreatorID     *uuid.UUID
+	OnBehalfOf    *uuid.UUID
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	DeletedAt     *time.Time
+	DeletedBy     *uuid.UUID
+	LatestVersion int32
+}
+
+type EvidenceBody struct {
+	ID         uuid.UUID
+	ArtifactID uuid.UUID
+	RepoID     uuid.UUID
+	IssueID    uuid.UUID
+	Sha256     string
+	Size       int64
+	Content    string
+}
+
+type EvidenceVersion struct {
+	ID              uuid.UUID
+	ArtifactID      uuid.UUID
+	RepoID          uuid.UUID
+	IssueID         uuid.UUID
+	Version         int32
+	BodyID          *uuid.UUID
+	Url             *string
+	CommitSha       *string
+	RestoredFrom    *int32
+	WriterID        *uuid.UUID
+	OnBehalfOf      *uuid.UUID
+	JobID           *int64
+	RunID           *int64
+	AgentTaskID     *uuid.UUID
+	RunNumber       *int64
+	JobName         *string
+	AgentTaskNumber *int64
+	ByAgent         bool
+	Signature       []byte
+	SignTries       int32
+	SignError       *string
+	CreatedAt       time.Time
 }
 
 type ExternalIdentity struct {
@@ -1901,6 +1955,7 @@ type Org struct {
 	ChatRetentionChannelDays *int32
 	ChatRetentionThreadDays  *int32
 	ChatPrivateChannelTasks  bool
+	EvidenceRetentionDays    *int32
 }
 
 type OrgBlock struct {

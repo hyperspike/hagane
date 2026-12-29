@@ -1,0 +1,27 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ArtifactParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ArtifactVersionParam'}
+post:
+  operationId: restorePullArtifactVersion
+  summary: Restore an earlier version of a piece of evidence
+  description: |
+    Writes it again as the newest version, by you, from your job, run or agent task, with restored_from.
+    Its creator, or one who can triage. Not of a version hidden from you, an agent (403). 404 when the number is an issue's.
+  tags: [issues]
+  x-permission: repo.issues.create
+  x-permission-pull: repo.pulls.create
+  x-surface: both
+  x-agent: allow
+  x-audit: {event: pull.evidence.restored}
+  responses:
+    '201':
+      description: The evidence, with the new version.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IssueArtifact'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

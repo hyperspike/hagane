@@ -1,0 +1,46 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OrgParam'}
+get:
+  operationId: getOrganizationEvidenceRetention
+  summary: See how long an org keeps evidence
+  description: |
+    Evidence's versions are kept for the audit window, the longest of the enterprise's audit retention (13 months
+    where the audit log is kept for ever), the enterprise's evidence days and the org's; the latest version of
+    each live piece is kept however old.
+  tags: [issues]
+  x-permission: org.security.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The retention.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgEvidenceRetention'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: updateOrganizationEvidenceRetention
+  summary: Set how long an org keeps evidence
+  description: |
+    1 to 36500 days, or null for the enterprise's window. It only lengthens the window: a shorter one than the
+    enterprise's has no effect. It applies to what exists already, at the daily pruning.
+  tags: [issues]
+  x-permission: org.security.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: org.evidence.retention.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateEvidenceRetention'}
+  responses:
+    '200':
+      description: The retention.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrgEvidenceRetention'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

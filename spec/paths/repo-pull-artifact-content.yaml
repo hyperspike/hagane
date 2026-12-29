@@ -1,0 +1,30 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ArtifactParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ArtifactVersionParam'}
+get:
+  operationId: getPullArtifactContent
+  summary: Download a version's evidence as it was written
+  description: |
+    The raw body: Markdown as text/markdown, HTML as text/html with a CSP of
+    sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data: and nosniff, so it runs no
+    script, loads nothing and has an opaque origin. A link has none (404). 403 hidden_from_agents to an
+    agent the version is hidden from. 404 when the number is an issue's.
+  tags: [issues]
+  x-permission: repo.issues.read
+  x-permission-pull: repo.pulls.read
+  x-surface: both
+  x-agent: allow
+  x-agent-taint: untrusted
+  responses:
+    '200':
+      description: The body.
+      content:
+        text/markdown:
+          schema: {type: string, format: binary}
+        text/html:
+          schema: {type: string, format: binary}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

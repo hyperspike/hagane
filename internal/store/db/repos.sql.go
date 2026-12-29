@@ -200,7 +200,7 @@ func (q *Queries) GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyPa
 }
 
 const getOrg = `-- name: GetOrg :one
-SELECT id, enterprise_id, login, name, created_at, deleted_at, gitdb_org, purged_at, sso_provider_id, actions_policy_repo, personal_principal_id, email_content, ip_allowlist, token_max_lifetime_days, token_allowed_scopes, token_policy_workloads, token_require_approval, chat_enabled, chat_outside_direct, chat_retention_channel_days, chat_retention_thread_days, chat_private_channel_tasks FROM orgs WHERE id = $1
+SELECT id, enterprise_id, login, name, created_at, deleted_at, gitdb_org, purged_at, sso_provider_id, actions_policy_repo, personal_principal_id, email_content, ip_allowlist, token_max_lifetime_days, token_allowed_scopes, token_policy_workloads, token_require_approval, chat_enabled, chat_outside_direct, chat_retention_channel_days, chat_retention_thread_days, chat_private_channel_tasks, evidence_retention_days FROM orgs WHERE id = $1
 `
 
 func (q *Queries) GetOrg(ctx context.Context, id uuid.UUID) (Org, error) {
@@ -229,6 +229,7 @@ func (q *Queries) GetOrg(ctx context.Context, id uuid.UUID) (Org, error) {
 		&i.ChatRetentionChannelDays,
 		&i.ChatRetentionThreadDays,
 		&i.ChatPrivateChannelTasks,
+		&i.EvidenceRetentionDays,
 	)
 	return i, err
 }
