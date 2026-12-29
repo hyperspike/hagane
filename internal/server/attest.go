@@ -20,6 +20,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/attest"
+	"github.com/hyperspike/hagane/internal/attest/attestkey"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -417,7 +418,7 @@ func attestationsAPI(ctx context.Context, rows []db.AttestListRow) ([]api.Attest
 	if len(rows) == 0 {
 		return out, nil
 	}
-	keys, err := attest.Published(ctx, q(ctx))
+	keys, err := attestkey.Published(ctx, q(ctx))
 	if err != nil {
 		return nil, internalError(err)
 	}
@@ -468,7 +469,7 @@ func aboutDigest(st *attest.Statement, digest string) bool {
 }
 
 func (s *Server) ListAttestationKeys(ctx context.Context, _ api.ListAttestationKeysRequestObject) (api.ListAttestationKeysResponseObject, error) {
-	keys, err := attest.Published(ctx, q(ctx))
+	keys, err := attestkey.Published(ctx, q(ctx))
 	if err != nil {
 		return nil, internalError(err)
 	}
@@ -494,7 +495,7 @@ func (s *Server) AttestationKeys() http.Handler {
 			http.Error(w, "GET only", http.StatusMethodNotAllowed)
 			return
 		}
-		keys, err := attest.Published(r.Context(), s.store.Queries())
+		keys, err := attestkey.Published(r.Context(), s.store.Queries())
 		if err != nil {
 			slog.ErrorContext(r.Context(), "attestations: the published keys", "err", err)
 			http.Error(w, "no keys just now", http.StatusServiceUnavailable)

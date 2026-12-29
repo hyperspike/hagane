@@ -1,4 +1,4 @@
-package attest
+package attestkey
 
 import (
 	"context"
@@ -7,14 +7,13 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/base64"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"sync"
 	"time"
 
+	"github.com/hyperspike/hagane/internal/attest"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -24,37 +23,18 @@ import (
 // (HAGANE_ATTEST_KEY), or else the newest database key not retired, whose
 // private half is sealed with the secret store.
 
-// ErrNoKey is signing with no key: a file wasn't given, and the secret
-// store can't seal one.
-var ErrNoKey = errors.New("attest: no signing key (set HAGANE_ATTEST_KEY, or configure a secret store)")
-
 // reload is how long a replica keeps the signing key it read.
 const reload = time.Minute
-
-// PublishedKey is a published key.
-type PublishedKey struct {
-	ID        string
-	Key       *ecdsa.PublicKey
-	Source    string
-	CreatedAt time.Time
-	RetiredAt time.Time // zero while it signs, or may
-}
-
-// PEM is the key's.
-func (k PublishedKey) PEM() string {
-	b, _ := PublicPEM(k.Key)
-	return string(b)
-}
 
 // Keyring keeps the keys.
 type Keyring struct {
 	q    *db.Queries
 	seal secrets.Sealer
-	file *KeySigner
+	file *attest.KeySigner
 	now  func() time.Time
 
 	mu     sync.Mutex
-	signer Signer
+	signer attest.Signer
 	read   time.Time
 }
 
@@ -70,7 +50,7 @@ func NewKeyring(q *db.Queries, seal secrets.Sealer, file *ecdsa.PrivateKey, now 
 	}
 	k := &Keyring{q: q, seal: seal, now: now}
 	if file != nil {
-		s, err := NewKeySigner(file)
+		s, err := attest.NewKeySigner(file)
 		if err != nil {
 			return nil, err
 		}
@@ -139,7 +119,7 @@ func (k *Keyring) add(ctx context.Context, rotate bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	id, err := KeyID(&priv.PublicKey)
+	id, err := attest.KeyID(&priv.PublicKey)
 	if err != nil {
 		return "", err
 	}
@@ -162,7 +142,7 @@ func (k *Keyring) add(ctx context.Context, rotate bool) (string, error) {
 func aad(id string) string { return secrets.AAD("attestation_keys", "private_key", id) }
 
 // Signer is the key that signs now; ErrNoKey when there's none.
-func (k *Keyring) Signer(ctx context.Context) (Signer, error) {
+func (k *Keyring) Signer(ctx context.Context) (attest.Signer, error) {
 	if k.file != nil {
 		return k.file, nil
 	}
@@ -178,7 +158,7 @@ func (k *Keyring) Signer(ctx context.Context) (Signer, error) {
 		return nil, err
 	}
 	if len(rows) == 0 {
-		return nil, ErrNoKey
+		return nil, attest.ErrNoKey
 	}
 	plain, err := k.seal.Open(ctx, rows[0].PrivateKey, aad(rows[0].KeyID))
 	if err != nil {
@@ -196,7 +176,7 @@ func (k *Keyring) Signer(ctx context.Context) (Signer, error) {
 	if !ok {
 		return nil, errors.New("attest: the signing key isn't ECDSA")
 	}
-	s, err := NewKeySigner(ec)
+	s, err := attest.NewKeySigner(ec)
 	if err != nil {
 		return nil, err
 	}
@@ -219,12 +199,12 @@ func (k *Keyring) SigningID(ctx context.Context) string {
 }
 
 // Published are the keys anyone may verify with, the newest first.
-func Published(ctx context.Context, q *db.Queries) ([]PublishedKey, error) {
+func Published(ctx context.Context, q *db.Queries) ([]attest.PublishedKey, error) {
 	rows, err := q.AttestKeys(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]PublishedKey, 0, len(rows))
+	out := make([]attest.PublishedKey, 0, len(rows))
 	for _, r := range rows {
 		pub, err := x509.ParsePKIXPublicKey(r.PublicKey)
 		if err != nil {
@@ -234,72 +214,11 @@ func Published(ctx context.Context, q *db.Queries) ([]PublishedKey, error) {
 		if !ok {
 			return nil, fmt.Errorf("attest: key %s isn't ECDSA", r.KeyID)
 		}
-		k := PublishedKey{ID: r.KeyID, Key: ec, Source: r.Source, CreatedAt: r.CreatedAt}
+		k := attest.PublishedKey{ID: r.KeyID, Key: ec, Source: r.Source, CreatedAt: r.CreatedAt}
 		if r.RetiredAt.After(time.Unix(0, 0)) {
 			k.RetiredAt = r.RetiredAt
 		}
 		out = append(out, k)
 	}
 	return out, nil
-}
-
-// ByID is keys by their ids, for Verify.
-func ByID(keys []PublishedKey) map[string]*ecdsa.PublicKey {
-	m := make(map[string]*ecdsa.PublicKey, len(keys))
-	for _, k := range keys {
-		m[k.ID] = k.Key
-	}
-	return m
-}
-
-// GenerateFile writes a new private key to path (PKCS #8 PEM, mode
-// 0600), for HAGANE_ATTEST_KEY. It doesn't overwrite one.
-func GenerateFile(path string) (*ecdsa.PrivateKey, error) {
-	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		return nil, err
-	}
-	der, err := x509.MarshalPKCS8PrivateKey(priv)
-	if err != nil {
-		return nil, err
-	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	if err := pem.Encode(f, &pem.Block{Type: "PRIVATE KEY", Bytes: der}); err != nil {
-		_ = f.Close()
-		return nil, err
-	}
-	return priv, f.Close()
-}
-
-// LoadFile reads HAGANE_ATTEST_KEY's file: a PKCS #8 (or SEC 1) PEM
-// ECDSA P-256 private key.
-func LoadFile(path string) (*ecdsa.PrivateKey, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	blk, _ := pem.Decode(b)
-	if blk == nil {
-		return nil, fmt.Errorf("attest: %s has no PEM block", path)
-	}
-	var key any
-	switch blk.Type {
-	case "PRIVATE KEY":
-		key, err = x509.ParsePKCS8PrivateKey(blk.Bytes)
-	case "EC PRIVATE KEY":
-		key, err = x509.ParseECPrivateKey(blk.Bytes)
-	default:
-		return nil, fmt.Errorf("attest: %s holds a %s, not a private key", path, blk.Type)
-	}
-	if err != nil {
-		return nil, err
-	}
-	ec, ok := key.(*ecdsa.PrivateKey)
-	if !ok || ec.Curve != elliptic.P256() {
-		return nil, fmt.Errorf("attest: %s isn't an ECDSA P-256 key", path)
-	}
-	return ec, nil
 }

@@ -28,7 +28,7 @@ import (
 	"github.com/hyperspike/hagane/internal/actions"
 	runnerv1 "github.com/hyperspike/hagane/internal/actions/gen/runner/v1"
 	"github.com/hyperspike/hagane/internal/actions/gen/runner/v1/runnerv1connect"
-	"github.com/hyperspike/hagane/internal/attest"
+	"github.com/hyperspike/hagane/internal/attest/attestkey"
 	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/issuer"
@@ -105,7 +105,7 @@ func newOCIWith(t *testing.T, h *harness, quota int64, bucket string) *ociRig {
 
 // newOCIKeys is newOCIWith whose server signs attestations with keys
 // (attest_test.go), when they aren't nil.
-func newOCIKeys(t *testing.T, h *harness, quota int64, bucket string, attestKeys *attest.Keyring) *ociRig {
+func newOCIKeys(t *testing.T, h *harness, quota int64, bucket string, attestKeys *attestkey.Keyring) *ociRig {
 	return newOCIOpts(t, h, quota, bucket, func(o *server.Options) { o.Attest = attestKeys })
 }
 

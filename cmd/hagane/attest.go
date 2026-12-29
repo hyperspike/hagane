@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/hyperspike/hagane/internal/attest"
+	"github.com/hyperspike/hagane/internal/attest/attestkey"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -21,7 +22,7 @@ import (
 
 // attestKeyring is the keys, from HAGANE_ATTEST_KEY's file or the
 // database (sealed by seal), made ready.
-func attestKeyring(ctx context.Context, seal secrets.Sealer, pool *pgxpool.Pool) (*attest.Keyring, error) {
+func attestKeyring(ctx context.Context, seal secrets.Sealer, pool *pgxpool.Pool) (*attestkey.Keyring, error) {
 	var file *ecdsa.PrivateKey
 	if p := os.Getenv("HAGANE_ATTEST_KEY"); p != "" {
 		var err error
@@ -29,7 +30,7 @@ func attestKeyring(ctx context.Context, seal secrets.Sealer, pool *pgxpool.Pool)
 			return nil, fmt.Errorf("HAGANE_ATTEST_KEY: %w", err)
 		}
 	}
-	k, err := attest.NewKeyring(db.New(pool), seal, file, nil)
+	k, err := attestkey.NewKeyring(db.New(pool), seal, file, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +80,7 @@ func attestKeyCmd(ctx context.Context, args []string, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		keys, err := attest.Published(ctx, q)
+		keys, err := attestkey.Published(ctx, q)
 		if err != nil {
 			return err
 		}
@@ -91,7 +92,7 @@ func attestKeyCmd(ctx context.Context, args []string, out io.Writer) error {
 		}
 		return errors.New("the signing key isn't published: was it revoked?")
 	case args[0] == "list" && len(args) == 1:
-		keys, err := attest.Published(ctx, q)
+		keys, err := attestkey.Published(ctx, q)
 		if err != nil {
 			return err
 		}

@@ -27,7 +27,7 @@ import (
 	middleware "github.com/oapi-codegen/nethttp-middleware"
 
 	"github.com/hyperspike/hagane/internal/api"
-	"github.com/hyperspike/hagane/internal/attest"
+	"github.com/hyperspike/hagane/internal/attest/attestkey"
 	"github.com/hyperspike/hagane/internal/auditlog"
 	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/cache"
@@ -131,7 +131,7 @@ type Server struct {
 	mailLocale string
 	jiraTok    jiraTokens
 	registry   *registry
-	attest     *attest.Keyring
+	attest     *attestkey.Keyring
 	lic        licenceCache
 	// orgStorageQuota is the instance's default org storage limit
 	// (HAGANE_ORG_STORAGE_QUOTA), 0 for none; health is the health page's.
@@ -250,7 +250,7 @@ type Options struct {
 	MavenSnapshotBuilds int
 	// Attest signs attestations (docs/design/attestations.md); without
 	// it, pushes get none and createAttestation is 503.
-	Attest *attest.Keyring
+	Attest *attestkey.Keyring
 	// Limiter is the rate limits RateLimit applies; without one, none.
 	Limiter *ratelimit.Limiter
 	// State is Valkey's state every process shares (HAGANE_VALKEY_URL):

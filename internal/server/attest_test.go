@@ -29,6 +29,7 @@ import (
 	runnerv1 "github.com/hyperspike/hagane/internal/actions/gen/runner/v1"
 	"github.com/hyperspike/hagane/internal/actions/gen/runner/v1/runnerv1connect"
 	"github.com/hyperspike/hagane/internal/attest"
+	"github.com/hyperspike/hagane/internal/attest/attestkey"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/store"
@@ -55,9 +56,9 @@ func (f *flakySealer) Open(ctx context.Context, v, aad string) (string, error) {
 	return f.KeyFile.Open(ctx, v, aad)
 }
 
-func attestKeys(t *testing.T, h *harness, seal secrets.Sealer) *attest.Keyring {
+func attestKeys(t *testing.T, h *harness, seal secrets.Sealer) *attestkey.Keyring {
 	t.Helper()
-	k, err := attest.NewKeyring(db.New(h.srv.DB.App), seal, nil, nil)
+	k, err := attestkey.NewKeyring(db.New(h.srv.DB.App), seal, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -534,7 +535,7 @@ func TestAttestationFileKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	k, err := attest.NewKeyring(db.New(h.srv.DB.App), secrets.None{}, file, nil)
+	k, err := attestkey.NewKeyring(db.New(h.srv.DB.App), secrets.None{}, file, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -548,7 +549,7 @@ func TestAttestationFileKey(t *testing.T) {
 	if _, err := k.Rotate(ctx); err == nil {
 		t.Error("rotated a file's key")
 	}
-	keys, err := attest.Published(ctx, db.New(h.srv.DB.App))
+	keys, err := attestkey.Published(ctx, db.New(h.srv.DB.App))
 	if err != nil || len(keys) != 2 || keys[0].ID != fileID || keys[0].Source != "file" || keys[1].ID != dbID {
 		t.Fatalf("published %v %v", keys, err)
 	}
@@ -556,7 +557,7 @@ func TestAttestationFileKey(t *testing.T) {
 		t.Error("the file's private key is in the database")
 	}
 	// Without a file or a secret store, there's no key, and no error.
-	none, _ := attest.NewKeyring(db.New(h.srv.DB.App), secrets.None{}, nil, nil)
+	none, _ := attestkey.NewKeyring(db.New(h.srv.DB.App), secrets.None{}, nil, nil)
 	if err := none.Init(ctx); err != nil {
 		t.Fatal(err)
 	}
