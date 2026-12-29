@@ -466,3 +466,47 @@ func TestEvidenceWebhooks(t *testing.T) {
 		t.Errorf("the pull's artifact has no commit: %v", b["artifact"])
 	}
 }
+
+// TestEvidenceAttachments: an image in a Markdown version is as readable
+// as the evidence: by those who read the issue while it lives, by no one
+// else once it is deleted, and not by an agent the version is hidden from
+// (00711). An HTML version links to none.
+func TestEvidenceAttachments(t *testing.T) {
+	t.Parallel()
+	h := attachHarness{newHarness(t), t}
+	bob, agent := h.as(tBob), h.as(fixture.TokenAgentBob)
+	n := openIssue(t, bob, "widgets", "Pictures").Number
+	pic := h.upload(bob, "widgets", "shot.png", pngBytes, 201)
+	h.reads("not yet linked", "widgets", pic.Id, map[string]bool{tBob: true, tAlice: false, fixture.TokenAgentBob: false})
+
+	putArtifact(t, bob, n, "Visual diff", client.PutIssueArtifact{Body: ptr("Before:\n\n" + pic.Markdown)}, 201)
+	h.reads("in evidence", "widgets", pic.Id, map[string]bool{tBob: true, tAlice: true, fixture.TokenAgentBob: true, tDave: false, "": false})
+	v, err := bob.GetIssueArtifactVersionWithResponse(ctx, "acme", "widgets", n, "Visual diff", 1,
+		&client.GetIssueArtifactVersionParams{Render: ptr(client.GetIssueArtifactVersionParamsRenderRenderHTML)})
+	want(t, "rendered", v, err, 200)
+	if src := `src="/api/v1/repos/acme/widgets/attachments/` + pic.Id.String(); !strings.Contains(val(v.JSON200.BodyHtml), src) {
+		t.Errorf("rendered: %s", val(v.JSON200.BodyHtml))
+	}
+
+	// Hidden from agents: as though a bot's job wrote it, on a repo that
+	// hides files from agents.
+	h.super(`UPDATE evidence_versions v SET by_agent = true FROM evidence e WHERE e.id = v.artifact_id AND e.name = 'Visual diff'`)
+	hideSecret(t, h.harness, true)
+	h.reads("hidden from agents", "widgets", pic.Id, map[string]bool{tAlice: true, fixture.TokenAgentBob: false})
+	// Naming it in its own version doesn't link what it can't read.
+	putArtifact(t, agent, n, "Its own", client.PutIssueArtifact{Body: ptr(pic.Markdown)}, 201)
+	h.reads("in the agent's own", "widgets", pic.Id, map[string]bool{fixture.TokenAgentBob: false})
+	del, err := agent.DeleteIssueArtifactWithResponse(ctx, "acme", "widgets", n, "Its own")
+	want(t, "the agent deletes its own", del, err, 204)
+	hideSecret(t, h.harness, false)
+
+	// An HTML version's text names no attachment.
+	other := h.upload(bob, "widgets", "other.png", pngBytes, 201)
+	putArtifact(t, bob, n, "Report", client.PutIssueArtifact{Type: ptr(client.ArtifactEmbeddedHtml), Body: ptr(`<img src="/attachments/` + other.Id.String() + `">`)}, 201)
+	h.reads("named by HTML", "widgets", other.Id, map[string]bool{tBob: true, tAlice: false})
+
+	// Deleted, the evidence takes its images with it.
+	gone, err := bob.DeleteIssueArtifactWithResponse(ctx, "acme", "widgets", n, "Visual diff")
+	want(t, "delete", gone, err, 204)
+	h.reads("deleted", "widgets", pic.Id, map[string]bool{tAlice: false, fixture.TokenAgentBob: false})
+}
