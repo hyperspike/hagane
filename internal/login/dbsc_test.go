@@ -165,6 +165,19 @@ func TestDeviceBoundSession(t *testing.T) {
 	if got := h.get(stolen, widgets); got != 401 {
 		t.Fatalf("stolen session cookie after refresh: %d", got)
 	}
+	// Chromium sends the session identifier bare, not as a structured
+	// string (trial of 2026-12-29, Chrome 159).
+	bare := map[string]string{"Sec-Secure-Session-Id": sid}
+	if r := h.post(b, dbsc.RefreshPath, bare); r.StatusCode != 403 || r.Header.Get("Secure-Session-Challenge") != ch {
+		t.Fatalf("bare id, no proof: %d %q", r.StatusCode, r.Header.Get("Secure-Session-Challenge"))
+	}
+	bare["Secure-Session-Response"] = d.proof(t, cm[1], false)
+	if r := h.post(b, dbsc.RefreshPath, bare); r.StatusCode != 200 {
+		t.Fatalf("refresh with a bare id: %d", r.StatusCode)
+	}
+	if got := h.get(b, widgets); got != 200 {
+		t.Fatalf("after the bare refresh: %d", got)
+	}
 	// Turned off: the bound cookie isn't asked for.
 	if _, err := h.db.Super.Exec(ctx, `UPDATE enterprises SET device_bound_sessions = false WHERE slug = 'acme'`); err != nil {
 		t.Fatal(err)

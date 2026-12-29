@@ -29,6 +29,7 @@ patch:
   x-agent: deny
   x-passkey: required
   x-audit: {event: role.updated}
+  x-step-up: true
   requestBody:
     required: true
     content:

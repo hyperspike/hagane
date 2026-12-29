@@ -205,6 +205,13 @@ func (s *Server) updateHook(ctx context.Context, l layer, id uuid.UUID, b *api.U
 	if err != nil {
 		return api.Webhook{}, err
 	}
+	// Sending a hook's events somewhere new, or sending it confidential
+	// ones, is as risky as making the hook (step-up-ssf-dbsc.md §1).
+	if (b.Url != nil && *b.Url != old.Url) || (b.Confidential != nil && *b.Confidential && !old.Confidential) {
+		if err := s.requireStepUp(ctx); err != nil {
+			return api.Webhook{}, err
+		}
+	}
 	if old.Confidential || (b.Confidential != nil && *b.Confidential) {
 		if err := confidentialHook(ctx, l); err != nil {
 			return api.Webhook{}, err

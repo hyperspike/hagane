@@ -119,6 +119,21 @@ func SFString(v string) string {
 	return v
 }
 
+// SessionID is a refresh's Sec-Secure-Session-Id: the draft's structured
+// string ("id"), or the bare identifier Chromium sends (trial of
+// 2026-12-29, Chrome 159: it writes the identifier as it was given, with
+// no quotes). A bare one must be a token Hagane could have issued.
+func SessionID(v string) string {
+	v = strings.TrimSpace(v)
+	if strings.HasPrefix(v, `"`) {
+		return SFString(v)
+	}
+	if v == "" || strings.Trim(v, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_") != "" {
+		return ""
+	}
+	return v
+}
+
 // Instructions are the session instructions a registration and a refresh
 // answer with: the bound cookie, for the whole origin.
 func Instructions(id string) map[string]any {

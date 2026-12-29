@@ -2,7 +2,7 @@
 
 The last open items of [security signals](security-signals.md) (§7, slice 7, and §5.2's `step_up` response): roadmap "Step-up at the IdP for risky actions; OpenID Shared Signals (SSF); device-bound sessions (DBSC)". Three slices, in this order.
 
-Status: landed 2026-12-28, migrations 00364–00366. Not tried against a real IdP or a real browser with DBSC: the tests use the in-test OIDC provider (`login/idptest`), crewjam's IdP, a fake SSF transmitter and a software DBSC key.
+Status: landed 2026-12-28, migrations 00364–00366. DBSC tried in Chrome 159 on 2026-12-29 (§3). Not tried against a real IdP or a real SSF transmitter: the tests use the in-test OIDC provider (`login/idptest`), crewjam's IdP, a fake SSF transmitter and a software DBSC key.
 
 ## 1. Step-up at the IdP
 
@@ -15,7 +15,8 @@ Status: landed 2026-12-28, migrations 00364–00366. Not tried against a real Id
   - the record: `createAuditStream`, `deleteAuditStream`, `updateAuditSettings`, `releaseLegalHold`;
   - lifting a freeze: the four `unfreeze*` operations;
   - `startEmergencyOverride`.
-  - And one change inside an operation: `updateRepository` making a repo public (security-signals.md §4.3's `create-then-publicise` names it). A handler can ask for step-up itself (`s.requireStepUp`).
+  - sending data out, and widening what people may do (Dan, 2026-12-29): `createRepoWebhook`, `createOrgWebhook`, `createRepoMirror` (a push mirror copies the whole repository out), and `updateRole` (everyone holding the role gains what it gains).
+  - And changes inside an operation, which the handler checks itself (`s.requireStepUp`): `updateRepository` making a repo public (security-signals.md §4.3's `create-then-publicise` names it), and `updateRepoWebhook`/`updateOrgWebhook` pointing a hook at a new URL or turning on its confidential events. Pausing a hook, or changing its events or format, is everyday.
 - **Risky sessions.** A session, or a person, can be marked as needing a fresh sign-in (`step_up_after`):
   - by a rule whose response is `step_up` (the detector), on the finding's session, or on its person when the finding's credential isn't a session;
   - by the SSF receiver (slice 2): credential changed, assurance lowered.
@@ -86,16 +87,35 @@ Per the W3C WebAppSec draft (w3c.github.io/webappsec-dbsc, read 2026-12-28): hea
 - **Registration.** When it's on, the SPA's `GET /api/ui/user` for a session not yet bound carries `Secure-Session-Registration: (ES256 RS256);path="/login/dbsc/start";challenge="<challenge>"`. (Not the sign-in's own answer: that is a redirect, and the SPA loads `/user` on every start, so sessions made before DBSC was turned on are offered too.) A browser without DBSC ignores it, and its session works as before. One with it makes a key (in the TPM where there is one) and posts a registration JWT, with the public key as its `jwk`, to `/login/dbsc/start`, with the session cookie.
 - **Challenges are derived, not stored:** an HMAC, keyed by the session's secret, of the current five-minute bucket; the bucket before is taken too. Offering registration on a read writes nothing, and a challenge can't be used for another session.
 - **Start.** Hagane checks the JWT with its own embedded key and its `jti` against the session's challenge, and keeps the public key and a new session identifier on the session, once (a second registration is 400). It sets a short-lived cookie, `__Host-dbsc`, for 10 minutes, audits `auth.session.bound`, and answers the session instructions: `session_identifier`, `refresh_url: /login/dbsc/refresh`, `scope` (`include_site: false`, the whole origin), `credentials` (the cookie, `Secure; HttpOnly; SameSite=Lax; Path=/`).
-- **Refresh.** The browser posts to `/login/dbsc/refresh` with `Sec-Secure-Session-Id`. Without a proof, or with one that doesn't verify, Hagane answers 403 with `Secure-Session-Challenge: "<challenge>";id="<session id>"`; the browser signs it with the session's key and posts again with `Secure-Session-Response`. A proof that verifies against the kept key (and carries no key of its own) gets a new `__Host-dbsc` and the instructions again. The cookie before stays good until it expires, so a request sent during a refresh still goes through.
+- **Refresh.** The browser posts to `/login/dbsc/refresh` with `Sec-Secure-Session-Id` (a structured string, or bare as Chromium sends it). Without a proof, or with one that doesn't verify, Hagane answers 403 with `Secure-Session-Challenge: "<challenge>";id="<session id>"`; the browser signs it with the session's key and posts again with `Secure-Session-Response`. A proof that verifies against the kept key (and carries no key of its own) gets a new `__Host-dbsc` and the instructions again. The cookie before stays good until it expires, so a request sent during a refresh still goes through.
 - **Enforced.** Once a session is bound, and while its enterprise has DBSC on, `/api/ui` (and so the sync socket) answers a request without a current `__Host-dbsc` with 401 `unauthenticated`, as for no session: a stolen `__Host-session` alone is good for no more than the bound cookie stolen with it, at most 10 minutes. A session that never bound is unaffected; so is a maintenance window's session (kept in Valkey, never bound). Turning DBSC off stops asking for the cookie; it doesn't unbind.
 - **While Hagane can't write** (read-only maintenance without the database), no refresh can be written, so the bound cookie isn't asked for, and no binding is offered. The refresh endpoint isn't refused in maintenance otherwise.
 - **Ending.** Signing out, or the session ending any other way, makes refresh answer 401, and a 4xx other than 403 ends the browser's DBSC session. An unknown `Sec-Secure-Session-Id` is 401 too.
 - The bound cookie's secret is kept hashed on the session with its expiry. Each refresh updates the session's row, so the auth cache drops the old answer.
 
+### Trial in a real browser (2026-12-29)
+
+Hagane from this branch, on its own PostgreSQL, behind a logging HTTPS proxy on `https://localhost` (a self-signed certificate that Chromium trusts by its key, `--ignore-certificate-errors-spki-list`), with `device_bound_sessions` on for acme and the fixture's alice signed in. Playwright 1.66 drove **Google Chrome 159.0.8154.113** (stable) and **Chrome for Testing 159.0.8154.6** (Playwright's build), headless, macOS arm64, a fresh persistent profile each run; DevTools' `Network.enableDeviceBoundSessions` events reported each step. The script and logs are not kept in the repo.
+
+What happened:
+- **Registration works.** The SPA's `GET /api/ui/user` (a `fetch`) carried `Secure-Session-Registration`; Chrome posted to `/login/dbsc/start` at once, with `Sec-Fetch-Site: same-origin`, `Origin`, the session cookie and `Secure-Session-Response`. The JWT's header is `{"alg":"ES256","jwk":{"crv":"P-256","kty":"EC","x":…,"y":…},"typ":"dbsc+jwt"}` and its payload only `{"jti":"<challenge>"}`: no `aud` (Chromium has it behind `DeviceBoundSessionsIncludeAudienceClaim`, off), no `iat`. That is what Hagane expects. Chrome took the instructions as they are, and added an exclude rule for the refresh path itself.
+- **No flag is needed.** `DeviceBoundSessions` is on by default on macOS and Windows; both builds bound with no `--enable-features` at all (the trial also tried `EnableBoundSessionCredentialsSoftwareKeysForManualTesting`, which made no difference). Where macOS keeps the key wasn't determined.
+- **Refresh failed at first, and is fixed.** Chrome sends `Sec-Secure-Session-Id` **bare** (`Sec-Secure-Session-Id: EFaMg…`), not as the draft's structured string (`"EFaMg…"`), and Hagane answered 401 "No such device-bound session", which ends the browser's session (`RefreshFatalError`); every request after it was then 401. Hagane now takes either form (`dbsc.SessionID`: a quoted string, or a bare base64url token).
+- **After the fix**, removing `__Host-dbsc` made Chrome hold the next request (a `fetch`, and a navigation), post to `/login/dbsc/refresh` with the id and no proof, take the 403's `Secure-Session-Challenge: "<c>";id="<id>"`, post again with a refresh proof (no `jwk`, `jti` the challenge), and send the held request with the new cookie: 200. Each refresh rotated the cookie.
+- **Proactive refresh.** Left alone for 13 minutes, Chrome refreshed about 8 minutes after the cookie was set (2 minutes before its 10-minute `Max-Age`), while the old one was still good, so no request was ever held or refused.
+- **Sign-out.** After `POST /logout` the next refresh was 401, Chrome ended its DBSC session (`RefreshFatalError`), and the request went out without either cookie: 401, as for no session.
+- **Theft.** `curl` with alice's `__Host-session` alone: 401 `unauthenticated`.
+
+What it showed besides, that Hagane doesn't change:
+- **Chromium reads DBSC headers only over HTTPS with a valid certificate** (`URLRequestHttpJob::GetSessionServiceForResponse`), even on localhost: `http://localhost`, as `make serve` runs, never binds. A deployment behind TLS is unaffected.
+- **Off-the-record profiles have no DBSC.** Playwright's `browser.newContext()` (and so an incognito window) never registered; a persistent profile did.
+- **Every refresh is two round trips**: Chrome had no cached challenge. It would cache one sent in `Secure-Session-Challenge` on any earlier response, but Hagane's five-minute buckets would have moved on by the time a refresh comes, so it isn't worth sending.
+- **A proof replays within the challenge's window.** Two refreshes a moment apart sent byte-identical proofs for the same challenge, and Hagane took both: a challenge is good for up to ten minutes, for any number of refreshes. Capturing a proof needs the TLS stream or the browser's memory, not the disk DBSC defends, so this stays; making challenges single-use would need a write per challenge.
+
 ## Decisions taken
 
 Where Dan might disagree:
-1. **Risky operations are marked in the spec** (`x-step-up: true`), not in code, plus one handler check (making a repo public). The list above is my choice. Webhooks, secrets, rulesets and roles aren't on it, as they're everyday work.
+1. **Risky operations are marked in the spec** (`x-step-up: true`), not in code, plus handler checks for changes inside an operation (making a repo public, a hook's new URL or confidential events). Dan agreed the list on 2026-12-29 and added webhooks and `updateRole`; push mirrors came with webhooks, as the bigger exfiltration path. Secrets and rulesets aren't on it, as they're everyday work; nor is `createRole` (a new role grants nobody anything) or `deleteRole` (refused while anyone holds it).
 2. **Step-up applies to sessions only.** A token isn't asked to step up for a risky operation: making the token was a risky operation. A token *is* refused writes while its person is marked, until they step up in a browser.
 3. **A marked session needs step-up for every write,** and keeps its reads.
 4. **Max age is per enterprise** (default 15 minutes), not per provider. ACR stays per provider, as `required_acr` is.
@@ -114,6 +134,6 @@ Where Dan might disagree:
 
 ## Open questions for Dan
 
-- Is the risky-operation list right? `createRepoWebhook`/`createOrgWebhook` (an exfiltration path) and `updateRole` are the ones I left out on purpose.
+- ~~Is the risky-operation list right?~~ Dan, 2026-12-29: yes, and add `createRepoWebhook`, `createOrgWebhook` and `updateRole`. Done, with `createRepoMirror` and a hook's new URL or confidential events (§1).
 - Should `new-network`'s response become `step_up` in enforce mode? It is `step_up` now, but the rule ships in `notify`.
-- DBSC is untried in a real browser (Chrome's implementation follows an earlier draft in places): worth a trial before anyone turns it on.
+- ~~DBSC is untried in a real browser.~~ Dan, 2026-12-29: trial it with Playwright. Done in Chrome 159 (§3, "Trial in a real browser"): one mismatch, the bare `Sec-Secure-Session-Id`, fixed.

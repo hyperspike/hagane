@@ -33,6 +33,7 @@ post:
   x-surface: both
   x-agent: deny
   x-audit: {event: repo.mirror.created}
+  x-step-up: true
   requestBody:
     required: true
     content:

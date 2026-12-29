@@ -104,7 +104,7 @@ func (h *Handler) dbscRefresh(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !s.Bound || dbsc.SFString(r.Header.Get("Sec-Secure-Session-Id")) != s.SessionID {
+	if !s.Bound || dbsc.SessionID(r.Header.Get("Sec-Secure-Session-Id")) != s.SessionID {
 		http.Error(w, "No such device-bound session.", http.StatusUnauthorized)
 		return
 	}

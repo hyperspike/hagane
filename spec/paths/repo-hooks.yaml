@@ -36,6 +36,7 @@ post:
   x-surface: both
   x-agent: deny
   x-audit: {event: webhook.created}
+  x-step-up: true
   requestBody:
     required: true
     content:

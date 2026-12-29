@@ -130,3 +130,57 @@ func TestFindingStepUp(t *testing.T) {
 		t.Fatalf("not audited: %v", err)
 	}
 }
+
+// TestStepUpExfiltration: webhooks, push mirrors and role changes are risky
+// (Dan, 2026-12-29): making a hook or a mirror, pointing a hook somewhere
+// new or at confidential events, and changing what a role grants.
+func TestStepUpExfiltration(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.idpSession("sess-old", time.Hour)
+	h.idpSession("sess-new", time.Minute)
+	old, fresh := h.pk("sess-old"), h.pk("sess-new")
+	refused := func(what string, status int, out map[string]any) {
+		t.Helper()
+		if status != 403 || out["code"] != "step_up_required" || out["sign_in"] != "/login/acme-idp/step-up" {
+			t.Errorf("%s with an old sign-in: %d %v", what, status, out)
+		}
+	}
+	hook := map[string]any{"url": "https://hooks.example/a", "events": []string{"*"}}
+	s, out := old.do("POST", "/repos/acme/widgets/hooks", hook)
+	refused("repo hook", s, out)
+	s, out = old.do("POST", "/orgs/acme/hooks", hook)
+	refused("org hook", s, out)
+	s, out = old.do("POST", "/repos/acme/widgets/mirrors", map[string]any{"direction": "push", "url": "https://backup.example/w.git"})
+	refused("push mirror", s, out)
+	// Making a role grants nobody anything; changing one grants its holders.
+	if s, out := old.do("POST", "/enterprises/acme/roles", map[string]any{"level": "repo", "name": "triage",
+		"permissions": []string{"repo.metadata.read", "repo.contents.read", "repo.branches.write"}}); s != 201 {
+		t.Fatalf("create role: %d %v", s, out)
+	}
+	perms := map[string]any{"permissions": []string{"repo.metadata.read", "repo.contents.read"}}
+	s, out = old.do("PATCH", "/enterprises/acme/roles/repo/triage", perms)
+	refused("role", s, out)
+
+	s, out = fresh.do("POST", "/repos/acme/widgets/hooks", hook)
+	if s != 201 {
+		t.Fatalf("repo hook with a recent sign-in: %d %v", s, out)
+	}
+	path := "/repos/acme/widgets/hooks/" + out["id"].(string)
+	if s, out := fresh.do("PATCH", "/enterprises/acme/roles/repo/triage", perms); s != 200 {
+		t.Errorf("role with a recent sign-in: %d %v", s, out)
+	}
+
+	// Changing a hook is everyday, unless it sends somewhere new or sends
+	// confidential events.
+	if s, out := old.do("PATCH", path, map[string]any{"active": false, "url": "https://hooks.example/a"}); s != 200 {
+		t.Errorf("pause, same url: %d %v", s, out)
+	}
+	s, out = old.do("PATCH", path, map[string]any{"url": "https://elsewhere.example/b"})
+	refused("new url", s, out)
+	s, out = old.do("PATCH", path, map[string]any{"confidential": true})
+	refused("confidential", s, out)
+	if s, out := fresh.do("PATCH", path, map[string]any{"url": "https://elsewhere.example/b"}); s != 200 {
+		t.Errorf("new url with a recent sign-in: %d %v", s, out)
+	}
+}

@@ -29,6 +29,15 @@ func TestSFString(t *testing.T) {
 	}
 }
 
+func TestSessionID(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{`"abc"`: "abc", `abc`: "abc", ` EFa-M_9 `: "EFa-M_9", `"a"b"`: "", `a b`: "", `a;b`: "", ``: "", `""`: ""} {
+		if got := SessionID(in); got != want {
+			t.Errorf("SessionID(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestVerifyRefusesNone(t *testing.T) {
 	t.Parallel()
 	if _, ok := Verify("eyJhbGciOiJub25lIiwidHlwIjoiZGJzYytqd3QifQ.eyJqdGkiOiJ4In0.", nil); ok {
