@@ -284,7 +284,7 @@ Dan chose expiring tokens with refresh tokens, as `gh` now issues (2026-12-29).
   - `POST /oauth/device/code` answers a device code, a user code of 8 consonants (`BCDF-GHJK`), `/device` and a 5-second interval. It is rate-limited by address, as the token endpoint is.
   - `/device` is a page of the SPA. Signed in, the person sees the device's name, address, program and scopes, and approves (`approveDeviceAuthorization`, step-up, audited) or refuses. The token policy is checked then, for an 8-hour token.
   - `POST /oauth/token` takes `grant_type` device_code and refresh_token beside WAG's jwt-bearer. The answer has an 8-hour access token, a refresh token, and the device's id.
-- **A device** is a row of `device_grants` (00800). Its access tokens are personal tokens (`credentials`, kind token) with `device_grant_id` set, so they work wherever a personal token does, and the token list leaves them out.
+- **A device** is a row of `device_grants` (00622). Its access tokens are personal tokens (`credentials`, kind token) with `device_grant_id` set, so they work wherever a personal token does, and the token list leaves them out.
   - A refresh token is used once. Trading one gives new tokens, and the token it replaces stops a minute later. Orgs' token approvals move to the new token.
   - A refresh token presented a second time ends the device, with its tokens.
   - A device lasts while it is renewed every 90 days, and at most 366 days from its approval.

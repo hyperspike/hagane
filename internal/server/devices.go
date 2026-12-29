@@ -18,7 +18,7 @@ import (
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
-// Signing in from a device (00800, RFC 8628): hags asks for a code at
+// Signing in from a device (00622, RFC 8628): hags asks for a code at
 // POST /oauth/device/code, the person approves it on the page /device,
 // and hags polls POST /oauth/token for an 8-hour personal token and a
 // refresh token, which it trades for new ones (grant_type refresh_token).

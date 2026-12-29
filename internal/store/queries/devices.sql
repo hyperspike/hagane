@@ -1,4 +1,4 @@
--- Signing in from a device (00800, RFC 8628).
+-- Signing in from a device (00622, RFC 8628).
 
 -- name: DeviceStart :one
 SELECT hagane_device_start(sqlc.arg(device_code_hash)::bytea, sqlc.arg(user_code)::text, sqlc.arg(client_id)::text,

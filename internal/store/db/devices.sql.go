@@ -222,7 +222,7 @@ type DeviceStartParams struct {
 	At             time.Time
 }
 
-// Signing in from a device (00800, RFC 8628).
+// Signing in from a device (00622, RFC 8628).
 func (q *Queries) DeviceStart(ctx context.Context, arg DeviceStartParams) (bool, error) {
 	row := q.db.QueryRow(ctx, deviceStart,
 		arg.DeviceCodeHash,
