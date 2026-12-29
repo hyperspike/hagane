@@ -11,6 +11,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -149,6 +152,30 @@ func TestEvidenceSigned(t *testing.T) {
 	} {
 		if got[0] != got[1] {
 			t.Errorf("%s: %v, not %v", what, got[0], got[1])
+		}
+	}
+
+	// cosign, as anyone outside would check it: the body as the blob.
+	if cosign, err := exec.LookPath("cosign"); err != nil {
+		t.Log("cosign isn't on PATH: verify-blob-attestation not run")
+	} else {
+		dir := t.TempDir()
+		for f, b := range map[string][]byte{"hagane.pub": h.signingKeyPEM(), "bundle.json": b, "body.md": []byte(body), "other.md": []byte("other")} {
+			if err := os.WriteFile(filepath.Join(dir, f), b, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		args := func(blob string) []string {
+			return []string{"verify-blob-attestation", "--key", filepath.Join(dir, "hagane.pub"), "--bundle", filepath.Join(dir, "bundle.json"),
+				"--type", "https://hagane.dev/evidence/v1", "--rekor-threshold=0", "--timestamp-threshold=0", filepath.Join(dir, blob)}
+		}
+		if out, err := exec.CommandContext(ctx, cosign, args("body.md")...).CombinedOutput(); err != nil {
+			t.Errorf("cosign verify-blob-attestation: %v\n%s", err, out)
+		} else {
+			t.Logf("cosign verify-blob-attestation passed:\n%s", out)
+		}
+		if out, err := exec.CommandContext(ctx, cosign, args("other.md")...).CombinedOutput(); err == nil {
+			t.Errorf("cosign verified another body:\n%s", out)
 		}
 	}
 
