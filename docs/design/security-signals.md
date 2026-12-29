@@ -565,7 +565,7 @@ Each slice lands on its own. Hagane migrations are claimed with the peers at the
 7. **Later:**
    - step-up at the IdP, with rules' `step_up` response: built 2026-12-28 (00364, [step-up-ssf-dbsc.md](step-up-ssf-dbsc.md) §1);
    - city geo and `impossible-travel` (built 2026-12-25 with the world map, signals 0004; §3.2, §4.3);
-   - OpenID SSF: receiving CAEP and RISC from the IdP built 2026-12-28 (00365, step-up-ssf-dbsc.md §2); transmitting our findings is left out;
+   - OpenID SSF: receiving CAEP and RISC from the IdP built 2026-12-28 (00365, step-up-ssf-dbsc.md §2); transmitting Hagane's findings, freezes and revocations built 2026-12-29 (00760, step-up-ssf-dbsc.md §2);
    - device-bound sessions (DBSC) for the SPA: built 2026-12-28, opt-in per enterprise (00366, step-up-ssf-dbsc.md §3).
 
 ## Decided

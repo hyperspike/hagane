@@ -1,0 +1,33 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+  - $ref: '../openapi.yaml#/components/parameters/SSFReceiverIDParam'
+post:
+  operationId: createSsfTransmitterStream
+  summary: Push Shared Signals to a receiver
+  description: |
+    A push stream (RFC 8935) for a receiver that doesn't make its own
+    through the stream management API. It starts with the next audit
+    record: nothing earlier is sent. 409 when the receiver has 5 streams.
+  tags: [security]
+  x-permission: enterprise.ssf.write
+  x-surface: both
+  x-agent: deny
+  x-step-up: true
+  x-passkey: required
+  x-audit: {event: ssf.stream.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateSSFTransmitterStream'}
+  responses:
+    '201':
+      description: The stream.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SSFTransmitterStream'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    '503': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

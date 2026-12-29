@@ -195,3 +195,87 @@ SetSSFReceiver:
     jwks_uri: {type: string, pattern: '^(https://.*)?$', maxLength: 500}
     audience: {type: string, minLength: 1, maxLength: 500, description: 'push_url by default.'}
     revoke_tokens: {type: boolean, default: true, x-go-type-skip-optional-pointer: false, description: 'Whether a disabled or purged account''s API tokens are revoked too; true by default, as not every org deprovisions through SCIM.'}
+SSFTransmitterReceiverList:
+  type: object
+  required: [items, issuer, configuration_url, jwks_uri, events_supported]
+  properties:
+    items:
+      type: array
+      items: {$ref: '#/SSFTransmitterReceiver'}
+    issuer: {type: string, description: 'Hagane as a transmitter: each SET''s iss.'}
+    configuration_url: {type: string, description: 'Its transmitter configuration metadata (/.well-known/ssf-configuration), which a receiver reads to find the stream management API.'}
+    jwks_uri: {type: string, description: 'The keys SETs are signed with.'}
+    events_supported:
+      type: array
+      items: {type: string}
+      description: The CAEP and RISC event types Hagane sends.
+SSFTransmitterReceiver:
+  type: object
+  required: [id, name, audience, created_at, streams]
+  properties:
+    id: {type: string, format: uuid}
+    name: {type: string}
+    audience: {type: string, description: 'Each SET''s aud; "" for each push stream''s endpoint URL.'}
+    created_at: {type: string, format: date-time}
+    last_used_at: {type: string, format: date-time, description: 'When its token last reached the stream management API.'}
+    streams:
+      type: array
+      items: {$ref: '#/SSFTransmitterStream'}
+CreateSSFTransmitterReceiver:
+  type: object
+  required: [name]
+  properties:
+    name: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9 ._-]{0,99}$'}
+    audience: {type: string, maxLength: 500, description: 'Each SET''s aud, if the receiver wants one; else each push stream''s endpoint URL.'}
+SSFTransmitterReceiverCreated:
+  type: object
+  required: [receiver, token]
+  properties:
+    receiver: {$ref: '#/SSFTransmitterReceiver'}
+    token: {type: string, description: 'The receiver''s bearer token for the stream management API. It is kept only as a hash: this is the one time it is shown.'}
+SSFTransmitterStream:
+  type: object
+  required: [id, receiver_id, description, delivery_method, endpoint_url, aud, events_requested, events_delivered, status, status_reason, created_at, updated_at, last_error, queued]
+  properties:
+    id: {type: string, format: uuid}
+    receiver_id: {type: string, format: uuid}
+    description: {type: string}
+    delivery_method: {type: string, description: 'urn:ietf:rfc:8935 (push) or urn:ietf:rfc:8936 (poll).'}
+    endpoint_url: {type: string, description: 'Where Hagane pushes, or where the receiver polls.'}
+    aud: {type: string, description: Each SET's aud.}
+    events_requested:
+      type: array
+      items: {type: string}
+    events_delivered:
+      type: array
+      items: {type: string}
+      description: Those requested that Hagane sends.
+    status: {$ref: '#/SSFTransmitterStreamStatus'}
+    status_reason: {type: string}
+    created_at: {type: string, format: date-time}
+    updated_at: {type: string, format: date-time}
+    last_attempt_at: {type: string, format: date-time}
+    last_success_at: {type: string, format: date-time}
+    last_error: {type: string, description: 'The last push''s error, or the SET the receiver last refused; empty once one succeeds.'}
+    queued: {type: integer, format: int64, description: 'SETs waiting to be pushed or polled.'}
+SSFTransmitterStreamStatus:
+  type: string
+  enum: [enabled, paused, disabled]
+CreateSSFTransmitterStream:
+  type: object
+  required: [endpoint_url]
+  properties:
+    endpoint_url: {type: string, pattern: '^https://', maxLength: 1000, description: 'Where to push each SET. It must resolve to a public address unless the operator allows private ones.'}
+    authorization_header: {type: string, maxLength: 4096, description: 'The Authorization header each push carries, if the receiver wants one. It is sealed in the secret store and never shown again; 503 when the server has no secret store.'}
+    events_requested:
+      type: array
+      maxItems: 32
+      items: {type: string, maxLength: 200}
+      description: The event types to send; every one Hagane sends when absent.
+    description: {type: string, maxLength: 500}
+SetSSFTransmitterStreamStatus:
+  type: object
+  required: [status]
+  properties:
+    status: {$ref: '#/SSFTransmitterStreamStatus'}
+    reason: {type: string, maxLength: 500}

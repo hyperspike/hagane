@@ -1,0 +1,162 @@
+package ssf
+
+import (
+	"encoding/json"
+	"slices"
+
+	"github.com/google/uuid"
+
+	"github.com/hyperspike/hagane/internal/store/db"
+)
+
+// Event types Hagane sends as a transmitter, besides those it acts on as
+// a receiver (above).
+const (
+	RiskLevelChange = CAEP + "risk-level-change"
+	StreamUpdated   = "https://schemas.openid.net/secevent/ssf/event-type/stream-updated"
+
+	// DeliveryPoll is RFC 8936's delivery method.
+	DeliveryPoll = "urn:ietf:rfc:8936"
+)
+
+// Supported are the event types a stream may ask for: what Hagane's own
+// security events map to (eventFor). Verification is sent whenever a
+// receiver asks for it, whatever its stream requested.
+var Supported = []string{SessionRevoked, SessionsRevoked, CredentialChange, CredentialCompromise, RiskLevelChange,
+	AccountDisabled, AccountEnabled}
+
+// Delivered is what of requested a stream gets: those Hagane sends.
+func Delivered(requested []string) []string {
+	out := []string{}
+	for _, e := range requested {
+		if slices.Contains(Supported, e) && !slices.Contains(out, e) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// riskLevel is a finding's severity as CAEP's risk levels.
+func riskLevel(severity string) string {
+	switch severity {
+	case "high", "critical":
+		return "HIGH"
+	case "medium":
+		return "MEDIUM"
+	}
+	return "LOW"
+}
+
+// credentialType is a credential's kind as CAEP's credential_type: a
+// session isn't one (its events are session-revoked), and API tokens and
+// SSH keys have no registered type, so they're named as Hagane's, which
+// CAEP allows by agreement with the receiver.
+func credentialType(kind string) string {
+	switch kind {
+	case "token":
+		return "hagane-api-token"
+	case "ssh_key":
+		return "ssh-key"
+	}
+	return ""
+}
+
+// initiator is CAEP's initiating_entity for an audit record: the
+// detector's (policy), a person's own (user), or an admin's.
+func initiator(r db.SSFTxBatchRow) string {
+	switch {
+	case r.Operation == "detect":
+		return "policy"
+	case r.Event == "user.session.revoked" || r.Event == "user.sessions.revoked":
+		return "user"
+	}
+	return "admin"
+}
+
+// eventFor is the SET event an audit record makes (docs/design/
+// step-up-ssf-dbsc.md §2, Transmitting's table), and its claims; ok false for none.
+// Only enterprise-wide events about a person (a user) make one.
+func eventFor(r db.SSFTxBatchRow) (typ string, body map[string]any, ok bool) {
+	if r.PrincipalID == uuid.Nil {
+		return "", nil, false
+	}
+	var d map[string]any
+	_ = json.Unmarshal(r.Detail, &d)
+	_, credential := d["credential_id"].(string)
+	body = map[string]any{"event_timestamp": r.At.Unix(), "initiating_entity": initiator(r)}
+	credOf := func(change string) (string, map[string]any, bool) {
+		if r.CredentialKind == "session" {
+			return SessionRevoked, body, true
+		}
+		t := credentialType(r.CredentialKind)
+		if t == "" {
+			return "", nil, false
+		}
+		body["credential_type"], body["change_type"] = t, change
+		return CredentialChange, body, true
+	}
+	switch r.Event {
+	case "security.finding.raised":
+		body["principal"], body["current_level"] = "USER", riskLevel(r.Severity)
+		body["risk_reason"] = r.Rule
+		return RiskLevelChange, body, true
+	case "security.finding.confirmed":
+		if t := credentialType(r.CredentialKind); t != "" {
+			// RISC credential-compromise has no initiating_entity.
+			return CredentialCompromise, map[string]any{"credential_type": t, "event_timestamp": r.At.Unix(),
+				"reason_admin": map[string]any{"en": "A security finding (" + r.Rule + ") about this credential was confirmed."}}, true
+		}
+		body["principal"], body["current_level"], body["previous_level"] = "USER", "HIGH", riskLevel(r.Severity)
+		body["risk_reason"] = r.Rule
+		return RiskLevelChange, body, true
+	case "security.finding.dismissed", "security.finding.resolved":
+		body["principal"], body["current_level"], body["previous_level"] = "USER", "LOW", riskLevel(r.Severity)
+		body["risk_reason"] = r.Rule
+		return RiskLevelChange, body, true
+	case "security.frozen":
+		if r.InOrg {
+			return "", nil, false // one org's freeze: the account is otherwise as it was
+		}
+		if credential || r.CredentialKind != "" {
+			if r.Operation == "detect" && r.CredentialKind != "session" {
+				if t := credentialType(r.CredentialKind); t != "" {
+					return CredentialCompromise, map[string]any{"credential_type": t, "event_timestamp": r.At.Unix()}, true
+				}
+			}
+			return credOf("revoke")
+		}
+		out := map[string]any{"event_timestamp": r.At.Unix()}
+		if r.Operation == "detect" {
+			out["reason"] = "hijacking"
+		}
+		return AccountDisabled, out, true
+	case "security.unfrozen":
+		if r.InOrg {
+			return "", nil, false
+		}
+		if credential || r.CredentialKind != "" {
+			if r.CredentialKind == "session" {
+				return "", nil, false // a session thawed wasn't revoked
+			}
+			return credOf("update")
+		}
+		return AccountEnabled, map[string]any{"event_timestamp": r.At.Unix()}, true
+	case "security.credential.revoked":
+		return credOf("revoke")
+	case "user.session.revoked":
+		return SessionRevoked, body, true
+	case "user.sessions.revoked":
+		return SessionsRevoked, map[string]any{"event_timestamp": r.At.Unix()}, true
+	}
+	return "", nil, false
+}
+
+// subjectFor is a person as a SET's sub_id: Hagane's iss_sub (their id),
+// with their address as an alias when Hagane knows one.
+func subjectFor(issuer string, id uuid.UUID, email string) map[string]any {
+	s := map[string]any{"format": "iss_sub", "iss": issuer, "sub": id.String()}
+	if email == "" {
+		return s
+	}
+	return map[string]any{"format": "aliases", "identifiers": []any{s, map[string]any{"format": "email", "email": email}}}
+}

@@ -1,0 +1,448 @@
+package ssf_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
+	"github.com/google/uuid"
+
+	"github.com/hyperspike/hagane/internal/fixture"
+	"github.com/hyperspike/hagane/internal/issuer"
+	"github.com/hyperspike/hagane/internal/specmeta"
+	"github.com/hyperspike/hagane/internal/ssf"
+	"github.com/hyperspike/hagane/internal/store/pgtest"
+)
+
+const peer = "77777777-7777-4777-8777-777777777777"
+
+// txHarness is Hagane as a transmitter, and as the receiver of its own
+// signals (the acme enterprise's identity provider "peer", whose SSF
+// transmitter is Hagane), on one TLS server.
+type txHarness struct {
+	t     *testing.T
+	db    *pgtest.DB
+	ts    *httptest.Server
+	tx    *ssf.Transmitter
+	keys  *issuer.Issuer
+	token string
+	recv  string // the receiver's id
+	now   atomic.Pointer[time.Time]
+	// fails is how many pushes /fail has refused; failCode its answer.
+	fails    atomic.Int64
+	failCode atomic.Int64
+}
+
+func newTxHarness(t *testing.T) *txHarness {
+	t.Helper()
+	d := pgtest.Shared(t).NewDB(t)
+	if err := fixture.Seed(ctx, d.Super, specmeta.Scopes); err != nil {
+		t.Fatal(err)
+	}
+	h := &txHarness{t: t, db: d}
+	var mux http.Handler
+	h.ts = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { mux.ServeHTTP(w, r) }))
+	t.Cleanup(h.ts.Close)
+	m := http.NewServeMux()
+	m.HandleFunc("POST /fail", func(w http.ResponseWriter, _ *http.Request) {
+		h.fails.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(int(h.failCode.Load()))
+		_, _ = w.Write([]byte(`{"err":"invalid_request","description":"not today"}`))
+	})
+	ssf.New(d.App, ssf.Options{BaseURL: h.ts.URL, HTTPClient: h.ts.Client()}).Register(m)
+	h.keys = issuer.New(d.App, issuer.Options{URL: h.ts.URL, Keys: issuer.NewDBKeysFor(d.App, nil, issuer.PurposeSSF, jose.ES256)})
+	if err := h.keys.Init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	h.tx = ssf.NewTransmitter(d.App, ssf.TransmitterOptions{BaseURL: h.ts.URL, Keys: h.keys, HTTPClient: h.ts.Client(),
+		Now: func() time.Time {
+			if p := h.now.Load(); p != nil {
+				return *p
+			}
+			return time.Now()
+		}})
+	h.tx.Register(m)
+	mux = m
+	// The receiving side: Hagane's receiver for the provider "peer", whose
+	// transmitter is this Hagane; alice is linked to it by her id.
+	if _, err := d.Super.Exec(ctx, `INSERT INTO identity_providers (id, enterprise_id, slug, issuer, client_id)
+		VALUES ($1, $2, 'peer', 'https://peer.example', 'hagane')`, peer, fixture.EnterpriseAcme); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Super.Exec(ctx, `INSERT INTO external_identities (provider_id, subject, principal_id, email)
+		VALUES ($1, $2, $3, 'alice@acme.example')`, peer, fixture.Alice, fixture.Alice); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Super.Exec(ctx, `INSERT INTO ssf_receivers (provider_id, enterprise_id, issuer, jwks_uri, audience, created_at, updated_at)
+		VALUES ($1, $2, $3, '', $4, now(), now())`, peer, fixture.EnterpriseAcme, h.ts.URL, ssf.PushURL(h.ts.URL, "peer")); err != nil {
+		t.Fatal(err)
+	}
+	// A receiver of acme's signals, as an owner makes one.
+	tok, hash, err := ssf.NewToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.token, h.recv = tok, uuid.NewString()
+	if _, err := d.Super.Exec(ctx, `INSERT INTO ssf_tx_receivers (id, enterprise_id, name, token_hash, created_at)
+		VALUES ($1, $2, 'peer', $3, now())`, h.recv, fixture.EnterpriseAcme, hash); err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+// call is a stream management API request with the receiver's token (tok
+// if given): the status and the decoded answer.
+func (h *txHarness) call(method, path string, body any, tok ...string) (int, any) {
+	h.t.Helper()
+	var r io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		r = bytes.NewReader(b)
+	}
+	req, _ := http.NewRequestWithContext(ctx, method, h.ts.URL+path, r)
+	bearer := h.token
+	if len(tok) > 0 {
+		bearer = tok[0]
+	}
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	resp, err := h.ts.Client().Do(req)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var out any
+	_ = json.NewDecoder(resp.Body).Decode(&out)
+	return resp.StatusCode, out
+}
+
+// audit writes an audit record of acme's, as a handler or the detector would.
+func (h *txHarness) audit(event, operation, resource string, detail map[string]any) {
+	h.t.Helper()
+	if detail == nil {
+		detail = map[string]any{}
+	}
+	js, _ := json.Marshal(detail)
+	if _, err := h.db.Super.Exec(ctx, `INSERT INTO audit_log (enterprise_id, at, event, operation, actor_login, actor_kind, resource, detail)
+		VALUES ($1, now(), $2, $3, 'bob', 'user', $4, $5)`, fixture.EnterpriseAcme, event, operation, resource, js); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+func (h *txHarness) deliver() int {
+	h.t.Helper()
+	n, err := h.tx.Deliver(ctx)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return n
+}
+
+func (h *txHarness) queued(stream string) int {
+	h.t.Helper()
+	var n int
+	if err := h.db.Super.QueryRow(ctx, `SELECT count(*) FROM ssf_tx_events WHERE stream_id = $1`, stream).Scan(&n); err != nil {
+		h.t.Fatal(err)
+	}
+	return n
+}
+
+func (h *txHarness) createStream(delivery map[string]any) string {
+	h.t.Helper()
+	code, out := h.call("POST", "/ssf/stream", map[string]any{"delivery": delivery, "events_requested": ssf.Supported, "description": "test"})
+	if code != 201 {
+		h.t.Fatalf("create: %d %v", code, out)
+	}
+	return out.(map[string]any)["stream_id"].(string)
+}
+
+func TestTransmitterMetadata(t *testing.T) {
+	t.Parallel()
+	h := newTxHarness(t)
+	resp, err := h.ts.Client().Get(h.ts.URL + "/.well-known/ssf-configuration")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var meta map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&meta)
+	if meta["issuer"] != h.ts.URL || meta["jwks_uri"] != h.ts.URL+"/ssf/jwks.json" || meta["configuration_endpoint"] != h.ts.URL+"/ssf/stream" ||
+		meta["spec_version"] != "1_0" || meta["default_subjects"] != "ALL" {
+		t.Fatalf("metadata %v", meta)
+	}
+	// The SET keys are their own: none of the issuer's.
+	set, err := h.keys.JWKS(ctx)
+	if err != nil || len(set.Keys) != 1 {
+		t.Fatalf("jwks %v %v", set, err)
+	}
+	var n int
+	_ = h.db.Super.QueryRow(ctx, `SELECT count(*) FROM signing_keys WHERE purpose = 'ssf' AND kid = $1`, set.Keys[0].KeyID).Scan(&n)
+	if n != 1 {
+		t.Fatal("the SET key isn't the ssf purpose's")
+	}
+}
+
+func TestTransmitterAuth(t *testing.T) {
+	t.Parallel()
+	h := newTxHarness(t)
+	if code, _ := h.call("GET", "/ssf/stream", nil, ""); code != 401 {
+		t.Fatalf("no token: %d", code)
+	}
+	if code, _ := h.call("GET", "/ssf/stream", nil, ssf.TokenPrefix+"nope"); code != 401 {
+		t.Fatalf("bad token: %d", code)
+	}
+	sid := h.createStream(map[string]any{"method": ssf.DeliveryPoll})
+	// Another receiver, of another enterprise, doesn't see it.
+	tok, hash, _ := ssf.NewToken()
+	if _, err := h.db.Super.Exec(ctx, `INSERT INTO ssf_tx_receivers (id, enterprise_id, name, token_hash, created_at)
+		VALUES (gen_random_uuid(), $1, 'other', $2, now())`, fixture.EnterpriseOther, hash); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := h.call("GET", "/ssf/stream?stream_id="+sid, nil, tok); code != 404 {
+		t.Fatalf("another's stream: %d", code)
+	}
+	if code, out := h.call("GET", "/ssf/stream", nil, tok); code != 200 || len(out.([]any)) != 0 {
+		t.Fatalf("another's list: %d %v", code, out)
+	}
+	if code, _ := h.call("DELETE", "/ssf/stream?stream_id="+sid, nil, tok); code != 404 {
+		t.Fatalf("another deletes it: %d", code)
+	}
+	// Five streams at most.
+	for range ssf.MaxStreams - 1 {
+		h.createStream(map[string]any{"method": ssf.DeliveryPoll})
+	}
+	if code, _ := h.call("POST", "/ssf/stream", map[string]any{"delivery": map[string]any{"method": ssf.DeliveryPoll}}); code != 409 {
+		t.Fatalf("a sixth: %d", code)
+	}
+	if code, _ := h.call("POST", "/ssf/stream", map[string]any{"delivery": map[string]any{"method": ssf.DeliveryPush, "endpoint_url": "http://plain.example"}}); code != 400 {
+		t.Fatalf("http push: %d", code)
+	}
+}
+
+func TestTransmitterStreamManagement(t *testing.T) {
+	t.Parallel()
+	h := newTxHarness(t)
+	sid := h.createStream(map[string]any{"method": ssf.DeliveryPush, "endpoint_url": ssf.PushURL(h.ts.URL, "peer")})
+	code, out := h.call("GET", "/ssf/stream?stream_id="+sid, nil)
+	c := out.(map[string]any)
+	if code != 200 || c["iss"] != h.ts.URL || c["aud"] != ssf.PushURL(h.ts.URL, "peer") || len(c["events_delivered"].([]any)) != len(ssf.Supported) {
+		t.Fatalf("read: %d %v", code, c)
+	}
+	code, out = h.call("PATCH", "/ssf/stream", map[string]any{"stream_id": sid, "events_requested": []string{ssf.SessionRevoked, "https://example.com/nope"}})
+	c = out.(map[string]any)
+	if code != 200 || len(c["events_delivered"].([]any)) != 1 || len(c["events_requested"].([]any)) != 2 || c["description"] != "test" {
+		t.Fatalf("update: %d %v", code, c)
+	}
+	code, out = h.call("PUT", "/ssf/stream", map[string]any{"stream_id": sid, "delivery": map[string]any{"method": ssf.DeliveryPoll}})
+	c = out.(map[string]any)
+	if code != 200 || c["description"] != nil || c["delivery"].(map[string]any)["endpoint_url"] != h.ts.URL+"/ssf/streams/"+sid+"/poll" {
+		t.Fatalf("replace: %d %v", code, c)
+	}
+	code, out = h.call("POST", "/ssf/status", map[string]any{"stream_id": sid, "status": "paused", "reason": "maintenance"})
+	if code != 200 || out.(map[string]any)["status"] != "paused" {
+		t.Fatalf("status: %d %v", code, out)
+	}
+	if code, out = h.call("GET", "/ssf/status?stream_id="+sid, nil); code != 200 || out.(map[string]any)["reason"] != "maintenance" {
+		t.Fatalf("get status: %d %v", code, out)
+	}
+	if code, _ = h.call("DELETE", "/ssf/stream?stream_id="+sid, nil); code != 204 {
+		t.Fatalf("delete: %d", code)
+	}
+	if code, _ = h.call("GET", "/ssf/stream?stream_id="+sid, nil); code != 404 {
+		t.Fatalf("deleted: %d", code)
+	}
+	var n int
+	_ = h.db.Super.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE event LIKE 'ssf.stream.%' AND actor_kind = 'ssf'`).Scan(&n)
+	if n != 5 {
+		t.Errorf("%d audit records of the receiver's changes, want 5", n)
+	}
+}
+
+// TestTransmitToHagane is the transmitter pushing to Hagane's own
+// receiver: verification, a revoked session, a removed subject, and a
+// freeze, which the receiver acts on.
+func TestTransmitToHagane(t *testing.T) {
+	t.Parallel()
+	h := newTxHarness(t)
+	push := h.createStream(map[string]any{"method": ssf.DeliveryPush, "endpoint_url": ssf.PushURL(h.ts.URL, "peer")})
+	poll := h.createStream(map[string]any{"method": ssf.DeliveryPoll})
+
+	if code, _ := h.call("POST", "/ssf/verify", map[string]any{"stream_id": push, "state": "s1"}); code != 204 {
+		t.Fatalf("verify: %d", code)
+	}
+	if code, _ := h.call("POST", "/ssf/verify", map[string]any{"stream_id": push, "state": "s2"}); code != 429 {
+		t.Fatalf("verify again at once: %d", code)
+	}
+	if n := h.deliver(); n != 1 {
+		t.Fatalf("pushed %d, want the verification", n)
+	}
+	var verified bool
+	_ = h.db.Super.QueryRow(ctx, `SELECT last_verified_at IS NOT NULL FROM ssf_receivers WHERE provider_id = $1`, peer).Scan(&verified)
+	if !verified {
+		t.Fatal("the receiver didn't take the verification")
+	}
+
+	// alice signs out a session of hers: her sessions from the provider end.
+	var sess string
+	if err := h.db.Super.QueryRow(ctx, `INSERT INTO credentials (principal_id, kind, secret_hash, provider_id)
+		VALUES ($1, 'session', sha256(gen_random_uuid()::text::bytea), $2) RETURNING id`, fixture.Alice, peer).Scan(&sess); err != nil {
+		t.Fatal(err)
+	}
+	h.audit("user.session.revoked", "revokeUserSession", "principal:"+fixture.Alice, map[string]any{"session_id": uuid.NewString()})
+	// Neither one org's freeze, nor an unrelated record, nor a bot's, make a SET.
+	h.audit("repo.created", "createRepository", "repo:"+uuid.NewString(), nil)
+	if n := h.deliver(); n != 1 {
+		t.Fatalf("pushed %d, want 1", n)
+	}
+	var revoked bool
+	_ = h.db.Super.QueryRow(ctx, `SELECT revoked_at IS NOT NULL FROM credentials WHERE id = $1`, sess).Scan(&revoked)
+	if !revoked {
+		t.Fatal("the session-revoked SET didn't end alice's session")
+	}
+
+	// Removed, alice's events aren't sent; added again, they are.
+	if code, _ := h.call("POST", "/ssf/subjects:remove", map[string]any{"stream_id": push,
+		"subject": map[string]any{"format": "email", "email": "Alice@acme.example"}}); code != 204 {
+		t.Fatalf("remove: %d", code)
+	}
+	h.audit("security.frozen", "freezeEnterpriseMember", "principal:"+fixture.Alice, map[string]any{"login": "alice"})
+	if n := h.deliver(); n != 0 || h.queued(push) != 0 {
+		t.Fatalf("pushed %d for a removed subject", n)
+	}
+	if code, _ := h.call("POST", "/ssf/subjects:add", map[string]any{"stream_id": push,
+		"subject": map[string]any{"format": "iss_sub", "iss": h.ts.URL, "sub": fixture.Alice}}); code != 200 {
+		t.Fatalf("add: %d", code)
+	}
+	// An unknown subject is taken all the same.
+	if code, _ := h.call("POST", "/ssf/subjects:add", map[string]any{"stream_id": push,
+		"subject": map[string]any{"format": "email", "email": "nobody@example.com"}}); code != 200 {
+		t.Fatalf("add unknown: %d", code)
+	}
+	h.audit("security.frozen", "detect", "principal:"+fixture.Alice, map[string]any{"rule": "impossible-travel"})
+	if n := h.deliver(); n != 1 {
+		t.Fatalf("pushed %d, want the freeze", n)
+	}
+	var frozen bool
+	_ = h.db.Super.QueryRow(ctx, `SELECT frozen_at IS NOT NULL FROM principals WHERE id = $1`, fixture.Alice).Scan(&frozen)
+	if !frozen {
+		t.Fatal("the account-disabled SET didn't freeze alice")
+	}
+	var detail string
+	_ = h.db.Super.QueryRow(ctx, `SELECT detail::text FROM audit_log WHERE event = 'ssf.event.received' ORDER BY seq DESC LIMIT 1`).Scan(&detail)
+	if !strings.Contains(detail, "account-disabled") || !strings.Contains(detail, `"principal": "alice"`) {
+		t.Fatalf("received %s", detail)
+	}
+
+	// The polled stream held every one: session-revoked, and both freezes.
+	code, out := h.call("POST", "/ssf/streams/"+poll+"/poll", map[string]any{"maxEvents": 2})
+	sets := out.(map[string]any)["sets"].(map[string]any)
+	if code != 200 || len(sets) != 2 || out.(map[string]any)["moreAvailable"] != true {
+		t.Fatalf("poll: %d %v", code, out)
+	}
+	var acks []string
+	for jti, s := range sets {
+		acks = append(acks, jti)
+		checkSET(t, h, s.(string), jti, h.ts.URL+"/ssf/streams/"+poll)
+	}
+	code, out = h.call("POST", "/ssf/streams/"+poll+"/poll", map[string]any{"ack": acks})
+	if code != 200 || len(out.(map[string]any)["sets"].(map[string]any)) != 1 {
+		t.Fatalf("poll after ack: %d %v", code, out)
+	}
+	var last []string
+	for jti := range out.(map[string]any)["sets"].(map[string]any) {
+		last = append(last, jti)
+	}
+	code, out = h.call("POST", "/ssf/streams/"+poll+"/poll", map[string]any{"setErrs": map[string]any{last[0]: map[string]any{"err": "invalid_request"}}})
+	if code != 200 || len(out.(map[string]any)["sets"].(map[string]any)) != 0 || h.queued(poll) != 0 {
+		t.Fatalf("poll after setErrs: %d %v", code, out)
+	}
+	if code, _ := h.call("POST", "/ssf/streams/"+push+"/poll", map[string]any{}); code != 400 {
+		t.Fatalf("polling a push stream: %d", code)
+	}
+}
+
+// checkSET verifies a SET with the transmitter's published keys, and its
+// claims as SSF 1.0 has them.
+func checkSET(t *testing.T, h *txHarness, s, jti, aud string) {
+	t.Helper()
+	tok, err := jwt.ParseSigned(s, []jose.SignatureAlgorithm{jose.ES256})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if typ := tok.Headers[0].ExtraHeaders[jose.HeaderType]; typ != "secevent+jwt" {
+		t.Fatalf("typ %v", typ)
+	}
+	resp, err := h.ts.Client().Get(h.ts.URL + "/ssf/jwks.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var set jose.JSONWebKeySet
+	_ = json.NewDecoder(resp.Body).Decode(&set)
+	keys := set.Key(tok.Headers[0].KeyID)
+	if len(keys) != 1 {
+		t.Fatalf("kid %q isn't published", tok.Headers[0].KeyID)
+	}
+	var c map[string]any
+	if err := tok.Claims(keys[0].Key, &c); err != nil {
+		t.Fatal(err)
+	}
+	if c["iss"] != h.ts.URL || c["aud"] != aud || c["jti"] != jti || c["exp"] != nil || c["sub"] != nil || len(c["events"].(map[string]any)) != 1 {
+		t.Fatalf("claims %v", c)
+	}
+	sub := c["sub_id"].(map[string]any)
+	if sub["format"] != "aliases" || len(sub["identifiers"].([]any)) != 2 {
+		t.Fatalf("sub_id %v", sub)
+	}
+}
+
+func TestTransmitterPushFailures(t *testing.T) {
+	t.Parallel()
+	h := newTxHarness(t)
+	sid := h.createStream(map[string]any{"method": ssf.DeliveryPush, "endpoint_url": h.ts.URL + "/fail"})
+	h.failCode.Store(503)
+	h.audit("user.sessions.revoked", "revokeOtherUserSessions", "principal:"+fixture.Alice, map[string]any{"count": 2})
+	if n := h.deliver(); n != 0 || h.fails.Load() != 1 || h.queued(sid) != 1 {
+		t.Fatalf("pushed %d, %d attempts, %d queued", n, h.fails.Load(), h.queued(sid))
+	}
+	var lastErr string
+	var wait int
+	_ = h.db.Super.QueryRow(ctx, `SELECT last_error, extract(epoch FROM retry_after - last_attempt_at)::int
+		FROM ssf_tx_streams WHERE id = $1`, sid).Scan(&lastErr, &wait)
+	if !strings.Contains(lastErr, "503") || wait != 10 {
+		t.Fatalf("after a failure: %q, wait %ds", lastErr, wait)
+	}
+	// It waits: no attempt before retry_after.
+	h.deliver()
+	if h.fails.Load() != 1 {
+		t.Fatalf("%d attempts while waiting", h.fails.Load())
+	}
+	// Then a 400 is the receiver refusing the SET: it is dropped.
+	later := time.Now().Add(time.Minute)
+	h.now.Store(&later)
+	h.failCode.Store(400)
+	h.deliver()
+	_ = h.db.Super.QueryRow(ctx, `SELECT last_error FROM ssf_tx_streams WHERE id = $1`, sid).Scan(&lastErr)
+	if h.fails.Load() != 2 || h.queued(sid) != 0 || !strings.Contains(lastErr, "not today") || !strings.Contains(lastErr, "sessions-revoked") {
+		t.Fatalf("after a refusal: %d attempts, %d queued, %q", h.fails.Load(), h.queued(sid), lastErr)
+	}
+	// Disabled, nothing is held.
+	if code, _ := h.call("POST", "/ssf/status", map[string]any{"stream_id": sid, "status": "disabled"}); code != 200 {
+		t.Fatalf("disable: %d", code)
+	}
+	h.audit("user.sessions.revoked", "revokeOtherUserSessions", "principal:"+fixture.Alice, nil)
+	h.deliver()
+	if h.queued(sid) != 0 || h.fails.Load() != 2 {
+		t.Fatal("a disabled stream held or sent an event")
+	}
+}

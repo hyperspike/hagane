@@ -4326,6 +4326,27 @@ func (e RunnerScaleSetScope) Valid() bool {
 	}
 }
 
+// Defines values for SSFTransmitterStreamStatus.
+const (
+	SSFTransmitterStreamStatusDisabled SSFTransmitterStreamStatus = "disabled"
+	SSFTransmitterStreamStatusEnabled  SSFTransmitterStreamStatus = "enabled"
+	SSFTransmitterStreamStatusPaused   SSFTransmitterStreamStatus = "paused"
+)
+
+// Valid indicates whether the value is a known member of the SSFTransmitterStreamStatus enum.
+func (e SSFTransmitterStreamStatus) Valid() bool {
+	switch e {
+	case SSFTransmitterStreamStatusDisabled:
+		return true
+	case SSFTransmitterStreamStatusEnabled:
+		return true
+	case SSFTransmitterStreamStatusPaused:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SecretFindingCategory.
 const (
 	FindingCredential   SecretFindingCategory = "credential"
@@ -10875,6 +10896,26 @@ type CreateRunnerToken struct {
 
 	// ExpiresIn Seconds it lasts; one hour by default, a week at most.
 	ExpiresIn *int `json:"expires_in,omitempty"`
+}
+
+// CreateSSFTransmitterReceiver defines model for CreateSSFTransmitterReceiver.
+type CreateSSFTransmitterReceiver struct {
+	// Audience Each SET's aud, if the receiver wants one; else each push stream's endpoint URL.
+	Audience *string `json:"audience,omitempty"`
+	Name     string  `json:"name"`
+}
+
+// CreateSSFTransmitterStream defines model for CreateSSFTransmitterStream.
+type CreateSSFTransmitterStream struct {
+	// AuthorizationHeader The Authorization header each push carries, if the receiver wants one. It is sealed in the secret store and never shown again; 503 when the server has no secret store.
+	AuthorizationHeader *string `json:"authorization_header,omitempty"`
+	Description         *string `json:"description,omitempty"`
+
+	// EndpointUrl Where to push each SET. It must resolve to a public address unless the operator allows private ones.
+	EndpointUrl string `json:"endpoint_url"`
+
+	// EventsRequested The event types to send; every one Hagane sends when absent.
+	EventsRequested *[]string `json:"events_requested,omitempty"`
 }
 
 // CreateSecurityAdvisory severity alone, or cvss_vector_string (CVSS 3.0 or 3.1, base metrics), from which the score and severity are worked out; with both, they must agree.
@@ -18055,6 +18096,77 @@ type SSFReceiver struct {
 	UpdatedAt    time.Time `json:"updated_at"`
 }
 
+// SSFTransmitterReceiver defines model for SSFTransmitterReceiver.
+type SSFTransmitterReceiver struct {
+	// Audience Each SET's aud; "" for each push stream's endpoint URL.
+	Audience  string             `json:"audience"`
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// LastUsedAt When its token last reached the stream management API.
+	LastUsedAt *time.Time             `json:"last_used_at,omitempty"`
+	Name       string                 `json:"name"`
+	Streams    []SSFTransmitterStream `json:"streams"`
+}
+
+// SSFTransmitterReceiverCreated defines model for SSFTransmitterReceiverCreated.
+type SSFTransmitterReceiverCreated struct {
+	Receiver SSFTransmitterReceiver `json:"receiver"`
+
+	// Token The receiver's bearer token for the stream management API. It is kept only as a hash: this is the one time it is shown.
+	Token string `json:"token"`
+}
+
+// SSFTransmitterReceiverList defines model for SSFTransmitterReceiverList.
+type SSFTransmitterReceiverList struct {
+	// ConfigurationUrl Its transmitter configuration metadata (/.well-known/ssf-configuration), which a receiver reads to find the stream management API.
+	ConfigurationUrl string `json:"configuration_url"`
+
+	// EventsSupported The CAEP and RISC event types Hagane sends.
+	EventsSupported []string `json:"events_supported"`
+
+	// Issuer Hagane as a transmitter: each SET's iss.
+	Issuer string                   `json:"issuer"`
+	Items  []SSFTransmitterReceiver `json:"items"`
+
+	// JwksUri The keys SETs are signed with.
+	JwksUri string `json:"jwks_uri"`
+}
+
+// SSFTransmitterStream defines model for SSFTransmitterStream.
+type SSFTransmitterStream struct {
+	// Aud Each SET's aud.
+	Aud       string    `json:"aud"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// DeliveryMethod urn:ietf:rfc:8935 (push) or urn:ietf:rfc:8936 (poll).
+	DeliveryMethod string `json:"delivery_method"`
+	Description    string `json:"description"`
+
+	// EndpointUrl Where Hagane pushes, or where the receiver polls.
+	EndpointUrl string `json:"endpoint_url"`
+
+	// EventsDelivered Those requested that Hagane sends.
+	EventsDelivered []string           `json:"events_delivered"`
+	EventsRequested []string           `json:"events_requested"`
+	Id              openapi_types.UUID `json:"id"`
+	LastAttemptAt   *time.Time         `json:"last_attempt_at,omitempty"`
+
+	// LastError The last push's error, or the SET the receiver last refused; empty once one succeeds.
+	LastError     string     `json:"last_error"`
+	LastSuccessAt *time.Time `json:"last_success_at,omitempty"`
+
+	// Queued SETs waiting to be pushed or polled.
+	Queued       int64                      `json:"queued"`
+	ReceiverId   openapi_types.UUID         `json:"receiver_id"`
+	Status       SSFTransmitterStreamStatus `json:"status"`
+	StatusReason string                     `json:"status_reason"`
+	UpdatedAt    time.Time                  `json:"updated_at"`
+}
+
+// SSFTransmitterStreamStatus defines model for SSFTransmitterStreamStatus.
+type SSFTransmitterStreamStatus string
+
 // SSHCertificateAuthority defines model for SSHCertificateAuthority.
 type SSHCertificateAuthority struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -18806,6 +18918,12 @@ type SetSSFReceiver struct {
 
 	// RevokeTokens Whether a disabled or purged account's API tokens are revoked too; true by default, as not every org deprovisions through SCIM.
 	RevokeTokens *bool `json:"revoke_tokens,omitempty"`
+}
+
+// SetSSFTransmitterStreamStatus defines model for SetSSFTransmitterStreamStatus.
+type SetSSFTransmitterStreamStatus struct {
+	Reason *string                    `json:"reason,omitempty"`
+	Status SSFTransmitterStreamStatus `json:"status"`
 }
 
 // SetTeamMember defines model for SetTeamMember.
@@ -21414,6 +21532,9 @@ type RunnerLabelParam = []string
 
 // RunnerScaleSetParam defines model for RunnerScaleSetParam.
 type RunnerScaleSetParam = string
+
+// SSFReceiverIDParam defines model for SSFReceiverIDParam.
+type SSFReceiverIDParam = openapi_types.UUID
 
 // ScaleSetIDParam defines model for ScaleSetIDParam.
 type ScaleSetIDParam = int64
@@ -24478,6 +24599,15 @@ type UpdateSessionSettingsJSONRequestBody = UpdateSessionSettings
 
 // UpdateSignalSettingsJSONRequestBody defines body for UpdateSignalSettings for application/json ContentType.
 type UpdateSignalSettingsJSONRequestBody = UpdateSignalSettings
+
+// CreateSsfTransmitterReceiverJSONRequestBody defines body for CreateSsfTransmitterReceiver for application/json ContentType.
+type CreateSsfTransmitterReceiverJSONRequestBody = CreateSSFTransmitterReceiver
+
+// CreateSsfTransmitterStreamJSONRequestBody defines body for CreateSsfTransmitterStream for application/json ContentType.
+type CreateSsfTransmitterStreamJSONRequestBody = CreateSSFTransmitterStream
+
+// UpdateSsfTransmitterStreamJSONRequestBody defines body for UpdateSsfTransmitterStream for application/json ContentType.
+type UpdateSsfTransmitterStreamJSONRequestBody = SetSSFTransmitterStreamStatus
 
 // AddEnterpriseSSHCertificateAuthorityJSONRequestBody defines body for AddEnterpriseSSHCertificateAuthority for application/json ContentType.
 type AddEnterpriseSSHCertificateAuthorityJSONRequestBody = AddSSHCertificateAuthority
@@ -27575,6 +27705,95 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /enterprises/{enterprise}/signals/verify (the `VerifyEnterpriseSignals` operationId).
 	VerifyEnterpriseSignals(ctx context.Context, enterprise EnterpriseParam, params *VerifyEnterpriseSignalsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListSsfTransmitterReceivers List who receives the enterprise's Shared Signals
+	//
+	// Hagane as an OpenID Shared Signals transmitter
+	// (docs/design/step-up-ssf-dbsc.md §2, Transmitting): each receiver, with its
+	// streams, and where a receiver finds the transmitter.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/ssf/receivers (the `ListSsfTransmitterReceivers` operationId).
+	ListSsfTransmitterReceivers(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateSsfTransmitterReceiverWithBody Let a receiver have the enterprise's Shared Signals
+	//
+	// Makes a bearer token for the stream management API, shown only here.
+	// With it the receiver makes its streams (at most 5) and Hagane sends
+	// them CAEP and RISC events about the enterprise's people: findings
+	// raised and decided, freezes, revoked sessions and credentials.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/ssf/receivers (the `CreateSsfTransmitterReceiver` operationId).
+	CreateSsfTransmitterReceiverWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateSsfTransmitterReceiver Let a receiver have the enterprise's Shared Signals
+	//
+	// Makes a bearer token for the stream management API, shown only here.
+	// With it the receiver makes its streams (at most 5) and Hagane sends
+	// them CAEP and RISC events about the enterprise's people: findings
+	// raised and decided, freezes, revoked sessions and credentials.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/ssf/receivers (the `CreateSsfTransmitterReceiver` operationId).
+	CreateSsfTransmitterReceiver(ctx context.Context, enterprise EnterpriseParam, body CreateSsfTransmitterReceiverJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteSsfTransmitterReceiver Stop sending a receiver Shared Signals
+	//
+	// Its token stops working, and its streams and what they held go.
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/ssf/receivers/{receiver_id} (the `DeleteSsfTransmitterReceiver` operationId).
+	DeleteSsfTransmitterReceiver(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateSsfTransmitterStreamWithBody Push Shared Signals to a receiver
+	//
+	// A push stream (RFC 8935) for a receiver that doesn't make its own
+	// through the stream management API. It starts with the next audit
+	// record: nothing earlier is sent. 409 when the receiver has 5 streams.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/ssf/receivers/{receiver_id}/streams (the `CreateSsfTransmitterStream` operationId).
+	CreateSsfTransmitterStreamWithBody(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateSsfTransmitterStream Push Shared Signals to a receiver
+	//
+	// A push stream (RFC 8935) for a receiver that doesn't make its own
+	// through the stream management API. It starts with the next audit
+	// record: nothing earlier is sent. 409 when the receiver has 5 streams.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/ssf/receivers/{receiver_id}/streams (the `CreateSsfTransmitterStream` operationId).
+	CreateSsfTransmitterStream(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, body CreateSsfTransmitterStreamJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteSsfTransmitterStream Remove a Shared Signals stream
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/ssf/streams/{stream_id} (the `DeleteSsfTransmitterStream` operationId).
+	DeleteSsfTransmitterStream(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateSsfTransmitterStreamWithBody Pause, disable or enable a Shared Signals stream
+	//
+	// paused holds its events until it's enabled again (for at most 7 days);
+	// disabled drops them, and those that come while it is. The receiver
+	// can change its stream's status too.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/ssf/streams/{stream_id} (the `UpdateSsfTransmitterStream` operationId).
+	UpdateSsfTransmitterStreamWithBody(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateSsfTransmitterStream Pause, disable or enable a Shared Signals stream
+	//
+	// paused holds its events until it's enabled again (for at most 7 days);
+	// disabled drops them, and those that come while it is. The receiver
+	// can change its stream's status too.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/ssf/streams/{stream_id} (the `UpdateSsfTransmitterStream` operationId).
+	UpdateSsfTransmitterStream(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, body UpdateSsfTransmitterStreamJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListEnterpriseSSHCertificateAuthorities List the SSH certificate authorities the enterprise trusts
 	//
@@ -40734,6 +40953,185 @@ func (c *Client) UpdateSignalSettings(ctx context.Context, enterprise Enterprise
 // Corresponds with GET /enterprises/{enterprise}/signals/verify (the `VerifyEnterpriseSignals` operationId).
 func (c *Client) VerifyEnterpriseSignals(ctx context.Context, enterprise EnterpriseParam, params *VerifyEnterpriseSignalsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewVerifyEnterpriseSignalsRequest(c.Server, enterprise, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListSsfTransmitterReceivers List who receives the enterprise's Shared Signals
+//
+// Hagane as an OpenID Shared Signals transmitter
+// (docs/design/step-up-ssf-dbsc.md §2, Transmitting): each receiver, with its
+// streams, and where a receiver finds the transmitter.
+//
+// Corresponds with GET /enterprises/{enterprise}/ssf/receivers (the `ListSsfTransmitterReceivers` operationId).
+func (c *Client) ListSsfTransmitterReceivers(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListSsfTransmitterReceiversRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateSsfTransmitterReceiverWithBody Let a receiver have the enterprise's Shared Signals
+//
+// Makes a bearer token for the stream management API, shown only here.
+// With it the receiver makes its streams (at most 5) and Hagane sends
+// them CAEP and RISC events about the enterprise's people: findings
+// raised and decided, freezes, revoked sessions and credentials.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/ssf/receivers (the `CreateSsfTransmitterReceiver` operationId).
+func (c *Client) CreateSsfTransmitterReceiverWithBody(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateSsfTransmitterReceiverRequestWithBody(c.Server, enterprise, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateSsfTransmitterReceiver Let a receiver have the enterprise's Shared Signals
+//
+// Makes a bearer token for the stream management API, shown only here.
+// With it the receiver makes its streams (at most 5) and Hagane sends
+// them CAEP and RISC events about the enterprise's people: findings
+// raised and decided, freezes, revoked sessions and credentials.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/ssf/receivers (the `CreateSsfTransmitterReceiver` operationId).
+func (c *Client) CreateSsfTransmitterReceiver(ctx context.Context, enterprise EnterpriseParam, body CreateSsfTransmitterReceiverJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateSsfTransmitterReceiverRequest(c.Server, enterprise, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteSsfTransmitterReceiver Stop sending a receiver Shared Signals
+//
+// Its token stops working, and its streams and what they held go.
+//
+// Corresponds with DELETE /enterprises/{enterprise}/ssf/receivers/{receiver_id} (the `DeleteSsfTransmitterReceiver` operationId).
+func (c *Client) DeleteSsfTransmitterReceiver(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteSsfTransmitterReceiverRequest(c.Server, enterprise, receiverId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateSsfTransmitterStreamWithBody Push Shared Signals to a receiver
+//
+// A push stream (RFC 8935) for a receiver that doesn't make its own
+// through the stream management API. It starts with the next audit
+// record: nothing earlier is sent. 409 when the receiver has 5 streams.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/ssf/receivers/{receiver_id}/streams (the `CreateSsfTransmitterStream` operationId).
+func (c *Client) CreateSsfTransmitterStreamWithBody(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateSsfTransmitterStreamRequestWithBody(c.Server, enterprise, receiverId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateSsfTransmitterStream Push Shared Signals to a receiver
+//
+// A push stream (RFC 8935) for a receiver that doesn't make its own
+// through the stream management API. It starts with the next audit
+// record: nothing earlier is sent. 409 when the receiver has 5 streams.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /enterprises/{enterprise}/ssf/receivers/{receiver_id}/streams (the `CreateSsfTransmitterStream` operationId).
+func (c *Client) CreateSsfTransmitterStream(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, body CreateSsfTransmitterStreamJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateSsfTransmitterStreamRequest(c.Server, enterprise, receiverId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteSsfTransmitterStream Remove a Shared Signals stream
+//
+// Corresponds with DELETE /enterprises/{enterprise}/ssf/streams/{stream_id} (the `DeleteSsfTransmitterStream` operationId).
+func (c *Client) DeleteSsfTransmitterStream(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteSsfTransmitterStreamRequest(c.Server, enterprise, streamId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateSsfTransmitterStreamWithBody Pause, disable or enable a Shared Signals stream
+//
+// paused holds its events until it's enabled again (for at most 7 days);
+// disabled drops them, and those that come while it is. The receiver
+// can change its stream's status too.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/ssf/streams/{stream_id} (the `UpdateSsfTransmitterStream` operationId).
+func (c *Client) UpdateSsfTransmitterStreamWithBody(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateSsfTransmitterStreamRequestWithBody(c.Server, enterprise, streamId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateSsfTransmitterStream Pause, disable or enable a Shared Signals stream
+//
+// paused holds its events until it's enabled again (for at most 7 days);
+// disabled drops them, and those that come while it is. The receiver
+// can change its stream's status too.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /enterprises/{enterprise}/ssf/streams/{stream_id} (the `UpdateSsfTransmitterStream` operationId).
+func (c *Client) UpdateSsfTransmitterStream(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, body UpdateSsfTransmitterStreamJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateSsfTransmitterStreamRequest(c.Server, enterprise, streamId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -67496,6 +67894,277 @@ func NewVerifyEnterpriseSignalsRequest(server string, enterprise EnterpriseParam
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewListSsfTransmitterReceiversRequest constructs an http.Request for the ListSsfTransmitterReceivers method
+func NewListSsfTransmitterReceiversRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/ssf/receivers"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateSsfTransmitterReceiverRequest calls the generic CreateSsfTransmitterReceiver builder with application/json body
+func NewCreateSsfTransmitterReceiverRequest(server string, enterprise EnterpriseParam, body CreateSsfTransmitterReceiverJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateSsfTransmitterReceiverRequestWithBody(server, enterprise, "application/json", bodyReader)
+}
+
+// NewCreateSsfTransmitterReceiverRequestWithBody constructs an http.Request for the CreateSsfTransmitterReceiver method, with any body, and a specified content type
+func NewCreateSsfTransmitterReceiverRequestWithBody(server string, enterprise EnterpriseParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/ssf/receivers"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteSsfTransmitterReceiverRequest constructs an http.Request for the DeleteSsfTransmitterReceiver method
+func NewDeleteSsfTransmitterReceiverRequest(server string, enterprise EnterpriseParam, receiverId SSFReceiverIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "receiver_id", receiverId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/ssf/receivers/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateSsfTransmitterStreamRequest calls the generic CreateSsfTransmitterStream builder with application/json body
+func NewCreateSsfTransmitterStreamRequest(server string, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, body CreateSsfTransmitterStreamJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateSsfTransmitterStreamRequestWithBody(server, enterprise, receiverId, "application/json", bodyReader)
+}
+
+// NewCreateSsfTransmitterStreamRequestWithBody constructs an http.Request for the CreateSsfTransmitterStream method, with any body, and a specified content type
+func NewCreateSsfTransmitterStreamRequestWithBody(server string, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "receiver_id", receiverId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/ssf/receivers/" + pathParam1 + "/streams"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteSsfTransmitterStreamRequest constructs an http.Request for the DeleteSsfTransmitterStream method
+func NewDeleteSsfTransmitterStreamRequest(server string, enterprise EnterpriseParam, streamId StreamIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "stream_id", streamId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/ssf/streams/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateSsfTransmitterStreamRequest calls the generic UpdateSsfTransmitterStream builder with application/json body
+func NewUpdateSsfTransmitterStreamRequest(server string, enterprise EnterpriseParam, streamId StreamIDParam, body UpdateSsfTransmitterStreamJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateSsfTransmitterStreamRequestWithBody(server, enterprise, streamId, "application/json", bodyReader)
+}
+
+// NewUpdateSsfTransmitterStreamRequestWithBody constructs an http.Request for the UpdateSsfTransmitterStream method, with any body, and a specified content type
+func NewUpdateSsfTransmitterStreamRequestWithBody(server string, enterprise EnterpriseParam, streamId StreamIDParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "stream_id", streamId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/ssf/streams/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -112576,6 +113245,101 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /enterprises/{enterprise}/signals/verify (the `VerifyEnterpriseSignals` operationId).
 	VerifyEnterpriseSignalsWithResponse(ctx context.Context, enterprise EnterpriseParam, params *VerifyEnterpriseSignalsParams, reqEditors ...RequestEditorFn) (*VerifyEnterpriseSignalsResponse, error)
 
+	// ListSsfTransmitterReceiversWithResponse List who receives the enterprise's Shared Signals
+	//
+	// Hagane as an OpenID Shared Signals transmitter
+	// (docs/design/step-up-ssf-dbsc.md §2, Transmitting): each receiver, with its
+	// streams, and where a receiver finds the transmitter.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/ssf/receivers (the `ListSsfTransmitterReceivers` operationId).
+	ListSsfTransmitterReceiversWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListSsfTransmitterReceiversResponse, error)
+
+	// CreateSsfTransmitterReceiverWithBodyWithResponse Let a receiver have the enterprise's Shared Signals
+	//
+	// Makes a bearer token for the stream management API, shown only here.
+	// With it the receiver makes its streams (at most 5) and Hagane sends
+	// them CAEP and RISC events about the enterprise's people: findings
+	// raised and decided, freezes, revoked sessions and credentials.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/ssf/receivers (the `CreateSsfTransmitterReceiver` operationId).
+	CreateSsfTransmitterReceiverWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSsfTransmitterReceiverResponse, error)
+
+	// CreateSsfTransmitterReceiverWithResponse Let a receiver have the enterprise's Shared Signals
+	//
+	// Makes a bearer token for the stream management API, shown only here.
+	// With it the receiver makes its streams (at most 5) and Hagane sends
+	// them CAEP and RISC events about the enterprise's people: findings
+	// raised and decided, freezes, revoked sessions and credentials.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/ssf/receivers (the `CreateSsfTransmitterReceiver` operationId).
+	CreateSsfTransmitterReceiverWithResponse(ctx context.Context, enterprise EnterpriseParam, body CreateSsfTransmitterReceiverJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSsfTransmitterReceiverResponse, error)
+
+	// DeleteSsfTransmitterReceiverWithResponse Stop sending a receiver Shared Signals
+	//
+	// Its token stops working, and its streams and what they held go.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/ssf/receivers/{receiver_id} (the `DeleteSsfTransmitterReceiver` operationId).
+	DeleteSsfTransmitterReceiverWithResponse(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, reqEditors ...RequestEditorFn) (*DeleteSsfTransmitterReceiverResponse, error)
+
+	// CreateSsfTransmitterStreamWithBodyWithResponse Push Shared Signals to a receiver
+	//
+	// A push stream (RFC 8935) for a receiver that doesn't make its own
+	// through the stream management API. It starts with the next audit
+	// record: nothing earlier is sent. 409 when the receiver has 5 streams.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/ssf/receivers/{receiver_id}/streams (the `CreateSsfTransmitterStream` operationId).
+	CreateSsfTransmitterStreamWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSsfTransmitterStreamResponse, error)
+
+	// CreateSsfTransmitterStreamWithResponse Push Shared Signals to a receiver
+	//
+	// A push stream (RFC 8935) for a receiver that doesn't make its own
+	// through the stream management API. It starts with the next audit
+	// record: nothing earlier is sent. 409 when the receiver has 5 streams.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/ssf/receivers/{receiver_id}/streams (the `CreateSsfTransmitterStream` operationId).
+	CreateSsfTransmitterStreamWithResponse(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, body CreateSsfTransmitterStreamJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSsfTransmitterStreamResponse, error)
+
+	// DeleteSsfTransmitterStreamWithResponse Remove a Shared Signals stream
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/ssf/streams/{stream_id} (the `DeleteSsfTransmitterStream` operationId).
+	DeleteSsfTransmitterStreamWithResponse(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, reqEditors ...RequestEditorFn) (*DeleteSsfTransmitterStreamResponse, error)
+
+	// UpdateSsfTransmitterStreamWithBodyWithResponse Pause, disable or enable a Shared Signals stream
+	//
+	// paused holds its events until it's enabled again (for at most 7 days);
+	// disabled drops them, and those that come while it is. The receiver
+	// can change its stream's status too.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/ssf/streams/{stream_id} (the `UpdateSsfTransmitterStream` operationId).
+	UpdateSsfTransmitterStreamWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSsfTransmitterStreamResponse, error)
+
+	// UpdateSsfTransmitterStreamWithResponse Pause, disable or enable a Shared Signals stream
+	//
+	// paused holds its events until it's enabled again (for at most 7 days);
+	// disabled drops them, and those that come while it is. The receiver
+	// can change its stream's status too.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /enterprises/{enterprise}/ssf/streams/{stream_id} (the `UpdateSsfTransmitterStream` operationId).
+	UpdateSsfTransmitterStreamWithResponse(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, body UpdateSsfTransmitterStreamJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSsfTransmitterStreamResponse, error)
+
 	// ListEnterpriseSSHCertificateAuthoritiesWithResponse List the SSH certificate authorities the enterprise trusts
 	//
 	// Removed ones are listed too, after the trusted ones.
@@ -132285,6 +133049,364 @@ func (r VerifyEnterpriseSignalsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r VerifyEnterpriseSignalsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListSsfTransmitterReceiversResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SSFTransmitterReceiverList
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListSsfTransmitterReceiversResponse) GetJSON200() *SSFTransmitterReceiverList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListSsfTransmitterReceiversResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListSsfTransmitterReceiversResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListSsfTransmitterReceiversResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListSsfTransmitterReceiversResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListSsfTransmitterReceiversResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListSsfTransmitterReceiversResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateSsfTransmitterReceiverResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *SSFTransmitterReceiverCreated
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateSsfTransmitterReceiverResponse) GetJSON201() *SSFTransmitterReceiverCreated {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateSsfTransmitterReceiverResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateSsfTransmitterReceiverResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateSsfTransmitterReceiverResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateSsfTransmitterReceiverResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateSsfTransmitterReceiverResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateSsfTransmitterReceiverResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateSsfTransmitterReceiverResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateSsfTransmitterReceiverResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteSsfTransmitterReceiverResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteSsfTransmitterReceiverResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteSsfTransmitterReceiverResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteSsfTransmitterReceiverResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteSsfTransmitterReceiverResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteSsfTransmitterReceiverResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteSsfTransmitterReceiverResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateSsfTransmitterStreamResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *SSFTransmitterStream
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateSsfTransmitterStreamResponse) GetJSON201() *SSFTransmitterStream {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateSsfTransmitterStreamResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateSsfTransmitterStreamResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateSsfTransmitterStreamResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r CreateSsfTransmitterStreamResponse) GetApplicationproblemJSON503() *ErrorResponse {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateSsfTransmitterStreamResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateSsfTransmitterStreamResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateSsfTransmitterStreamResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateSsfTransmitterStreamResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateSsfTransmitterStreamResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteSsfTransmitterStreamResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteSsfTransmitterStreamResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteSsfTransmitterStreamResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteSsfTransmitterStreamResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteSsfTransmitterStreamResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteSsfTransmitterStreamResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteSsfTransmitterStreamResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateSsfTransmitterStreamResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SSFTransmitterStream
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateSsfTransmitterStreamResponse) GetJSON200() *SSFTransmitterStream {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateSsfTransmitterStreamResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateSsfTransmitterStreamResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateSsfTransmitterStreamResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateSsfTransmitterStreamResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateSsfTransmitterStreamResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateSsfTransmitterStreamResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateSsfTransmitterStreamResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -180281,6 +181403,155 @@ func (c *ClientWithResponses) VerifyEnterpriseSignalsWithResponse(ctx context.Co
 	return ParseVerifyEnterpriseSignalsResponse(rsp)
 }
 
+// ListSsfTransmitterReceiversWithResponse List who receives the enterprise's Shared Signals
+//
+// Hagane as an OpenID Shared Signals transmitter
+// (docs/design/step-up-ssf-dbsc.md §2, Transmitting): each receiver, with its
+// streams, and where a receiver finds the transmitter.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/ssf/receivers (the `ListSsfTransmitterReceivers` operationId).
+func (c *ClientWithResponses) ListSsfTransmitterReceiversWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListSsfTransmitterReceiversResponse, error) {
+	rsp, err := c.ListSsfTransmitterReceivers(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListSsfTransmitterReceiversResponse(rsp)
+}
+
+// CreateSsfTransmitterReceiverWithBodyWithResponse Let a receiver have the enterprise's Shared Signals
+//
+// Makes a bearer token for the stream management API, shown only here.
+// With it the receiver makes its streams (at most 5) and Hagane sends
+// them CAEP and RISC events about the enterprise's people: findings
+// raised and decided, freezes, revoked sessions and credentials.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/ssf/receivers (the `CreateSsfTransmitterReceiver` operationId).
+func (c *ClientWithResponses) CreateSsfTransmitterReceiverWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSsfTransmitterReceiverResponse, error) {
+	rsp, err := c.CreateSsfTransmitterReceiverWithBody(ctx, enterprise, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateSsfTransmitterReceiverResponse(rsp)
+}
+
+// CreateSsfTransmitterReceiverWithResponse Let a receiver have the enterprise's Shared Signals
+//
+// Makes a bearer token for the stream management API, shown only here.
+// With it the receiver makes its streams (at most 5) and Hagane sends
+// them CAEP and RISC events about the enterprise's people: findings
+// raised and decided, freezes, revoked sessions and credentials.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/ssf/receivers (the `CreateSsfTransmitterReceiver` operationId).
+func (c *ClientWithResponses) CreateSsfTransmitterReceiverWithResponse(ctx context.Context, enterprise EnterpriseParam, body CreateSsfTransmitterReceiverJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSsfTransmitterReceiverResponse, error) {
+	rsp, err := c.CreateSsfTransmitterReceiver(ctx, enterprise, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateSsfTransmitterReceiverResponse(rsp)
+}
+
+// DeleteSsfTransmitterReceiverWithResponse Stop sending a receiver Shared Signals
+//
+// Its token stops working, and its streams and what they held go.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /enterprises/{enterprise}/ssf/receivers/{receiver_id} (the `DeleteSsfTransmitterReceiver` operationId).
+func (c *ClientWithResponses) DeleteSsfTransmitterReceiverWithResponse(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, reqEditors ...RequestEditorFn) (*DeleteSsfTransmitterReceiverResponse, error) {
+	rsp, err := c.DeleteSsfTransmitterReceiver(ctx, enterprise, receiverId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteSsfTransmitterReceiverResponse(rsp)
+}
+
+// CreateSsfTransmitterStreamWithBodyWithResponse Push Shared Signals to a receiver
+//
+// A push stream (RFC 8935) for a receiver that doesn't make its own
+// through the stream management API. It starts with the next audit
+// record: nothing earlier is sent. 409 when the receiver has 5 streams.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/ssf/receivers/{receiver_id}/streams (the `CreateSsfTransmitterStream` operationId).
+func (c *ClientWithResponses) CreateSsfTransmitterStreamWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSsfTransmitterStreamResponse, error) {
+	rsp, err := c.CreateSsfTransmitterStreamWithBody(ctx, enterprise, receiverId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateSsfTransmitterStreamResponse(rsp)
+}
+
+// CreateSsfTransmitterStreamWithResponse Push Shared Signals to a receiver
+//
+// A push stream (RFC 8935) for a receiver that doesn't make its own
+// through the stream management API. It starts with the next audit
+// record: nothing earlier is sent. 409 when the receiver has 5 streams.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/ssf/receivers/{receiver_id}/streams (the `CreateSsfTransmitterStream` operationId).
+func (c *ClientWithResponses) CreateSsfTransmitterStreamWithResponse(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, body CreateSsfTransmitterStreamJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSsfTransmitterStreamResponse, error) {
+	rsp, err := c.CreateSsfTransmitterStream(ctx, enterprise, receiverId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateSsfTransmitterStreamResponse(rsp)
+}
+
+// DeleteSsfTransmitterStreamWithResponse Remove a Shared Signals stream
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /enterprises/{enterprise}/ssf/streams/{stream_id} (the `DeleteSsfTransmitterStream` operationId).
+func (c *ClientWithResponses) DeleteSsfTransmitterStreamWithResponse(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, reqEditors ...RequestEditorFn) (*DeleteSsfTransmitterStreamResponse, error) {
+	rsp, err := c.DeleteSsfTransmitterStream(ctx, enterprise, streamId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteSsfTransmitterStreamResponse(rsp)
+}
+
+// UpdateSsfTransmitterStreamWithBodyWithResponse Pause, disable or enable a Shared Signals stream
+//
+// paused holds its events until it's enabled again (for at most 7 days);
+// disabled drops them, and those that come while it is. The receiver
+// can change its stream's status too.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/ssf/streams/{stream_id} (the `UpdateSsfTransmitterStream` operationId).
+func (c *ClientWithResponses) UpdateSsfTransmitterStreamWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSsfTransmitterStreamResponse, error) {
+	rsp, err := c.UpdateSsfTransmitterStreamWithBody(ctx, enterprise, streamId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateSsfTransmitterStreamResponse(rsp)
+}
+
+// UpdateSsfTransmitterStreamWithResponse Pause, disable or enable a Shared Signals stream
+//
+// paused holds its events until it's enabled again (for at most 7 days);
+// disabled drops them, and those that come while it is. The receiver
+// can change its stream's status too.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /enterprises/{enterprise}/ssf/streams/{stream_id} (the `UpdateSsfTransmitterStream` operationId).
+func (c *ClientWithResponses) UpdateSsfTransmitterStreamWithResponse(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, body UpdateSsfTransmitterStreamJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSsfTransmitterStreamResponse, error) {
+	rsp, err := c.UpdateSsfTransmitterStream(ctx, enterprise, streamId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateSsfTransmitterStreamResponse(rsp)
+}
+
 // ListEnterpriseSSHCertificateAuthoritiesWithResponse List the SSH certificate authorities the enterprise trusts
 //
 // Removed ones are listed too, after the trusted ones.
@@ -203390,6 +204661,280 @@ func ParseVerifyEnterpriseSignalsResponse(rsp *http.Response) (*VerifyEnterprise
 			return nil, err
 		}
 		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListSsfTransmitterReceiversResponse parses an HTTP response from a ListSsfTransmitterReceiversWithResponse call
+func ParseListSsfTransmitterReceiversResponse(rsp *http.Response) (*ListSsfTransmitterReceiversResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListSsfTransmitterReceiversResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SSFTransmitterReceiverList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateSsfTransmitterReceiverResponse parses an HTTP response from a CreateSsfTransmitterReceiverWithResponse call
+func ParseCreateSsfTransmitterReceiverResponse(rsp *http.Response) (*CreateSsfTransmitterReceiverResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateSsfTransmitterReceiverResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest SSFTransmitterReceiverCreated
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteSsfTransmitterReceiverResponse parses an HTTP response from a DeleteSsfTransmitterReceiverWithResponse call
+func ParseDeleteSsfTransmitterReceiverResponse(rsp *http.Response) (*DeleteSsfTransmitterReceiverResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteSsfTransmitterReceiverResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateSsfTransmitterStreamResponse parses an HTTP response from a CreateSsfTransmitterStreamWithResponse call
+func ParseCreateSsfTransmitterStreamResponse(rsp *http.Response) (*CreateSsfTransmitterStreamResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateSsfTransmitterStreamResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest SSFTransmitterStream
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteSsfTransmitterStreamResponse parses an HTTP response from a DeleteSsfTransmitterStreamWithResponse call
+func ParseDeleteSsfTransmitterStreamResponse(rsp *http.Response) (*DeleteSsfTransmitterStreamResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteSsfTransmitterStreamResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateSsfTransmitterStreamResponse parses an HTTP response from a UpdateSsfTransmitterStreamWithResponse call
+func ParseUpdateSsfTransmitterStreamResponse(rsp *http.Response) (*UpdateSsfTransmitterStreamResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateSsfTransmitterStreamResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SSFTransmitterStream
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

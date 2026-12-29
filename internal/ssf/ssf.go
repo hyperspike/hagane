@@ -11,9 +11,12 @@
 // names), name the configured issuer and audience, carry a new jti and
 // one event, and have neither exp nor sub. Its subject is the top-level
 // sub_id, or the event's subject (CAEP and RISC's older form): iss_sub,
-// email, opaque, or complex with a user of those. Hagane answers 202 for
+// email, opaque, complex with a user of those, or aliases of them. Hagane answers 202 for
 // a SET it took, whether or not it acted on it, and 400 with RFC 8935's
 // {"err", "description"} for one it refused.
+//
+// Hagane is a transmitter too (transmit.go): it sends its own CAEP and
+// RISC events to the receivers an enterprise's owner lets have them.
 package ssf
 
 import (
@@ -385,6 +388,17 @@ func subjectOf(s map[string]any, rec db.SSFReceiverRow) (kind, value, format str
 		if u, _ := s["user"].(map[string]any); u != nil {
 			kind, value, _, ok = subjectOf(u, rec)
 			return kind, value, format, ok
+		}
+	case "aliases":
+		// RFC 9493 §3.2.8: the first identifier Hagane can find people by
+		// (as Hagane's own transmitter sends: iss_sub, then email).
+		ids, _ := s["identifiers"].([]any)
+		for _, x := range ids {
+			if m, _ := x.(map[string]any); m != nil && m["format"] != "aliases" {
+				if kind, value, _, ok = subjectOf(m, rec); ok {
+					return kind, value, format, ok
+				}
+			}
 		}
 	}
 	return "", "", format, false

@@ -496,6 +496,12 @@ permissions:
   enterprise.idps.write:
     resource: enterprise
     description: Add, change and disable identity providers, and require one for an org. Who controls sign-in controls every account.
+  enterprise.ssf.read:
+    resource: enterprise
+    description: See who receives the enterprise's Shared Signals (CAEP and RISC events about its people) and their streams.
+  enterprise.ssf.write:
+    resource: enterprise
+    description: Let receivers have the enterprise's Shared Signals, make and change their streams, and stop them. Those events say who was frozen, revoked or found risky.
   enterprise.imports.read:
     resource: enterprise
     description: See the enterprise's connections to other forges (never their secrets), and which orgs may import through each.
@@ -708,7 +714,7 @@ scopes:
     permissions: [org.ipallowlist.read, org.ipallowlist.write, org.tokenpolicy.read, org.tokenpolicy.write,
                   org.tokenapprovals.read, org.tokenapprovals.write, org.security.read, org.security.write, org.vulnerabilities.read]
   enterprise:security:
-    permissions: [enterprise.security.read, enterprise.security.write, enterprise.vulnerabilities.read]
+    permissions: [enterprise.security.read, enterprise.security.write, enterprise.vulnerabilities.read, enterprise.ssf.read, enterprise.ssf.write]
   enterprise:imports:
     permissions: [enterprise.imports.read, enterprise.imports.write]
   enterprise:limits:
@@ -860,7 +866,7 @@ roles:
                     enterprise.audit.write, enterprise.audit.shred, enterprise.spiffe.read, enterprise.spiffe.write, enterprise.agentissuers.read,
                     enterprise.agentissuers.write, enterprise.holds.read,
                     enterprise.holds.write, enterprise.retention.read, enterprise.retention.write, enterprise.orgs.restore,
-                    enterprise.orgs.create, enterprise.properties.write, enterprise.bots.write, enterprise.idps.read, enterprise.idps.write,
+                    enterprise.orgs.create, enterprise.properties.write, enterprise.bots.write, enterprise.idps.read, enterprise.idps.write, enterprise.ssf.read, enterprise.ssf.write,
                     enterprise.imports.read, enterprise.imports.write, enterprise.ipallowlist.read, enterprise.ipallowlist.write,
                     enterprise.ratelimits.read, enterprise.ratelimits.write, enterprise.tokenpolicy.read, enterprise.tokenpolicy.write,
                     enterprise.security.read, enterprise.security.write, enterprise.vulnerabilities.read, enterprise.overrides.read, enterprise.overrides.write,

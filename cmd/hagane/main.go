@@ -22,7 +22,7 @@
 //	                 print the keys the storage registry is to trust, for its
 //	                 auth.token.jwks file (docs/guides/registry.md), or write
 //	                 them to <file>: /dev/termination-log for forge-operator
-//	hagane rotate-signing-key [actions|registry] [--retire-all]
+//	hagane rotate-signing-key [actions|registry|ssf] [--retire-all]
 //	                 sign new tokens with a new key (the Actions issuer's,
 //	                 with actions); the previous key stays published, and
 //	                 the one before it is retired (so rotate no more often
@@ -1274,6 +1274,16 @@ func serve(ctx context.Context, args []string) error {
 	// The IdPs' Shared Signals (CAEP, RISC): their keys are fetched as any
 	// other outside URL is.
 	ssf.New(pool, ssf.Options{BaseURL: base, HTTPClient: egress.Client(false, 10*time.Second), Refusing: signInRefused(maint)}).Register(mux)
+	// Hagane's own Shared Signals, to receivers the enterprises' owners
+	// let have them: SETs signed with keys of their own (purpose ssf).
+	ssfKeys := issuer.New(pool, issuer.Options{URL: base, Keys: ssfSigningKeys(base0, pool)})
+	if err := ssfKeys.Init(ctx); err != nil {
+		return err
+	}
+	ssfTx := ssf.NewTransmitter(pool, ssf.TransmitterOptions{BaseURL: base, Keys: ssfKeys, Secrets: seal,
+		HTTPClient: egress.Client(os.Getenv("HAGANE_SSF_ALLOW_PRIVATE") == "1", 10*time.Second), Refusing: signInRefused(maint)})
+	ssfTx.Register(mux)
+	go ssfTx.Run(ctx, 5*time.Second)
 	is.Register(mux)
 	gw, err := mcpgw.New("http://"+addr+"/api/v1", &http.Client{Timeout: 30 * time.Second, Transport: tracing.Transport(nil)})
 	if err != nil {
@@ -1800,8 +1810,10 @@ func rotateKey(ctx context.Context, args []string) error {
 		is = actions.NewOIDCIssuer(pool, "", actionsKeys(seal, pool), nil)
 	case len(args) == 1 && args[0] == "registry":
 		is = issuer.New(pool, issuer.Options{Keys: registryKeys(seal, pool)})
+	case len(args) == 1 && args[0] == "ssf":
+		is = issuer.New(pool, issuer.Options{Keys: ssfSigningKeys(seal, pool)})
 	case len(args) > 0:
-		return errors.New("usage: hagane rotate-signing-key [actions|registry] [--retire-all]")
+		return errors.New("usage: hagane rotate-signing-key [actions|registry|ssf] [--retire-all]")
 	}
 	if retireAll {
 		if err := is.RetireAll(ctx); err != nil {
@@ -1856,6 +1868,21 @@ func registryKeys(seal secrets.Sealer, pool *pgxpool.Pool) issuer.Keyring {
 		key = "hagane-registry"
 	}
 	return issuer.NewTransitKeysFor(t.Signer(key), pool, nil, issuer.PurposeRegistry, jose.ES256)
+}
+
+// ssfSigningKeys sign the Shared Signals transmitter's SETs: OpenBao
+// Transit's key HAGANE_BAO_SSF_KEY (default hagane-ssf) when the secret
+// store is OpenBao, else signing_keys's 'ssf'.
+func ssfSigningKeys(seal secrets.Sealer, pool *pgxpool.Pool) issuer.Keyring {
+	t, ok := seal.(*secrets.Transit)
+	if !ok {
+		return issuer.NewDBKeysFor(pool, nil, issuer.PurposeSSF, jose.ES256)
+	}
+	key := os.Getenv("HAGANE_BAO_SSF_KEY")
+	if key == "" {
+		key = "hagane-ssf"
+	}
+	return issuer.NewTransitKeysFor(t.Signer(key), pool, nil, issuer.PurposeSSF, jose.ES256)
 }
 
 // graphMetrics is the code graph's metrics (codeboard_), served with

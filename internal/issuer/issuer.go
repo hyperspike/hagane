@@ -260,6 +260,23 @@ func (i *Issuer) Sign(ctx context.Context, t Token) (string, time.Time, error) {
 	return tok, exp, err
 }
 
+// SignSET signs a Security Event Token (RFC 8417) of claims, as is, with
+// the newest key and typ secevent+jwt: no exp, nbf or sub of its own. Use
+// it only with keys of their own (the SSF transmitter's), so a SET never
+// verifies as another token.
+func (i *Issuer) SignSET(ctx context.Context, claims map[string]any) (string, error) {
+	keys, err := i.current(ctx)
+	if err != nil {
+		return "", err
+	}
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: i.alg, Key: opaque{ctx: ctx, keys: i.keys, pub: keys[0], alg: i.alg}},
+		(&jose.SignerOptions{}).WithType("secevent+jwt"))
+	if err != nil {
+		return "", err
+	}
+	return jwt.Signed(signer).Claims(claims).Serialize()
+}
+
 // Register adds the discovery document and the JWKS to mux.
 func (i *Issuer) Register(mux *http.ServeMux) { i.RegisterAt(mux, "") }
 

@@ -2,7 +2,7 @@
 
 The last open items of [security signals](security-signals.md) (§7, slice 7, and §5.2's `step_up` response): roadmap "Step-up at the IdP for risky actions; OpenID Shared Signals (SSF); device-bound sessions (DBSC)". Three slices, in this order.
 
-Status: landed 2026-12-28, migrations 00364–00366. DBSC tried in Chrome 159 on 2026-12-29 (§3). Not tried against a real IdP or a real SSF transmitter: the tests use the in-test OIDC provider (`login/idptest`), crewjam's IdP, a fake SSF transmitter and a software DBSC key.
+Status: landed 2026-12-28, migrations 00364–00366; the SSF transmitter (§2, Transmitting) 2026-12-29, migration 00760. DBSC tried in Chrome 159 on 2026-12-29 (§3). Not tried against a real IdP or another vendor's SSF transmitter or receiver: the tests use the in-test OIDC provider (`login/idptest`), crewjam's IdP, a fake SSF transmitter, Hagane's own receiver and a software DBSC key.
 
 ## 1. Step-up at the IdP
 
@@ -41,7 +41,7 @@ Status: landed 2026-12-28, migrations 00364–00366. DBSC tried in Chrome 159 on
 
 Each change to a credential or principal row notifies `hagane_auth`, so the auth cache drops the old answer at once.
 
-## 2. OpenID Shared Signals: receiving CAEP and RISC
+## 2. OpenID Shared Signals: receiving and transmitting CAEP and RISC
 
 ### Configuration
 
@@ -75,9 +75,58 @@ What each event does to the person (a principal linked to the provider):
 
 Every event that names a known person is audited as `ssf.event.received` (actor `hagane`, resource `idp:<id>`) with the event type, `jti`, subject format and what was done. Unknown subjects and ignored events are counted (`hagane_ssf_events_total{event,outcome}`), not audited.
 
-### Transmitting: not built
+### Transmitting (2026-12-29, 00760)
 
-Transmitting Hagane's own signals needs a transmitter's configuration metadata, the stream management API (create, read, update, delete, status, subjects, verification) with receiver authentication, a signing key and JWKS, and push delivery with retries. That isn't cheap, and no receiver has asked for it, so it's left out. The webhook delivery and audit streams carry Hagane's findings today.
+Hagane is also a transmitter of its own CAEP and RISC events, to receivers an enterprise's owner lets have them (a SIEM, another IdP, another app that wants to end a session when Hagane freezes someone). Built in `internal/ssf` (`transmit.go`, `events.go`, `deliver.go`); migration 00760.
+
+**Receivers and owners.** An owner (new permissions `enterprise.ssf.read` and `enterprise.ssf.write`, in the owner role and the `enterprise:security` scope) makes a *receiver*: a name, an optional `audience`, and a bearer token (`hgssf_` and 43 base64url characters), shown once and kept as a SHA-256. Owners' API (the SPA's "Shared Signals receivers" box on the enterprise security page, behaviour tab, next to the findings):
+- `GET/POST /enterprises/{e}/ssf/receivers`, `DELETE …/ssf/receivers/{receiver_id}` (its streams and queues go with it);
+- `POST …/ssf/receivers/{receiver_id}/streams`: a push stream for a receiver that doesn't speak the stream management API (endpoint URL, optional `Authorization` header, sealed like an audit stream's secret);
+- `PATCH/DELETE …/ssf/streams/{stream_id}`: enable, pause, disable, remove.
+Every write is `x-step-up` and audited (`ssf.receiver.*`, `ssf.stream.*`); the two creates are `x-passkey: required`.
+
+**Transmitter metadata.** `GET /.well-known/ssf-configuration` (SSF 1.0 §7.1): `spec_version 1_0`, `issuer` (Hagane's base URL), `jwks_uri` (`/ssf/jwks.json`), both delivery methods, the configuration, status, add/remove-subject and verification endpoints, `authorization_schemes` RFC 6750, `default_subjects: ALL`.
+
+**Stream management API** (SSF 1.0 §8), outside `/api` like `/scim`, the receiver's bearer token on every call (401 and `WWW-Authenticate` without a valid one; another receiver's stream is 404):
+
+| Endpoint | Does |
+|---|---|
+| `GET /ssf/stream[?stream_id=]` | one stream's configuration, or the receiver's every stream |
+| `POST /ssf/stream` | create (`delivery`, `events_requested`, `description`); 409 past 5 streams a receiver |
+| `PATCH /ssf/stream`, `PUT /ssf/stream` | update (partial), replace |
+| `DELETE /ssf/stream?stream_id=` | delete |
+| `GET/POST /ssf/status` | `enabled`, `paused` (held, at most 7 days), `disabled` (dropped, and nothing held) |
+| `POST /ssf/subjects:add`, `:remove` | subjects are ALL by default; remove leaves a person out, add puts them back. Subjects: `iss_sub` (Hagane's issuer, the person's id), `email`, `aliases`. An unknown subject is taken all the same (200/204), so the answer says nothing of who is in the enterprise |
+| `POST /ssf/verify` | queues a verification SET with the receiver's `state`; at most every 10 s (`min_verification_interval`, else 429) |
+| `POST /ssf/streams/{id}/poll` | RFC 8936 poll: `ack` and `setErrs` take SETs off the queue, `maxEvents` (≤ 100) the next, `moreAvailable`; it answers at once (no long polling) |
+
+The configuration Hagane answers: `iss`, `aud` (the receiver's `audience`, else the push endpoint, else the stream's own URL), `events_supported`, `events_requested`, `events_delivered` (their intersection), `delivery` (never the authorization header), `min_verification_interval`, `description`. The receiver's changes are audited with the receiver as the actor (actor kind `ssf`).
+
+**Keys.** SETs are ES256, signed with keys of their own: `signing_keys` purpose `ssf` in development, OpenBao Transit's `HAGANE_BAO_SSF_KEY` (default `hagane-ssf`) in production, published at `/ssf/jwks.json`, rotated with `hagane rotate-signing-key ssf`. The issuer's own key (`/.well-known/jwks.json`, which gitdb trusts) isn't used: a SET has no `exp`, and a verifier that doesn't insist on one shouldn't be handed a Hagane-signed JWT it might take for a token. `issuer.SignSET` signs one: `typ: secevent+jwt`, the claims as given.
+
+**What is sent.** Each stream reads its enterprise's audit log from where it left off (`delivered_seq`, starting at the head when it's made: nothing earlier is sent), as an audit stream does, and turns the records that are security events about a person (a user; agents and bots are left out) into SETs, one event each:
+
+| Audit record | SET event |
+|---|---|
+| `security.finding.raised` | CAEP `risk-level-change`: `principal: USER`, `current_level` from the severity (low → LOW, medium → MEDIUM, high and critical → HIGH), `risk_reason` the rule |
+| `security.finding.confirmed`, about a token or SSH key | RISC `credential-compromise` |
+| `security.finding.confirmed`, otherwise | CAEP `risk-level-change` to HIGH, `previous_level` the severity's |
+| `security.finding.dismissed`, `resolved` | CAEP `risk-level-change` to LOW |
+| `security.frozen`, a person (enterprise-wide) | RISC `account-disabled` (`reason: hijacking` when the detector froze them) |
+| `security.unfrozen`, a person | RISC `account-enabled` |
+| `security.frozen`, a session | CAEP `session-revoked` |
+| `security.frozen`, a token or SSH key | CAEP `credential-change`, `change_type: revoke`; by the detector, RISC `credential-compromise` |
+| `security.unfrozen`, a token or SSH key | CAEP `credential-change`, `change_type: update` (a thawed session sends nothing) |
+| `security.credential.revoked` | CAEP `session-revoked` for a session, else `credential-change` `revoke` |
+| `user.session.revoked` | CAEP `session-revoked` |
+| `user.sessions.revoked` | RISC `sessions-revoked` |
+| a freeze in one org only | nothing: the account is otherwise as it was |
+
+CAEP events carry `event_timestamp` (the record's time) and `initiating_entity` (`policy` for the detector, `user` for a person's own sign-out, else `admin`). API tokens and SSH keys have no registered CAEP `credential_type`, so they're `hagane-api-token` and `ssh-key` (CAEP allows types agreed with the receiver). The subject is `sub_id`: `aliases` of `iss_sub` (Hagane's issuer and the person's id) and `email` (their address, from their IdP) when Hagane knows one, else the `iss_sub` alone. The SET has `iss`, `aud`, `iat`, `jti`, `sub_id`, one event; never `exp` or `sub`.
+
+**Delivery.** SETs wait in `ssf_tx_events`, at most 7 days (a receiver refuses older ones: Hagane's own does). The worker (every 5 s, one replica per stream by an advisory lock) fills each stream's queue and pushes an enabled push stream's in order (RFC 8935: `Content-Type: application/secevent+jwt`, and the stream's `Authorization` header if it has one) through the egress client (no private addresses unless `HAGANE_SSF_ALLOW_PRIVATE=1`). A 2xx takes a SET off the queue; a 400 (RFC 8935's `{"err", "description"}`) is the receiver refusing it for good, so it's dropped and the stream's `last_error` names it; anything else stops the push and the stream waits, 10 s doubling to 15 minutes, kept in its row so every replica waits it out. Counted as `hagane_ssf_sets_sent_total{outcome}`.
+
+**Tried.** `internal/ssf`'s tests run the transmitter against Hagane's own receiver on one TLS server: discovery, verification, a revoked session that ends the person's sessions at the receiver, a removed subject, and a detector's freeze that freezes them there, plus poll with acks and `setErrs`, push failures and backoff, refusal, and disabling. Not tried against another vendor's receiver.
 
 ## 3. Device-bound session credentials (DBSC)
 
@@ -126,14 +175,22 @@ Where Dan might disagree:
 9. **SSF receiver config is per identity provider,** and subjects are matched only to people linked to that provider. Email subjects match a person's verified email from that provider.
 10. **RISC account-disabled and account-purged freeze the person** (reversible) rather than deactivate them: deactivation is SCIM's, and a SET shouldn't be able to do more than an owner can undo. Session-revoked revokes only that provider's sessions, not tokens. Disabled and purged also revoke the person's API tokens by default (Dan, 2026-12-28: not every org deprovisions through SCIM); a receiver's `revoke_tokens: false` leaves them to SCIM. Revoked tokens don't come back when the person is unfrozen.
 11. **No push authorization header** from the transmitter: the SET's signature is what authenticates it.
-12. **No SSF transmitter** (above).
+12. **Hagane transmits its own signals** (2026-12-29): streams are per enterprise, managed by receivers with owner-made tokens; owners can also make push streams themselves. Every record goes from the audit log, so a SET is sent only for what was audited, after it committed.
 13. **DBSC is enforced only for sessions that bound,** and the bound cookie lives 10 minutes.
 14. **DBSC is offered on the SPA's `GET /user`,** not on the sign-in redirect, and its challenges are derived from the session's secret rather than stored.
 15. **A bound session isn't asked for its bound cookie while Hagane can't write,** since no refresh could renew it; refusing would sign everyone out for the window.
 16. **A refused bound session answers 401 `unauthenticated`,** the same as no session, so the SPA sends the person to sign in; it doesn't name DBSC to the caller.
+17. **SETs have keys of their own**, not the issuer's, so they can't be mistaken for tokens.
+18. **Default subjects are ALL**, and the receiver's `remove_subject` leaves people out; agents and bots are never subjects.
+19. **A receiver can change its stream's status**, including undoing an owner's pause; an owner who wants it stopped for good removes the stream or the receiver.
+20. **One org's freeze isn't sent**: RISC has no event for "frozen in part of the account".
 
 ## Open questions for Dan
 
 - ~~Is the risky-operation list right?~~ Dan, 2026-12-29: yes, and add `createRepoWebhook`, `createOrgWebhook` and `updateRole`. Done, with `createRepoMirror` and a hook's new URL or confidential events (§1).
 - Should `new-network`'s response become `step_up` in enforce mode? It is `step_up` now, but the rule ships in `notify`.
 - ~~DBSC is untried in a real browser.~~ Dan, 2026-12-29: trial it with Playwright. Done in Chrome 159 (§3, "Trial in a real browser"): one mismatch, the bare `Sec-Secure-Session-Id`, fixed.
+- Transmitting: is the event table right? In particular a confirmed finding about a credential as RISC `credential-compromise`, a detector's credential freeze as `credential-compromise` while an owner's is `credential-change`, and no SET for one org's freeze.
+- Should SET subjects carry the person's email (as `aliases` now do)? Most receivers match by email; it does tell the receiver everyone's address that has an event.
+- Should an owner's pause or disable stick, so the receiver can't re-enable it?
+- Should a new stream be able to start from earlier in the log (as an audit stream's backfill), and should a stream-updated SET be sent when the owner changes its status?

@@ -44,6 +44,8 @@ const (
 	PurposeActions = "actions"
 	// PurposeRegistry's sign what the registry's door sends to its storage.
 	PurposeRegistry = "registry"
+	// PurposeSSF's sign the Shared Signals transmitter's SETs.
+	PurposeSSF = "ssf"
 )
 
 // NewDBKeys is Hagane's ES256 DBKeys on pool (as hagane_app).

@@ -1,0 +1,51 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: listSsfTransmitterReceivers
+  summary: List who receives the enterprise's Shared Signals
+  description: |
+    Hagane as an OpenID Shared Signals transmitter
+    (docs/design/step-up-ssf-dbsc.md §2, Transmitting): each receiver, with its
+    streams, and where a receiver finds the transmitter.
+  tags: [security]
+  x-permission: enterprise.ssf.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: The receivers.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SSFTransmitterReceiverList'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+post:
+  operationId: createSsfTransmitterReceiver
+  summary: Let a receiver have the enterprise's Shared Signals
+  description: |
+    Makes a bearer token for the stream management API, shown only here.
+    With it the receiver makes its streams (at most 5) and Hagane sends
+    them CAEP and RISC events about the enterprise's people: findings
+    raised and decided, freezes, revoked sessions and credentials.
+  tags: [security]
+  x-permission: enterprise.ssf.write
+  x-surface: both
+  x-agent: deny
+  x-step-up: true
+  x-passkey: required
+  x-audit: {event: ssf.receiver.created}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/CreateSSFTransmitterReceiver'}
+  responses:
+    '201':
+      description: The receiver, and its token.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SSFTransmitterReceiverCreated'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

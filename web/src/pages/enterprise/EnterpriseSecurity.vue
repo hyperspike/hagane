@@ -2,7 +2,8 @@
 // Your enterprise's security: the vulnerabilities in every repo
 // (docs/design/security-overview.md), and what the detector found
 // (docs/design/security-signals.md §7.2), the people and agents behind
-// it, the rules, and the signal settings. Each tab is for those who hold
+// it, the rules, the signal settings, and who receives the enterprise's
+// Shared Signals. Each tab is for those who hold
 // its permission.
 import { computed, ref } from "vue";
 import { useRoute } from "vue-router";
@@ -11,6 +12,7 @@ import SecurityPeople from "@/components/security/SecurityPeople.vue";
 import SecurityRules from "@/components/security/SecurityRules.vue";
 import SecuritySettings from "@/components/security/SecuritySettings.vue";
 import SecurityVulnerabilities from "@/components/security/SecurityVulnerabilities.vue";
+import SharedSignalsStreams from "@/components/security/SharedSignalsStreams.vue";
 import { useEnterprise } from "@/lib/enterprise";
 import type { SecurityScope } from "@/lib/securityCalls";
 
@@ -50,6 +52,7 @@ function look(login: string) {
       </div>
       <SecurityRules :scope="scope" :can-write="can('enterprise.security.write')" />
       <SecuritySettings v-if="can('enterprise.audit.read')" :slug="slug" :can-write="can('enterprise.audit.write')" />
+      <SharedSignalsStreams v-if="can('enterprise.ssf.read')" :enterprise="slug" :write="can('enterprise.ssf.write')" />
     </template>
   </div>
 </template>

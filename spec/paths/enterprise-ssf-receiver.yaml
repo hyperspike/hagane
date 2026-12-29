@@ -1,0 +1,17 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+  - $ref: '../openapi.yaml#/components/parameters/SSFReceiverIDParam'
+delete:
+  operationId: deleteSsfTransmitterReceiver
+  summary: Stop sending a receiver Shared Signals
+  description: Its token stops working, and its streams and what they held go.
+  tags: [security]
+  x-permission: enterprise.ssf.write
+  x-surface: both
+  x-agent: deny
+  x-step-up: true
+  x-audit: {event: ssf.receiver.deleted}
+  responses:
+    '204': {description: Removed.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

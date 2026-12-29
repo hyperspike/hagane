@@ -1,7 +1,7 @@
 package maintenance
 
 // drainingWorkers keep running while draining. They finish or record what
-// was already started (audit records, inboxes from the outbox, jobs timing
+// was already started (audit records and Shared Signals, inboxes from the outbox, jobs timing
 // out), or keep the cell restorable (backup cuts). Every other worker
 // would start new work (a merge, an import, a delivery, a job), and waits.
 // While read-only, every worker waits: their writes would be refused.
@@ -11,6 +11,7 @@ var drainingWorkers = map[string]bool{
 	"audit_anchor":         true,
 	"audit_deliver":        true,
 	"audit_prune":          true,
+	"ssf_transmit":         true,
 	"backup":               true,
 	"notifications":        true,
 	"actions_housekeeping": true,
@@ -18,13 +19,14 @@ var drainingWorkers = map[string]bool{
 }
 
 // licenceWorkers keep running while only an expired licence keeps the cell
-// read-only: the audit log's, backup cuts, and the maintenance window's
+// read-only: the audit log's, Shared Signals' delivery, backup cuts, and the maintenance window's
 // flush (both these lists have it: the database can be written). (Clone auditing isn't paused
 // here at all, and an org export runs in its own request's goroutine.)
 var licenceWorkers = map[string]bool{
 	"audit_anchor":      true,
 	"audit_deliver":     true,
 	"audit_prune":       true,
+	"ssf_transmit":      true,
 	"backup":            true,
 	"maintenance_flush": true,
 }

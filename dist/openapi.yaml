@@ -7310,6 +7310,192 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/ssf/receivers:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: listSsfTransmitterReceivers
+      summary: List who receives the enterprise's Shared Signals
+      description: |
+        Hagane as an OpenID Shared Signals transmitter
+        (docs/design/step-up-ssf-dbsc.md §2, Transmitting): each receiver, with its
+        streams, and where a receiver finds the transmitter.
+      tags:
+        - security
+      x-permission: enterprise.ssf.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: The receivers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SSFTransmitterReceiverList'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createSsfTransmitterReceiver
+      summary: Let a receiver have the enterprise's Shared Signals
+      description: |
+        Makes a bearer token for the stream management API, shown only here.
+        With it the receiver makes its streams (at most 5) and Hagane sends
+        them CAEP and RISC events about the enterprise's people: findings
+        raised and decided, freezes, revoked sessions and credentials.
+      tags:
+        - security
+      x-permission: enterprise.ssf.write
+      x-surface: both
+      x-agent: deny
+      x-step-up: true
+      x-passkey: required
+      x-audit:
+        event: ssf.receiver.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSSFTransmitterReceiver'
+      responses:
+        '201':
+          description: The receiver, and its token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SSFTransmitterReceiverCreated'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/ssf/receivers/{receiver_id}:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/SSFReceiverIDParam'
+    delete:
+      operationId: deleteSsfTransmitterReceiver
+      summary: Stop sending a receiver Shared Signals
+      description: Its token stops working, and its streams and what they held go.
+      tags:
+        - security
+      x-permission: enterprise.ssf.write
+      x-surface: both
+      x-agent: deny
+      x-step-up: true
+      x-audit:
+        event: ssf.receiver.deleted
+      responses:
+        '204':
+          description: Removed.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/ssf/receivers/{receiver_id}/streams:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/SSFReceiverIDParam'
+    post:
+      operationId: createSsfTransmitterStream
+      summary: Push Shared Signals to a receiver
+      description: |
+        A push stream (RFC 8935) for a receiver that doesn't make its own
+        through the stream management API. It starts with the next audit
+        record: nothing earlier is sent. 409 when the receiver has 5 streams.
+      tags:
+        - security
+      x-permission: enterprise.ssf.write
+      x-surface: both
+      x-agent: deny
+      x-step-up: true
+      x-passkey: required
+      x-audit:
+        event: ssf.stream.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSSFTransmitterStream'
+      responses:
+        '201':
+          description: The stream.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SSFTransmitterStream'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/ssf/streams/{stream_id}:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/StreamIDParam'
+    patch:
+      operationId: updateSsfTransmitterStream
+      summary: Pause, disable or enable a Shared Signals stream
+      description: |
+        paused holds its events until it's enabled again (for at most 7 days);
+        disabled drops them, and those that come while it is. The receiver
+        can change its stream's status too.
+      tags:
+        - security
+      x-permission: enterprise.ssf.write
+      x-surface: both
+      x-agent: deny
+      x-step-up: true
+      x-audit:
+        event: ssf.stream.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetSSFTransmitterStreamStatus'
+      responses:
+        '200':
+          description: The stream.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SSFTransmitterStream'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteSsfTransmitterStream
+      summary: Remove a Shared Signals stream
+      tags:
+        - security
+      x-permission: enterprise.ssf.write
+      x-surface: both
+      x-agent: deny
+      x-step-up: true
+      x-audit:
+        event: ssf.stream.deleted
+      responses:
+        '204':
+          description: Removed, with what it held.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/identity-providers/{idp}/saml/rotate-key:
     parameters:
       - $ref: '#/components/parameters/EnterpriseParam'
@@ -29334,6 +29520,13 @@ components:
       schema:
         type: string
         format: uuid
+    SSFReceiverIDParam:
+      name: receiver_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     SessionIDParam:
       name: session_id
       in: path
@@ -48485,6 +48678,191 @@ components:
           default: true
           x-go-type-skip-optional-pointer: false
           description: Whether a disabled or purged account's API tokens are revoked too; true by default, as not every org deprovisions through SCIM.
+    SSFTransmitterReceiverList:
+      type: object
+      required:
+        - items
+        - issuer
+        - configuration_url
+        - jwks_uri
+        - events_supported
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SSFTransmitterReceiver'
+        issuer:
+          type: string
+          description: 'Hagane as a transmitter: each SET''s iss.'
+        configuration_url:
+          type: string
+          description: Its transmitter configuration metadata (/.well-known/ssf-configuration), which a receiver reads to find the stream management API.
+        jwks_uri:
+          type: string
+          description: The keys SETs are signed with.
+        events_supported:
+          type: array
+          items:
+            type: string
+          description: The CAEP and RISC event types Hagane sends.
+    SSFTransmitterReceiver:
+      type: object
+      required:
+        - id
+        - name
+        - audience
+        - created_at
+        - streams
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        audience:
+          type: string
+          description: Each SET's aud; "" for each push stream's endpoint URL.
+        created_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+          description: When its token last reached the stream management API.
+        streams:
+          type: array
+          items:
+            $ref: '#/components/schemas/SSFTransmitterStream'
+    CreateSSFTransmitterReceiver:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9 ._-]{0,99}$
+        audience:
+          type: string
+          maxLength: 500
+          description: Each SET's aud, if the receiver wants one; else each push stream's endpoint URL.
+    SSFTransmitterReceiverCreated:
+      type: object
+      required:
+        - receiver
+        - token
+      properties:
+        receiver:
+          $ref: '#/components/schemas/SSFTransmitterReceiver'
+        token:
+          type: string
+          description: 'The receiver''s bearer token for the stream management API. It is kept only as a hash: this is the one time it is shown.'
+    SSFTransmitterStream:
+      type: object
+      required:
+        - id
+        - receiver_id
+        - description
+        - delivery_method
+        - endpoint_url
+        - aud
+        - events_requested
+        - events_delivered
+        - status
+        - status_reason
+        - created_at
+        - updated_at
+        - last_error
+        - queued
+      properties:
+        id:
+          type: string
+          format: uuid
+        receiver_id:
+          type: string
+          format: uuid
+        description:
+          type: string
+        delivery_method:
+          type: string
+          description: urn:ietf:rfc:8935 (push) or urn:ietf:rfc:8936 (poll).
+        endpoint_url:
+          type: string
+          description: Where Hagane pushes, or where the receiver polls.
+        aud:
+          type: string
+          description: Each SET's aud.
+        events_requested:
+          type: array
+          items:
+            type: string
+        events_delivered:
+          type: array
+          items:
+            type: string
+          description: Those requested that Hagane sends.
+        status:
+          $ref: '#/components/schemas/SSFTransmitterStreamStatus'
+        status_reason:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        last_attempt_at:
+          type: string
+          format: date-time
+        last_success_at:
+          type: string
+          format: date-time
+        last_error:
+          type: string
+          description: The last push's error, or the SET the receiver last refused; empty once one succeeds.
+        queued:
+          type: integer
+          format: int64
+          description: SETs waiting to be pushed or polled.
+    SSFTransmitterStreamStatus:
+      type: string
+      enum:
+        - enabled
+        - paused
+        - disabled
+    CreateSSFTransmitterStream:
+      type: object
+      required:
+        - endpoint_url
+      properties:
+        endpoint_url:
+          type: string
+          pattern: ^https://
+          maxLength: 1000
+          description: Where to push each SET. It must resolve to a public address unless the operator allows private ones.
+        authorization_header:
+          type: string
+          maxLength: 4096
+          description: The Authorization header each push carries, if the receiver wants one. It is sealed in the secret store and never shown again; 503 when the server has no secret store.
+        events_requested:
+          type: array
+          maxItems: 32
+          items:
+            type: string
+            maxLength: 200
+          description: The event types to send; every one Hagane sends when absent.
+        description:
+          type: string
+          maxLength: 500
+    SetSSFTransmitterStreamStatus:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          $ref: '#/components/schemas/SSFTransmitterStreamStatus'
+        reason:
+          type: string
+          maxLength: 500
     UpdateSessionSettings:
       type: object
       minProperties: 1

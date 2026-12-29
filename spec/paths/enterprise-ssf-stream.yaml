@@ -1,0 +1,43 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+  - $ref: '../openapi.yaml#/components/parameters/StreamIDParam'
+patch:
+  operationId: updateSsfTransmitterStream
+  summary: Pause, disable or enable a Shared Signals stream
+  description: |
+    paused holds its events until it's enabled again (for at most 7 days);
+    disabled drops them, and those that come while it is. The receiver
+    can change its stream's status too.
+  tags: [security]
+  x-permission: enterprise.ssf.write
+  x-surface: both
+  x-agent: deny
+  x-step-up: true
+  x-audit: {event: ssf.stream.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/SetSSFTransmitterStreamStatus'}
+  responses:
+    '200':
+      description: The stream.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SSFTransmitterStream'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteSsfTransmitterStream
+  summary: Remove a Shared Signals stream
+  tags: [security]
+  x-permission: enterprise.ssf.write
+  x-surface: both
+  x-agent: deny
+  x-step-up: true
+  x-audit: {event: ssf.stream.deleted}
+  responses:
+    '204': {description: 'Removed, with what it held.'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

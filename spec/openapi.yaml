@@ -498,6 +498,14 @@ paths:
     $ref: paths/enterprise-idp.yaml
   /enterprises/{enterprise}/identity-providers/{idp}/ssf:
     $ref: paths/enterprise-idp-ssf.yaml
+  /enterprises/{enterprise}/ssf/receivers:
+    $ref: paths/enterprise-ssf-receivers.yaml
+  /enterprises/{enterprise}/ssf/receivers/{receiver_id}:
+    $ref: paths/enterprise-ssf-receiver.yaml
+  /enterprises/{enterprise}/ssf/receivers/{receiver_id}/streams:
+    $ref: paths/enterprise-ssf-receiver-streams.yaml
+  /enterprises/{enterprise}/ssf/streams/{stream_id}:
+    $ref: paths/enterprise-ssf-stream.yaml
   /enterprises/{enterprise}/identity-providers/{idp}/saml/rotate-key:
     $ref: paths/enterprise-idp-saml-rotate.yaml
   /enterprises/{enterprise}/import-connections:
@@ -1660,6 +1668,11 @@ components:
       schema: {type: string, pattern: '^[a-z0-9._-]{1,255}$'}
     StreamIDParam:
       name: stream_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    SSFReceiverIDParam:
+      name: receiver_id
       in: path
       required: true
       schema: {type: string, format: uuid}
@@ -3756,6 +3769,22 @@ components:
       $ref: components/sso.yaml#/SSFReceiver
     SetSSFReceiver:
       $ref: components/sso.yaml#/SetSSFReceiver
+    SSFTransmitterReceiverList:
+      $ref: components/sso.yaml#/SSFTransmitterReceiverList
+    SSFTransmitterReceiver:
+      $ref: components/sso.yaml#/SSFTransmitterReceiver
+    CreateSSFTransmitterReceiver:
+      $ref: components/sso.yaml#/CreateSSFTransmitterReceiver
+    SSFTransmitterReceiverCreated:
+      $ref: components/sso.yaml#/SSFTransmitterReceiverCreated
+    SSFTransmitterStream:
+      $ref: components/sso.yaml#/SSFTransmitterStream
+    SSFTransmitterStreamStatus:
+      $ref: components/sso.yaml#/SSFTransmitterStreamStatus
+    CreateSSFTransmitterStream:
+      $ref: components/sso.yaml#/CreateSSFTransmitterStream
+    SetSSFTransmitterStreamStatus:
+      $ref: components/sso.yaml#/SetSSFTransmitterStreamStatus
     UpdateSessionSettings:
       $ref: components/sso.yaml#/UpdateSessionSettings
     UpdateSignalSettings:

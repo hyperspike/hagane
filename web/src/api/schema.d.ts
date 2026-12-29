@@ -3968,6 +3968,115 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/enterprises/{enterprise}/ssf/receivers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List who receives the enterprise's Shared Signals
+         * @description Hagane as an OpenID Shared Signals transmitter
+         *     (docs/design/step-up-ssf-dbsc.md §2, Transmitting): each receiver, with its
+         *     streams, and where a receiver finds the transmitter.
+         */
+        get: operations["listSsfTransmitterReceivers"];
+        put?: never;
+        /**
+         * Let a receiver have the enterprise's Shared Signals
+         * @description Makes a bearer token for the stream management API, shown only here.
+         *     With it the receiver makes its streams (at most 5) and Hagane sends
+         *     them CAEP and RISC events about the enterprise's people: findings
+         *     raised and decided, freezes, revoked sessions and credentials.
+         */
+        post: operations["createSsfTransmitterReceiver"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/ssf/receivers/{receiver_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                receiver_id: components["parameters"]["SSFReceiverIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Stop sending a receiver Shared Signals
+         * @description Its token stops working, and its streams and what they held go.
+         */
+        delete: operations["deleteSsfTransmitterReceiver"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/ssf/receivers/{receiver_id}/streams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                receiver_id: components["parameters"]["SSFReceiverIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Push Shared Signals to a receiver
+         * @description A push stream (RFC 8935) for a receiver that doesn't make its own
+         *     through the stream management API. It starts with the next audit
+         *     record: nothing earlier is sent. 409 when the receiver has 5 streams.
+         */
+        post: operations["createSsfTransmitterStream"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/ssf/streams/{stream_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                stream_id: components["parameters"]["StreamIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a Shared Signals stream */
+        delete: operations["deleteSsfTransmitterStream"];
+        options?: never;
+        head?: never;
+        /**
+         * Pause, disable or enable a Shared Signals stream
+         * @description paused holds its events until it's enabled again (for at most 7 days);
+         *     disabled drops them, and those that come while it is. The receiver
+         *     can change its stream's status too.
+         */
+        patch: operations["updateSsfTransmitterStream"];
+        trace?: never;
+    };
     "/enterprises/{enterprise}/identity-providers/{idp}/saml/rotate-key": {
         parameters: {
             query?: never;
@@ -24849,6 +24958,90 @@ export interface components {
              */
             revoke_tokens: boolean;
         };
+        SSFTransmitterReceiverList: {
+            items: components["schemas"]["SSFTransmitterReceiver"][];
+            /** @description Hagane as a transmitter: each SET's iss. */
+            issuer: string;
+            /** @description Its transmitter configuration metadata (/.well-known/ssf-configuration), which a receiver reads to find the stream management API. */
+            configuration_url: string;
+            /** @description The keys SETs are signed with. */
+            jwks_uri: string;
+            /** @description The CAEP and RISC event types Hagane sends. */
+            events_supported: string[];
+        };
+        SSFTransmitterReceiver: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description Each SET's aud; "" for each push stream's endpoint URL. */
+            audience: string;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When its token last reached the stream management API.
+             */
+            last_used_at?: string;
+            streams: components["schemas"]["SSFTransmitterStream"][];
+        };
+        CreateSSFTransmitterReceiver: {
+            name: string;
+            /** @description Each SET's aud, if the receiver wants one; else each push stream's endpoint URL. */
+            audience?: string;
+        };
+        SSFTransmitterReceiverCreated: {
+            receiver: components["schemas"]["SSFTransmitterReceiver"];
+            /** @description The receiver's bearer token for the stream management API. It is kept only as a hash: this is the one time it is shown. */
+            token: string;
+        };
+        SSFTransmitterStream: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            receiver_id: string;
+            description: string;
+            /** @description urn:ietf:rfc:8935 (push) or urn:ietf:rfc:8936 (poll). */
+            delivery_method: string;
+            /** @description Where Hagane pushes, or where the receiver polls. */
+            endpoint_url: string;
+            /** @description Each SET's aud. */
+            aud: string;
+            events_requested: string[];
+            /** @description Those requested that Hagane sends. */
+            events_delivered: string[];
+            status: components["schemas"]["SSFTransmitterStreamStatus"];
+            status_reason: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: date-time */
+            last_attempt_at?: string;
+            /** Format: date-time */
+            last_success_at?: string;
+            /** @description The last push's error, or the SET the receiver last refused; empty once one succeeds. */
+            last_error: string;
+            /**
+             * Format: int64
+             * @description SETs waiting to be pushed or polled.
+             */
+            queued: number;
+        };
+        /** @enum {string} */
+        SSFTransmitterStreamStatus: "enabled" | "paused" | "disabled";
+        CreateSSFTransmitterStream: {
+            /** @description Where to push each SET. It must resolve to a public address unless the operator allows private ones. */
+            endpoint_url: string;
+            /** @description The Authorization header each push carries, if the receiver wants one. It is sealed in the secret store and never shown again; 503 when the server has no secret store. */
+            authorization_header?: string;
+            /** @description The event types to send; every one Hagane sends when absent. */
+            events_requested?: string[];
+            description?: string;
+        };
+        SetSSFTransmitterStreamStatus: {
+            status: components["schemas"]["SSFTransmitterStreamStatus"];
+            reason?: string;
+        };
         UpdateSessionSettings: {
             step_up_max_age?: number;
             device_bound_sessions?: boolean;
@@ -27617,6 +27810,7 @@ export interface components {
         WagRequestParam: string;
         TrustDomainParam: string;
         StreamIDParam: string;
+        SSFReceiverIDParam: string;
         SessionIDParam: string;
         DeviceIDParam: string;
         /** @description The code the device shows, with or without its hyphen, in either case. */
@@ -34389,6 +34583,174 @@ export interface operations {
                 };
                 content?: never;
             };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listSsfTransmitterReceivers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The receivers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SSFTransmitterReceiverList"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createSsfTransmitterReceiver: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSSFTransmitterReceiver"];
+            };
+        };
+        responses: {
+            /** @description The receiver, and its token. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SSFTransmitterReceiverCreated"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteSsfTransmitterReceiver: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                receiver_id: components["parameters"]["SSFReceiverIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createSsfTransmitterStream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                receiver_id: components["parameters"]["SSFReceiverIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSSFTransmitterStream"];
+            };
+        };
+        responses: {
+            /** @description The stream. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SSFTransmitterStream"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            503: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteSsfTransmitterStream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                stream_id: components["parameters"]["StreamIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed, with what it held. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateSsfTransmitterStream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                stream_id: components["parameters"]["StreamIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetSSFTransmitterStreamStatus"];
+            };
+        };
+        responses: {
+            /** @description The stream. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SSFTransmitterStream"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };

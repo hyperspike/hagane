@@ -78,3 +78,13 @@ func SSFEvent(event, outcome string) {
 	}
 	ssfEvents.WithLabelValues(short, outcome).Inc()
 }
+
+var ssfSent = prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: ns, Name: "ssf_sets_sent_total",
+	Help: "Security Event Tokens the Shared Signals transmitter delivered (pushed or polled), refused or dropped, by outcome."},
+	[]string{"outcome"})
+
+func init() { Registry.MustRegister(ssfSent) }
+
+// SSFSent counts n SETs the transmitter delivered, or that a receiver
+// refused (refused), or that waited too long (expired).
+func SSFSent(outcome string, n int) { ssfSent.WithLabelValues(outcome).Add(float64(n)) }

@@ -3185,6 +3185,55 @@ type SsfReceiver struct {
 	LastVerifiedAt *time.Time
 }
 
+type SsfTxEvent struct {
+	ID           int64
+	StreamID     uuid.UUID
+	EnterpriseID uuid.UUID
+	Jti          string
+	Event        string
+	Set          string
+	CreatedAt    time.Time
+}
+
+type SsfTxExcluded struct {
+	StreamID     uuid.UUID
+	PrincipalID  uuid.UUID
+	EnterpriseID uuid.UUID
+}
+
+type SsfTxReceiver struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	Name         string
+	TokenHash    []byte
+	Audience     string
+	CreatedBy    *uuid.UUID
+	CreatedAt    time.Time
+	LastUsedAt   *time.Time
+}
+
+type SsfTxStream struct {
+	ID                  uuid.UUID
+	ReceiverID          uuid.UUID
+	EnterpriseID        uuid.UUID
+	Description         string
+	Delivery            string
+	EndpointUrl         string
+	AuthorizationHeader string
+	EventsRequested     []string
+	Status              string
+	StatusReason        string
+	DeliveredSeq        int64
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+	VerifyRequestedAt   *time.Time
+	LastError           string
+	LastAttemptAt       *time.Time
+	LastSuccessAt       *time.Time
+	RetryAfter          *time.Time
+	RetryWait           pgtype.Interval
+}
+
 type SshCa struct {
 	ID           uuid.UUID
 	EnterpriseID uuid.UUID
