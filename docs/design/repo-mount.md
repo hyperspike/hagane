@@ -1,6 +1,6 @@
 # Mounting a repository: hagsd, FUSE and an overlay
 
-Status: design. Dan answered its questions on 2026-12-29 (below). Nothing is built.
+Status: design. Dan answered its questions on 2026-12-29 (below). M0 measured the same day (below): it recommends partial clone first and holding the mount. Nothing is built.
 
 `hags mount acme/widgets@main ~/w/widgets` would show the repository's files at once, without cloning. hagsd fetches a file the first time something opens it. Writes go into an overlay on this machine until `hags mount commit` makes them a commit on Hagane.
 
@@ -103,6 +103,50 @@ Dan asked for the security to be looked into (2026-12-29). Findings:
 | **M4** | macOS: our NFS server first, local users shut out, then the measurement against FUSE-T and macFUSE with FSKit; the fastest that is safe ships. | M3 |
 
 No slice needs a migration. The batch read is one new operation; gitdb's partial clone is its own change.
+
+## M0: what was measured (2026-12-29)
+
+Traced with `strace` in a Linux container (Go 1.27.5): files a command opened in the checkout, outside `.git`, each counted once.
+
+**Agents on Hagane.** 152 recorded Claude Code sessions on this repository (114 of them subagents), counting files read, edited and searched (a search counts every file it could have read):
+
+| | median share of the tree touched | p90 | ran a build or the tests |
+|---|---|---|---|
+| Subagents | 13% | 28% | 75% |
+| Main sessions | 66% | 90% | 95% |
+
+**Tools on Hagane** (4,874 files, 86.6 MB):
+
+| | files opened | share |
+|---|---|---|
+| `git status`, index up to date | 4 | 0% |
+| `rg TODO`, whole tree | 4,862 | 100% |
+| `go build ./cmd/hagane`, cold cache | 1,899 | 66% |
+| `go build ./cmd/hagane`, warm cache | 1,321 | 61% |
+| `go vet ./internal/hags` | 1,750 | 74% |
+| compiling `./internal/server`'s tests | 1,489 | 73% |
+
+**Tools on kubernetes** (32,133 files, 290 MB, vendored dependencies included):
+
+| | files opened | share | time |
+|---|---|---|---|
+| `git status`, index up to date | 38 | 0% | 6 s |
+| `rg TODO pkg/kubelet` | 819 | 4% | 0.2 s |
+| `rg TODO`, whole tree | 31,901 | 100% | 10 s |
+| `go build ./cmd/kubelet`, cold cache | 7,521 | 30% | 183 s |
+| `go build ./cmd/kubelet`, warm cache | 7,164 | 28% | 12 s |
+| compiling `./pkg/kubelet/kuberuntime`'s tests | 6,674 | 26% | 52 s |
+
+**Cloning kubernetes** from GitHub: `--depth 1` with a checkout 25 s (53 MB of `.git`, 360 MB on disk); `--filter=blob:none --no-checkout` 21 s (259 MB, all history, no files); then a sparse checkout of `pkg/kubelet` 2 s.
+
+What it says:
+
+- **A Go build reads its sources even with a warm cache**, to check that its cached results still hold. So anything an agent builds is read whole, mount or not.
+- **On a repository of Hagane's size, a mount saves agents nothing**: the build and tests that four in five sessions run read two thirds of the tree. This is M0's stop condition.
+- **On kubernetes, a build reads under a third of the tree**, so a lazy checkout saves the rest. But a clone of the whole tree costs 25 s, against a cold build's 183 s, and one whole-tree search reads everything.
+- **Partial clone with a sparse checkout** (B) gets most of that saving with no FUSE, when the task's directories are known. A mount adds only the case where they aren't.
+
+**Recommendation from M0:** build B1 and B2 (partial clone in gitdb, and lazy, sparse clones on runners) next. Hold M1–M4, the mount itself, until a repository much bigger than kubernetes needs it, and measure again on that repository then.
 
 ## Decisions (Dan, 2026-12-29)
 
