@@ -51,7 +51,7 @@ jobs:
           # REVIEWER_GATEWAY_AUDIENCE: agentgateway
           # A secret the Actions policy file grants (option 2), as the provider's own variable:
           # ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          # Federation, for option 2. Anthropic API:
+          # Federation (option 1). Anthropic API:
           # REVIEWER_OIDC_AUDIENCE: https://api.anthropic.com
           # ANTHROPIC_FEDERATION_RULE_ID: fdrl_...
           # ANTHROPIC_ORGANIZATION_ID: ...
