@@ -2,7 +2,8 @@ package hags
 
 // hags issue evidence and hags pr evidence: an issue's or pull request's
 // evidence (docs/design/evidence.md), by number and name. publish writes a
-// version, creating the evidence when it has none of that name.
+// version, creating the evidence when it has none of that name; verify
+// checks a signed version here, against the published key (A3).
 
 import (
 	"errors"
@@ -36,6 +37,8 @@ func (c *cmd) evidence(kind string, args []string) error {
 		return c.evidenceDownload(kind, name, rest)
 	case "delete":
 		return c.evidenceDelete(kind, name, rest)
+	case "verify":
+		return c.evidenceVerify(kind, name, rest)
 	}
 	return errUsage
 }
@@ -185,6 +188,7 @@ func (c *cmd) evidencePublish(kind, name string, args []string) error {
 	typ := fs.String("type", "", "generic (the default), plan, link or embedded_html, for new evidence")
 	desc := fs.String("description", "", "what it is")
 	commit := fs.String("commit", "", "the commit it is about (on a pull request, the head by default)")
+	sign := fs.Bool("sign", false, "have Hagane sign the version (a job's and an agent's always are)")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -198,6 +202,9 @@ func (c *cmd) evidencePublish(kind, name string, args []string) error {
 		return err
 	}
 	in := hagane.PutIssueArtifact{Url: opt(*link), Description: opt(*desc), CommitOid: opt(*commit), Body: b}
+	if *sign {
+		in.Sign = sign
+	}
 	t := hagane.IssueArtifactType(*typ)
 	if t == "" && *link != "" {
 		t = hagane.ArtifactLink

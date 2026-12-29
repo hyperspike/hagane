@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -13,10 +15,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hyperspike/hagane/internal/attest"
 	"github.com/hyperspike/hagane/internal/codeboard/client"
 	"github.com/hyperspike/hagane/internal/codeboard/shim"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/hags"
+	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/server"
 	"github.com/hyperspike/hagane/internal/server/servertest"
 )
@@ -317,5 +321,87 @@ func TestEvidence(t *testing.T) {
 	}
 	if _, errs, code := r.run("", "pr", "evidence", "list", n); code != 1 || !strings.Contains(errs, "no pull request") {
 		t.Errorf("an issue on the pulls path: %d %q", code, errs)
+	}
+}
+
+// TestEvidenceVerify: hags evidence verify checks a signed version here,
+// with the published keys or a key file, and finds a version that isn't
+// signed, another key, a body changed behind Hagane's back, and a
+// signature of another version.
+func TestEvidenceVerify(t *testing.T) {
+	t.Parallel()
+	s := servertest.NewWithAttest(t, secrets.RandomKey())
+	mux := http.NewServeMux()
+	mux.Handle(server.AttestationKeysPath, s.Server.AttestationKeys())
+	mux.Handle("/", server.New(s.Server))
+	ts := httptest.NewServer(mux)
+	t.Cleanup(ts.Close)
+	r := &runner{t: t, dir: t.TempDir(), set: map[string]string{},
+		env: map[string]string{"HAGANE_URL": ts.URL, "HAGANE_TOKEN": fixture.TokenBob, "HAGANE_REPO": "acme/widgets"}}
+	fails := func(want string, args ...string) {
+		t.Helper()
+		if out, errs, code := r.run("", args...); code != 1 || !strings.Contains(errs, want) {
+			t.Errorf("%s: %d %q %q, want %q", strings.Join(args, " "), code, out, errs, want)
+		}
+	}
+
+	n := lastNumber(t, r.ok("", "issue", "create", "--title", "Signed evidence", "--body", "b"))
+	r.ok("", "issue", "evidence", "publish", n, "Review", "--body", "unsigned")
+	fails("isn't signed (unsigned)", "issue", "evidence", "verify", n, "Review")
+	r.ok("", "issue", "evidence", "publish", n, "Review", "--body", "# Review\n\nNothing found.\n", "--sign")
+	if out := r.ok("", "issue", "evidence", "verify", n, "Review"); !strings.Contains(out, "Verified: Review version 2") ||
+		!strings.Contains(out, "written by bob (user)") || !strings.Contains(out, "acme/widgets/issues/"+n+"/artifacts/1/versions/2") {
+		t.Errorf("verify: %q", out)
+	}
+	var j map[string]any
+	if err := json.Unmarshal([]byte(r.ok("", "issue", "evidence", "verify", n, "Review", "--json")), &j); err != nil || j["verified"] != true {
+		t.Errorf("verify --json: %v %v", j, err)
+	}
+	r.ok("", "issue", "evidence", "publish", n, "Dashboard", "--url", "https://example.com/d", "--sign")
+	r.ok("", "issue", "evidence", "verify", n, "Dashboard")
+
+	// With a key file: the published key, then another.
+	res, err := http.Get(ts.URL + "/.well-known/hagane/attestation.pub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pemBytes, _ := io.ReadAll(res.Body)
+	_ = res.Body.Close()
+	if err := os.WriteFile(filepath.Join(r.dir, "hagane.pub"), pemBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.ok("", "issue", "evidence", "verify", n, "Review", "--key", "hagane.pub")
+	other, err := attest.GenerateFile(filepath.Join(t.TempDir(), "other.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	op, _ := attest.PublicPEM(&other.PublicKey)
+	if err := os.WriteFile(filepath.Join(r.dir, "other.pub"), op, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fails("doesn't verify with other.pub", "issue", "evidence", "verify", n, "Review", "--key", "other.pub")
+
+	// v2's bundle, saved, isn't v3's.
+	saved := r.ok("", "api", "/repos/{owner}/{repo}/issues/"+n+"/artifacts/Review/versions/2/signature")
+	if err := os.WriteFile(filepath.Join(r.dir, "v2.json"), []byte(saved), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.ok("", "issue", "evidence", "verify", n, "Review", "--version", "2", "--bundle", "v2.json")
+	r.ok("", "issue", "evidence", "publish", n, "Review", "--body", "v3", "--sign")
+	fails("signed for version 2", "issue", "evidence", "verify", n, "Review", "--bundle", "v2.json")
+
+	// The body changed in the store: the content isn't what was signed.
+	if _, err := s.DB.Super.Exec(context.Background(), `UPDATE evidence_bodies SET content = 'tampered' WHERE content = 'v3'`); err != nil {
+		t.Fatal(err)
+	}
+	fails("the content isn't what was signed", "issue", "evidence", "verify", n, "Review")
+
+	// A pull request's names its head.
+	r.ok("", "api", "-X", "POST", "/repos/{owner}/{repo}/branches", "-f", "name=signed", "-f", "from=main")
+	s.Git.PushAs(fixture.RepoWidgets, "signed", "a change", map[string]string{"s.txt": "hi"}, 0)
+	pr := lastNumber(t, r.ok("", "pr", "create", "--title", "Signed", "--head", "signed"))
+	r.ok("Tests pass.", "pr", "evidence", "publish", pr, "Test report", "--body-file", "-", "--sign")
+	if out := r.ok("", "pr", "evidence", "verify", pr, "Test report"); !strings.Contains(out, "about commit ") {
+		t.Errorf("pr evidence verify: %q", out)
 	}
 }
