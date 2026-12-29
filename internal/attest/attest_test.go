@@ -164,3 +164,61 @@ func TestKeyFile(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+// TestEvidenceStatement: a signed version's statement round-trips through
+// Sign and Verify, and CheckEvidence finds each way it isn't the version
+// asked about.
+func TestEvidenceStatement(t *testing.T) {
+	t.Parallel()
+	k := newKey(t)
+	const body = "# Review\n"
+	p := &attest.EvidencePredicate{Instance: "https://h", Repository: attest.EvidenceRepo{ID: "r1", Owner: "acme", Name: "widgets"},
+		Issue: attest.EvidenceIssue{ID: "i1", Number: 7, Kind: "pull"}, Artifact: attest.EvidenceItem{ID: "a1", Number: 2, Name: "Review", Type: "generic"},
+		Version: attest.EvidenceVer{ID: "v1", Number: 3, Size: int64(len(body))}, Commit: "abc",
+		Writer: &attest.Who{Login: "reviewer", Kind: "agent"}, AgentTask: &attest.EvidenceTask{Number: 4}, ByAgent: true}
+	st, err := attest.NewEvidenceStatement(p, attest.ContentDigest([]byte(body)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := attest.Sign(context.Background(), k, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pems, err := attest.PublicPEM(&k.Key.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, err := attest.ParsePublicPEMs(append(append([]byte{}, pems...), pems...))
+	if err != nil || len(keys) != 2 || keys[0].ID != k.KeyID() {
+		t.Fatalf("keys: %v %v", keys, err)
+	}
+	got, by, err := attest.Verify(b, attest.ByID(keys))
+	if err != nil || by != k.KeyID() || got.Subject[0].Name != "acme/widgets/pulls/7/artifacts/2/versions/3" {
+		t.Fatalf("verify: %v %v %+v", by, err, got)
+	}
+	want := attest.EvidenceWant{Content: []byte(body), Owner: "ACME", Name: "widgets", Issue: 7, Artifact: 2, Version: 3, Commit: "abc"}
+	if pr, err := attest.CheckEvidence(got, want); err != nil || pr.AgentTask.Number != 4 || !pr.ByAgent {
+		t.Fatalf("check: %+v %v", pr, err)
+	}
+	for what, w := range map[string]attest.EvidenceWant{
+		"content":  {Content: []byte("other")},
+		"digest":   {Digest: attest.ContentDigest([]byte("other"))},
+		"repo":     {Owner: "acme", Name: "gadgets"},
+		"repo id":  {RepoID: "r2"},
+		"issue":    {Issue: 8},
+		"artifact": {Artifact: 1},
+		"version":  {Version: 2},
+		"id":       {VersionID: "v2"},
+		"commit":   {Commit: "def"},
+	} {
+		if _, err := attest.CheckEvidence(got, w); err == nil {
+			t.Errorf("%s: no difference found", what)
+		}
+	}
+	if _, err := attest.CheckEvidence(got, attest.EvidenceWant{RepoID: "r1"}); err != nil {
+		t.Errorf("by repo id: %v", err)
+	}
+	if _, err := attest.CheckEvidence(&attest.Statement{Type: attest.StatementType, PredicateType: attest.SLSAProvenance}, want); err == nil {
+		t.Error("provenance taken for evidence")
+	}
+}
