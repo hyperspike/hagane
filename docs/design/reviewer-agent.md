@@ -95,6 +95,7 @@ Commands:
 | `REVIEWER_MAX_TOKENS` | 32,000 | The reply's cap |
 | `REVIEWER_PRICE_INPUT`, `REVIEWER_PRICE_OUTPUT` | | Dollars per million tokens, for a model not in the table |
 | `MODEL_GATEWAY_URL` | | The runner's gateway; no key is used |
+| `REVIEWER_GATEWAY_AUDIENCE` | | With a gateway: send the job's ID token for this audience to it; see [Through a gateway](#through-a-gateway) |
 | `HAGANE_ALLOWED_MODELS` | | Allowed `provider/model` globs |
 | `REVIEWER_OIDC_AUDIENCE`, `REVIEWER_OIDC_TOKEN_FILE` | | Federation; see [Credentials](#credentials) |
 
@@ -124,6 +125,8 @@ With `MODEL_GATEWAY_URL`, the reviewer sends no key of its own, whatever its env
 - for `openai` and `azure`: **OpenAI's Chat Completions** at `$MODEL_GATEWAY_URL/v1/chat/completions`.
 
 The model name goes through as `REVIEWER_MODEL` says, so the gateway maps it to the backend's. agentgateway routes both shapes. Its route configuration is the operator's, not this program's.
+
+**A gateway that checks callers** (agentgateway's `jwtAuth`, as in [the allowlist's recipe](agent-models.md#agentgateway)) needs the job's ID token. With `REVIEWER_GATEWAY_AUDIENCE` (such as `agentgateway`), the reviewer fetches an Actions ID token for that audience, refreshes it every 4 minutes, and sends it as `Authorization: Bearer` with each call, in place of any key. The job then needs `id-token: write`, and the org's Actions policy `agent_oidc` for the repo. A token file it can't read fails the call rather than sending none. Tried against agentgateway 1.8.1 with fakes behind it: with the token the calls passed in both shapes, Messages streamed, and without it they were `401`.
 
 ### Credentials
 
@@ -229,12 +232,12 @@ Without a gateway, in order of preference:
 
 ## Not checked
 
-- **Never run against a real model**, a real runner or a real agentgateway. The request shapes are the SDKs' own, checked only against fakes.
+- **Never run against a real model** or a real runner. It ran against a real agentgateway (1.8.1) with fake providers behind it. The request shapes are the SDKs' own, checked only against fakes.
   - Bedrock's Mantle endpoint was tested with an API key; SigV4 and web identity weren't.
   - Vertex was tested with a static token; Google's default and external-account credentials weren't.
   - Foundry and Azure OpenAI were tested with keys; Entra ID weren't.
   - The Anthropic API's workload identity federation wasn't tried.
-- **Whether `MODEL_GATEWAY_URL` reaches the step's environment** on forge-operator's Kubernetes runner backend, and which route paths agentgateway serves by default.
+- **Whether `MODEL_GATEWAY_URL` reaches the step's environment** on forge-operator's Kubernetes runner backend. agentgateway 1.8.1 serves `/v1/messages` and `/v1/chat/completions` by default (tried locally).
 - **Whether a job that asks for `id-token: write`** in an agent run without `agent_oidc` is refused or just gets no token. The workflow leaves it commented out.
 - **A fork's pull request against the real gitdb.** It was tested against the fake Hagane and the real server with the fake gitdb, where the fork's head is mirrored into the base as `refs/pull/<n>/head`. gitdb's `GetCompareView` resolves both revisions in the base repo, where the mirror makes the head's commits reachable, so it should work, but that was read, not run.
 - **The image on a real runner:** built and started locally only; not run as a forge-operator job image, not pushed, not scanned.

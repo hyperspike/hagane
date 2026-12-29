@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -372,6 +374,50 @@ func TestReviewGatewayChat(t *testing.T) {
 	}
 }
 
+// With the job's ID token for the gateway (REVIEWER_GATEWAY_AUDIENCE),
+// each call carries it as Authorization: Bearer, read from its file as it
+// stands then, in both shapes, and never an x-api-key.
+func TestReviewGatewayToken(t *testing.T) {
+	t.Parallel()
+	file := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(file, []byte("job-id-token\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := &fakeAnthropic{}
+	ms := httptest.NewServer(m)
+	defer ms.Close()
+	c := config(Anthropic, "")
+	c.Gateway = ms.URL
+	if err := run(t, &fakeHagane{}, c, Options{HTTPClient: ms.Client(), GatewayTokenFile: file}); err != nil {
+		t.Fatal(err)
+	}
+	if m.paths[0] != "/v1/messages" || m.headers[0].Get("Authorization") != "Bearer job-id-token" || m.headers[0].Get("X-Api-Key") != "" {
+		t.Fatalf("the Messages request: %v %v", m.paths, m.headers[0])
+	}
+
+	if err := os.WriteFile(file, []byte("refreshed"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	o := &fakeOpenAI{}
+	os2 := httptest.NewServer(o)
+	defer os2.Close()
+	c = config(OpenAI, "gpt-4.1")
+	c.Gateway = os2.URL
+	if err := run(t, &fakeHagane{}, c, Options{HTTPClient: os2.Client(), GatewayTokenFile: file}); err != nil {
+		t.Fatal(err)
+	}
+	if o.paths[0] != "/v1/chat/completions?" || o.headers[0].Get("Authorization") != "Bearer refreshed" {
+		t.Fatalf("the Chat Completions request: %v %v", o.paths, o.headers[0])
+	}
+
+	// A token file that's gone fails the call rather than sending none.
+	c = config(Anthropic, "")
+	c.Gateway = ms.URL
+	if err := run(t, &fakeHagane{}, c, Options{HTTPClient: ms.Client(), GatewayTokenFile: file + ".gone"}); err == nil {
+		t.Fatal("no token file, yet the call went")
+	}
+}
+
 func TestReviewBedrock(t *testing.T) {
 	t.Parallel()
 	m := &fakeAnthropic{}
@@ -592,6 +638,14 @@ func TestFromEnv(t *testing.T) {
 	base["HAGANE_ALLOWED_MODELS"] = ""
 	if c, err := FromEnv(envOf(base)); err != nil || c.Allowed == nil || *c.Allowed != "" {
 		t.Fatalf("HAGANE_ALLOWED_MODELS set but empty: %v %v", c.Allowed, err)
+	}
+	base["REVIEWER_GATEWAY_AUDIENCE"] = "agentgateway"
+	if _, err := FromEnv(envOf(base)); err == nil || !strings.Contains(err.Error(), "MODEL_GATEWAY_URL") {
+		t.Fatalf("a gateway audience without a gateway: %v", err)
+	}
+	base["MODEL_GATEWAY_URL"] = "http://gw/"
+	if c, err := FromEnv(envOf(base)); err != nil || c.GatewayAudience != "agentgateway" || c.Gateway != "http://gw" {
+		t.Fatalf("a gateway audience: %+v %v", c, err)
 	}
 }
 

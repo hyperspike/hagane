@@ -67,8 +67,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprintln(stderr, "hagane-reviewer:", err)
 			return 1
 		}
+		var mo reviewer.Options
+		if c.GatewayAudience != "" {
+			// The gateway checks the job's ID token (agentgateway's jwtAuth).
+			if mo.GatewayTokenFile, err = reviewer.IDTokens(ctx, "REVIEWER_GATEWAY_AUDIENCE", c.GatewayAudience, "", nil); err != nil {
+				_, _ = fmt.Fprintln(stderr, "hagane-reviewer:", err)
+				return 1
+			}
+		}
 		newModel := func(ctx context.Context, c reviewer.Config) (reviewer.Model, error) {
-			return reviewer.NewModel(ctx, c, reviewer.Options{})
+			return reviewer.NewModel(ctx, c, mo)
 		}
 		if err := reviewer.Run(ctx, c, h, newModel, stderr); err != nil {
 			return 1

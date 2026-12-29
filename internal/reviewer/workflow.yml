@@ -10,7 +10,9 @@
 # Model access, in order of preference:
 #   1. The runner's model gateway: forge-operator's agent runners set
 #      MODEL_GATEWAY_URL (agentgateway), which holds the provider's keys.
-#      Nothing to set here.
+#      Nothing to set here, unless the gateway checks the job's ID token:
+#      then set REVIEWER_GATEWAY_AUDIENCE and id-token: write (agent_oidc
+#      in the org's Actions policy, as for option 2).
 #   2. OIDC federation: set REVIEWER_OIDC_AUDIENCE and the provider's
 #      federation settings below; the org's Actions policy must set
 #      agent_oidc for this repo. No key is stored anywhere.
@@ -26,7 +28,7 @@ on:
     agents: [reviewer]
 permissions:
   contents: read
-  # For option 2 only, and only where the org's Actions policy grants
+  # For option 2, or a gateway that checks ID tokens, and only where the org's Actions policy grants
   # agent_oidc for this repo:
   # id-token: write
 jobs:
@@ -45,7 +47,9 @@ jobs:
           REVIEWER_EFFORT: high
           REVIEWER_MAX_FILES: "100"
           REVIEWER_MAX_BYTES: "400000"
-          # A granted secret, for option 3 (the provider's own variable):
+          # A gateway that checks the job's ID token (agentgateway's jwtAuth):
+          # REVIEWER_GATEWAY_AUDIENCE: agentgateway
+          # A secret the Actions policy file grants (option 2), as the provider's own variable:
           # ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           # Federation, for option 2. Anthropic API:
           # REVIEWER_OIDC_AUDIENCE: https://api.anthropic.com
