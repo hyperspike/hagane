@@ -1426,6 +1426,20 @@ func (q *Queries) ActionsRerun(ctx context.Context, arg ActionsRerunParams) (str
 	return result, err
 }
 
+const actionsRunAgentInputs = `-- name: ActionsRunAgentInputs :exec
+SELECT hagane_actions_run_agent_inputs($1::bigint, $2::jsonb)
+`
+
+type ActionsRunAgentInputsParams struct {
+	Run    int64
+	Inputs []byte
+}
+
+func (q *Queries) ActionsRunAgentInputs(ctx context.Context, arg ActionsRunAgentInputsParams) error {
+	_, err := q.db.Exec(ctx, actionsRunAgentInputs, arg.Run, arg.Inputs)
+	return err
+}
+
 const actionsRunCause = `-- name: ActionsRunCause :many
 SELECT actor_id::uuid AS actor_id, actor_kind::text AS actor_kind, trust::text AS trust, chain::int AS chain, head_ref::text AS head_ref
 FROM hagane_actions_run_cause($1::uuid, $2::bigint)
@@ -2692,7 +2706,7 @@ const listRunJobs = `-- name: ListRunJobs :many
 SELECT j.id, j.job_key, j.name, j.status, j.runs_on, j.needs, j.attempts, j.parent_id, j.uses, j.error, j.step_names,
   coalesce(t.runner_id, 0)::bigint AS runner_id, t.started_at, t.stopped_at, coalesce(t.steps, '[]')::jsonb AS steps,
   coalesce(d.id, 0)::bigint AS deployment_id, coalesce(d.environment, '')::text AS environment,
-  coalesce(d.state, '')::text AS deployment_state
+  coalesce(d.state, '')::text AS deployment_state, coalesce(t.secrets, '{}')::text[] AS secrets
 FROM workflow_jobs j
 LEFT JOIN job_tasks t ON t.job_id = j.id AND t.attempt = (SELECT max(x.attempt) FROM job_tasks x WHERE x.job_id = j.id)
 LEFT JOIN deployments d ON d.id = j.deployment_id
@@ -2718,6 +2732,7 @@ type ListRunJobsRow struct {
 	DeploymentID    int64
 	Environment     string
 	DeploymentState string
+	Secrets         []string
 }
 
 // Each job with its latest task's runner, times and steps.
@@ -2749,6 +2764,7 @@ func (q *Queries) ListRunJobs(ctx context.Context, run int64) ([]ListRunJobsRow,
 			&i.DeploymentID,
 			&i.Environment,
 			&i.DeploymentState,
+			&i.Secrets,
 		); err != nil {
 			return nil, err
 		}

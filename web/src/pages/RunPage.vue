@@ -281,6 +281,7 @@ async function decide(what: "approve" | "always" | "deny") {
                 <template v-if="job.environment"> · deploys to <strong>{{ job.environment }}</strong><template v-if="job.deployment_state"> ({{ deploymentWords[job.deployment_state] }})</template></template>
                 <template v-if="job.uses"> · calls <span class="mono">{{ job.uses }}</span></template>
                 <template v-else> · runs on <span class="mono">{{ job.runs_on.join(", ") }}</span></template>
+                <template v-if="job.secrets?.length"> · given secrets <span class="mono">{{ job.secrets.join(", ") }}</span></template>
               </span>
             </h3>
             <template v-if="job.attempt > 1 && !job.uses">

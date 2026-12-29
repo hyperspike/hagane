@@ -136,6 +136,7 @@ func (s *Server) ListRunJobs(ctx context.Context, req api.ListRunJobsRequestObje
 		}
 		_ = json.Unmarshal(j.Steps, &out.Steps)
 		nameSteps(out.Steps, j.StepNames)
+		out.Secrets = j.Secrets
 		page.Items = append(page.Items, out)
 	}
 	return api.ListRunJobs200JSONResponse(page), nil

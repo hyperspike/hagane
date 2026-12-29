@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/hyperspike/hagane/internal/rules"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -43,7 +44,11 @@ type Run struct {
 	Approval bool
 	Grants   []string
 	OIDC     bool
-	Jobs     []Job
+	// AgentInputs are the secrets and variables an agent run's jobs may be
+	// given (the policy file's agent_secrets and agent_variables for its
+	// workflow); none by default.
+	AgentInputs []rules.AgentInput
+	Jobs        []Job
 	// Chain is how many workflow_run triggers led to it, at most MaxChain.
 	Chain int
 }
@@ -110,6 +115,15 @@ func (s *Service) Enqueue(ctx context.Context, r Run) (id, number int64, err err
 		if err := q.ActionsRunPolicy(ctx, db.ActionsRunPolicyParams{Run: run.ID, Approval: r.Approval, Grants: append([]string{}, r.Grants...),
 			Oidc: r.OIDC}); err != nil {
 			return 0, 0, fmt.Errorf("actions: a run's policy: %w", err)
+		}
+	}
+	if r.Trust == "agent" && len(r.AgentInputs) > 0 {
+		b, err := json.Marshal(r.AgentInputs)
+		if err != nil {
+			return 0, 0, fmt.Errorf("actions: a run's secrets: %w", err)
+		}
+		if err := q.ActionsRunAgentInputs(ctx, db.ActionsRunAgentInputsParams{Run: run.ID, Inputs: b}); err != nil {
+			return 0, 0, fmt.Errorf("actions: a run's secrets: %w", err)
 		}
 	}
 	if r.Chain > 0 {

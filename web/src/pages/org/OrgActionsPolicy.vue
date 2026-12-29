@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Org settings › Actions policy: which repo of the org holds the file that
-// loosens Actions (agents' token writes and OIDC, fork approval), and
-// whether that file counts now, and if not, why not.
+// loosens Actions (agents' token writes, OIDC, secrets and variables, fork
+// approval), whether that file counts now, and if not, why not; and the
+// secrets and variables it grants agent runs.
 import { ref, watch } from "vue";
 import { api } from "@/api/client";
 import ErrorState from "@/components/ErrorState.vue";
@@ -38,7 +39,8 @@ async function save(name: string) {
         <h2 id="ap-s-h" class="box-header h">Actions policy</h2>
         <div class="pad stack-sm">
           <p class="small secondary">
-            Rulesets only tighten Actions. What loosens it (agents' jobs writing or asking for OIDC tokens, fork pull requests' runs going unapproved) is set
+            Rulesets only tighten Actions. What loosens it (agents' jobs writing, asking for OIDC tokens or getting secrets and variables, fork pull requests'
+            runs going unapproved) is set
             only in <span class="mono">{{ policy.data.path }}</span> on the default branch of the org's policy repo, so every change to it is a reviewed pull
             request.
           </p>
@@ -57,6 +59,42 @@ async function save(name: string) {
             an approval and a code owner's review, and CODEOWNERS names an owner of the file. Only an enterprise admin can set up that ruleset; the repo's and the
             org's own rulesets don't count. A mistake anywhere in the file voids all of it.
           </p>
+        </div>
+      </section>
+
+      <section v-if="policy.data.active" class="box" aria-labelledby="ap-g-h">
+        <h2 id="ap-g-h" class="box-header h">Secrets and variables for agents</h2>
+        <div class="pad stack-sm">
+          <p v-if="!policy.data.agent_inputs?.length" class="secondary">None. Agents' runs get no secrets or variables.</p>
+          <template v-else>
+            <p class="small secondary">Agents' runs get these, and no others. A run gets one only where every entry that applies grants it.</p>
+            <div class="table-wrap">
+            <table class="table small">
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">Repositories</th>
+                  <th scope="col">Refs</th>
+                  <th scope="col">Agents</th>
+                  <th scope="col">Workflows</th>
+                  <th scope="col">Environments</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(g, i) in policy.data.agent_inputs" :key="i">
+                  <td>
+                    <span class="mono">{{ g.name }}</span> <span class="secondary">{{ g.kind }}</span>
+                  </td>
+                  <td class="mono">{{ g.repositories.join(", ") }}</td>
+                  <td class="mono">{{ g.refs.join(", ") }}</td>
+                  <td class="mono">{{ g.agents.join(", ") || "any" }}</td>
+                  <td class="mono">{{ g.workflows.join(", ") || "any" }}</td>
+                  <td class="mono">{{ g.environments.join(", ") || "every job" }}</td>
+                </tr>
+              </tbody>
+            </table>
+            </div>
+          </template>
         </div>
       </section>
 
@@ -92,7 +130,8 @@ async function save(name: string) {
         <div class="pad stack-sm">
           <p class="small secondary">
             Each entry names repositories and refs by pattern (both default to every one) and what to allow there. Where entries overlap they combine most
-            restrictively, and a ruleset's approval setting tightens them further.
+            restrictively, and a ruleset's approval setting tightens them further. Agents' runs get no secret or variable the file doesn't name; a grant can be
+            narrowed to agents, workflows and environments, and an environment's protection still applies.
           </p>
           <pre class="mono small example">
 policies:
@@ -102,7 +141,14 @@ policies:
     agent_token_permissions: {contents: write}
     agent_approval: paths
     agent_approval_paths: ["infra/**"]
-    fork_approval: first_time</pre
+    fork_approval: first_time
+    agent_secrets:
+      - name: ANTHROPIC_API_KEY
+        agents: [reviewer]
+        workflows: [.github/workflows/hagane-reviewer.yml]
+        environments: [review]
+    agent_variables:
+      - name: REVIEWER_MODEL</pre
           >
         </div>
       </section>
@@ -144,6 +190,23 @@ policies:
   display: flex;
   align-items: center;
   gap: var(--space-1);
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: var(--space-1) var(--space-2);
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--color-border-default);
 }
 
 .example {

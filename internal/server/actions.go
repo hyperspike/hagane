@@ -430,10 +430,11 @@ func (s *Server) triggerRuns(ctx context.Context, svc *actions.Service, ev db.Ac
 	// An agent's run, under the workflow_policy of the rulesets for its
 	// ref (a pull request's base): what it may hold, and whether it waits.
 	var grants actions.Grants
+	var pol rules.PolicyParams
 	approval := false
 	if d.Trust == "agent" {
-		pol, err := s.runPolicy(ctx, ev.RepoID, ev.DefaultBranch, matchRef)
-		if err != nil {
+		var err error
+		if pol, err = s.runPolicy(ctx, ev.RepoID, ev.DefaultBranch, matchRef); err != nil {
 			return err
 		}
 		for _, k := range slices.Sorted(maps.Keys(pol.AgentPermissions)) {
@@ -493,6 +494,7 @@ func (s *Server) triggerRuns(ctx context.Context, svc *actions.Service, ev db.Ac
 		run := actions.Run{Repo: ev.RepoID, Workflow: p.Workflow, Name: p.Name, Event: t.event, Ref: ref, Sha: sha,
 			Source: src, Actor: &ev.ActorID, Trust: d.Trust, Jobs: p.Jobs, Concurrency: p.Concurrency, Payload: gh.Event,
 			Approval: approval, Grants: grants.Perms(), OIDC: grants.OIDC, Chain: t.chain,
+			AgentInputs: pol.AgentInputsFor(p.Workflow),
 			TriggerKey: strings.Join([]string{t.event, t.action, strconv.FormatInt(t.number, 10), t.ref, t.sha, p.Workflow, t.nonce}, ":")}
 		if ev.ActorID == uuid.Nil {
 			run.Actor = nil

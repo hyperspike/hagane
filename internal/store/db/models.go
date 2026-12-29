@@ -1597,6 +1597,8 @@ type JobTask struct {
 	StoppedAt    *time.Time
 	UpdatedAt    time.Time
 	RuntimeHash  []byte
+	// The names of the secrets the task was given
+	Secrets []string
 }
 
 type Label struct {
@@ -3402,6 +3404,8 @@ type WorkflowRun struct {
 	AgentGrants       []string
 	AgentOidc         bool
 	Chain             int16
+	// An agent run's granted secrets and variables: [{kind, name, agents, environments}]
+	AgentInputs []byte
 }
 
 type WorkflowSchedule struct {
