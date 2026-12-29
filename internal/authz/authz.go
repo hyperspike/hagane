@@ -136,27 +136,42 @@ const heads = "refs/heads/"
 // WikiBranch is a wiki's one branch.
 const WikiBranch = "main"
 
-// InLine checks an access to a repo over git against the security rules
-// that run in the request (security-signals.md §4.2, §4.5): principal and
-// repo are gitdb's ids. refuse is why it's refused; an error, that the rules
-// couldn't be checked. server.Server does.
+// InLine checks git exchanges against the security rules that run in the
+// request (security-signals.md §4.2, §4.5): principal and repo are
+// gitdb's ids. server.Server does.
+//
+// gitdb caches the role answers that let a caller in, so a rule that
+// counts git.access can't count those. Instead, while one enforces for
+// the caller's enterprise (GitCounting), the answer is marked
+// (count_exchanges), and gitdb asks CountExchange, never from its cache,
+// before each exchange it admits: an advertisement, an ls-refs, a clone,
+// a fetch (each POST of an HTTPS negotiation) or a push, as git_access
+// records them. So the counts are the detector's, and the exchange that
+// crosses a limit is refused.
 type InLine interface {
-	GitRead(ctx context.Context, principal, repo int64, ip string) (refuse string, err error)
+	GitCounting(ctx context.Context, principal, actingFor, repo int64) (bool, error)
+	// GitExchange: refuse is why it's refused; an error, that the rules
+	// couldn't be checked.
+	GitExchange(ctx context.Context, rec server.GitAccessRecord) (refuse string, err error)
+	// ForgetRules drops the rules read: they changed (NOTIFY
+	// hagane_authz {"rules":true}).
+	ForgetRules()
 }
 
-// SetInLine sets who checks reads in-line; without one, none is.
+// SetInLine sets who checks git exchanges in-line; without one, none is.
 func (p *Provider) SetInLine(i InLine) { p.inline.Store(&i) }
 
 // Check decides one operation. Before a clone, fetch or push gitdb learns
 // the caller's role, asking for admin, then write, then read, with no ref;
-// the first of those it allows is then checked in-line, as the caller's
-// access to the repo, unless it's Hagane's own (it checked the request it
-// came from). A push's refs are asked of with their ref, and aren't.
+// the first of those it allows is marked for counting when the in-line
+// rules count the caller's git exchanges (InLine), anonymous ones
+// included, unless it's Hagane's own (it checked the request it came
+// from). A push's refs are asked of
+// with their ref, and aren't.
 func (p *Provider) Check(ctx context.Context, req *authzv1.CheckRequest) (*authzv1.CheckResponse, error) {
 	resp, err := p.check(ctx, req)
 	il := p.inline.Load()
-	if err != nil || il == nil || !resp.GetAllow() || req.GetRef() != "" || req.GetPrincipalId() == 0 ||
-		req.GetPrincipalId() == p.forge.Load() {
+	if err != nil || il == nil || !resp.GetAllow() || req.GetRef() != "" || p.own(req.GetPrincipalId()) {
 		return resp, err
 	}
 	switch req.GetOp() {
@@ -164,15 +179,53 @@ func (p *Provider) Check(ctx context.Context, req *authzv1.CheckRequest) (*authz
 	default:
 		return resp, err
 	}
-	why, err := (*il).GitRead(ctx, req.GetPrincipalId(), req.GetRepositoryId(), req.GetClientIp())
+	count, err := (*il).GitCounting(ctx, req.GetPrincipalId(), req.GetActingForPrincipalId(), req.GetRepositoryId())
+	if err != nil {
+		slog.Error("authz: in-line rules", "err", err)
+		return nil, status.Error(codes.Unavailable, "authorization is unavailable")
+	}
+	if !count {
+		return resp, nil
+	}
+	// A gitdb that doesn't count exchanges would serve them uncounted.
+	if !req.GetCountsExchanges() {
+		slog.Error("authz: in-line rules count git, but this gitdb doesn't count exchanges (CheckRequest.counts_exchanges): upgrade gitdb")
+		return nil, status.Error(codes.Unavailable, "authorization is unavailable")
+	}
+	resp = proto.CloneOf(resp)
+	resp.CountExchanges = true
+	return resp, nil
+}
+
+// own says whether gitdb principal who is Hagane's own account, which
+// in-line rules don't count: Hagane checked the request it acts for. An
+// anonymous caller (0) is counted, by address.
+func (p *Provider) own(who int64) bool {
+	forge := p.forge.Load()
+	return forge != 0 && who == forge
+}
+
+// CountExchange counts one git exchange that a marked answer admits
+// (InLine), and refuses it when it takes an in-line rule over its limit.
+// It fails closed: Unavailable when the rules can't be checked.
+func (p *Provider) CountExchange(ctx context.Context, req *authzv1.CountExchangeRequest) (*authzv1.CountExchangeResponse, error) {
+	c, il := req.GetCheck(), p.inline.Load()
+	if il == nil || p.own(c.GetPrincipalId()) {
+		return &authzv1.CountExchangeResponse{Allow: true}, nil
+	}
+	why, err := (*il).GitExchange(ctx, server.GitAccessRecord{Repo: c.GetRepositoryId(), RepoPath: c.GetRepositoryPath(),
+		Principal: c.GetPrincipalId(), ActingFor: c.GetActingForPrincipalId(), Credential: c.GetCredentialId(), AuthMethod: c.GetAuthMethod(),
+		Transport: req.GetTransport(), Service: req.GetService(), Kind: req.GetKind(), Wants: req.GetWants(), Haves: req.GetHaves(),
+		Shallow: req.GetShallow(), Filter: req.GetFilter(), Outcome: "ok", ClientIP: c.GetClientIp(), UserAgent: req.GetUserAgent(),
+		GitProtocol: req.GetGitProtocol()})
 	if err != nil {
 		slog.Error("authz: in-line rules", "err", err)
 		return nil, status.Error(codes.Unavailable, "authorization is unavailable")
 	}
 	if why != "" {
-		return p.deny(why), nil
+		return &authzv1.CountExchangeResponse{Reason: why}, nil
 	}
-	return resp, nil
+	return &authzv1.CountExchangeResponse{Allow: true}, nil
 }
 
 func (p *Provider) check(ctx context.Context, req *authzv1.CheckRequest) (*authzv1.CheckResponse, error) {
@@ -604,6 +657,9 @@ type notice struct {
 	All        bool    `json:"all"`
 	Principals []int64 `json:"principals"`
 	Repos      []int64 `json:"repos"`
+	// Rules: the security rules changed (server.forgetInLine), so the
+	// in-line rules are read again before gitdb asks.
+	Rules bool `json:"rules"`
 }
 
 // Listen relays NOTIFY hagane_authz to the watchers until ctx ends. After
@@ -636,6 +692,9 @@ func (p *Provider) listen(ctx context.Context, missed bool) error {
 		return err
 	}
 	if missed {
+		if il := p.inline.Load(); il != nil {
+			(*il).ForgetRules()
+		}
 		p.Invalidate(&authzv1.Invalidation{All: true})
 	}
 	for {
@@ -646,7 +705,10 @@ func (p *Provider) listen(ctx context.Context, missed bool) error {
 		var msg notice
 		if err := json.NewDecoder(strings.NewReader(n.Payload)).Decode(&msg); err != nil {
 			slog.Error("authz: bad notice", "payload", n.Payload, "err", err)
-			msg = notice{All: true}
+			msg = notice{All: true, Rules: true}
+		}
+		if il := p.inline.Load(); il != nil && msg.Rules {
+			(*il).ForgetRules()
 		}
 		p.Invalidate(&authzv1.Invalidation{All: msg.All, PrincipalIds: msg.Principals, RepositoryIds: msg.Repos})
 	}

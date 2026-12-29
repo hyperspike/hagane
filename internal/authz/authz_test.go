@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -23,6 +24,7 @@ import (
 	"github.com/hyperspike/hagane/internal/actions"
 	"github.com/hyperspike/hagane/internal/authz"
 	"github.com/hyperspike/hagane/internal/blobstore"
+	"github.com/hyperspike/hagane/internal/detect"
 	"github.com/hyperspike/hagane/internal/egress"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/gitdb"
@@ -99,6 +101,8 @@ type stack struct {
 	ts   *httptest.Server
 	// blobs is the forge's file store.
 	blobs blobstore.Store
+	// calls are gitdb's calls to the provider.
+	calls *rpcCalls
 }
 
 func newStack(t *testing.T) *stack { t.Helper(); return newStackOpts(t, stackOptions{}) }
@@ -126,6 +130,20 @@ type stackOptions struct {
 	seen  func(*http.Request)
 	// sig records security signals, and in-line rules check reads over git.
 	sig *signals.Store
+	// counter keeps the in-line rules' counts, in place of the server's.
+	counter detect.Counter
+}
+
+// rpcCalls counts the provider's calls by method.
+type rpcCalls struct {
+	mu sync.Mutex
+	n  map[string]int
+}
+
+func (c *rpcCalls) get(method string) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.n["/gitdb.authz.v1.AuthzProviderService/"+method]
 }
 
 func newStackOpts(t *testing.T, o stackOptions) *stack {
@@ -143,7 +161,13 @@ func newStackOpts(t *testing.T, o stackOptions) *stack {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gs := grpc.NewServer()
+	calls := &rpcCalls{n: map[string]int{}}
+	gs := grpc.NewServer(grpc.UnaryInterceptor(func(ctx context.Context, req any, info *grpc.UnaryServerInfo, h grpc.UnaryHandler) (any, error) {
+		calls.mu.Lock()
+		calls.n[info.FullMethod]++
+		calls.mu.Unlock()
+		return h(ctx, req)
+	}))
 	prov.Register(gs)
 	prov.RegisterHook(gs)
 	go func() { _ = gs.Serve(lis) }()
@@ -193,6 +217,9 @@ func newStackOpts(t *testing.T, o stackOptions) *stack {
 	srv := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Issuer: is, Blobs: blobs, LFSDirect: o.blobs != nil, GitURL: ts.URL, GitSSHURL: g.SSHURL(), Secrets: secrets.RandomKey(),
 		Import: server.ImportOptions{HTTP: egress.Client(true, 10*time.Second), Handoff: secrets.FileHandoff{Dir: o.secretDir, Prefix: "mirrors"}, Insecure: true},
 		Signals: o.sig})
+	if o.counter != nil {
+		srv.SetInLineCounter(o.counter)
+	}
 	native := server.New(srv)
 	mux.Handle("/api/", native)
 	mux.Handle(webhook.GiteaPath+"/", giteacompat.New(native, srv.NumLookup(), ts.URL))
@@ -220,7 +247,7 @@ func newStackOpts(t *testing.T, o stackOptions) *stack {
 		}
 		gitp.ServeHTTP(w, r)
 	})
-	return &stack{g: g, git: git, prov: prov, db: d, ts: ts, runs: runs, srv: srv, blobs: blobs}
+	return &stack{g: g, git: git, prov: prov, db: d, ts: ts, runs: runs, srv: srv, blobs: blobs, calls: calls}
 }
 
 func (s *stack) client(t *testing.T, token string) *client.ClientWithResponses {

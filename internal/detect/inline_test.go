@@ -49,6 +49,28 @@ func TestInLineRules(t *testing.T) {
 	}
 }
 
+// TestInLineAfterFields: a rule that matches git.access on what's known
+// only after the exchange (bytes, duration) stays with the detector, as
+// an in-line count, made before, would miss what it matches.
+func TestInLineAfterFields(t *testing.T) {
+	t.Parallel()
+	limits := []Limit{{Group: GroupPrincipal, Window: time.Hour, Threshold: 10}}
+	for _, c := range []struct {
+		m    Match
+		want bool
+	}{
+		{Match{Classes: []string{signals.GitAccess}, Detail: map[string][]string{"kind": {"clone"}}}, true},
+		{Match{Classes: []string{signals.GitAccess}, MinDetail: map[string]float64{"bytes_out": 1 << 30}}, false},
+		{Match{Classes: []string{signals.GitAccess}, ClassDetail: map[string]map[string][]string{signals.GitAccess: {"duration_ms": {"0"}}}}, false},
+		{Match{Classes: []string{signals.ArchiveDownload}, MinDetail: map[string]float64{"bytes_out": 1}}, true},
+	} {
+		r := Rule{ID: "x", Kind: Threshold, Match: c.m, Limits: limits}
+		if r.InLine() != c.want {
+			t.Errorf("%+v in-line: %v, want %v", c.m, r.InLine(), c.want)
+		}
+	}
+}
+
 // TestCheckInLineCost: a signal no enforcing in-line rule counts costs no
 // call to the counter and no allocation, whatever the rules; one that a
 // rule counts costs one call, for all its limits together.

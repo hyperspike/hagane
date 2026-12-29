@@ -1698,7 +1698,7 @@ func serveAuthz(ctx context.Context, pool *pgxpool.Pool, l string, git server.Gi
 	}
 	if srv != nil { // nil in restore reconcile, which serves no LFS
 		prov.SetLFS(srv)
-		prov.SetInLine(srv) // reads over git, checked against the in-line security rules
+		prov.SetInLine(srv) // git exchanges, counted by the in-line security rules
 		prov.SetLeaks(srv)  // leaked-token-push
 	}
 	// Spans continuing gitdb's traces, and gitdb's calls counted.

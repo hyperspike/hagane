@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -30,8 +31,11 @@ import (
 // than raising another.
 //
 // Where they're checked: downloads Hagane serves (archives, release
-// files, LFS), the API's refusals (api.refused), and reads over git, as
-// gitdb asks the AuthzProvider (GitRead).
+// files, LFS), the API's refusals (api.refused), and git: gitdb's role
+// answers for a caller whose enterprise has a git rule in force are
+// marked (GitCounting), and gitdb then asks for each exchange they admit
+// to be counted (GitExchange), uncached, with the kind git_access will
+// record: so the counts are the detector's, exchange for exchange.
 //
 // Without its counts (Valkey failing), a request an enforcing rule would
 // count is refused with 503 security_rules_unavailable, as the trust
@@ -122,6 +126,22 @@ type inlineSet struct {
 	settings map[uuid.UUID]map[string]detect.Settings
 	exempt   map[uuid.UUID]bool
 	classes  map[string]bool // the signal classes they read
+	// git are the rules among them that count git.access, and gitSig
+	// what says where they enforce: when it changes, gitdb's role
+	// answers, marked or not for counting, are dropped.
+	git    []*detect.Rule
+	gitSig string
+}
+
+// gitCounts says whether a rule counting git.access enforces for
+// enterprise eid.
+func (set *inlineSet) gitCounts(eid uuid.UUID) bool {
+	for _, r := range set.git {
+		if (r.Enterprise == uuid.Nil || r.Enterprise == eid) && r.ModeOf(set.settings[eid][r.ID]) == detect.Enforce {
+			return true
+		}
+	}
+	return false
 }
 
 // inlineRules caches the set a minute at a time; a change of rules
@@ -131,8 +151,12 @@ type inlineRules struct {
 	at    time.Time
 	set   *inlineSet
 	creds map[uuid.UUID]cachedCred
-	// raising are the findings being raised apart from their requests.
+	// raising are the findings being raised apart from their requests,
+	// and the notices sent when where git is counted changes.
 	raising sync.WaitGroup
+	// gitSig is the last set's, kept when the set is dropped.
+	gitSig    string
+	gitLoaded bool
 }
 
 func (ir *inlineRules) get(ctx context.Context, s *Server) *inlineSet {
@@ -157,8 +181,61 @@ func (ir *inlineRules) get(ctx context.Context, s *Server) *inlineSet {
 			set.classes[c] = true
 		}
 	}
+	set.git, set.gitSig = gitRules(set.rules, rs.settings)
+	// Where git is counted changed since this process last looked (here
+	// or through another replica): gitdb drops its role answers, so the
+	// next ones are marked as they now should be.
+	if ir.gitLoaded && set.gitSig != ir.gitSig {
+		ir.raising.Add(1)
+		go func() {
+			defer ir.raising.Done()
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			if _, err := s.store.Pool.Exec(ctx, `SELECT pg_notify('hagane_authz', '{"all":true}')`); err != nil {
+				slog.Error("in-line rules: tell gitdb where git is counted", "err", err)
+			}
+		}()
+	}
+	ir.gitSig, ir.gitLoaded = set.gitSig, true
 	ir.set, ir.at = set, time.Now()
 	return set
+}
+
+// gitRules are the rules among rules (in-line, enforcing somewhere) that
+// count git.access with a limit that acts at once, and a signature of
+// where each enforces.
+func gitRules(rules []detect.Rule, settings map[uuid.UUID]map[string]detect.Settings) ([]*detect.Rule, string) {
+	var git []*detect.Rule
+	var sig []string
+	for i := range rules {
+		r := &rules[i]
+		if !slices.Contains(r.Match.Classes, signals.GitAccess) || !slices.ContainsFunc(r.Limits, func(l detect.Limit) bool {
+			resp := l.Response
+			if resp == "" {
+				resp = r.Response
+			}
+			return detect.ActsAtOnce(resp)
+		}) {
+			continue
+		}
+		git = append(git, r)
+		sig = append(sig, r.ID+"@"+r.Enterprise.String()+"="+string(r.ModeOf(detect.Settings{})))
+		for eid, sets := range settings {
+			if set, ok := sets[r.ID]; ok && (r.Enterprise == uuid.Nil || r.Enterprise == eid) {
+				sig = append(sig, r.ID+"@"+eid.String()+"="+string(r.ModeOf(set)))
+			}
+		}
+	}
+	slices.Sort(sig)
+	return git, strings.Join(sig, ";")
+}
+
+// ForgetRules drops this process's copy of the rules: another replica
+// changed them (authz.InLine).
+func (s *Server) ForgetRules() {
+	s.inline.mu.Lock()
+	s.inline.set = nil
+	s.inline.mu.Unlock()
 }
 
 // enforcedSomewhere says whether r enforces for an enterprise: a custom
@@ -176,15 +253,17 @@ func enforcedSomewhere(r *detect.Rule, settings map[uuid.UUID]map[string]detect.
 }
 
 // forgetInLine drops this process's copy of the rules, now and once the
-// request's transaction commits.
+// request's transaction commits, and has every replica do the same as it
+// does: NOTIFY hagane_authz {"rules":true}, which also has gitdb drop its
+// role answers, as where git is counted may have changed.
 func (s *Server) forgetInLine(ctx context.Context) {
-	drop := func() {
-		s.inline.mu.Lock()
-		s.inline.set = nil
-		s.inline.mu.Unlock()
+	s.ForgetRules()
+	afterCommit(ctx, s.ForgetRules)
+	if t, _ := ctx.Value(txKey).(*reqTx); t != nil {
+		if _, err := t.tx.Exec(ctx, `SELECT pg_notify('hagane_authz', '{"all":true,"rules":true}')`); err != nil {
+			slog.ErrorContext(ctx, "in-line rules: tell the replicas", "err", err)
+		}
 	}
-	drop()
-	afterCommit(ctx, drop)
 }
 
 // SetInLineCounter sets where in-line rules count, for tests: before the
@@ -358,21 +437,46 @@ func (s *Server) checkedSignal(ctx context.Context, r *http.Request, class strin
 	return nil
 }
 
-// GitRead checks an access to a repo over git against the in-line rules,
-// as gitdb asks for the caller's role before a clone, fetch or push
-// (authz.InLine): principal and repo are gitdb's ids. It's counted as a
-// git.access fetch of the repo, not recorded: gitdb's stream records what
-// was done. refuse is why it's refused; an error, that it couldn't be
-// checked.
-func (s *Server) GitRead(ctx context.Context, principal, repo int64, ip string) (string, error) {
-	if s.signals == nil || s.counter == nil || principal == 0 {
+// GitCounting says whether gitdb's role answer for principal on repo
+// (gitdb's ids; 0 for anonymous; actingFor, whom a service acts for, or
+// 0) is to be marked
+// for counting: whether a rule that counts git.access enforces for the
+// enterprise their git access is signalled in (authz.InLine). It costs a
+// map lookup while no such rule enforces anywhere.
+func (s *Server) GitCounting(ctx context.Context, principal, actingFor, repo int64) (bool, error) {
+	if s.signals == nil || s.counter == nil {
+		return false, nil
+	}
+	set := s.inline.get(ctx, s)
+	if set == nil || len(set.git) == 0 {
+		return false, nil
+	}
+	m := signalMapper{qs: s.store.Queries(), repos: map[int64]*db.SignalRepoRow{}, principals: map[[2]int64]*db.SignalPrincipalRow{}}
+	g, ok, err := m.gitAccess(ctx, GitAccessRecord{Repo: repo, Principal: principal, ActingFor: actingFor, Outcome: "ok"})
+	if err != nil || !ok {
+		return false, err
+	}
+	return set.gitCounts(g.EnterpriseID), nil
+}
+
+// GitExchange checks one git exchange gitdb is about to serve against
+// the in-line rules (authz.InLine): rec is it as git_access will record
+// it, but for what is known only after it (bytes, duration). It's counted
+// as that record's git.access signal, not recorded: gitdb's stream
+// records what was done. refuse is why it's refused; an error, that it
+// couldn't be checked.
+func (s *Server) GitExchange(ctx context.Context, rec GitAccessRecord) (string, error) {
+	if s.signals == nil || s.counter == nil {
 		return "", nil
 	}
 	if set := s.inline.get(ctx, s); set == nil || !set.classes[signals.GitAccess] {
 		return "", nil
 	}
+	if rec.At.IsZero() {
+		rec.At = s.now()
+	}
 	m := signalMapper{qs: s.store.Queries(), repos: map[int64]*db.SignalRepoRow{}, principals: map[[2]int64]*db.SignalPrincipalRow{}}
-	g, ok, err := m.gitAccess(ctx, GitAccessRecord{At: s.now(), Repo: repo, Principal: principal, Kind: "fetch", Outcome: "ok", ClientIP: ip})
+	g, ok, err := m.gitAccess(ctx, rec)
 	if err != nil {
 		return "", err
 	}

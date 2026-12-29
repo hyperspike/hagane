@@ -158,8 +158,11 @@ func TestInLineUnavailable(t *testing.T) {
 	}
 }
 
-// TestInLineGit: gitdb's check of bob's read of a second repo over git
-// is refused, and bob (whose git access has no credential) is frozen.
+// TestInLineGit: while no rule counting git.access enforces, gitdb's role
+// answers aren't marked for counting; with repo-fan-out enforcing, they
+// are, and bob's clone of a second repo is refused as gitdb asks to count
+// it, and bob (whose git access has no credential) is frozen. An
+// advertisement isn't a clone, so repo-fan-out doesn't count it.
 func TestInLineGit(t *testing.T) {
 	t.Parallel()
 	h := newInLineHarness(t, nil)
@@ -171,14 +174,27 @@ func TestInLineGit(t *testing.T) {
 		}
 	}
 	srv := h.srv.Server
-	if why, err := srv.GitRead(ctx, 42, 7, "198.51.100.1"); why != "" || err != nil {
-		t.Fatalf("in notify: %q %v", why, err)
+	exchange := func(repo int64, kind string) server.GitAccessRecord {
+		return server.GitAccessRecord{Repo: repo, Principal: 42, Transport: "http", Service: "upload-pack", Kind: kind, Wants: 1,
+			Outcome: "ok", ClientIP: "198.51.100.1"}
+	}
+	if count, err := srv.GitCounting(ctx, 42, 0, 7); count || err != nil {
+		t.Fatalf("in notify: counting %v %v", count, err)
 	}
 	enforce(t, h, "repo-fan-out", []int{2})
-	if why, err := srv.GitRead(ctx, 42, 7, "198.51.100.1"); why != "" || err != nil {
+	if count, err := srv.GitCounting(ctx, 42, 0, 7); !count || err != nil {
+		t.Fatalf("enforcing: counting %v %v", count, err)
+	}
+	if count, err := srv.GitCounting(ctx, 0, 0, 7); !count || err != nil {
+		t.Fatalf("enforcing, anonymous: counting %v %v", count, err)
+	}
+	if why, err := srv.GitExchange(ctx, exchange(7, "clone")); why != "" || err != nil {
 		t.Fatalf("the first repo: %q %v", why, err)
 	}
-	if why, err := srv.GitRead(ctx, 42, 8, "198.51.100.1"); why == "" || err != nil {
+	if why, err := srv.GitExchange(ctx, exchange(8, "advertise")); why != "" || err != nil {
+		t.Fatalf("the second's advertisement: %q %v", why, err)
+	}
+	if why, err := srv.GitExchange(ctx, exchange(8, "clone")); why == "" || err != nil {
 		t.Fatalf("the second: %q %v", why, err)
 	}
 	if f := findings(t, h, "repo-fan-out"); len(f) != 1 || f[0].Response != "froze_principal" {

@@ -2,6 +2,7 @@ package detect
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"time"
 
@@ -21,9 +22,11 @@ import (
 // which the detector does a few seconds later without costing the request
 // anything.
 
-// InLine says whether r can be checked in the request.
+// InLine says whether r can be checked in the request. A rule that
+// matches git.access on what's known only once the exchange is over
+// (its bytes and duration) can't be: in-line, its counts would miss.
 func (r *Rule) InLine() bool {
-	if (r.Kind != Threshold && r.Kind != Distinct) || len(r.Limits) == 0 {
+	if (r.Kind != Threshold && r.Kind != Distinct) || len(r.Limits) == 0 || r.Match.readsAfter() {
 		return false
 	}
 	for _, l := range r.Limits {
@@ -34,6 +37,27 @@ func (r *Rule) InLine() bool {
 		}
 	}
 	return true
+}
+
+// afterFields are git.access's detail known only once the exchange is
+// over: an in-line check, before it, has none of them.
+var afterFields = []string{"bytes_in", "bytes_out", "duration_ms", "gitdb_id"}
+
+// readsAfter says whether m matches git.access on an afterField.
+func (m *Match) readsAfter() bool {
+	if !slices.Contains(m.Classes, signals.GitAccess) {
+		return false
+	}
+	for _, f := range afterFields {
+		_, d := m.Detail[f]
+		_, c := m.ClassDetail[signals.GitAccess][f]
+		_, n := m.NotDetail[f]
+		_, x := m.MinDetail[f]
+		if d || c || n || x {
+			return true
+		}
+	}
+	return false
 }
 
 // ActsAtOnce says whether response does something to the caller when it
