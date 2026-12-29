@@ -158,7 +158,7 @@ func (s *Server) DeviceCode() http.Handler {
 		verify := s.baseURL + "/device"
 		writeOAuth(w, map[string]any{"device_code": dc, "user_code": shownUserCode(code), "verification_uri": verify,
 			"verification_uri_complete": verify + "?code=" + shownUserCode(code),
-			"expires_in": int(deviceCodeLife / time.Second), "interval": int(devicePoll / time.Second)})
+			"expires_in":                int(deviceCodeLife / time.Second), "interval": int(devicePoll / time.Second)})
 	})
 }
 
