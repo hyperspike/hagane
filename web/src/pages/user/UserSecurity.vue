@@ -226,7 +226,7 @@ const states: Record<string, string> = {
   confirmed: "Confirmed",
   resolved: "Resolved",
 };
-const findingTitle = (f: Finding) => f.rule.replaceAll("-", " ").replace(/^./, (c) => c.toUpperCase());
+const findingTitle = (f: Finding) => f.rule_name || f.rule.replaceAll("-", " ").replace(/^./, (c) => c.toUpperCase());
 
 // --- the appeal ---
 
@@ -551,6 +551,12 @@ const impersonations = computed(() => (me.data?.notices ?? []).filter((n) => n.r
 .grow {
   flex: 1;
   min-width: 0;
+}
+
+/* A key's fingerprint is one long word: on a phone it wraps, rather than
+   widening the page. */
+.cred .secondary {
+  overflow-wrap: anywhere;
 }
 
 .here {

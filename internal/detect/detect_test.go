@@ -343,7 +343,7 @@ func TestImpossibleTravel(t *testing.T) {
 	if len(hs) != 1 || hs[0].Rule.ID != "impossible-travel" || hs[0].Summary["from"] != "Frankfurt" || hs[0].Summary["to"] != "Singapore" {
 		t.Fatalf("Singapore: %+v", hs)
 	}
-	if km := hs[0].Summary["km"].(int); km < 9000 || km > 11000 || len(hs[0].Signals) != 2 {
+	if km := hs[0].Summary["km"].(int); km < 9000 || km > 11000 || len(hs[0].Signals) != 2 || hs[0].Count != 2 {
 		t.Fatalf("Singapore: %+v", hs[0])
 	}
 	// A day and more later, the last place is forgotten.

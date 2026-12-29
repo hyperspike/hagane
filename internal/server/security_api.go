@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hyperspike/hagane/internal/api"
+	"github.com/hyperspike/hagane/internal/detect"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/signals"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -128,6 +129,9 @@ func (n findingNamer) toAPI(f db.SecurityFinding) api.SecurityFinding {
 		Mode: api.SecurityFindingMode(f.Mode), Run: f.Run, SourceIp: f.SourceIp, FirstAt: f.FirstAt.UTC(), LastAt: f.LastAt.UTC(),
 		Count: f.Count, Evidence: api.SecurityEvidence{Signals: sigs, Summary: summary}, Response: f.Response,
 		State: api.SecurityFindingState(f.State), Note: f.Note}
+	if r, ok := detect.Builtin(f.RuleID); ok {
+		out.RuleName = r.Name
+	}
 	if f.PrincipalID != nil {
 		p := n.principals[*f.PrincipalID]
 		out.Actor, out.ActorKind = p.Login, p.Kind

@@ -2,7 +2,7 @@
 
 The last open items of [security signals](security-signals.md) (§7, slice 7, and §5.2's `step_up` response): roadmap "Step-up at the IdP for risky actions; OpenID Shared Signals (SSF); device-bound sessions (DBSC)". Three slices, in this order.
 
-Status: landed 2026-12-28, migrations 00364–00366; the SSF transmitter (§2, Transmitting) 2026-12-29, migration 00624, and Dan's three follow-ups to it (opt-in email subjects, an owner's status sticking, receivers' tokens in the leaked-token scan) 2026-12-29, migration 00636. DBSC tried in Chrome 159 on 2026-12-29 (§3). Not tried against a real IdP or another vendor's SSF transmitter or receiver: the tests use the in-test OIDC provider (`login/idptest`), crewjam's IdP, a fake SSF transmitter, Hagane's own receiver and a software DBSC key.
+Status: landed 2026-12-28, migrations 00364–00366; the SSF transmitter (§2, Transmitting) 2026-12-29, migration 00624, and Dan's three follow-ups to it (opt-in email subjects, an owner's status sticking, receivers' tokens in the leaked-token scan) 2026-12-29, migration 00636. DBSC tried in Chrome 159 on 2026-12-29 (§3). SSF transmitter tried against caep.dev's and quarkus-openid-ssf's receivers on 2026-12-29 (§2, Interop trial). Not tried against a real IdP or another vendor's SSF transmitter: the tests use the in-test OIDC provider (`login/idptest`), crewjam's IdP, a fake SSF transmitter, Hagane's own receiver and a software DBSC key.
 
 ## 1. Step-up at the IdP
 
@@ -116,7 +116,7 @@ The configuration Hagane answers: `iss`, `aud` (the receiver's `audience`, else 
 | Audit record | SET event |
 |---|---|
 | `security.finding.raised` | CAEP `risk-level-change`: `principal: USER`, `current_level` from the severity (low → LOW, medium → MEDIUM, high and critical → HIGH), `risk_reason` the rule |
-| `security.finding.confirmed`, about a token or SSH key | RISC `credential-compromise` |
+| `security.finding.confirmed`, about a token or SSH key | RISC `credential-compromise`, about the credential's owner (00644: a leaked-token push's finding is about whoever pushed it) |
 | `security.finding.confirmed`, otherwise | CAEP `risk-level-change` to HIGH, `previous_level` the severity's |
 | `security.finding.dismissed`, `resolved` | CAEP `risk-level-change` to LOW |
 | `security.frozen`, a person (enterprise-wide) | RISC `account-disabled` (`reason: hijacking` when the detector froze them) |
@@ -133,7 +133,30 @@ CAEP events carry `event_timestamp` (the record's time) and `initiating_entity` 
 
 **Delivery.** SETs wait in `ssf_tx_events`, at most 7 days (a receiver refuses older ones: Hagane's own does). The worker (every 5 s, one replica per stream by an advisory lock) fills each stream's queue and pushes an enabled push stream's in order (RFC 8935: `Content-Type: application/secevent+jwt`, and the stream's `Authorization` header if it has one) through the egress client (no private addresses unless `HAGANE_SSF_ALLOW_PRIVATE=1`). A 2xx takes a SET off the queue; a 400 (RFC 8935's `{"err", "description"}`) is the receiver refusing it for good, so it's dropped and the stream's `last_error` names it; anything else stops the push and the stream waits, 10 s doubling to 15 minutes, kept in its row so every replica waits it out. Counted as `hagane_ssf_sets_sent_total{outcome}`.
 
-**Tried.** `internal/ssf`'s tests run the transmitter against Hagane's own receiver on one TLS server: discovery, verification, a revoked session that ends the person's sessions at the receiver, a removed subject, and a detector's freeze that freezes them there, plus poll with acks and `setErrs`, push failures and backoff, refusal, and disabling; the follow-ups' tests cover `iss_sub`-only subjects and `include_email`, an owner's pause and disable refusing the receiver (403), a revoked token's 401, a pushed receiver's token refused by the hook, and leaked-token-push revoking one. Not tried against another vendor's receiver, nor the SPA's new parts in a browser.
+**Tried.** `internal/ssf`'s tests run the transmitter against Hagane's own receiver on one TLS server: discovery, verification, a revoked session that ends the person's sessions at the receiver, a removed subject, and a detector's freeze that freezes them there, plus poll with acks and `setErrs`, push failures and backoff, refusal, and disabling; the follow-ups' tests cover `iss_sub`-only subjects and `include_email`, an owner's pause and disable refusing the receiver (403), a revoked token's 401, a pushed receiver's token refused by the hook, and leaked-token-push revoking one. It was then tried against two other receivers (below).
+
+**Interop trial (2026-12-29).** Hagane at branch signals-ui-trial (on main 24c41139, Go 1.27.5, darwin/arm64), with `HAGANE_SSF_ALLOW_PRIVATE=1`, transmitted to two open-source receivers run locally (nothing went to a hosted service). Push endpoints were HTTPS with a self-signed certificate that Hagane trusted through `SSL_CERT_FILE`. The receivers reached Hagane in Docker at `http://host.docker.internal:18091`, and that was also `HAGANE_BASE_URL`, so `iss` matched what they discovered.
+
+- **caep.dev's Go libraries:** `ssfreceiver` and `secevent` at github.com/SGNL-ai/caep.dev 14c6a3c2 (2026-07-27, MIT), driven by a small harness.
+  - Discovery, push stream creation and the stream's configuration: accepted.
+  - The verification SET: accepted. It was ES256, its key found in `/ssf/jwks.json` through `jwks_uri`, and `iss`, `aud` and `typ` checked.
+  - CAEP `session-revoked` with an `iss_sub` subject: accepted.
+  - Refused by the library, not because of Hagane:
+    - It has no parsers for RISC or for CAEP `risk-level-change`, so it refused `account-disabled`, `account-enabled`, `credential-compromise` and `risk-level-change` (each a 400 that Hagane drops, naming it in the stream's `last_error`).
+    - It has no `aliases` subject format, so it refused every SET about a person with an address from their IdP.
+  - Where the library departs from SSF 1.0:
+    - It expects 200 from `verify` and `subjects:remove`, where the spec and Hagane answer 204, so the library reports an error although the call worked.
+    - It decodes a poll response's `moreAvailable` as a map, so it can't read RFC 8936's boolean, Hagane's included.
+    - It sends `max_events` where RFC 8936 has `maxEvents`.
+- **quarkus-openid-ssf's receiver:** github.com/quarkiverse/quarkus-openid-ssf b42334e2 (2026-12-20, Apache-2.0), on easyssf 0.9.0 and Quarkus 3.27.6.1, Java 21.0.13. It ran as the `example-receiver-managed-stream` example, which makes its own stream with the receiver's token.
+  - Metadata, stream creation, reading the configuration, verification, status `paused` and `enabled` with a reason, and deleting the stream: all accepted, by push and by poll.
+  - It took every SET Hagane sent by push and by poll: verification (`opaque` subject, the stream id), `session-revoked`, `credential-change` `revoke`, `account-disabled`, `account-enabled`, `risk-level-change` (raised, confirmed, dismissed) and `credential-compromise`. It parsed `iss_sub` and `aliases` subjects (`iss_sub` and `email`).
+  - It needs ES256 allowed in `set-validation.accepted-algorithms`. Without that, it refuses Hagane's SETs as `invalid_key` ("Another algorithm expected"), and it warns that P-256 algorithms are being deprecated for JOSE and suggests ES384, ES512 or RSA of 3072 bits or more. Hagane signs only ES256, so offering ES384 too would save receivers that step.
+  - By poll, it refused SETs as "not addressed to this receiver" until `expected-audience` was set to the stream's URL, which is the `aud` Hagane gives a stream with no receiver `audience`. Both the configuration and the SET carry that `aud`, but the receiver doesn't adopt it. Giving the receiver an `audience` when making it avoids this.
+- **Found in Hagane, fixed (00644):** a confirmed `leaked-token-push` finding sent RISC `credential-compromise` about the person who pushed the token, not the token's owner. `hagane_ssf_tx_batch` now takes the subject of a confirmed finding about a token or SSH key from the credential (`TestTransmitCredentialCompromiseSubject`), and the trial then saw the owner as the subject.
+- **Seen, left as it is:**
+  - A confirmed high finding sends `risk-level-change` with `previous_level` and `current_level` both HIGH.
+  - A push endpoint must be `https://` even with `HAGANE_SSF_ALLOW_PRIVATE=1`, so a local trial needs a certificate Hagane trusts.
 
 ## 3. Device-bound session credentials (DBSC)
 

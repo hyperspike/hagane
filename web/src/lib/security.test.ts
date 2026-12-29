@@ -100,6 +100,25 @@ test("signals in words", () => {
     describeSignal(signal(1, "auth.grant", "", { outcome: "refused", detail: { agent_id: "agent_9", reason: "pending" } })),
     "Refused a token to agent_9: waiting for an owner's approval",
   );
+  // An SSH key's use is no token's; the push rules' signals say what they are.
+  assert.equal(
+    describeSignal(signal(1, "credential.use", "", { detail: { credential_kind: "ssh_key", network: "91.64.12.0/24" } })),
+    "Used an SSH key from 91.64.12.0/24",
+  );
+  assert.equal(describeSignal(signal(1, "credential.use", "", { detail: { credential_kind: "token" } })), "Used a token");
+  assert.equal(
+    describeSignal(signal(1, "workflow.changed", "", { detail: { path: ".github/workflows/ci.yml", status: "modified" } })),
+    "Changed .github/workflows/ci.yml in acme/widgets",
+  );
+  assert.equal(
+    describeSignal(signal(1, "workflow.changed", "", { repo: "", detail: { path: ".github/workflows/x.yml", status: "added", repo: "acme/site" } })),
+    "Added .github/workflows/x.yml in acme/site",
+  );
+  assert.equal(describeSignal(signal(1, "tag.moved", "", { detail: { ref: "refs/tags/v1.4.0" } })), "Moved tag v1.4.0 in acme/widgets");
+  assert.equal(
+    describeSignal(signal(1, "git.refused", "", { outcome: "refused", detail: { reason: "leaked_token", kind: "push", path: "deploy.sh" } })),
+    "Refused a push to acme/widgets: a live token in a pushed file",
+  );
 });
 
 test("counts", () => {

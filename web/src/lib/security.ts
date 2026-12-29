@@ -158,6 +158,12 @@ const refusals: Record<string, string> = {
   not_found: "not found",
   rate_limited: "rate limited",
   frozen: "frozen",
+  leaked_token: "a live token in a pushed file",
+};
+
+const credentialUses: Record<string, string> = {
+  session: "Signed in",
+  ssh_key: "Used an SSH key",
 };
 
 const grantRefusals: Record<string, string> = {
@@ -181,7 +187,8 @@ export function describeSignal(g: Signal): string {
       return `${gitKinds[kind] ?? "Read"} ${repo}`;
     case "git.refused": {
       const why = String(g.detail.reason ?? "");
-      return `Refused git access to ${repo}${why ? `: ${refusals[why] ?? why.replaceAll("_", " ")}` : ""}`;
+      // A refused push's path is the file it refused (a leaked token), not the repo.
+      return `${kind === "push" ? `Refused a push to ${g.repo || "a repository"}` : `Refused git access to ${repo}`}${why ? `: ${refusals[why] ?? why.replaceAll("_", " ")}` : ""}`;
     }
     case "lfs.download":
       return `Downloaded LFS files from ${repo}`;
@@ -194,7 +201,7 @@ export function describeSignal(g: Signal): string {
       return `Refused: ${refusals[code] ?? (code.replaceAll("_", " ") || "the request")}`;
     }
     case "credential.use": {
-      const what = String(g.detail.credential_kind ?? "") === "session" ? "Signed in" : "Used a token";
+      const what = credentialUses[String(g.detail.credential_kind ?? "")] ?? "Used a token";
       const where = String(g.detail.asn_name ?? "") || String(g.detail.network ?? "");
       return where ? `${what} from ${where}` : what;
     }
@@ -206,6 +213,14 @@ export function describeSignal(g: Signal): string {
       return "Made a credential";
     case "auth.break_glass":
       return `Signed in with the break-glass local account ${String(g.detail.login ?? "")}`.trimEnd();
+    case "workflow.changed": {
+      const file = String(g.detail.path ?? "") || "a workflow";
+      return `${g.detail.status === "added" ? "Added" : "Changed"} ${file} in ${g.repo || String(g.detail.repo ?? "") || "a repository"}`;
+    }
+    case "tag.moved": {
+      const tag = String(g.detail.tag ?? "") || String(g.detail.ref ?? "").replace(/^refs\/tags\//, "") || "a tag";
+      return `Moved tag ${tag} in ${g.repo || String(g.detail.repo ?? "") || "a repository"}`;
+    }
     case "auth.grant": {
       // An outside agent's token request (wag.md §4).
       const agent = String(g.detail.agent_id ?? "") || "an outside agent";
@@ -225,7 +240,7 @@ export function signalIcon(g: Signal): IconName {
   if (g.class === "credential.use") return "globe";
   if (g.class === "auth.grant") return "cpu";
   if (g.class === "auth.break_glass") return "key";
-  if (g.class.startsWith("git.")) return "git-branch";
+  if (g.class.startsWith("git.") || g.class === "workflow.changed" || g.class === "tag.moved") return "git-branch";
   if (g.class === "credential.created") return "key";
   if (g.class.startsWith("repo.")) return "repo";
   return "download";

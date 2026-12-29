@@ -9,6 +9,7 @@ SecurityFinding:
   properties:
     id: {type: string, format: uuid}
     rule: {type: string, description: 'The rule''s id: repo-fan-out, new-network...'}
+    rule_name: {type: string, description: 'A built-in rule''s name, as the rules list has it (Token pushed); empty for a custom rule.'}
     severity: {type: string, enum: [low, medium, high, critical]}
     state: {$ref: '#/SecurityFindingState'}
     mode: {type: string, enum: [notify, enforce], description: 'The rule''s mode when it was raised.'}

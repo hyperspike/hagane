@@ -118,7 +118,8 @@ func TestPushAndProbeRules(t *testing.T) {
 	}
 	leak := got["leaked-token-push"]
 	if leak.Actor != "bob" || leak.CredentialId != bobTok.String() || leak.Mode != "notify" || leak.Response != "notified" ||
-		leak.Evidence.Summary["path"] != ".env" || leak.Evidence.Summary["token"] != "hguser_…-bob" || leak.Count != 1 {
+		leak.Evidence.Summary["path"] != ".env" || leak.Evidence.Summary["token"] != "hguser_…-bob" || leak.Count != 1 ||
+		leak.RuleName == nil || *leak.RuleName != "Token pushed" {
 		t.Fatalf("leaked-token-push %+v", leak)
 	}
 	enum := got["enumeration"]

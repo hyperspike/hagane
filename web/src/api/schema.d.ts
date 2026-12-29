@@ -26247,6 +26247,8 @@ export interface components {
             id: string;
             /** @description The rule's id: repo-fan-out, new-network... */
             rule: string;
+            /** @description A built-in rule's name, as the rules list has it (Token pushed); empty for a custom rule. */
+            rule_name?: string;
             /** @enum {string} */
             severity: "low" | "medium" | "high" | "critical";
             state: components["schemas"]["SecurityFindingState"];

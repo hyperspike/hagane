@@ -70,7 +70,7 @@ const responses: Record<string, string> = {
   throttled: "Throttled",
   refused: "Call refused",
 };
-const title = (f: Finding) => f.rule.replaceAll("-", " ").replace(/^./, (c) => c.toUpperCase());
+const title = (f: Finding) => f.rule_name || f.rule.replaceAll("-", " ").replace(/^./, (c) => c.toUpperCase());
 const severityClass = (s: string) => (s === "critical" || s === "high" ? "text-danger" : s === "medium" ? "text-attention" : "muted");
 // A first_seen finding's baseline is its value, said once.
 const summaryLines = (f: Finding) =>

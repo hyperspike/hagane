@@ -19349,7 +19349,10 @@ type SecurityFinding struct {
 	Response string `json:"response"`
 
 	// Rule The rule's id: repo-fan-out, new-network...
-	Rule     string                  `json:"rule"`
+	Rule string `json:"rule"`
+
+	// RuleName A built-in rule's name, as the rules list has it (Token pushed); empty for a custom rule.
+	RuleName *string                 `json:"rule_name,omitempty"`
 	Run      string                  `json:"run"`
 	Severity SecurityFindingSeverity `json:"severity"`
 	SourceIp string                  `json:"source_ip"`

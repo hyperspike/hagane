@@ -512,6 +512,30 @@ API: `GET /user/security/sightings`, `/user/security/signals` (cursor, class, si
   - LFS and registry downloads of the org's repos' files and packages (`sightOrgFrom`, from the signal);
   - an API token over git's HTTPS, at the proxy.
 - Archives and release files are API operations, which `authorize` covers.
+### 7.3 Browser trial (2026-12-29)
+
+The pages were tried in Playwright's Chromium 159 (headless, build 1255) at 1440 px and 390 px, in light and dark. Hagane ran at branch signals-ui-trial (on main 24c41139) with seeded data: 14 days of sightings in five cities, org sightings, SSH and signing keys, findings from all six new rules, and freezes.
+
+- **As designed:**
+  - Evidence names repositories rather than ids.
+  - The rules list reads "per person and workflow file", and the new rules are in notify.
+  - SSH keys have sparklines, and signing keys are marked as having no places of their own.
+  - Works-council mode hides places, the map and activity.
+  - With `org_owners_see_addresses` off, addresses vanish from org activity.
+  - The step-up bar appears for a stale IdP session on a repo webhook, an org webhook, a mirror and a role update, and each 403 also shows inline.
+  - Shared Signals streams can be added, paused and removed.
+- **Fixed on the branch:**
+  - A key's use read "Used a token", and `workflow.changed` and `tag.moved` showed as class names.
+  - Finding titles came from rule ids, so "leaked-token-push" was not the rules list's "Token pushed". Findings now carry `rule_name`.
+  - Impossible travel's count was the speed in km/h, shown as "6,209 signals". Rows raised before the fix keep it.
+  - `/settings/security` was 250 px wider than a 390 px screen, because of key fingerprints.
+- **Left:**
+  - At 390 px the Shared Signals streams table widens the enterprise page by about 180 px, and `/settings/keys` is 22 px too wide.
+  - Place cards name the ASN, not the city.
+  - Evidence for `release-tag-burst` shows only the last ref.
+  - A merged first-seen finding counts 1 while its evidence has 5 signals.
+  - A receiver name that fails the pattern (such as one with parentheses) is refused with no hint.
+
 ## 8. API, spec and metrics
 
 New operations, about 30 by count:

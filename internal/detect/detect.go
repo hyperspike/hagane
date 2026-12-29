@@ -779,7 +779,9 @@ func (e *Engine) travel(r *Rule, set Settings, g signals.Signal) []Hit {
 		if last.sig != 0 {
 			ids = append([]int64{last.sig}, ids...)
 		}
-		h := e.hit(g, gk, l, i, int(km/hours), speed, ids)
+		// The count is the signals', as every finding's is (the SPA shows
+		// it as "n signals"); the speed is the summary's km_per_hour.
+		h := e.hit(g, gk, l, i, len(ids), speed, ids)
 		h.Summary = map[string]any{"from": last.city, "to": g.City, "km": int(km), "after": g.At.Sub(last.at).Round(time.Minute).String(),
 			"km_per_hour": int(km / hours)}
 		hits = append(hits, h)

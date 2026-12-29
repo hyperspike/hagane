@@ -604,3 +604,49 @@ func TestTransmitterPushFailures(t *testing.T) {
 		t.Fatal("a disabled stream held or sent an event")
 	}
 }
+
+// A confirmed finding about a token is RISC credential-compromise about
+// the token's owner, not whom the finding is about: leaked-token-push's
+// finding is about whoever pushed the token, which may be someone else's.
+func TestTransmitCredentialCompromiseSubject(t *testing.T) {
+	t.Parallel()
+	h := newTxHarness(t)
+	poll := h.createStream(map[string]any{"method": ssf.DeliveryPoll})
+	var tok, finding string
+	if err := h.db.Super.QueryRow(ctx, `SELECT id FROM credentials WHERE principal_id = $1 AND kind = 'token' LIMIT 1`,
+		fixture.Alice).Scan(&tok); err != nil {
+		t.Fatal(err)
+	}
+	// bob pushed alice's token.
+	if err := h.db.Super.QueryRow(ctx, `INSERT INTO security_findings (enterprise_id, rule_id, severity, group_key, mode, principal_id,
+		credential_id, first_at, last_at, state) VALUES ($1, 'leaked-token-push', 'high', $2, 'notify', $3, $4, now(), now(), 'confirmed')
+		RETURNING id`, fixture.EnterpriseAcme, "principal:"+fixture.Bob, fixture.Bob, tok).Scan(&finding); err != nil {
+		t.Fatal(err)
+	}
+	h.audit("security.finding.confirmed", "confirmEnterpriseSecurityFinding", "security_finding:"+finding, nil)
+	h.deliver()
+	code, out := h.call("POST", "/ssf/streams/"+poll+"/poll", map[string]any{})
+	sets := out.(map[string]any)["sets"].(map[string]any)
+	if code != 200 || len(sets) != 1 {
+		t.Fatalf("poll: %d %v", code, out)
+	}
+	for _, s := range sets {
+		parsed, err := jwt.ParseSigned(s.(string), []jose.SignatureAlgorithm{jose.ES256})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var c map[string]any
+		if err := parsed.UnsafeClaimsWithoutVerification(&c); err != nil {
+			t.Fatal(err)
+		}
+		ev := c["events"].(map[string]any)
+		if _, ok := ev[ssf.CredentialCompromise]; !ok {
+			t.Fatalf("events %v", ev)
+		}
+		// alice has an address from the provider, so her subject is aliases.
+		js, _ := json.Marshal(c["sub_id"])
+		if !strings.Contains(string(js), fixture.Alice) || strings.Contains(string(js), fixture.Bob) {
+			t.Fatalf("sub_id %s, want alice's", js)
+		}
+	}
+}
