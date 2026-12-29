@@ -714,6 +714,8 @@ paths:
     $ref: paths/repo-issue-artifact-content.yaml
   /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}/restore:
     $ref: paths/repo-issue-artifact-restore.yaml
+  /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}/signature:
+    $ref: paths/repo-issue-artifact-signature.yaml
   /repos/{owner}/{repo}/issues/{number}/chat:
     $ref: paths/repo-issue-chat.yaml
   /repos/{owner}/{repo}/issues/{number}/chat/messages:
@@ -820,6 +822,8 @@ paths:
     $ref: paths/repo-pull-artifact-content.yaml
   /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}/restore:
     $ref: paths/repo-pull-artifact-restore.yaml
+  /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}/signature:
+    $ref: paths/repo-pull-artifact-signature.yaml
   /repos/{owner}/{repo}/secret-scanning:
     $ref: paths/repo-secret-scanning.yaml
   /repos/{owner}/{repo}/security-advisories:
@@ -3274,6 +3278,10 @@ components:
       $ref: components/evidence.yaml#/IssueArtifactVersion
     IssueArtifactDetail:
       $ref: components/evidence.yaml#/IssueArtifactDetail
+    IssueArtifactSignature:
+      $ref: components/evidence.yaml#/IssueArtifactSignature
+    EvidenceBundle:
+      $ref: components/evidence.yaml#/EvidenceBundle
     CreateIssueArtifact:
       $ref: components/evidence.yaml#/CreateIssueArtifact
     PutIssueArtifact:

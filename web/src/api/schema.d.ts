@@ -6745,6 +6745,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}/signature": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description A piece of evidence's number on its issue, or its name. */
+                artifact: components["parameters"]["ArtifactParam"];
+                version: components["parameters"]["ArtifactVersionParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download a version's signature, a Sigstore bundle
+         * @description The Sigstore bundle (v0.3) Hagane signed the version with, as it was stored: a DSSE envelope over an
+         *     in-toto v1 statement whose subject is the body's SHA-256 (a link's, its URL's) and whose predicate
+         *     (https://hagane.dev/evidence/v1) is what Hagane's records say of the version. Check it against the key at
+         *     /.well-known/hagane/attestation-keys/{hint}.pub, or with hags evidence verify. 404 not_signed while it
+         *     isn't signed. 403 hidden_from_agents to an agent the version is hidden from.
+         */
+        get: operations["getIssueArtifactSignature"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/issues/{number}/chat": {
         parameters: {
             query?: never;
@@ -8244,6 +8276,38 @@ export interface paths {
          *     Its creator, or one who can triage. Not of a version hidden from you, an agent (403). 404 when the number is an issue's.
          */
         post: operations["restorePullArtifactVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}/signature": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description A piece of evidence's number on its issue, or its name. */
+                artifact: components["parameters"]["ArtifactParam"];
+                version: components["parameters"]["ArtifactVersionParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download a version's signature, a Sigstore bundle
+         * @description The Sigstore bundle (v0.3) Hagane signed the version with, as it was stored: a DSSE envelope over an
+         *     in-toto v1 statement whose subject is the body's SHA-256 (a link's, its URL's) and whose predicate
+         *     (https://hagane.dev/evidence/v1) is what Hagane's records say of the version. Check it against the key at
+         *     /.well-known/hagane/attestation-keys/{hint}.pub, or with hags evidence verify. 404 not_signed while it
+         *     isn't signed. 403 hidden_from_agents to an agent the version is hidden from. 404 when the number is an issue's.
+         */
+        get: operations["getPullArtifactSignature"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -22206,10 +22270,7 @@ export interface components {
             actor: components["schemas"]["PrincipalRef"];
             on_behalf_of?: components["schemas"]["PrincipalRef"];
             provenance: components["schemas"]["IssueArtifactProvenance"];
-            signature: {
-                /** @enum {string} */
-                state: "unsigned" | "signed" | "failed";
-            };
+            signature: components["schemas"]["IssueArtifactSignature"];
             hidden_from_agents: boolean;
             /** Format: date-time */
             created_at: string;
@@ -22222,6 +22283,49 @@ export interface components {
             has_next_page: boolean;
             next_cursor?: string | null;
         };
+        /**
+         * @description Whether Hagane signed the version with its attestations key
+         *     (getIssueArtifactSignature has the bundle). A job's, an agent task's
+         *     and an agent's versions are signed always; a person's when they ask
+         *     (sign on create, put or update). Signing never holds up the write: it
+         *     is pending until it's done, failed (with tries and error) while the
+         *     worker keeps trying, and unsigned when nobody asked.
+         */
+        IssueArtifactSignature: {
+            /** @enum {string} */
+            state: "unsigned" | "pending" | "signed" | "failed";
+            /**
+             * @description Signed, by a key this Hagane publishes now, over this version's
+             *     content and Hagane's records of it. A revoked key's signatures, and
+             *     those that came in an import from another Hagane, are false; check
+             *     those with the key that made them.
+             */
+            verified: boolean;
+            /** @description The signing key's id (the bundle's hint): /.well-known/hagane/attestation-keys/{key_id}.pub. */
+            key_id?: string;
+            /** Format: date-time */
+            signed_at?: string | null;
+            /** @description Tries that failed. */
+            tries?: number;
+            /** @description The last failed try's error. */
+            error?: string;
+        };
+        /**
+         * @description A Sigstore bundle (v0.3, application/vnd.dev.sigstore.bundle.v0.3+json): verificationMaterial names the
+         *     key by its id (publicKey.hint), and dsseEnvelope holds the in-toto statement (payload, base64) and its
+         *     ECDSA P-256 signature over DSSE's pre-authentication encoding. No transparency log entry, no timestamp.
+         */
+        EvidenceBundle: {
+            mediaType: string;
+            verificationMaterial: {
+                [key: string]: unknown;
+            };
+            dsseEnvelope: {
+                [key: string]: unknown;
+            };
+        } & {
+            [key: string]: unknown;
+        };
         CreateIssueArtifact: {
             type?: components["schemas"]["IssueArtifactType"];
             /** @description Unique on the issue, case ignored: letters, digits, combining marks, spaces, ., - and _, starting with a letter or digit, not all digits. */
@@ -22233,6 +22337,8 @@ export interface components {
             url?: string;
             /** @description A commit of the repo the version is about. On a pull request it is the head when left out. */
             commit_oid?: string;
+            /** @description Sign the new version with Hagane's attestations key (a job's, an agent task's and an agent's are signed whether asked or not). Hagane's own; GitHub has no such field. */
+            sign?: boolean;
         };
         PutIssueArtifact: {
             type?: components["schemas"]["IssueArtifactType"];
@@ -22240,6 +22346,8 @@ export interface components {
             body?: string;
             url?: string;
             commit_oid?: string;
+            /** @description Sign the new version with Hagane's attestations key (a job's, an agent task's and an agent's are signed whether asked or not). Hagane's own; GitHub has no such field. */
+            sign?: boolean;
         };
         /** @description A body, url or commit_oid adds a version; a description alone changes only the description. */
         UpdateIssueArtifact: {
@@ -22247,6 +22355,8 @@ export interface components {
             body?: string;
             url?: string;
             commit_oid?: string;
+            /** @description Sign the version this adds, as on create. Nothing when only the description changes. */
+            sign?: boolean;
         };
         /**
          * @description How long the org's evidence is kept: the audit window, which is the
@@ -40591,6 +40701,36 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    getIssueArtifactSignature: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description A piece of evidence's number on its issue, or its name. */
+                artifact: components["parameters"]["ArtifactParam"];
+                version: components["parameters"]["ArtifactVersionParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The bundle. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceBundle"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     getIssueChat: {
         parameters: {
             query?: never;
@@ -42999,6 +43139,36 @@ export interface operations {
             };
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getPullArtifactSignature: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+                number: components["parameters"]["IssueNumberParam"];
+                /** @description A piece of evidence's number on its issue, or its name. */
+                artifact: components["parameters"]["ArtifactParam"];
+                version: components["parameters"]["ArtifactVersionParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The bundle. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceBundle"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

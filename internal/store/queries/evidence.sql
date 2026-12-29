@@ -42,6 +42,7 @@ WHERE e.issue_id = sqlc.arg(issue_id)::uuid AND e.deleted_at IS NULL
 -- A piece of evidence's versions, newest first, without their bodies.
 SELECT v.id, v.version, v.url, v.commit_sha, v.restored_from, v.writer_id, v.on_behalf_of, v.run_number, v.job_name,
   v.agent_task_number, v.by_agent, (v.signature IS NOT NULL)::boolean AS signed, v.sign_error, v.created_at,
+  v.signature, v.sign_tries, coalesce(v.signed_at, 'epoch')::timestamptz AS signed_at, (v.sign_next_at IS NOT NULL AND v.signature IS NULL)::boolean AS sign_pending,
   coalesce(b.size, 0)::bigint AS size, coalesce(b.sha256, '')::text AS sha256
 FROM evidence_versions v LEFT JOIN evidence_bodies b ON b.id = v.body_id
 WHERE v.artifact_id = sqlc.arg(artifact_id)::uuid
@@ -55,6 +56,7 @@ SELECT count(*)::int FROM evidence_versions WHERE artifact_id = sqlc.arg(artifac
 -- One version, with its body.
 SELECT v.id, v.version, v.url, v.commit_sha, v.restored_from, v.writer_id, v.on_behalf_of, v.run_number, v.job_name,
   v.agent_task_number, v.by_agent, (v.signature IS NOT NULL)::boolean AS signed, v.sign_error, v.created_at,
+  v.signature, v.sign_tries, coalesce(v.signed_at, 'epoch')::timestamptz AS signed_at, (v.sign_next_at IS NOT NULL AND v.signature IS NULL)::boolean AS sign_pending,
   coalesce(b.size, 0)::bigint AS size, coalesce(b.sha256, '')::text AS sha256, coalesce(b.content, '')::text AS body
 FROM evidence_versions v LEFT JOIN evidence_bodies b ON b.id = v.body_id
 WHERE v.artifact_id = sqlc.arg(artifact_id)::uuid AND v.version = sqlc.arg(version)::int;
@@ -74,10 +76,14 @@ LIMIT 1;
 
 -- name: InsertEvidenceVersion :one
 -- Who wrote it, and from what, comes from the credential (00710's trigger).
-INSERT INTO evidence_versions (artifact_id, repo_id, issue_id, version, body_id, url, commit_sha, restored_from, on_behalf_of, created_at)
+-- sign asks for it to be signed (A3); a job's, an agent task's and an
+-- agent's are signed whether asked or not (00712's trigger).
+INSERT INTO evidence_versions (artifact_id, repo_id, issue_id, version, body_id, url, commit_sha, restored_from, on_behalf_of, created_at,
+  sign_next_at)
 VALUES (sqlc.arg(artifact_id), sqlc.arg(repo_id), sqlc.arg(issue_id), sqlc.arg(version), sqlc.narg(body_id), sqlc.narg(url),
-  sqlc.narg(commit_sha), sqlc.narg(restored_from), sqlc.narg(on_behalf_of), sqlc.arg(at)::timestamptz)
-RETURNING id, run_number, job_name, agent_task_number, by_agent;
+  sqlc.narg(commit_sha), sqlc.narg(restored_from), sqlc.narg(on_behalf_of), sqlc.arg(at)::timestamptz,
+  CASE WHEN sqlc.arg(sign)::boolean THEN sqlc.arg(at)::timestamptz END)
+RETURNING id, run_number, job_name, agent_task_number, by_agent, (sign_next_at IS NOT NULL)::boolean AS to_sign;
 
 -- name: SetEvidenceLatest :exec
 UPDATE evidence SET latest_version = sqlc.arg(version), updated_at = sqlc.arg(at)::timestamptz
@@ -113,3 +119,14 @@ SELECT days, audit_days FROM hagane_enterprise_evidence_retention(sqlc.arg(enter
 
 -- name: SetEnterpriseEvidenceRetention :one
 SELECT ok::boolean AS ok, was FROM hagane_set_enterprise_evidence_retention(sqlc.arg(enterprise_id)::uuid, sqlc.narg(days)::int);
+
+-- name: EvidenceSignClaim :many
+-- Versions due to be signed (or the one id), for five minutes (00712).
+SELECT x.id::uuid AS id, x.repo_id::uuid AS repo_id, x.tries::int AS tries, x.digest::text AS digest, x.facts::jsonb AS facts
+FROM hagane_evidence_sign_claim(sqlc.narg(id)::uuid, sqlc.arg(lim)::int, sqlc.arg(now)::timestamptz) x;
+
+-- name: EvidenceSigned :exec
+SELECT hagane_evidence_signed(sqlc.arg(id)::uuid, sqlc.arg(bundle)::bytea, sqlc.arg(key_id)::text, sqlc.arg(now)::timestamptz);
+
+-- name: EvidenceSignFailed :exec
+SELECT hagane_evidence_sign_failed(sqlc.arg(id)::uuid, sqlc.arg(error)::text, sqlc.arg(now)::timestamptz);

@@ -1,0 +1,29 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/IssueNumberParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ArtifactParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/ArtifactVersionParam'}
+get:
+  operationId: getIssueArtifactSignature
+  summary: Download a version's signature, a Sigstore bundle
+  description: |
+    The Sigstore bundle (v0.3) Hagane signed the version with, as it was stored: a DSSE envelope over an
+    in-toto v1 statement whose subject is the body's SHA-256 (a link's, its URL's) and whose predicate
+    (https://hagane.dev/evidence/v1) is what Hagane's records say of the version. Check it against the key at
+    /.well-known/hagane/attestation-keys/{hint}.pub, or with hags evidence verify. 404 not_signed while it
+    isn't signed. 403 hidden_from_agents to an agent the version is hidden from.
+  tags: [issues]
+  x-permission: repo.issues.read
+  x-permission-pull: repo.pulls.read
+  x-surface: both
+  x-agent: allow
+  x-agent-taint: untrusted
+  responses:
+    '200':
+      description: The bundle.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/EvidenceBundle'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

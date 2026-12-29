@@ -100,9 +100,18 @@ func (s *Server) RunAttestations(ctx context.Context, every time.Duration) {
 	}
 }
 
-// Attestations signs and stores the pending attestations that are due.
-// One that fails is tried again later; the first error is returned.
+// Attestations signs and stores the pending attestations that are due,
+// and signs the evidence versions that are (SignEvidence). One that fails
+// is tried again later; the first error is returned.
 func (s *Server) Attestations(ctx context.Context) error {
+	first := s.pendingAttestations(ctx)
+	if err := s.SignEvidence(ctx); err != nil && first == nil {
+		first = err
+	}
+	return first
+}
+
+func (s *Server) pendingAttestations(ctx context.Context) error {
 	var first error
 	for {
 		rows, err := s.store.Queries().AttestClaim(ctx, db.AttestClaimParams{Lim: 20, Now: s.now()})

@@ -325,7 +325,7 @@ func (s *Server) commitFor(ctx context.Context, on evidenceOn, asked string) (*s
 
 // writeVersion adds version n of e, and makes it the latest.
 func (s *Server) writeVersion(ctx context.Context, on evidenceOn, e db.Evidence, n int32, c evidenceContent, commit *string,
-	restored *int32) (db.InsertEvidenceVersionRow, error) {
+	restored *int32, sign bool) (db.InsertEvidenceVersionRow, error) {
 	var bodyID *uuid.UUID
 	if c.body != nil {
 		if err := s.repoStorageFull(ctx, on.sc.rid, int64(len(*c.body))); err != nil {
@@ -341,9 +341,13 @@ func (s *Server) writeVersion(ctx context.Context, on evidenceOn, e db.Evidence,
 	}
 	_, behalf := on.sc.actor()
 	v, err := q(ctx).InsertEvidenceVersion(ctx, db.InsertEvidenceVersionParams{ArtifactID: e.ID, RepoID: on.sc.rid, IssueID: on.i.ID,
-		Version: n, BodyID: bodyID, Url: c.url, CommitSha: commit, RestoredFrom: restored, OnBehalfOf: behalf, At: s.now()})
+		Version: n, BodyID: bodyID, Url: c.url, CommitSha: commit, RestoredFrom: restored, OnBehalfOf: behalf, At: s.now(), Sign: sign})
 	if err != nil {
 		return v, internalError(err)
+	}
+	if v.ToSign {
+		id := v.ID
+		afterCommit(ctx, func() { s.signEvidenceNow(context.Background(), id) })
 	}
 	if err := q(ctx).SetEvidenceLatest(ctx, db.SetEvidenceLatestParams{ID: e.ID, Version: n, At: s.now()}); err != nil {
 		return v, internalError(err)
@@ -464,7 +468,7 @@ func (s *Server) listEvidence(ctx context.Context, number int64, pullPath bool, 
 
 // create adds new evidence and its first version.
 func (s *Server) createEvidence(ctx context.Context, on evidenceOn, typ api.IssueArtifactType, name, desc string, body, link *string,
-	commit string) (api.IssueArtifact, error) {
+	commit string, sign bool) (api.IssueArtifact, error) {
 	if typ == "" {
 		typ = api.ArtifactGeneric
 	}
@@ -504,7 +508,7 @@ func (s *Server) createEvidence(ctx context.Context, on evidenceOn, typ api.Issu
 	if err != nil {
 		return api.IssueArtifact{}, internalError(err)
 	}
-	v, err := s.writeVersion(ctx, on, e, 1, c, sha, nil)
+	v, err := s.writeVersion(ctx, on, e, 1, c, sha, nil, sign)
 	if err != nil {
 		return api.IssueArtifact{}, err
 	}
@@ -523,12 +527,13 @@ func (s *Server) createEvidence(ctx context.Context, on evidenceOn, typ api.Issu
 }
 
 // publish adds a version to e; c and commit are checked.
-func (s *Server) publishEvidence(ctx context.Context, on evidenceOn, e db.Evidence, c evidenceContent, sha *string, restored *int32) (api.IssueArtifact, error) {
+func (s *Server) publishEvidence(ctx context.Context, on evidenceOn, e db.Evidence, c evidenceContent, sha *string, restored *int32,
+	sign bool) (api.IssueArtifact, error) {
 	if !on.mayPublish(e) {
 		return api.IssueArtifact{}, needTriage("Adding a version to someone else's evidence")
 	}
 	n := e.LatestVersion + 1
-	v, err := s.writeVersion(ctx, on, e, n, c, sha, restored)
+	v, err := s.writeVersion(ctx, on, e, n, c, sha, restored, sign)
 	if err != nil {
 		return api.IssueArtifact{}, err
 	}
@@ -579,7 +584,7 @@ func (s *Server) putEvidence(ctx context.Context, number int64, pullPath bool, n
 		if ifMatch != "" && strings.TrimSpace(ifMatch) != "*" {
 			return api.IssueArtifact{}, false, problem(http.StatusPreconditionFailed, "precondition_failed", "There is no evidence of that name yet.")
 		}
-		out, err := s.createEvidence(ctx, on, b.Type, name, b.Description, ptrIf(b.Body), ptrIf(b.Url), b.CommitOid)
+		out, err := s.createEvidence(ctx, on, b.Type, name, b.Description, ptrIf(b.Body), ptrIf(b.Url), b.CommitOid, b.Sign)
 		return out, true, err
 	default:
 		return api.IssueArtifact{}, false, err
@@ -611,7 +616,7 @@ func (s *Server) putEvidence(ctx context.Context, number int64, pullPath bool, n
 			return api.IssueArtifact{}, false, internalError(err)
 		}
 	}
-	out, err := s.publishEvidence(ctx, on, e, c, sha, nil)
+	out, err := s.publishEvidence(ctx, on, e, c, sha, nil, b.Sign)
 	return out, false, err
 }
 
@@ -675,7 +680,7 @@ func (s *Server) updateEvidence(ctx context.Context, number int64, pullPath bool
 		}
 	}
 	if versioned {
-		return s.publishEvidence(ctx, on, e, c, sha, nil)
+		return s.publishEvidence(ctx, on, e, c, sha, nil, b.Sign != nil && *b.Sign)
 	}
 	out, err := s.rereadEvidence(ctx, on, e.Number)
 	if err != nil {
@@ -756,7 +761,8 @@ func (s *Server) getEvidence(ctx context.Context, number int64, pullPath bool, r
 	for k, v := range vs {
 		rows[k] = db.GetEvidenceVersionRow{ID: v.ID, Version: v.Version, Url: v.Url, CommitSha: v.CommitSha, RestoredFrom: v.RestoredFrom,
 			WriterID: v.WriterID, OnBehalfOf: v.OnBehalfOf, RunNumber: v.RunNumber, JobName: v.JobName, AgentTaskNumber: v.AgentTaskNumber,
-			ByAgent: v.ByAgent, Signed: v.Signed, SignError: v.SignError, CreatedAt: v.CreatedAt, Size: v.Size, Sha256: v.Sha256}
+			ByAgent: v.ByAgent, Signed: v.Signed, SignError: v.SignError, CreatedAt: v.CreatedAt, Size: v.Size, Sha256: v.Sha256,
+			Signature: v.Signature, SignTries: v.SignTries, SignedAt: v.SignedAt, SignPending: v.SignPending}
 	}
 	out.Versions, err = s.versionsAPI(ctx, on, r.Evidence, rows, false)
 	return out, err
@@ -774,6 +780,10 @@ func (s *Server) versionsAPI(ctx context.Context, on evidenceOn, e db.Evidence, 
 		return nil, internalError(err)
 	}
 	hidden, err := s.evidenceHidden(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	keys, err := evidenceKeys(ctx, vs)
 	if err != nil {
 		return nil, err
 	}
@@ -802,14 +812,7 @@ func (s *Server) versionsAPI(ctx context.Context, on evidenceOn, e db.Evidence, 
 		if v.AgentTaskNumber != nil {
 			a.Provenance.AgentTask = *v.AgentTaskNumber
 		}
-		switch {
-		case v.Signed:
-			a.Signature.State = api.SignatureSigned
-		case v.SignError != nil:
-			a.Signature.State = api.SignatureFailed
-		default:
-			a.Signature.State = api.SignatureUnsigned
-		}
+		a.Signature = evidenceSignature(on, e, v, keys)
 		if bodies && !a.HiddenFromAgents {
 			a.Body = v.Body
 		}
@@ -875,7 +878,8 @@ func (s *Server) restoreEvidence(ctx context.Context, number int64, pullPath boo
 		c = evidenceContent{body: &body}
 	}
 	from := v.Version
-	return s.publishEvidence(ctx, on, e, c, v.CommitSha, &from)
+	// Restoring a signed version (or one to be) signs the new one.
+	return s.publishEvidence(ctx, on, e, c, v.CommitSha, &from, v.Signed || v.SignPending)
 }
 
 // evidenceBody serves a version's body as it was written: Markdown as
@@ -947,7 +951,7 @@ func (s *Server) createFromRequest(ctx context.Context, number int64, pullPath b
 	if err := on.writable(); err != nil {
 		return api.IssueArtifact{}, err
 	}
-	return s.createEvidence(ctx, on, b.Type, b.Name, b.Description, ptrIf(b.Body), ptrIf(b.Url), b.CommitOid)
+	return s.createEvidence(ctx, on, b.Type, b.Name, b.Description, ptrIf(b.Body), ptrIf(b.Url), b.CommitOid, b.Sign)
 }
 
 func (s *Server) GetIssueArtifact(ctx context.Context, req api.GetIssueArtifactRequestObject) (api.GetIssueArtifactResponseObject, error) {

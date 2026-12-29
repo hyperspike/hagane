@@ -130,6 +130,88 @@ func (q *Queries) EvidenceHidden(ctx context.Context, arg EvidenceHiddenParams) 
 	return ids, err
 }
 
+const evidenceSignClaim = `-- name: EvidenceSignClaim :many
+SELECT x.id::uuid AS id, x.repo_id::uuid AS repo_id, x.tries::int AS tries, x.digest::text AS digest, x.facts::jsonb AS facts
+FROM hagane_evidence_sign_claim($1::uuid, $2::int, $3::timestamptz) x
+`
+
+type EvidenceSignClaimParams struct {
+	ID  *uuid.UUID
+	Lim int32
+	Now time.Time
+}
+
+type EvidenceSignClaimRow struct {
+	ID     uuid.UUID
+	RepoID uuid.UUID
+	Tries  int32
+	Digest string
+	Facts  []byte
+}
+
+// Versions due to be signed (or the one id), for five minutes (00712).
+func (q *Queries) EvidenceSignClaim(ctx context.Context, arg EvidenceSignClaimParams) ([]EvidenceSignClaimRow, error) {
+	rows, err := q.db.Query(ctx, evidenceSignClaim, arg.ID, arg.Lim, arg.Now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []EvidenceSignClaimRow{}
+	for rows.Next() {
+		var i EvidenceSignClaimRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RepoID,
+			&i.Tries,
+			&i.Digest,
+			&i.Facts,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const evidenceSignFailed = `-- name: EvidenceSignFailed :exec
+SELECT hagane_evidence_sign_failed($1::uuid, $2::text, $3::timestamptz)
+`
+
+type EvidenceSignFailedParams struct {
+	ID    uuid.UUID
+	Error string
+	Now   time.Time
+}
+
+func (q *Queries) EvidenceSignFailed(ctx context.Context, arg EvidenceSignFailedParams) error {
+	_, err := q.db.Exec(ctx, evidenceSignFailed, arg.ID, arg.Error, arg.Now)
+	return err
+}
+
+const evidenceSigned = `-- name: EvidenceSigned :exec
+SELECT hagane_evidence_signed($1::uuid, $2::bytea, $3::text, $4::timestamptz)
+`
+
+type EvidenceSignedParams struct {
+	ID     uuid.UUID
+	Bundle []byte
+	KeyID  string
+	Now    time.Time
+}
+
+func (q *Queries) EvidenceSigned(ctx context.Context, arg EvidenceSignedParams) error {
+	_, err := q.db.Exec(ctx, evidenceSigned,
+		arg.ID,
+		arg.Bundle,
+		arg.KeyID,
+		arg.Now,
+	)
+	return err
+}
+
 const evidenceVersionCount = `-- name: EvidenceVersionCount :one
 SELECT count(*)::int FROM evidence_versions WHERE artifact_id = $1::uuid
 `
@@ -144,6 +226,7 @@ func (q *Queries) EvidenceVersionCount(ctx context.Context, artifactID uuid.UUID
 const evidenceVersions = `-- name: EvidenceVersions :many
 SELECT v.id, v.version, v.url, v.commit_sha, v.restored_from, v.writer_id, v.on_behalf_of, v.run_number, v.job_name,
   v.agent_task_number, v.by_agent, (v.signature IS NOT NULL)::boolean AS signed, v.sign_error, v.created_at,
+  v.signature, v.sign_tries, coalesce(v.signed_at, 'epoch')::timestamptz AS signed_at, (v.sign_next_at IS NOT NULL AND v.signature IS NULL)::boolean AS sign_pending,
   coalesce(b.size, 0)::bigint AS size, coalesce(b.sha256, '')::text AS sha256
 FROM evidence_versions v LEFT JOIN evidence_bodies b ON b.id = v.body_id
 WHERE v.artifact_id = $1::uuid
@@ -172,6 +255,10 @@ type EvidenceVersionsRow struct {
 	Signed          bool
 	SignError       *string
 	CreatedAt       time.Time
+	Signature       []byte
+	SignTries       int32
+	SignedAt        time.Time
+	SignPending     bool
 	Size            int64
 	Sha256          string
 }
@@ -201,6 +288,10 @@ func (q *Queries) EvidenceVersions(ctx context.Context, arg EvidenceVersionsPara
 			&i.Signed,
 			&i.SignError,
 			&i.CreatedAt,
+			&i.Signature,
+			&i.SignTries,
+			&i.SignedAt,
+			&i.SignPending,
 			&i.Size,
 			&i.Sha256,
 		); err != nil {
@@ -273,6 +364,7 @@ func (q *Queries) GetEvidence(ctx context.Context, arg GetEvidenceParams) (GetEv
 const getEvidenceVersion = `-- name: GetEvidenceVersion :one
 SELECT v.id, v.version, v.url, v.commit_sha, v.restored_from, v.writer_id, v.on_behalf_of, v.run_number, v.job_name,
   v.agent_task_number, v.by_agent, (v.signature IS NOT NULL)::boolean AS signed, v.sign_error, v.created_at,
+  v.signature, v.sign_tries, coalesce(v.signed_at, 'epoch')::timestamptz AS signed_at, (v.sign_next_at IS NOT NULL AND v.signature IS NULL)::boolean AS sign_pending,
   coalesce(b.size, 0)::bigint AS size, coalesce(b.sha256, '')::text AS sha256, coalesce(b.content, '')::text AS body
 FROM evidence_versions v LEFT JOIN evidence_bodies b ON b.id = v.body_id
 WHERE v.artifact_id = $1::uuid AND v.version = $2::int
@@ -298,6 +390,10 @@ type GetEvidenceVersionRow struct {
 	Signed          bool
 	SignError       *string
 	CreatedAt       time.Time
+	Signature       []byte
+	SignTries       int32
+	SignedAt        time.Time
+	SignPending     bool
 	Size            int64
 	Sha256          string
 	Body            string
@@ -322,6 +418,10 @@ func (q *Queries) GetEvidenceVersion(ctx context.Context, arg GetEvidenceVersion
 		&i.Signed,
 		&i.SignError,
 		&i.CreatedAt,
+		&i.Signature,
+		&i.SignTries,
+		&i.SignedAt,
+		&i.SignPending,
 		&i.Size,
 		&i.Sha256,
 		&i.Body,
@@ -330,10 +430,12 @@ func (q *Queries) GetEvidenceVersion(ctx context.Context, arg GetEvidenceVersion
 }
 
 const insertEvidenceVersion = `-- name: InsertEvidenceVersion :one
-INSERT INTO evidence_versions (artifact_id, repo_id, issue_id, version, body_id, url, commit_sha, restored_from, on_behalf_of, created_at)
+INSERT INTO evidence_versions (artifact_id, repo_id, issue_id, version, body_id, url, commit_sha, restored_from, on_behalf_of, created_at,
+  sign_next_at)
 VALUES ($1, $2, $3, $4, $5, $6,
-  $7, $8, $9, $10::timestamptz)
-RETURNING id, run_number, job_name, agent_task_number, by_agent
+  $7, $8, $9, $10::timestamptz,
+  CASE WHEN $11::boolean THEN $10::timestamptz END)
+RETURNING id, run_number, job_name, agent_task_number, by_agent, (sign_next_at IS NOT NULL)::boolean AS to_sign
 `
 
 type InsertEvidenceVersionParams struct {
@@ -347,6 +449,7 @@ type InsertEvidenceVersionParams struct {
 	RestoredFrom *int32
 	OnBehalfOf   *uuid.UUID
 	At           time.Time
+	Sign         bool
 }
 
 type InsertEvidenceVersionRow struct {
@@ -355,9 +458,12 @@ type InsertEvidenceVersionRow struct {
 	JobName         *string
 	AgentTaskNumber *int64
 	ByAgent         bool
+	ToSign          bool
 }
 
 // Who wrote it, and from what, comes from the credential (00710's trigger).
+// sign asks for it to be signed (A3); a job's, an agent task's and an
+// agent's are signed whether asked or not (00712's trigger).
 func (q *Queries) InsertEvidenceVersion(ctx context.Context, arg InsertEvidenceVersionParams) (InsertEvidenceVersionRow, error) {
 	row := q.db.QueryRow(ctx, insertEvidenceVersion,
 		arg.ArtifactID,
@@ -370,6 +476,7 @@ func (q *Queries) InsertEvidenceVersion(ctx context.Context, arg InsertEvidenceV
 		arg.RestoredFrom,
 		arg.OnBehalfOf,
 		arg.At,
+		arg.Sign,
 	)
 	var i InsertEvidenceVersionRow
 	err := row.Scan(
@@ -378,6 +485,7 @@ func (q *Queries) InsertEvidenceVersion(ctx context.Context, arg InsertEvidenceV
 		&i.JobName,
 		&i.AgentTaskNumber,
 		&i.ByAgent,
+		&i.ToSign,
 	)
 	return i, err
 }

@@ -2933,6 +2933,10 @@
               "minLength": 1,
               "type": "string"
             },
+            "sign": {
+              "description": "Sign the new version with Hagane's attestations key (a job's, an agent task's and an agent's are signed whether asked or not). Hagane's own; GitHub has no such field.",
+              "type": "boolean"
+            },
             "type": {
               "description": "generic and plan are Markdown (a plan's checkboxes are its progress),\nlink is a name and a URL, embedded_html a self-contained HTML document,\nserved only by the content operation, sandboxed. Set at creation; it\ncan't change.\n",
               "enum": [
@@ -4208,6 +4212,10 @@
               "maxLength": 231,
               "minLength": 1,
               "type": "string"
+            },
+            "sign": {
+              "description": "Sign the new version with Hagane's attestations key (a job's, an agent task's and an agent's are signed whether asked or not). Hagane's own; GitHub has no such field.",
+              "type": "boolean"
             },
             "type": {
               "description": "generic and plan are Markdown (a plan's checkboxes are its progress),\nlink is a name and a URL, embedded_html a self-contained HTML document,\nserved only by the content operation, sandboxed. Set at creation; it\ncan't change.\n",
@@ -10121,6 +10129,81 @@
     }
   },
   {
+    "name": "get_issue_artifact_signature",
+    "title": "Download a version's signature, a Sigstore bundle",
+    "description": "Download a version's signature, a Sigstore bundle. The Sigstore bundle (v0.3) Hagane signed the version with, as it was stored: a DSSE envelope over an\nin-toto v1 statement whose subject is the body's SHA-256 (a link's, its URL's) and whose predicate\n(https://hagane.dev/evidence/v1) is what Hagane's records say of the version. Check it against the key at\n/.well-known/hagane/attestation-keys/{hint}.pub, or with hags evidence verify. 404 not_signed while it\nisn't signed. 403 hidden_from_agents to an agent the version is hidden from.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact": {
+          "description": "A piece of evidence's number on its issue, or its name.",
+          "maxLength": 231,
+          "minLength": 1,
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "artifact",
+        "number",
+        "owner",
+        "repo",
+        "version"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "artifact": {
+          "in": "path",
+          "name": "artifact"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "version": {
+          "in": "path",
+          "name": "version"
+        }
+      },
+      "id": "getIssueArtifactSignature",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}/signature"
+    }
+  },
+  {
     "name": "get_issue_artifact_version",
     "title": "Get a version of a piece of evidence",
     "description": "Get a version of a piece of evidence. With its body (body_html too for Markdown, with render=html), who wrote it and from what. An embedded_html\nbody is only text here; getIssueArtifactContent serves it. 403 hidden_from_agents to an agent the version\nis hidden from.",
@@ -12144,6 +12227,81 @@
       "id": "getPullArtifactContent",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}/content"
+    }
+  },
+  {
+    "name": "get_pull_artifact_signature",
+    "title": "Download a version's signature, a Sigstore bundle",
+    "description": "Download a version's signature, a Sigstore bundle. The Sigstore bundle (v0.3) Hagane signed the version with, as it was stored: a DSSE envelope over an\nin-toto v1 statement whose subject is the body's SHA-256 (a link's, its URL's) and whose predicate\n(https://hagane.dev/evidence/v1) is what Hagane's records say of the version. Check it against the key at\n/.well-known/hagane/attestation-keys/{hint}.pub, or with hags evidence verify. 404 not_signed while it\nisn't signed. 403 hidden_from_agents to an agent the version is hidden from. 404 when the number is an issue's.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact": {
+          "description": "A piece of evidence's number on its issue, or its name.",
+          "maxLength": 231,
+          "minLength": 1,
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "artifact",
+        "number",
+        "owner",
+        "repo",
+        "version"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "artifact": {
+          "in": "path",
+          "name": "artifact"
+        },
+        "number": {
+          "in": "path",
+          "name": "number"
+        },
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        },
+        "version": {
+          "in": "path",
+          "name": "version"
+        }
+      },
+      "id": "getPullArtifactSignature",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}/signature"
     }
   },
   {
@@ -23753,6 +23911,10 @@
               "maxLength": 1000,
               "type": "string"
             },
+            "sign": {
+              "description": "Sign the new version with Hagane's attestations key (a job's, an agent task's and an agent's are signed whether asked or not). Hagane's own; GitHub has no such field.",
+              "type": "boolean"
+            },
             "type": {
               "description": "generic and plan are Markdown (a plan's checkboxes are its progress),\nlink is a name and a URL, embedded_html a self-contained HTML document,\nserved only by the content operation, sandboxed. Set at creation; it\ncan't change.\n",
               "enum": [
@@ -23857,6 +24019,10 @@
             "description": {
               "maxLength": 1000,
               "type": "string"
+            },
+            "sign": {
+              "description": "Sign the new version with Hagane's attestations key (a job's, an agent task's and an agent's are signed whether asked or not). Hagane's own; GitHub has no such field.",
+              "type": "boolean"
             },
             "type": {
               "description": "generic and plan are Markdown (a plan's checkboxes are its progress),\nlink is a name and a URL, embedded_html a self-contained HTML document,\nserved only by the content operation, sandboxed. Set at creation; it\ncan't change.\n",
@@ -28083,6 +28249,10 @@
               "maxLength": 1000,
               "type": "string"
             },
+            "sign": {
+              "description": "Sign the version this adds, as on create. Nothing when only the description changes.",
+              "type": "boolean"
+            },
             "url": {
               "maxLength": 2000,
               "type": "string"
@@ -29071,6 +29241,10 @@
             "description": {
               "maxLength": 1000,
               "type": "string"
+            },
+            "sign": {
+              "description": "Sign the version this adds, as on create. Nothing when only the description changes.",
+              "type": "boolean"
             },
             "url": {
               "maxLength": 2000,

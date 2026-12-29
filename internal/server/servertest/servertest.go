@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/hyperspike/hagane/internal/attest/attestkey"
 	"github.com/hyperspike/hagane/internal/auditlog"
 	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/cache"
@@ -74,6 +75,19 @@ type Fixture struct {
 	// on Secrets, its KEKs in KMS; nil for none.
 	Keys *kms.Keyring
 	KMS  *kms.FakeKMS
+	// Attest is the server's attestations keyring (NewWithAttest); nil
+	// for none, so nothing is signed.
+	Attest *attestkey.Keyring
+}
+
+// NewWithAttest is New with an attestations keyring whose database key is
+// sealed by seal: it signs attestations and evidence.
+func NewWithAttest(t testing.TB, seal secrets.Sealer) *Fixture {
+	t.Helper()
+	git := server.NewFakeGit(fixture.Now, fixture.Branches, fixture.RepoWidgets, fixture.RepoSite, fixture.RepoHandbook)
+	f := newWith(t, git, func() time.Time { return fixture.Now }, opts{attest: seal})
+	f.Git = git
+	return f
 }
 
 // NewWithKeys is New with a keyring: an enterprise may set a key of its
@@ -86,7 +100,6 @@ func NewWithKeys(t testing.TB) *Fixture {
 	f.Git = git
 	return f
 }
-
 
 // New seeds a fresh database and returns a server on it and the fake
 // gitdb. It skips t when there is no PostgreSQL (see pgtest).
@@ -151,6 +164,8 @@ type opts struct {
 	sig   *signals.Store
 	index func(*pgtest.DB) search.IssueIndex
 	keys  bool // a keyring, on a fake KMS
+	// attest seals an attestations key, for a keyring; nil for none.
+	attest secrets.Sealer
 }
 
 func newWith(t testing.TB, git server.Git, now func() time.Time, o opts) *Fixture {
@@ -185,12 +200,21 @@ func newWith(t testing.TB, git server.Git, now func() time.Time, o opts) *Fixtur
 		keys = kms.NewKeyring(sk, db.New(d.App), &kms.Providers{Instance: sk, Fake: fk.Open})
 		blobs = blobstore.NewEncrypted(bs, keys)
 	}
+	var ak *attestkey.Keyring
+	if o.attest != nil {
+		if ak, err = attestkey.NewKeyring(db.New(d.App), o.attest, nil, now); err != nil {
+			t.Fatalf("servertest: attestation keys: %v", err)
+		}
+		if err := ak.Init(context.Background()); err != nil {
+			t.Fatalf("servertest: attestation keys: %v", err)
+		}
+	}
 	mb := &Mailbox{}
 	ho := secrets.FileHandoff{Dir: t.TempDir(), Prefix: "mirrors"}
 	imports := server.ImportOptions{HTTP: egress.Client(true, 10*time.Second), Handoff: ho, Insecure: true}
 	rc := cache.NewMemoryResults(10000, 0)
 	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Import: imports, Now: now, BaseURL: BaseURL, SPIFFE: v, WAG: wv, Secrets: sk, Blobs: blobs, Graph: graph, Mail: mb,
-		IssueSemantic: sem, IssueIndex: ix, Signals: sig, Results: rc, Keys: keys})
+		IssueSemantic: sem, IssueIndex: ix, Signals: sig, Results: rc, Keys: keys, Attest: ak})
 	// HAGANE_TEST_AUTH_CACHE=on runs every test with the credential and
 	// repo caches (C8), as a server runs by default.
 	if os.Getenv("HAGANE_TEST_AUTH_CACHE") == "on" {
@@ -203,7 +227,7 @@ func newWith(t testing.TB, git server.Git, now func() time.Time, o opts) *Fixtur
 			}
 		}
 	}
-	return &Fixture{Server: s, DB: d, SPIFFEClient: hc, SPIFFE: v, WAG: wv, Secrets: sk, Blobs: bs, Graph: fake, Mail: mb, Handoff: ho, Results: rc, Keys: keys, KMS: fk}
+	return &Fixture{Server: s, DB: d, SPIFFEClient: hc, SPIFFE: v, WAG: wv, Secrets: sk, Blobs: bs, Graph: fake, Mail: mb, Handoff: ho, Results: rc, Keys: keys, KMS: fk, Attest: ak}
 }
 
 // Audit is the whole audit log, oldest first, read past RLS.

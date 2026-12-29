@@ -80,13 +80,47 @@ IssueArtifactVersion:
     actor: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
     on_behalf_of: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
     provenance: {$ref: '#/IssueArtifactProvenance'}
-    signature:
-      type: object
-      required: [state]
-      properties:
-        state: {type: string, enum: [unsigned, signed, failed], x-enum-varnames: [SignatureUnsigned, SignatureSigned, SignatureFailed]}
+    signature: {$ref: '#/IssueArtifactSignature'}
     hidden_from_agents: {type: boolean}
     created_at: {type: string, format: date-time}
+IssueArtifactSignature:
+  type: object
+  description: |
+    Whether Hagane signed the version with its attestations key
+    (getIssueArtifactSignature has the bundle). A job's, an agent task's
+    and an agent's versions are signed always; a person's when they ask
+    (sign on create, put or update). Signing never holds up the write: it
+    is pending until it's done, failed (with tries and error) while the
+    worker keeps trying, and unsigned when nobody asked.
+  required: [state, verified]
+  properties:
+    state:
+      type: string
+      enum: [unsigned, pending, signed, failed]
+      x-enum-varnames: [SignatureUnsigned, SignaturePending, SignatureSigned, SignatureFailed]
+    verified:
+      type: boolean
+      description: |
+        Signed, by a key this Hagane publishes now, over this version's
+        content and Hagane's records of it. A revoked key's signatures, and
+        those that came in an import from another Hagane, are false; check
+        those with the key that made them.
+    key_id: {type: string, description: "The signing key's id (the bundle's hint): /.well-known/hagane/attestation-keys/{key_id}.pub."}
+    signed_at: {type: string, format: date-time, nullable: true}
+    tries: {type: integer, description: 'Tries that failed.'}
+    error: {type: string, description: "The last failed try's error."}
+EvidenceBundle:
+  type: object
+  additionalProperties: true
+  description: |
+    A Sigstore bundle (v0.3, application/vnd.dev.sigstore.bundle.v0.3+json): verificationMaterial names the
+    key by its id (publicKey.hint), and dsseEnvelope holds the in-toto statement (payload, base64) and its
+    ECDSA P-256 signature over DSSE's pre-authentication encoding. No transparency log entry, no timestamp.
+  required: [mediaType, verificationMaterial, dsseEnvelope]
+  properties:
+    mediaType: {type: string}
+    verificationMaterial: {type: object, additionalProperties: true}
+    dsseEnvelope: {type: object, additionalProperties: true}
 IssueArtifactDetail:
   type: object
   description: A piece of evidence and a page of its versions, newest first, without their bodies.
@@ -107,6 +141,7 @@ CreateIssueArtifact:
     body: {type: string, description: 'Markdown up to 1 MiB, or HTML up to 2 MiB; not for a link.'}
     url: {type: string, maxLength: 2000, description: "A link's URL, http or https."}
     commit_oid: {type: string, description: 'A commit of the repo the version is about. On a pull request it is the head when left out.'}
+    sign: {type: boolean, description: "Sign the new version with Hagane's attestations key (a job's, an agent task's and an agent's are signed whether asked or not). Hagane's own; GitHub has no such field."}
 PutIssueArtifact:
   type: object
   properties:
@@ -115,6 +150,7 @@ PutIssueArtifact:
     body: {type: string}
     url: {type: string, maxLength: 2000}
     commit_oid: {type: string}
+    sign: {type: boolean, description: "Sign the new version with Hagane's attestations key (a job's, an agent task's and an agent's are signed whether asked or not). Hagane's own; GitHub has no such field."}
 UpdateIssueArtifact:
   type: object
   description: A body, url or commit_oid adds a version; a description alone changes only the description.
@@ -123,6 +159,7 @@ UpdateIssueArtifact:
     body: {type: string, x-go-type-skip-optional-pointer: false}
     url: {type: string, maxLength: 2000, x-go-type-skip-optional-pointer: false}
     commit_oid: {type: string, x-go-type-skip-optional-pointer: false}
+    sign: {type: boolean, x-go-type-skip-optional-pointer: false, description: "Sign the version this adds, as on create. Nothing when only the description changes."}
 OrgEvidenceRetention:
   type: object
   description: |

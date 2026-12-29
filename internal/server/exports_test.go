@@ -906,6 +906,12 @@ func TestOrgExportRoundTrip(t *testing.T) {
 	// Three repos' files, the org's settings, a project, chat and the
 	// blobs: not a vacuous comparison.
 	// A repo's own settings are exported: their org_id is NULL.
+	// A signed evidence version's bundle and when it was signed (A3).
+	for _, want := range []string{"eyJtZWRpYVR5cGUiOiJhcHBsaWNhdGlvbi92bmQuZGV2LnNpZ3N0b3JlLmJ1bmRsZS52MC4zK2pzb24ifQ==", `"signed_at"`} {
+		if f := "repos/widgets/evidence.jsonl"; !strings.Contains(string(first.u[f]), want) || !strings.Contains(string(second.u[f]), want) {
+			t.Errorf("%s hasn't %s: %s, then %s", f, want, first.u[f], second.u[f])
+		}
+	}
 	for f, want := range map[string]string{"repos/widgets/rulesets.jsonl": `"no force"`, "repos/widgets/webhooks.jsonl": "hooks.example.com/widgets"} {
 		if !strings.Contains(string(first.u[f]), want) || !strings.Contains(string(second.u[f]), want) {
 			t.Errorf("%s: %s, then %s", f, first.u[f], second.u[f])
@@ -1107,6 +1113,9 @@ func roundTripSeed(t *testing.T, h exportHarness, issue int64) {
 			SELECT $3, id, 2, 'Dashboard', 'link', $5, $4, $4, 1 FROM i RETURNING id, issue_id)
 		INSERT INTO evidence_versions (artifact_id, repo_id, issue_id, version, url, writer_id, created_at)
 		SELECT id, $3, issue_id, 1, 'https://example.com/d', $5, $4 FROM e`,
+		// The job's version signed (A3): its bundle comes back as it was.
+		`UPDATE evidence_versions SET signature = convert_to('{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json"}', 'UTF8'),
+			signed_at = $4 + interval '2 minutes' WHERE repo_id = $3 AND job_name = 'test'`,
 	} {
 		// Every statement is given every parameter, typed once here.
 		params := `params AS (SELECT $1::uuid, $2::uuid, $3::uuid, $4::timestamptz, $5::uuid, $6::uuid, $7::bigint, $8::uuid, $9::text, $10::int)`

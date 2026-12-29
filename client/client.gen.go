@@ -2343,6 +2343,30 @@ func (e ImportState) Valid() bool {
 	}
 }
 
+// Defines values for IssueArtifactSignatureState.
+const (
+	SignatureFailed   IssueArtifactSignatureState = "failed"
+	SignaturePending  IssueArtifactSignatureState = "pending"
+	SignatureSigned   IssueArtifactSignatureState = "signed"
+	SignatureUnsigned IssueArtifactSignatureState = "unsigned"
+)
+
+// Valid indicates whether the value is a known member of the IssueArtifactSignatureState enum.
+func (e IssueArtifactSignatureState) Valid() bool {
+	switch e {
+	case SignatureFailed:
+		return true
+	case SignaturePending:
+		return true
+	case SignatureSigned:
+		return true
+	case SignatureUnsigned:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IssueArtifactType.
 const (
 	ArtifactEmbeddedHtml IssueArtifactType = "embedded_html"
@@ -2361,27 +2385,6 @@ func (e IssueArtifactType) Valid() bool {
 	case ArtifactLink:
 		return true
 	case ArtifactPlan:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for IssueArtifactVersionSignatureState.
-const (
-	SignatureFailed   IssueArtifactVersionSignatureState = "failed"
-	SignatureSigned   IssueArtifactVersionSignatureState = "signed"
-	SignatureUnsigned IssueArtifactVersionSignatureState = "unsigned"
-)
-
-// Valid indicates whether the value is a known member of the IssueArtifactVersionSignatureState enum.
-func (e IssueArtifactVersionSignatureState) Valid() bool {
-	switch e {
-	case SignatureFailed:
-		return true
-	case SignatureSigned:
-		return true
-	case SignatureUnsigned:
 		return true
 	default:
 		return false
@@ -10903,6 +10906,9 @@ type CreateIssueArtifact struct {
 	// Name Unique on the issue, case ignored: letters, digits, combining marks, spaces, ., - and _, starting with a letter or digit, not all digits.
 	Name string `json:"name"`
 
+	// Sign Sign the new version with Hagane's attestations key (a job's, an agent task's and an agent's are signed whether asked or not). Hagane's own; GitHub has no such field.
+	Sign *bool `json:"sign,omitempty"`
+
 	// Type generic and plan are Markdown (a plan's checkboxes are its progress),
 	// link is a name and a URL, embedded_html a self-contained HTML document,
 	// served only by the content operation, sandboxed. Set at creation; it
@@ -11864,6 +11870,16 @@ type EventPage struct {
 
 	// NextAfter Pass as after for the next page: the last seq here, or after itself when there were none.
 	NextAfter int64 `json:"next_after"`
+}
+
+// EvidenceBundle A Sigstore bundle (v0.3, application/vnd.dev.sigstore.bundle.v0.3+json): verificationMaterial names the
+// key by its id (publicKey.hint), and dsseEnvelope holds the in-toto statement (payload, base64) and its
+// ECDSA P-256 signature over DSSE's pre-authentication encoding. No transparency log entry, no timestamp.
+type EvidenceBundle struct {
+	DsseEnvelope         map[string]any `json:"dsseEnvelope"`
+	MediaType            string         `json:"mediaType"`
+	VerificationMaterial map[string]any `json:"verificationMaterial"`
+	AdditionalProperties map[string]any `json:"-"`
 }
 
 // ExportImportFromBucket An export's parts, read from the bucket they're in, for when the Hagane that made it can't serve them.
@@ -14479,6 +14495,34 @@ type IssueArtifactProvenance struct {
 	Run       *int64  `json:"run,omitempty"`
 }
 
+// IssueArtifactSignature Whether Hagane signed the version with its attestations key
+// (getIssueArtifactSignature has the bundle). A job's, an agent task's
+// and an agent's versions are signed always; a person's when they ask
+// (sign on create, put or update). Signing never holds up the write: it
+// is pending until it's done, failed (with tries and error) while the
+// worker keeps trying, and unsigned when nobody asked.
+type IssueArtifactSignature struct {
+	// Error The last failed try's error.
+	Error *string `json:"error,omitempty"`
+
+	// KeyId The signing key's id (the bundle's hint): /.well-known/hagane/attestation-keys/{key_id}.pub.
+	KeyId    *string                     `json:"key_id,omitempty"`
+	SignedAt *time.Time                  `json:"signed_at"`
+	State    IssueArtifactSignatureState `json:"state"`
+
+	// Tries Tries that failed.
+	Tries *int `json:"tries,omitempty"`
+
+	// Verified Signed, by a key this Hagane publishes now, over this version's
+	// content and Hagane's records of it. A revoked key's signatures, and
+	// those that came in an import from another Hagane, are false; check
+	// those with the key that made them.
+	Verified bool `json:"verified"`
+}
+
+// IssueArtifactSignatureState defines model for IssueArtifactSignature.State.
+type IssueArtifactSignatureState string
+
 // IssueArtifactType generic and plan are Markdown (a plan's checkboxes are its progress),
 // link is a name and a URL, embedded_html a self-contained HTML document,
 // served only by the content operation, sandboxed. Set at creation; it
@@ -14512,10 +14556,15 @@ type IssueArtifactVersion struct {
 	RestoredFrom *int `json:"restored_from,omitempty"`
 
 	// Sha256 The body's SHA-256, hex; empty for a link.
-	Sha256    string `json:"sha256"`
-	Signature struct {
-		State IssueArtifactVersionSignatureState `json:"state"`
-	} `json:"signature"`
+	Sha256 string `json:"sha256"`
+
+	// Signature Whether Hagane signed the version with its attestations key
+	// (getIssueArtifactSignature has the bundle). A job's, an agent task's
+	// and an agent's versions are signed always; a person's when they ask
+	// (sign on create, put or update). Signing never holds up the write: it
+	// is pending until it's done, failed (with tries and error) while the
+	// worker keeps trying, and unsigned when nobody asked.
+	Signature IssueArtifactSignature `json:"signature"`
 
 	// Size The body's bytes; 0 for a link.
 	Size int64 `json:"size"`
@@ -14530,9 +14579,6 @@ type IssueArtifactVersion struct {
 	Url     *string `json:"url,omitempty"`
 	Version int     `json:"version"`
 }
-
-// IssueArtifactVersionSignatureState defines model for IssueArtifactVersion.Signature.State.
-type IssueArtifactVersionSignatureState string
 
 // IssueAssigneeLogins defines model for IssueAssigneeLogins.
 type IssueAssigneeLogins struct {
@@ -17806,6 +17852,9 @@ type PutIssueArtifact struct {
 	CommitOid   *string `json:"commit_oid,omitempty"`
 	Description *string `json:"description,omitempty"`
 
+	// Sign Sign the new version with Hagane's attestations key (a job's, an agent task's and an agent's are signed whether asked or not). Hagane's own; GitHub has no such field.
+	Sign *bool `json:"sign,omitempty"`
+
 	// Type generic and plan are Markdown (a plan's checkboxes are its progress),
 	// link is a name and a URL, embedded_html a self-contained HTML document,
 	// served only by the content operation, sandboxed. Set at creation; it
@@ -20911,7 +20960,10 @@ type UpdateIssueArtifact struct {
 	Body        *string `json:"body,omitempty"`
 	CommitOid   *string `json:"commit_oid,omitempty"`
 	Description *string `json:"description,omitempty"`
-	Url         *string `json:"url,omitempty"`
+
+	// Sign Sign the version this adds, as on create. Nothing when only the description changes.
+	Sign *bool   `json:"sign,omitempty"`
+	Url  *string `json:"url,omitempty"`
 }
 
 // UpdateIssueField Its kind doesn't change. options, when given, is the whole list: an option left out goes, and its values with it.
@@ -26220,6 +26272,102 @@ type AddSSHKeyJSONRequestBody = AddSSHKey
 
 // CreateUserTokenJSONRequestBody defines body for CreateUserToken for application/json ContentType.
 type CreateUserTokenJSONRequestBody = CreateUserToken
+
+// Getter for additional properties for EvidenceBundle. Returns the specified
+// element and whether it was found
+func (a EvidenceBundle) Get(fieldName string) (value any, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for EvidenceBundle
+func (a *EvidenceBundle) Set(fieldName string, value any) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]any)
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for EvidenceBundle to handle AdditionalProperties
+func (a *EvidenceBundle) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := runtime.JSONUnmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["dsseEnvelope"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.DsseEnvelope)
+		if err != nil {
+			return fmt.Errorf("error reading 'dsseEnvelope': %w", err)
+		}
+		delete(object, "dsseEnvelope")
+	}
+
+	if raw, found := object["mediaType"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.MediaType)
+		if err != nil {
+			return fmt.Errorf("error reading 'mediaType': %w", err)
+		}
+		delete(object, "mediaType")
+	}
+
+	if raw, found := object["verificationMaterial"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.VerificationMaterial)
+		if err != nil {
+			return fmt.Errorf("error reading 'verificationMaterial': %w", err)
+		}
+		delete(object, "verificationMaterial")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]any)
+		for fieldName, fieldBuf := range object {
+			var fieldVal any
+			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for EvidenceBundle to handle AdditionalProperties
+func (a EvidenceBundle) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	if a.DsseEnvelope != nil {
+		object["dsseEnvelope"], err = runtime.JSONMarshal(a.DsseEnvelope)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'dsseEnvelope': %w", err)
+		}
+	}
+
+	object["mediaType"], err = runtime.JSONMarshal(a.MediaType)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'mediaType': %w", err)
+	}
+
+	if a.VerificationMaterial != nil {
+		object["verificationMaterial"], err = runtime.JSONMarshal(a.VerificationMaterial)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'verificationMaterial': %w", err)
+		}
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = runtime.JSONMarshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return runtime.JSONMarshal(object)
+}
 
 // Getter for additional properties for JWKS. Returns the specified
 // element and whether it was found
@@ -34316,6 +34464,17 @@ type ClientInterface interface {
 	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}/restore (the `RestoreIssueArtifactVersion` operationId).
 	RestoreIssueArtifactVersion(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetIssueArtifactSignature Download a version's signature, a Sigstore bundle
+	//
+	// The Sigstore bundle (v0.3) Hagane signed the version with, as it was stored: a DSSE envelope over an
+	// in-toto v1 statement whose subject is the body's SHA-256 (a link's, its URL's) and whose predicate
+	// (https://hagane.dev/evidence/v1) is what Hagane's records say of the version. Check it against the key at
+	// /.well-known/hagane/attestation-keys/{hint}.pub, or with hags evidence verify. 404 not_signed while it
+	// isn't signed. 403 hidden_from_agents to an agent the version is hidden from.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}/signature (the `GetIssueArtifactSignature` operationId).
+	GetIssueArtifactSignature(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// AddIssueAssigneesWithBody Assign people to an issue
 	//
 	// Each must be able to read the repo's issues; at most 10 per issue (400).
@@ -35603,6 +35762,17 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}/restore (the `RestorePullArtifactVersion` operationId).
 	RestorePullArtifactVersion(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPullArtifactSignature Download a version's signature, a Sigstore bundle
+	//
+	// The Sigstore bundle (v0.3) Hagane signed the version with, as it was stored: a DSSE envelope over an
+	// in-toto v1 statement whose subject is the body's SHA-256 (a link's, its URL's) and whose predicate
+	// (https://hagane.dev/evidence/v1) is what Hagane's records say of the version. Check it against the key at
+	// /.well-known/hagane/attestation-keys/{hint}.pub, or with hags evidence verify. 404 not_signed while it
+	// isn't signed. 403 hidden_from_agents to an agent the version is hidden from. 404 when the number is an issue's.
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}/signature (the `GetPullArtifactSignature` operationId).
+	GetPullArtifactSignature(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DisablePullAutoMerge Stop a pull request's auto-merge
 	//
@@ -54229,6 +54399,27 @@ func (c *Client) RestoreIssueArtifactVersion(ctx context.Context, owner OwnerPar
 	return c.Client.Do(req)
 }
 
+// GetIssueArtifactSignature Download a version's signature, a Sigstore bundle
+//
+// The Sigstore bundle (v0.3) Hagane signed the version with, as it was stored: a DSSE envelope over an
+// in-toto v1 statement whose subject is the body's SHA-256 (a link's, its URL's) and whose predicate
+// (https://hagane.dev/evidence/v1) is what Hagane's records say of the version. Check it against the key at
+// /.well-known/hagane/attestation-keys/{hint}.pub, or with hags evidence verify. 404 not_signed while it
+// isn't signed. 403 hidden_from_agents to an agent the version is hidden from.
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}/signature (the `GetIssueArtifactSignature` operationId).
+func (c *Client) GetIssueArtifactSignature(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetIssueArtifactSignatureRequest(c.Server, owner, repo, number, artifact, version)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // AddIssueAssigneesWithBody Assign people to an issue
 //
 // Each must be able to read the repo's issues; at most 10 per issue (400).
@@ -57057,6 +57248,27 @@ func (c *Client) GetPullArtifactContent(ctx context.Context, owner OwnerParam, r
 // Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}/restore (the `RestorePullArtifactVersion` operationId).
 func (c *Client) RestorePullArtifactVersion(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRestorePullArtifactVersionRequest(c.Server, owner, repo, number, artifact, version)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPullArtifactSignature Download a version's signature, a Sigstore bundle
+//
+// The Sigstore bundle (v0.3) Hagane signed the version with, as it was stored: a DSSE envelope over an
+// in-toto v1 statement whose subject is the body's SHA-256 (a link's, its URL's) and whose predicate
+// (https://hagane.dev/evidence/v1) is what Hagane's records say of the version. Check it against the key at
+// /.well-known/hagane/attestation-keys/{hint}.pub, or with hags evidence verify. 404 not_signed while it
+// isn't signed. 403 hidden_from_agents to an agent the version is hidden from. 404 when the number is an issue's.
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}/signature (the `GetPullArtifactSignature` operationId).
+func (c *Client) GetPullArtifactSignature(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPullArtifactSignatureRequest(c.Server, owner, repo, number, artifact, version)
 	if err != nil {
 		return nil, err
 	}
@@ -97993,6 +98205,68 @@ func NewRestoreIssueArtifactVersionRequest(server string, owner OwnerParam, repo
 	return req, nil
 }
 
+// NewGetIssueArtifactSignatureRequest constructs an http.Request for the GetIssueArtifactSignature method
+func NewGetIssueArtifactSignatureRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "artifact", artifact, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam4 string
+
+	pathParam4, err = runtime.StyleParamWithOptions("simple", false, "version", version, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/issues/" + pathParam2 + "/artifacts/" + pathParam3 + "/versions/" + pathParam4 + "/signature"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewAddIssueAssigneesRequest calls the generic AddIssueAssignees builder with application/json body
 func NewAddIssueAssigneesRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, body AddIssueAssigneesJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -105489,6 +105763,68 @@ func NewRestorePullArtifactVersionRequest(server string, owner OwnerParam, repo 
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetPullArtifactSignatureRequest constructs an http.Request for the GetPullArtifactSignature method
+func NewGetPullArtifactSignatureRequest(server string, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "artifact", artifact, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam4 string
+
+	pathParam4, err = runtime.StyleParamWithOptions("simple", false, "version", version, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/pulls/" + pathParam2 + "/artifacts/" + pathParam3 + "/versions/" + pathParam4 + "/signature"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -124233,6 +124569,19 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}/restore (the `RestoreIssueArtifactVersion` operationId).
 	RestoreIssueArtifactVersionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*RestoreIssueArtifactVersionResponse, error)
 
+	// GetIssueArtifactSignatureWithResponse Download a version's signature, a Sigstore bundle
+	//
+	// The Sigstore bundle (v0.3) Hagane signed the version with, as it was stored: a DSSE envelope over an
+	// in-toto v1 statement whose subject is the body's SHA-256 (a link's, its URL's) and whose predicate
+	// (https://hagane.dev/evidence/v1) is what Hagane's records say of the version. Check it against the key at
+	// /.well-known/hagane/attestation-keys/{hint}.pub, or with hags evidence verify. 404 not_signed while it
+	// isn't signed. 403 hidden_from_agents to an agent the version is hidden from.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}/signature (the `GetIssueArtifactSignature` operationId).
+	GetIssueArtifactSignatureWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*GetIssueArtifactSignatureResponse, error)
+
 	// AddIssueAssigneesWithBodyWithResponse Assign people to an issue
 	//
 	// Each must be able to read the repo's issues; at most 10 per issue (400).
@@ -125666,6 +126015,19 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}/restore (the `RestorePullArtifactVersion` operationId).
 	RestorePullArtifactVersionWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*RestorePullArtifactVersionResponse, error)
+
+	// GetPullArtifactSignatureWithResponse Download a version's signature, a Sigstore bundle
+	//
+	// The Sigstore bundle (v0.3) Hagane signed the version with, as it was stored: a DSSE envelope over an
+	// in-toto v1 statement whose subject is the body's SHA-256 (a link's, its URL's) and whose predicate
+	// (https://hagane.dev/evidence/v1) is what Hagane's records say of the version. Check it against the key at
+	// /.well-known/hagane/attestation-keys/{hint}.pub, or with hags evidence verify. 404 not_signed while it
+	// isn't signed. 403 hidden_from_agents to an agent the version is hidden from. 404 when the number is an issue's.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}/signature (the `GetPullArtifactSignature` operationId).
+	GetPullArtifactSignatureWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*GetPullArtifactSignatureResponse, error)
 
 	// DisablePullAutoMergeWithResponse Stop a pull request's auto-merge
 	//
@@ -166445,6 +166807,61 @@ func (r RestoreIssueArtifactVersionResponse) ContentType() string {
 	return ""
 }
 
+type GetIssueArtifactSignatureResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EvidenceBundle
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetIssueArtifactSignatureResponse) GetJSON200() *EvidenceBundle {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetIssueArtifactSignatureResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetIssueArtifactSignatureResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetIssueArtifactSignatureResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetIssueArtifactSignatureResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetIssueArtifactSignatureResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetIssueArtifactSignatureResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type AddIssueAssigneesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -173522,6 +173939,61 @@ func (r RestorePullArtifactVersionResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RestorePullArtifactVersionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPullArtifactSignatureResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EvidenceBundle
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPullArtifactSignatureResponse) GetJSON200() *EvidenceBundle {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPullArtifactSignatureResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetPullArtifactSignatureResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPullArtifactSignatureResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPullArtifactSignatureResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPullArtifactSignatureResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPullArtifactSignatureResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -198983,6 +199455,25 @@ func (c *ClientWithResponses) RestoreIssueArtifactVersionWithResponse(ctx contex
 	return ParseRestoreIssueArtifactVersionResponse(rsp)
 }
 
+// GetIssueArtifactSignatureWithResponse Download a version's signature, a Sigstore bundle
+//
+// The Sigstore bundle (v0.3) Hagane signed the version with, as it was stored: a DSSE envelope over an
+// in-toto v1 statement whose subject is the body's SHA-256 (a link's, its URL's) and whose predicate
+// (https://hagane.dev/evidence/v1) is what Hagane's records say of the version. Check it against the key at
+// /.well-known/hagane/attestation-keys/{hint}.pub, or with hags evidence verify. 404 not_signed while it
+// isn't signed. 403 hidden_from_agents to an agent the version is hidden from.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/issues/{number}/artifacts/{artifact}/versions/{version}/signature (the `GetIssueArtifactSignature` operationId).
+func (c *ClientWithResponses) GetIssueArtifactSignatureWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*GetIssueArtifactSignatureResponse, error) {
+	rsp, err := c.GetIssueArtifactSignature(ctx, owner, repo, number, artifact, version, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetIssueArtifactSignatureResponse(rsp)
+}
+
 // AddIssueAssigneesWithBodyWithResponse Assign people to an issue
 //
 // Each must be able to read the repo's issues; at most 10 per issue (400).
@@ -201345,6 +201836,25 @@ func (c *ClientWithResponses) RestorePullArtifactVersionWithResponse(ctx context
 		return nil, err
 	}
 	return ParseRestorePullArtifactVersionResponse(rsp)
+}
+
+// GetPullArtifactSignatureWithResponse Download a version's signature, a Sigstore bundle
+//
+// The Sigstore bundle (v0.3) Hagane signed the version with, as it was stored: a DSSE envelope over an
+// in-toto v1 statement whose subject is the body's SHA-256 (a link's, its URL's) and whose predicate
+// (https://hagane.dev/evidence/v1) is what Hagane's records say of the version. Check it against the key at
+// /.well-known/hagane/attestation-keys/{hint}.pub, or with hags evidence verify. 404 not_signed while it
+// isn't signed. 403 hidden_from_agents to an agent the version is hidden from. 404 when the number is an issue's.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/pulls/{number}/artifacts/{artifact}/versions/{version}/signature (the `GetPullArtifactSignature` operationId).
+func (c *ClientWithResponses) GetPullArtifactSignatureWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, number IssueNumberParam, artifact ArtifactParam, version ArtifactVersionParam, reqEditors ...RequestEditorFn) (*GetPullArtifactSignatureResponse, error) {
+	rsp, err := c.GetPullArtifactSignature(ctx, owner, repo, number, artifact, version, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPullArtifactSignatureResponse(rsp)
 }
 
 // DisablePullAutoMergeWithResponse Stop a pull request's auto-merge
@@ -235467,6 +235977,46 @@ func ParseRestoreIssueArtifactVersionResponse(rsp *http.Response) (*RestoreIssue
 	return response, nil
 }
 
+// ParseGetIssueArtifactSignatureResponse parses an HTTP response from a GetIssueArtifactSignatureWithResponse call
+func ParseGetIssueArtifactSignatureResponse(rsp *http.Response) (*GetIssueArtifactSignatureResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetIssueArtifactSignatureResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EvidenceBundle
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseAddIssueAssigneesResponse parses an HTTP response from a AddIssueAssigneesWithResponse call
 func ParseAddIssueAssigneesResponse(rsp *http.Response) (*AddIssueAssigneesResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -240959,6 +241509,46 @@ func ParseRestorePullArtifactVersionResponse(rsp *http.Response) (*RestorePullAr
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPullArtifactSignatureResponse parses an HTTP response from a GetPullArtifactSignatureWithResponse call
+func ParseGetPullArtifactSignatureResponse(rsp *http.Response) (*GetPullArtifactSignatureResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPullArtifactSignatureResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EvidenceBundle
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

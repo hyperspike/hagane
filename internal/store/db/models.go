@@ -1109,6 +1109,8 @@ type EvidenceVersion struct {
 	SignTries       int32
 	SignError       *string
 	CreatedAt       time.Time
+	SignNextAt      *time.Time
+	SignedAt        *time.Time
 }
 
 type ExternalIdentity struct {
