@@ -325,6 +325,11 @@ func (s *Server) signal(ctx context.Context, r *http.Request, class string, repo
 	if s.signals == nil {
 		return
 	}
+	s.recordSignal(ctx, s.signalOf(ctx, r, class, repo, detail))
+}
+
+// signalOf is the signal signal records.
+func (s *Server) signalOf(ctx context.Context, r *http.Request, class string, repo *repoRow, detail map[string]any) signals.Signal {
 	g := signals.Signal{At: s.now(), Class: class, Outcome: signals.Allowed, Detail: detail}
 	if r != nil {
 		g.SourceIP, g.UserAgent = sourceIP(r), r.UserAgent()
@@ -351,7 +356,7 @@ func (s *Server) signal(ctx context.Context, r *http.Request, class string, repo
 			g.CredentialID = &cid
 		}
 	}
-	s.recordSignal(ctx, g)
+	return g
 }
 
 // FlushSignals writes the signals recorded so far, for tests (RunSignals

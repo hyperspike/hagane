@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -215,68 +214,12 @@ func (d *detector) refresh(ctx context.Context) error {
 	if time.Since(d.read) < time.Minute && d.settings != nil {
 		return nil
 	}
-	rows, err := d.qs.SecurityRuleSettingsAll(ctx)
+	rs, err := loadRules(ctx, d.qs)
 	if err != nil {
 		return err
 	}
-	ex, err := d.qs.SecurityExempt(ctx)
-	if err != nil {
-		return err
-	}
-	settings := map[uuid.UUID]map[string]detect.Settings{}
-	for _, r := range rows {
-		set := detect.Settings{Mode: detect.Mode(r.Mode), Exclusions: map[uuid.UUID]bool{}}
-		for _, t := range r.Thresholds {
-			set.Thresholds = append(set.Thresholds, int(t))
-		}
-		for _, p := range r.Exclusions {
-			set.Exclusions[p] = true
-		}
-		if settings[r.EnterpriseID] == nil {
-			settings[r.EnterpriseID] = map[string]detect.Settings{}
-		}
-		settings[r.EnterpriseID][r.RuleID] = set
-	}
-	exempt := map[uuid.UUID]bool{}
-	for _, e := range ex {
-		exempt[e.PrincipalID] = true
-	}
-	// Custom rules (00182): compiled as the API checked them, each read
-	// only for its enterprise (and org), with its own mode and exclusions.
-	customs, err := d.qs.SecurityRulesAll(ctx)
-	if err != nil {
-		return err
-	}
-	rules := slices.Clone(detect.Builtins)
-	versions := map[string]string{}
-	for _, c := range customs {
-		var def detect.Definition
-		if err := json.Unmarshal(c.Definition, &def); err != nil {
-			slog.Warn("detect: a custom rule doesn't read", "rule", c.ID, "enterprise", c.EnterpriseID, "err", err)
-			continue
-		}
-		var oid *uuid.UUID
-		if c.OrgID != uuid.Nil {
-			o := c.OrgID
-			oid = &o
-		}
-		r, err := detect.Compile(c.ID, def, c.EnterpriseID, oid)
-		if err != nil {
-			slog.Warn("detect: a custom rule doesn't compile", "rule", c.ID, "enterprise", c.EnterpriseID, "err", err)
-			continue
-		}
-		rules = append(rules, r)
-		versions[c.ID] += c.EnterpriseID.String() + "@" + c.UpdatedAt.String() + ";"
-		set := detect.Settings{Mode: detect.Mode(c.Mode), Exclusions: map[uuid.UUID]bool{}}
-		for _, p := range c.Exclusions {
-			set.Exclusions[p] = true
-		}
-		if settings[c.EnterpriseID] == nil {
-			settings[c.EnterpriseID] = map[string]detect.Settings{}
-		}
-		settings[c.EnterpriseID][c.ID] = set
-	}
-	d.engine.SetRules(rules, versions, d.versions)
+	settings, exempt, versions := rs.settings, rs.exempt, rs.versions
+	d.engine.SetRules(rs.rules, versions, d.versions)
 	d.versions = versions
 	d.mu.Lock()
 	d.settings, d.exempt, d.read = settings, exempt, time.Now()
@@ -380,13 +323,18 @@ func (d *detector) raise(ctx context.Context, h detect.Hit) error {
 	if err != nil {
 		return err
 	}
-	if !row.Raised || row.ID == uuid.Nil {
+	if row.ID == uuid.Nil {
 		return nil
 	}
-	metrics.FindingRaised(h.Rule.ID, h.Rule.Severity)
+	// Told even when the finding was there: an in-line rule may have
+	// raised it, apart from this engine.
 	if h.PrincipalID != nil {
 		d.engine.Finding(h.EnterpriseID, *h.PrincipalID, h.Rule.Severity, h.At)
 	}
+	if !row.Raised {
+		return nil
+	}
+	metrics.FindingRaised(h.Rule.ID, h.Rule.Severity)
 	if h.Mode != detect.Enforce {
 		return nil
 	}

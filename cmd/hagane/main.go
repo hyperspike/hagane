@@ -440,7 +440,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: hagane notices | licence install <file> | licence status | support bundle | airgap check | migrate | setup-roles ... | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | enterprise create <slug> | idp add <slug> ... | idp secret <slug> ... | idp set <slug> ... | secrets keygen <file> | kms status | maintenance on|off|status [--json] | upgrade check|plan | enterprise-owner <enterprise> <login> | passkeys reset <enterprise> <login> | ip-allowlist disable <enterprise> [<org>] | graph create-login ... | graph add-model ...")
+		fmt.Fprintln(os.Stderr, "usage: hagane notices | licence install <file> | licence status | support bundle | airgap check | migrate | setup-roles ... | serve [-fixture] | sync-gitdb-users | rotate-signing-key | scim-token <idp> | enterprise create <slug> | idp add <slug> ... | idp secret <slug> ... | idp set <slug> ... | secrets keygen <file> | kms status | maintenance on|off|status [--json] | upgrade check|plan | enterprise-owner <enterprise> <login> | passkeys reset <enterprise> <login> | ip-allowlist disable <enterprise> [<org>] | freezes list|thaw <enterprise> ... | graph create-login ... | graph add-model ...")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -502,6 +502,8 @@ func main() {
 		err = restoreCmd(ctx, os.Args[2:])
 	case "audit":
 		err = auditCmd(ctx, os.Args[2:])
+	case "freezes":
+		err = freezesCmd(ctx, os.Args[2:], os.Stdout)
 	case "idp":
 		switch {
 		case len(os.Args) >= 3 && os.Args[2] == "add":
@@ -1225,7 +1227,7 @@ func serve(ctx context.Context, args []string) error {
 		SigningSecret: os.Getenv("HAGANE_SLACK_SIGNING_SECRET"), HTTP: imports.HTTP}
 	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Slack: slackApp, Licence: server.LicenceOptions{File: os.Getenv("HAGANE_LICENCE_FILE")}, Import: imports, Issuer: is, SPIFFE: sv, WAG: wv, Secrets: seal, Keys: keys, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
 		Blobs: blobs, AttachmentQuota: attachmentQuota, ChatAttachmentQuota: chatAttachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry, PackageProxy: pkgProxy, PackageQuota: packageQuota, MavenSnapshotBuilds: snapshotBuilds, Attest: attestKeys,
-		Limiter: limiter, Results: results, Signals: sigs, Geo: geo, Wake: wakes, Maintenance: maint, Window: win,
+		Limiter: limiter, State: valkeyState, Results: results, Signals: sigs, Geo: geo, Wake: wakes, Maintenance: maint, Window: win,
 		OrgStorageQuota: orgStorageQuota, Health: healthOptions(valkeyState, blobs)})
 	if lfsDirect {
 		go srv.CheckLFSUploads(ctx, time.Minute)
@@ -1655,6 +1657,7 @@ func serveAuthz(ctx context.Context, pool *pgxpool.Pool, l string, git server.Gi
 	}
 	if srv != nil { // nil in restore reconcile, which serves no LFS
 		prov.SetLFS(srv)
+		prov.SetInLine(srv) // reads over git, checked against the in-line security rules
 	}
 	// Spans continuing gitdb's traces, and gitdb's calls counted.
 	opts = append(opts, grpc.StatsHandler(otelgrpc.NewServerHandler()),

@@ -31,6 +31,8 @@ import (
 	"github.com/hyperspike/hagane/internal/auditlog"
 	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/cache"
+	"github.com/hyperspike/hagane/internal/detect"
+	"github.com/hyperspike/hagane/internal/detect/counter"
 	"github.com/hyperspike/hagane/internal/egress"
 	"github.com/hyperspike/hagane/internal/geoip"
 	"github.com/hyperspike/hagane/internal/i18n"
@@ -86,9 +88,9 @@ type Server struct {
 	planWake     chan struct{}
 	planningFrom func(ctx context.Context, repo uuid.UUID, branch string) (*GraphPlanning, error)
 	// baseURL is Hagane's own URL, to know references written as one.
-	baseURL             string
+	baseURL string
 	// passkeyRP is the WebAuthn relying party, from baseURL (passkeys.go).
-	passkeyRP passkeyRP
+	passkeyRP           passkeyRP
 	blobs               blobstore.Store
 	attachmentQuota     int64
 	chatAttachmentQuota int64
@@ -103,7 +105,7 @@ type Server struct {
 	spiffe              *spiffe.Verifier
 	wag                 *wag.Verifier
 	seal                secrets.Sealer
-	keys                *kms.Keyring // enterprises' own keys; nil without
+	keys                *kms.Keyring   // enterprises' own keys; nil without
 	auditKeys           *auditlog.Keys // opens audit records' people; nil without a secret store
 	graph               Graph
 	// policies caches policy files read, by policy repo and commit, in
@@ -155,6 +157,10 @@ type Server struct {
 	// its rules' settings.
 	taint      *taint.Store
 	boundaries boundaryRules
+	// inline is the in-line rules (inline_rules.go), counter where they
+	// count: Valkey's, or this process's without it.
+	inline  inlineRules
+	counter detect.Counter
 	// vulnExtra are the security overview's sources besides its own
 	// (AddVulnSource).
 	vulnExtra []VulnSource
@@ -242,6 +248,9 @@ type Options struct {
 	Attest *attest.Keyring
 	// Limiter is the rate limits RateLimit applies; without one, none.
 	Limiter *ratelimit.Limiter
+	// State is Valkey's state every process shares (HAGANE_VALKEY_URL):
+	// in-line rules count there, and in this process without it.
+	State *cache.Cache
 	// Results is the read-through cache; without it, everything is
 	// computed each time.
 	Results *cache.Results
@@ -291,6 +300,11 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 	}
 	s.lfsDirect = opts.LFSDirect
 	s.limiter = opts.Limiter
+	if opts.State != nil {
+		s.counter = counter.NewValkey(opts.State.Client)
+	} else {
+		s.counter = counter.NewMemory()
+	}
 	s.taint = taint.New(s.store.Queries(), s.now)
 	s.results = opts.Results
 	s.wake = opts.Wake
@@ -525,7 +539,9 @@ func (s *Server) bearerAuth(next http.Handler) http.Handler {
 			// A session cookie's secret is not a bearer token.
 			if p == nil || !bearerKind(c.Kind) {
 				pr := problem(http.StatusUnauthorized, "unauthenticated", "Invalid token.")
-				s.refusedUnauthenticated(r, tok, pr)
+				if rp := s.refusedUnauthenticated(r, tok, pr); rp != nil {
+					pr = rp // token probing, in-line
+				}
 				writeProblem(w, r, pr)
 				return
 			}

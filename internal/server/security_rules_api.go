@@ -223,6 +223,7 @@ func (sc ruleScope) who() string {
 // create makes rule id of sc from d.
 func (s *Server) createRule(ctx context.Context, sc ruleScope, id string, d detect.Definition, mode *api.SecurityRuleMode,
 	exclusions *[]string) (*scopedRule, error) {
+	defer s.forgetInLine(ctx)
 	if slices.Contains(reservedRuleIDs, id) {
 		return nil, problem(http.StatusBadRequest, "invalid_rule", id+" can't be a rule's id.")
 	}
@@ -261,6 +262,7 @@ func (s *Server) createRule(ctx context.Context, sc ruleScope, id string, d dete
 // updateRule changes rule id: a built-in's settings (the enterprise
 // only), or a custom rule of sc's own.
 func (s *Server) updateRule(ctx context.Context, sc ruleScope, orgLogin, id string, b *api.UpdateSecurityRule) (*scopedRule, error) {
+	defer s.forgetInLine(ctx)
 	cur, err := s.findRule(ctx, sc, id)
 	if err != nil {
 		return nil, err
@@ -335,6 +337,7 @@ func (s *Server) updateRule(ctx context.Context, sc ruleScope, orgLogin, id stri
 }
 
 func (s *Server) updateBuiltin(ctx context.Context, sc ruleScope, rule *detect.Rule, b *api.UpdateSecurityRule, detail map[string]any) (*scopedRule, error) {
+	defer s.forgetInLine(ctx)
 	if rule.Kind == detect.Boundary {
 		defer s.forgetBoundarySettings()
 	}
@@ -380,6 +383,7 @@ func (s *Server) updateBuiltin(ctx context.Context, sc ruleScope, rule *detect.R
 }
 
 func (s *Server) deleteRule(ctx context.Context, sc ruleScope, orgLogin, id string) error {
+	defer s.forgetInLine(ctx)
 	cur, err := s.findRule(ctx, sc, id)
 	if err != nil {
 		return err

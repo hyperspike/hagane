@@ -30,6 +30,7 @@ import (
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/server"
+	"github.com/hyperspike/hagane/internal/signals"
 	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/store"
 	"github.com/hyperspike/hagane/internal/store/db"
@@ -123,6 +124,8 @@ type stackOptions struct {
 	// git-lfs's requests to Hagane.
 	blobs blobstore.Direct
 	seen  func(*http.Request)
+	// sig records security signals, and in-line rules check reads over git.
+	sig *signals.Store
 }
 
 func newStackOpts(t *testing.T, o stackOptions) *stack {
@@ -188,7 +191,8 @@ func newStackOpts(t *testing.T, o stackOptions) *stack {
 		}
 	}
 	srv := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Issuer: is, Blobs: blobs, LFSDirect: o.blobs != nil, GitURL: ts.URL, GitSSHURL: g.SSHURL(), Secrets: secrets.RandomKey(),
-		Import: server.ImportOptions{HTTP: egress.Client(true, 10*time.Second), Handoff: secrets.FileHandoff{Dir: o.secretDir, Prefix: "mirrors"}, Insecure: true}})
+		Import: server.ImportOptions{HTTP: egress.Client(true, 10*time.Second), Handoff: secrets.FileHandoff{Dir: o.secretDir, Prefix: "mirrors"}, Insecure: true},
+		Signals: o.sig})
 	native := server.New(srv)
 	mux.Handle("/api/", native)
 	mux.Handle(webhook.GiteaPath+"/", giteacompat.New(native, srv.NumLookup(), ts.URL))
@@ -204,6 +208,7 @@ func newStackOpts(t *testing.T, o stackOptions) *stack {
 		t.Fatal(err)
 	}
 	prov.SetLFS(srv)
+	prov.SetInLine(srv)
 	gitp, lfs := srv.GitProxy(gitURL, nil), srv.LFS()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if server.IsLFSPath(r) {

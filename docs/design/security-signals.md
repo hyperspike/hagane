@@ -242,6 +242,15 @@ A rule runs in one of two places, depending on its kind:
 
 Without Valkey, in-line counters are per process. That makes thresholds looser by the number of replicas, so the security pages say so, and `hagane_cache_errors_total` already alerts.
 
+*As built (2026-12-29, no migration):*
+- **Which rules.** A rule is in-line (`detect.Rule.InLine`) when it's `threshold` or `distinct` and every limit counts by principal, credential or address: of the built-ins, `repo-fan-out`, `refusal-burst` and `token-probe` (and `bulk-publicise` and `dormant-credential`, which no check site reads or whose response is `notify`), and the custom rules of that shape. Only a limit whose response acts at once (a freeze, `throttle`, `refuse`) is counted in-line. `first_seen` stays streaming: it needs the sightings in the signals database.
+- **Only in `enforce`.** A rule in `notify`, as every built-in is by default, only raises a finding, which the detector does a few seconds later. So with the defaults no request costs a Valkey call. A process reads the rules a minute at a time (dropped at once when they change through it) and checks a signal only if its class is read by an in-line rule that enforces for some enterprise: a map lookup.
+- **Counts.** `internal/detect/counter`. In Valkey, under `hagane:sig:il:{<rule>/<limit>/<kind>/<enterprise>/<group>}:<bucket>`, all of one group's keys in one hash tag, an `INCR` or `PFADD` per bucket and one Lua script per limit, every limit of a signal pipelined in one round trip (500 ms at most). A window is 30 buckets of a thirtieth of it, at least a minute (10 minutes is ten one-minute buckets, an hour 2-minute ones, a day 48-minute ones), not one-minute buckets: a day's `PFCOUNT` reads 30 keys, not 1,440. A `crossed` key says when the window last reached its threshold, so a crossing is raised once a window. Without `HAGANE_VALKEY_URL`, the counts are the process's (`counter.Memory`).
+- **Where.** Hagane's downloads (archives and release files, LFS batches) before they're sent, the API's refusals (`api.refused`, from the `refusals` middleware and `bearerAuth`'s 401), and git: gitdb asks the AuthzProvider for the caller's role (admin, then write, then read, with no ref) before a clone, fetch or push, and the first role it allows is counted as a `git.access` fetch of the repo, not recorded (gitdb's stream records it). gitdb caches that answer, so a repo is counted once in its TTL: enough for `distinct`. Registry pulls and the after-commit signals (`repo.created`, `repo.exposed`, `credential.created`) aren't checked in-line.
+- **Refusing.** A limit at or over its threshold refuses the request: 429 `security_throttled` with `Retry-After` the window when every such limit throttles, else 403 `security_refused`, naming the rule, count and window; over git, the check's reason. The window's first crossing raises the finding and responds as the detector would (freeze, throttle; `refused` for `refuse`, or for a throttle with no rate limits), apart from the request, as the request's transaction may hold the row a freeze writes. The detector still reads every signal and adds to that finding (`hagane_raise_finding` keeps one per rule, group and window); it now tells its sequences of a finding it adds to as well as one it raises, so `credential-after-risk` follows a finding raised in-line. A download refused in-line is recorded with outcome `refused` and `detail.refused`, so the detector doesn't count it as made.
+- **Valkey failing.** As the trust boundary: a request an enforcing in-line rule would count is refused with 503 `security_rules_unavailable` (over git, Unavailable). A request refused already (an `api.refused` signal) stays as it was, with `hagane_cache_errors_total{use="inline_rules"}`, and the detector reads its signal. It never falls back to the process's counts once Valkey is configured.
+- **Cost.** A signal no enforcing in-line rule counts costs no counter call and no allocation (`TestCheckInLineAllocs`, `TestCheckInLineCost`); one that some do costs one call, for all its limits.
+
 ### 4.3 Built-in rules
 
 Defaults for every enterprise. Thresholds are starting points, to be tuned against our own instance before the first customer (slice 3).
@@ -345,6 +354,7 @@ How a freeze takes effect:
   - Enterprise owners lift any freeze; org owners lift their org's.
   - Lifting is audited (`security.unfrozen`), and the finding moves to `resolved` or `dismissed`.
   - A credential frozen as stolen should be revoked, not lifted: the page offers both, and suggests revoking.
+- **From the CLI** (built 2026-12-29): `hagane freezes list <enterprise> [--json]` lists every freeze (the principal, a token, session or SSH key, or one org's), by whom or which finding, and why; `hagane freezes thaw <enterprise> <login> [--credential <id>] [--org <org>] [--dismiss] [--note <text>]` lifts one, as an owner's unfreeze does (a principal's thaw takes its org freezes too), and resolves (or dismisses) the finding that froze it. It connects as the schema owner (`HAGANE_MIGRATE_DATABASE_URL`), for when no owner can: theirs are frozen, or their IdP is down. Each thaw is audited as `security.unfrozen`, operation `cli`, actor kind `operator`. gitdb and every Hagane hear of it through the tables' triggers.
 - **SCIM deactivation and erasure** override a freeze, as they override everything.
 - **An appeal:** the frozen person can send one message to the owners from the security page (`POST /user/security/appeal`), which notifies them.
 
@@ -507,10 +517,10 @@ Each slice lands on its own. Hagane migrations are claimed with the peers at the
      - The rules API is `GET/PATCH /enterprises/{e}/security/rules`, covering mode, thresholds and exclusions.
      - 27 operations. The new `org.security.*` and `enterprise.security.*` permissions are granted to the org and enterprise owner roles.
    - Not in this slice:
-     - In-line rules at request time, which would refuse before the response.
+     - In-line rules at request time, which would refuse before the response: built 2026-12-29 (§4.2).
      - The workflow-*, release-tag-moved, leaked-token-push, enumeration and impossible-travel rules, whose signals aren't recorded yet.
      - Findings as stream classes (OCSF 2004).
-     - Unfreezing from the CLI.
+     - Unfreezing from the CLI: built 2026-12-29 (`hagane freezes`, §5.2).
 4. **The pages.** Your security page, and the org and enterprise pages.
    - 4a, your page, and 4b, the org and enterprise pages and works-council mode (00174), built 2026-12-25 (§7.1, §7.2).
 5. **Agents.** Taint, `agent-trust-boundary`, `agent-fan-out`, and the approval override.

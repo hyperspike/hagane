@@ -76,6 +76,7 @@ type Provider struct {
 	forge   atomic.Int64
 	history atomic.Pointer[History]
 	lfs     atomic.Pointer[LFS]
+	inline  atomic.Pointer[InLine]
 
 	mu       sync.Mutex
 	watchers map[chan *authzv1.Invalidation]struct{}
@@ -134,8 +135,46 @@ const heads = "refs/heads/"
 // WikiBranch is a wiki's one branch.
 const WikiBranch = "main"
 
-// Check decides one operation.
+// InLine checks an access to a repo over git against the security rules
+// that run in the request (security-signals.md §4.2, §4.5): principal and
+// repo are gitdb's ids. refuse is why it's refused; an error, that the rules
+// couldn't be checked. server.Server does.
+type InLine interface {
+	GitRead(ctx context.Context, principal, repo int64, ip string) (refuse string, err error)
+}
+
+// SetInLine sets who checks reads in-line; without one, none is.
+func (p *Provider) SetInLine(i InLine) { p.inline.Store(&i) }
+
+// Check decides one operation. Before a clone, fetch or push gitdb learns
+// the caller's role, asking for admin, then write, then read, with no ref;
+// the first of those it allows is then checked in-line, as the caller's
+// access to the repo, unless it's Hagane's own (it checked the request it
+// came from). A push's refs are asked of with their ref, and aren't.
 func (p *Provider) Check(ctx context.Context, req *authzv1.CheckRequest) (*authzv1.CheckResponse, error) {
+	resp, err := p.check(ctx, req)
+	il := p.inline.Load()
+	if err != nil || il == nil || !resp.GetAllow() || req.GetRef() != "" || req.GetPrincipalId() == 0 ||
+		req.GetPrincipalId() == p.forge.Load() {
+		return resp, err
+	}
+	switch req.GetOp() {
+	case authzv1.Op_OP_READ, authzv1.Op_OP_WRITE, authzv1.Op_OP_ADMIN:
+	default:
+		return resp, err
+	}
+	why, err := (*il).GitRead(ctx, req.GetPrincipalId(), req.GetRepositoryId(), req.GetClientIp())
+	if err != nil {
+		slog.Error("authz: in-line rules", "err", err)
+		return nil, status.Error(codes.Unavailable, "authorization is unavailable")
+	}
+	if why != "" {
+		return p.deny(why), nil
+	}
+	return resp, nil
+}
+
+func (p *Provider) check(ctx context.Context, req *authzv1.CheckRequest) (*authzv1.CheckResponse, error) {
 	if p.opt.Refusing != nil && req.GetOp() != authzv1.Op_OP_READ {
 		if why, refused := p.opt.Refusing(); refused {
 			return p.deny(why), nil

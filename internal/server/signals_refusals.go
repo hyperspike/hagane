@@ -182,15 +182,18 @@ func (s *Server) refusals(f StrictHandlerFunc, operationID string) StrictHandler
 		default:
 			return resp, err
 		}
-		s.refused(ctx, r, meta.ID, p)
+		if rp := s.refused(ctx, r, meta.ID, p); rp != nil {
+			return nil, rp // an in-line rule's (inline_rules.go)
+		}
 		return resp, err
 	}
 }
 
 // refused records a refusal of r with p. Whose it is: the caller's
 // enterprise, or for an anonymous caller the enterprise of the org the
-// path names (a repo's owner); with neither, it isn't recorded.
-func (s *Server) refused(ctx context.Context, r *http.Request, op string, p *Problem) {
+// path names (a repo's owner); with neither, it isn't recorded. It's the
+// in-line rules' problem in p's place when one takes it over a limit.
+func (s *Server) refused(ctx context.Context, r *http.Request, op string, p *Problem) *Problem {
 	g := signals.Signal{At: s.now(), Class: signals.APIRefused, Outcome: signals.Refused, SourceIP: sourceIP(r),
 		UserAgent: r.UserAgent(), Detail: map[string]any{"status": p.Status, "code": p.Code, "method": r.Method}}
 	if op != "" {
@@ -244,10 +247,11 @@ func (s *Server) refused(ctx context.Context, r *http.Request, op string, p *Pro
 			}
 		}
 	}
-	s.recordSignal(ctx, g)
+	rp := s.recordChecked(ctx, g, true)
 	if p.Code == "ip_not_allowed" && prin != nil {
 		s.auditRefusedIP(ctx, r, op, g)
 	}
+	return rp
 }
 
 // orgFromPath is the org an API path names before routing (a 401 from
@@ -278,16 +282,17 @@ func tokenPrefix(tok string) string {
 	return hex.EncodeToString(h[:4])
 }
 
-// refusedUnauthenticated records bearerAuth's 401.
-func (s *Server) refusedUnauthenticated(r *http.Request, tok string, p *Problem) {
+// refusedUnauthenticated records bearerAuth's 401, and is the in-line
+// rules' problem in its place, if any.
+func (s *Server) refusedUnauthenticated(r *http.Request, tok string, p *Problem) *Problem {
 	if s.signals == nil {
-		return
+		return nil
 	}
 	ctx := r.Context()
 	if tok != "" {
 		ctx = context.WithValue(ctx, presentedKey, tokenPrefix(tok))
 	}
-	s.refused(ctx, r, "", p)
+	return s.refused(ctx, r, "", p)
 }
 
 // refusedRateLimited records a 429, once a minute a caller and class: a
@@ -306,7 +311,7 @@ func (s *Server) refusedRateLimited(r *http.Request, class ratelimit.Class, id s
 			ctx = context.WithValue(ctx, credentialKey, auth.c)
 		}
 	}
-	s.refused(ctx, r, "", p)
+	_ = s.refused(ctx, r, "", p) // a 429 already
 }
 
 // auditRefusedIP puts a principal's first IP-allowlist refusal in an hour

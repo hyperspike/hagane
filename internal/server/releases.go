@@ -588,8 +588,11 @@ func (s *Server) DownloadReleaseAsset(ctx context.Context, req api.DownloadRelea
 	if err != nil {
 		return nil, internalError(err)
 	}
-	s.signal(ctx, nil, signals.ArchiveDownload, s.repoFrom(ctx), map[string]any{"kind": "release_asset", "tag": req.Tag, "name": req.Name,
-		"bytes": a.Size, "sha256": a.Sha256})
+	if err := s.checkedSignal(ctx, nil, signals.ArchiveDownload, s.repoFrom(ctx), map[string]any{"kind": "release_asset", "tag": req.Tag,
+		"name": req.Name, "bytes": a.Size, "sha256": a.Sha256}); err != nil {
+		_ = body.Close()
+		return nil, err
+	}
 	s.countDownload(ctx, false, req.Tag, req.Name)
 	return releaseBody{api.DownloadReleaseAsset200ApplicationoctetStreamResponse{Body: body, ContentLength: a.Size}, a}, nil
 }

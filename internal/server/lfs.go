@@ -505,7 +505,13 @@ func (s *Server) lfsBatch(w http.ResponseWriter, r *http.Request, c lfsCaller, o
 			if c.deploy {
 				detail["deploy_key"] = c.key
 			}
-			s.signal(ctx, r, signals.LFSDownload, repo, detail)
+			if err := s.checkedSignal(ctx, r, signals.LFSDownload, repo, detail); err != nil {
+				var p *Problem
+				if errors.As(err, &p) {
+					return lfsFail(p.Status, p.Detail)
+				}
+				return err
+			}
 		}
 		return direct.start(ctx, repo)
 	})
