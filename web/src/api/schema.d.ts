@@ -5011,7 +5011,11 @@ export interface paths {
          *     agent or org has the name, `local_accounts_off` while the enterprise's
          *     local accounts are off, and `owners_only` while they are for owners.
          *     Two-person with the enterprise's two-person rule on, since an
-         *     invitation makes someone who signs in without the IdP.
+         *     invitation makes someone who signs in without the IdP. While the
+         *     enterprise requires passkeys, a token can't invite, except a service
+         *     account's (an enterprise's own bot, such as forge-operator's) inviting
+         *     someone who won't be an owner (`x-passkey-service: allow`); an owner
+         *     invitation needs a person's passkey.
          */
         post: operations["inviteLocalAccount"];
         delete?: never;

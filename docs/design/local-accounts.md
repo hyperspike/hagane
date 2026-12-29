@@ -489,6 +489,30 @@ Where it differs from, or settles, §7:
   `credentials` has LA2's kinds (`hagane_local_accounts` says whether a
   password and an authenticator app are set up).
 
+## Service accounts (2026-12-29)
+
+Dan, 2026-12-29: forge-operator invites the local accounts its User
+resources declare (LA4) with its token, the enterprise bot
+`hagane operator-token` makes, and that has to keep working when the
+enterprise requires passkeys, which otherwise refuses every token every
+passkey-gated operation (passkey-admin-approval.md §2, Tokens). So:
+
+- A **service account** is an enterprise's own bot: `principals.kind`
+  `bot` with `org_id` NULL, in that enterprise. An org's bot isn't one,
+  even made an enterprise owner, nor is a person's token or an agent's.
+- `inviteLocalAccount` is marked `x-passkey-service: allow`: with the
+  passkey policy `required`, a service account's token may invite someone
+  who won't be an owner, and the exception covers its two-person check
+  too (a bot has no passkey, and nobody to ask for the second one).
+- An **owner invitation** still needs a person with a passkey (and,
+  with the two-person rule, a second owner), as do `resetLocalAccount`,
+  the policy, disabling, enabling and deleting.
+- The audit record (`localaccount.invited`) names the bot as the actor
+  and says `passkey_exempt: "service_account"`.
+- Where: `passkeyGate` and `passkeyServiceExempt` in
+  `internal/server/passkeys.go`, from specmeta's `PasskeyService`. No
+  migration.
+
 ## Decided (Dan, 2026-12-29)
 
 1. Local accounts are for installs without an IdP and for break-glass
@@ -500,3 +524,12 @@ Where it differs from, or settles, §7:
 5. The breached-password check is configurable: the bundled list always,
    and a Pwned Passwords range API (HIBP or a mirror) when
    `HAGANE_PWNED_PASSWORDS_URL` is set (§2).
+6. LA3's deviations from the design are accepted (2026-12-29): with the
+   two-person rule on, inviting anyone is two-person (x-passkey is per
+   operation, so not owner invitations only); the enterprise's first IdP
+   silently makes local accounts `owners` when nobody has one or is
+   invited to one; and an owner's local account is break-glass whenever
+   the enterprise has an IdP not of kind `local`, disabled or not.
+7. A service account's token may invite a local account that won't be an
+   owner while passkeys are required, its two-person check included
+   (Service accounts, above); an owner invitation still needs a person.

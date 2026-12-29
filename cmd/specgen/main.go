@@ -72,6 +72,7 @@ type op struct {
 	Maintenance                          string // x-maintenance: licence, window, lease, or empty
 	StepUp                               bool   // x-step-up: a session must have signed in recently
 	Passkey                              string // x-passkey: required, two-person, or-step-up, or empty
+	PasskeyService                       string // x-passkey-service: allow, or empty
 	op                                   *openapi3.Operation
 	pathParams                           openapi3.Parameters
 }
@@ -386,6 +387,16 @@ func collect(doc *openapi3.T, cat catalogue, bad func(string, ...any)) []op {
 			if x.Passkey != "" && !write {
 				bad("%s: x-passkey is for writes", where)
 			}
+			// x-passkey-service (passkey-admin-approval.md, Service
+			// accounts): while the enterprise requires passkeys, an
+			// enterprise's own bot's token may still call it.
+			x.PasskeyService = str("x-passkey-service")
+			if !slices.Contains([]string{"", "allow"}, x.PasskeyService) {
+				bad("%s: x-passkey-service %q is allow or absent", where, x.PasskeyService)
+			}
+			if x.PasskeyService != "" && (x.Passkey == "" || x.Resource != "enterprise") {
+				bad("%s: x-passkey-service is for x-passkey enterprise operations", where)
+			}
 
 			// The resource kind must be findable in the path.
 			params := append(slices.Clone(item.Parameters), o.Parameters...)
@@ -466,6 +477,7 @@ type Operation struct {
 	Maintenance      string // x-maintenance: licence, window, lease, or empty
 	StepUp           bool   // x-step-up: a session must have signed in recently
 	Passkey          string // x-passkey: required, two-person, or-step-up, or empty
+	PasskeyService   string // x-passkey-service: allow (an enterprise's own bot's token may, while passkeys are required), or empty
 	Scopes           []string // OAuth scopes that grant Permission (or PullPermission)
 }
 
@@ -473,8 +485,8 @@ type Operation struct {
 var Operations = map[string]Operation{
 `)
 	for _, o := range ops {
-		fmt.Fprintf(&b, "\t%q: {ID: %q, Method: %q, Path: %q, Permission: %q, PullPermission: %q, Resource: %q, Surface: %q, AuditEvent: %q, Agent: %q, Taint: %q, Maintenance: %q, StepUp: %t, Passkey: %q, Scopes: %#v},\n",
-			o.ID, o.ID, o.Method, o.Path, o.Permission, o.PullPermission, o.Resource, o.Surface, o.AuditEvent, o.Agent, o.Taint, o.Maintenance, o.StepUp, o.Passkey, o.Scopes)
+		fmt.Fprintf(&b, "\t%q: {ID: %q, Method: %q, Path: %q, Permission: %q, PullPermission: %q, Resource: %q, Surface: %q, AuditEvent: %q, Agent: %q, Taint: %q, Maintenance: %q, StepUp: %t, Passkey: %q, PasskeyService: %q, Scopes: %#v},\n",
+			o.ID, o.ID, o.Method, o.Path, o.Permission, o.PullPermission, o.Resource, o.Surface, o.AuditEvent, o.Agent, o.Taint, o.Maintenance, o.StepUp, o.Passkey, o.PasskeyService, o.Scopes)
 	}
 	b.WriteString("}\n\n// ByHandler maps the name oapi-codegen passes to strict middleware (the\n// operationId with its first letter upper-cased) to the operation.\nvar ByHandler = map[string]Operation{\n")
 	for _, o := range ops {

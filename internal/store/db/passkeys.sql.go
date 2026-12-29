@@ -554,6 +554,20 @@ func (q *Queries) ResetPasskeys(ctx context.Context, arg ResetPasskeysParams) ([
 	return items, nil
 }
 
+const serviceAccount = `-- name: ServiceAccount :one
+SELECT EXISTS (SELECT 1 FROM principals p WHERE p.id = hagane_current_principal() AND p.kind = 'bot'
+  AND p.org_id IS NULL AND p.deleted_at IS NULL)::boolean AS service_account
+`
+
+// Whether the caller is a service account: an enterprise's own bot, not
+// an org's (passkey-admin-approval.md, Service accounts).
+func (q *Queries) ServiceAccount(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, serviceAccount)
+	var service_account bool
+	err := row.Scan(&service_account)
+	return service_account, err
+}
+
 const setPasskeyPolicy = `-- name: SetPasskeyPolicy :one
 INSERT INTO passkey_policies (enterprise_id, mode, grace_days, two_person, required_since, updated_at)
 VALUES ($1, $2, $3, $4,

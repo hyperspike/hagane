@@ -59,6 +59,15 @@ specgen allows `x-passkey` only on writes (audited operations). A handler can as
 
 Passkeys need a browser. When the enterprise requires passkeys (§4), a token (a person's, a bot's, an agent's, a job's) is refused every gated operation with `403 passkey_required` and no check: "do this in the browser". When it doesn't, tokens aren't asked (a person's passkey protects that person's sessions; their tokens are their own risk, and creating one is a step-up operation on sec-stepup).
 
+### Service accounts
+
+Dan, 2026-12-29: one exception to the paragraph above. A **service account** is an enterprise's own bot (a principal of kind `bot` with no org, in that enterprise), such as forge-operator's (`hagane operator-token`). Where an operation says `x-passkey-service: allow` (generated into specmeta as `PasskeyService`, beside `Passkey`), a service account's token may make it while the enterprise requires passkeys, and its two-person check with it: a bot has no passkey to answer a check with, and nobody to ask for a second one. The gate (`passkeyGate`, `passkeyServiceExempt`) lets it through only then; the audit record names the bot as the actor and says `passkey_exempt: "service_account"`.
+
+- Only `inviteLocalAccount` opts in, and only for invitations that don't make an owner (`passkeyServicePerson`): an owner invitation makes someone who may sign in past the IdP and do anything, so it still needs a person with a passkey, as `resetLocalAccount` and every other gated operation do.
+- Not a person's token, an agent's, a job's, or an org's bot, even one made an enterprise owner.
+- With the policy off, tokens aren't asked anyway, so the exception changes nothing then.
+- specgen allows `x-passkey-service` only on `x-passkey` enterprise operations.
+
 ## 3. The two-person rule
 
 An enterprise can turn on `two_person` in its passkey policy; it needs `mode: required`. Then each `two-person` operation needs, besides the requester's own check, a second admin's approval:
@@ -145,7 +154,7 @@ For Dan to review:
 2. **The factor is per operation, not per sign-in,** and bound to the exact request (digest), the session, and a fresh challenge, for 5 minutes, once.
 3. **Policy is off by default.** Turned on (`required`), admins must enrol within a grace (14 days by default); without a passkey after it, only gated operations are refused. Sign-in is never blocked.
 4. **People who add a passkey voluntarily are asked for it** on gated operations even when the policy is off.
-5. **Tokens are refused gated operations when passkeys are required,** including bots' and agents' tokens: these operations become browser-only. When the policy is off, tokens aren't asked.
+5. **Tokens are refused gated operations when passkeys are required,** including bots' and agents' tokens: these operations become browser-only. When the policy is off, tokens aren't asked. The one exception (Dan, 2026-12-29) is a service account's token on an operation marked `x-passkey-service: allow`: only `inviteLocalAccount`, for invitations that don't make an owner (§2, Service accounts).
 6. **The two-person rule is per enterprise, for a fixed set of operations** marked in the spec (`x-passkey: two-person`), not configurable per operation. It needs `mode: required`. A pending request lasts 1 hour; an approval, 15 minutes. The approver must hold the same permission and answer their own passkey check. Emergency overrides aren't two-person.
 7. **Adding a second passkey needs the first; removing one needs a passkey or a fresh sign-in;** you can't remove your last while it's required of you.
 8. **Recovery is by an enterprise owner with a passkey,** never yourself, and you are told by email and in your security notices (`GET /user/security`; the SPA's security page doesn't list notices yet, for any reason). The only owner is reset by the operator's CLI.

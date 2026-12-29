@@ -43,6 +43,21 @@ const (
 // someone's passkeys are done "with your own passkey".
 var passkeyAlways = map[string]bool{"approvePasskeyApproval": true, "resetMemberPasskeys": true}
 
+// passkeyServicePerson are requests of x-passkey-service operations that
+// still need a person's passkey from a service account: an invitation to
+// be an owner makes someone who may sign in past the IdP and do anything.
+var passkeyServicePerson = map[string]func(req any) bool{
+	"inviteLocalAccount": func(req any) bool {
+		switch r := req.(type) {
+		case api.InviteLocalAccountRequestObject:
+			return r.Body == nil || r.Body.Owner
+		case *api.InviteLocalAccountRequestObject:
+			return r == nil || r.Body == nil || r.Body.Owner
+		}
+		return true
+	},
+}
+
 // passkeyEnrolling is the operation that adds a passkey: someone with none
 // may always make it.
 const passkeyEnrolling = "createUserPasskey"
@@ -56,6 +71,9 @@ type passkeyRequest struct {
 	resourceKind string
 	resourceID   *uuid.UUID
 	used         *passkeyUsed
+	// exempt says why a token was let through where the enterprise
+	// requires passkeys: "service_account" (passkeyServiceExempt).
+	exempt string
 }
 
 type passkeyUsed struct {
@@ -150,6 +168,14 @@ func (s *Server) passkeyGate(ctx context.Context, pr *passkeyRequest, mode strin
 	required := st.Mode == "required"
 	if cred == nil || cred.Kind != "session" {
 		if required {
+			ok, err := s.passkeyServiceExempt(ctx, pr, p)
+			if err != nil {
+				return err
+			}
+			if ok {
+				pr.exempt = "service_account"
+				return nil
+			}
 			metrics.SecurityRefused("passkey")
 			return passkeyProblem(op, "The enterprise requires a passkey for this, so it can't be done with a token: do it in the browser.", nil)
 		}
@@ -206,6 +232,27 @@ func (s *Server) passkeyGate(ctx context.Context, pr *passkeyRequest, mode strin
 		prob.SignIn = "/login/" + cred.Provider + "/step-up"
 	}
 	return prob
+}
+
+// passkeyServiceExempt says whether a token may make this request although
+// the enterprise requires passkeys (passkey-admin-approval.md, Service
+// accounts): the operation says x-passkey-service: allow, the request
+// isn't one that still needs a person (passkeyServicePerson), and the
+// caller is a service account, an enterprise's own bot (kind bot, no org),
+// such as forge-operator's. It also covers the operation's two-person
+// check: a bot has no passkey to answer one with, nor a second admin.
+func (s *Server) passkeyServiceExempt(ctx context.Context, pr *passkeyRequest, p *Principal) (bool, error) {
+	if pr.meta.PasskeyService != "allow" || p.Kind != "bot" || p.Impersonation != nil {
+		return false, nil
+	}
+	if person := passkeyServicePerson[pr.meta.ID]; person != nil && person(pr.req) {
+		return false, nil
+	}
+	ok, err := q(ctx).ServiceAccount(ctx)
+	if err != nil {
+		return false, internalError(err)
+	}
+	return ok, nil
 }
 
 func passkeyProblem(op, detail string, ch *api.PasskeyChallenge) *Problem {

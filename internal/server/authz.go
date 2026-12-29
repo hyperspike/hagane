@@ -597,6 +597,14 @@ func (s *Server) audit(f StrictHandlerFunc, operationID string) StrictHandlerFun
 				rec.ApprovalID, rec.ApprovedBy, approvedBy = pr.used.check.String(), pr.used.approvedBy, pr.used.byID
 			}
 		}
+		// A service account's token let through where passkeys are
+		// required says so (passkeyServiceExempt); the bot is the actor.
+		if pr := passkeyRequestFrom(ctx); pr != nil && pr.exempt != "" {
+			if rec.Detail == nil {
+				rec.Detail = map[string]any{}
+			}
+			rec.Detail["passkey_exempt"] = pr.exempt
+		}
 		if err := s.record(ctx, rec, approvedBy); err != nil {
 			var p *Problem
 			if errors.As(err, &p) {

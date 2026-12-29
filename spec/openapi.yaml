@@ -155,7 +155,10 @@ tags:
       `Passkey-Check: <check_id>`. A check is bound to the request, the
       session and a challenge, lasts 5 minutes and is used once. With the
       enterprise's two-person rule, the riskiest operations wait for a
-      second admin to approve the check with their own passkey.
+      second admin to approve the check with their own passkey. While the
+      enterprise requires passkeys, a token can't make them at all, except
+      a service account's (an enterprise's own bot) where an operation
+      says `x-passkey-service: allow`.
   - name: local-accounts
     description: |
       People whose sign-in Hagane checks itself, with a passkey, for an

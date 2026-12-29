@@ -54,6 +54,12 @@ WHERE id = sqlc.arg(id) AND principal_id = hagane_current_principal() AND creden
   AND state IN ('answered', 'approved') AND expires_at > sqlc.arg(at)
 RETURNING id, passkey_id, two_person, decided_by;
 
+-- name: ServiceAccount :one
+-- Whether the caller is a service account: an enterprise's own bot, not
+-- an org's (passkey-admin-approval.md, Service accounts).
+SELECT EXISTS (SELECT 1 FROM principals p WHERE p.id = hagane_current_principal() AND p.kind = 'bot'
+  AND p.org_id IS NULL AND p.deleted_at IS NULL)::boolean AS service_account;
+
 -- name: PasskeyState :one
 SELECT mode::text AS mode, grace_days::int AS grace_days, two_person::boolean AS two_person,
   coalesce(required_since, 'epoch')::timestamptz AS required_since, passkeys::int AS passkeys, admin::boolean AS admin
