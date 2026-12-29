@@ -35,7 +35,10 @@ COPY --from=gitdb gitdbtest /src/gitdb/gitdbtest
 COPY go.mod go.sum ./
 COPY third_party third_party
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
-COPY . .
+COPY cmd cmd
+COPY internal internal
+COPY mcp mcp
+COPY web web
 COPY --from=web /src/web/dist web/dist
 ARG TARGETOS
 ARG TARGETARCH

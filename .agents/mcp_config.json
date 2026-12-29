@@ -1,0 +1,30 @@
+{
+  "mcpServers": {
+    "drawio": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@drawio/mcp"
+      ]
+    },
+    "playwright": {
+      "command": "npx",
+      "args": [
+        "@playwright/mcp@latest"
+      ]
+    },
+    "gopls": {
+      "command": "gopls",
+      "args": [
+        "mcp"
+      ]
+    },
+    "lsp": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "lsp-mcp-server"
+      ]
+    }
+  }
+}

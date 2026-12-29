@@ -1,5 +1,22 @@
-.git
-bin
-book
-node_modules
+# An allowlist: the build sees only what is named here. The checkout also
+# holds .git, bin, node_modules and every session's worktree under .claude,
+# which together run to tens of gigabytes; a denylist misses the next one.
+*
+!go.mod
+!go.sum
+!package.json
+!package-lock.json
+!.npmrc
+!LICENSE
+!cmd
+!internal
+!mcp
+!third_party
+!web
+!deploy/compose/setup.sh
+!deploy/compose/seed.sh
+# Built in the image, never copied in.
 web/dist
+# Go builds neither tests nor their fixtures.
+**/*_test.go
+**/testdata

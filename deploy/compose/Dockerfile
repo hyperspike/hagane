@@ -6,9 +6,10 @@
 #
 # The build context is this repo; gitdb comes from the named context
 # "gitdb" (../gitdb), as go.mod's replace directives expect beside it.
-# Only the parts its Go build and Hagane's need are copied, path by path,
-# so BuildKit sends only those: the rest of the checkout (its git history,
-# worktrees, binaries and the spike's Rust build output) can be gigabytes.
+# Only the parts the Go builds need are copied, path by path, so BuildKit
+# sends only those: the rest of either checkout (git history, worktrees,
+# binaries, the spike's Rust build output) can be gigabytes. For this repo,
+# Dockerfile.dockerignore is an allowlist as well.
 
 FROM node:24-alpine AS web
 WORKDIR /src
@@ -29,7 +30,10 @@ COPY --from=gitdb gitdbtest /src/gitdb/gitdbtest
 COPY go.mod go.sum ./
 COPY third_party third_party
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
-COPY . .
+COPY cmd cmd
+COPY internal internal
+COPY mcp mcp
+COPY web web
 COPY --from=web /src/web/dist web/dist
 # Stripped (-s -w): no symbol table or DWARF, about a quarter of each
 # binary. Panics still print their stack traces.
