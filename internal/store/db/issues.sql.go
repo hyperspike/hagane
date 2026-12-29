@@ -743,7 +743,7 @@ type IssueAssigneeOnParams struct {
 	Login   string
 }
 
-// The same for an issue or pull request that exists: by its kind (00590).
+// The same for an issue or pull request that exists: by its kind (00620).
 func (q *Queries) IssueAssigneeOn(ctx context.Context, arg IssueAssigneeOnParams) (string, error) {
 	row := q.db.QueryRow(ctx, issueAssigneeOn, arg.IssueID, arg.Login)
 	var id string

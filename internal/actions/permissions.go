@@ -21,7 +21,7 @@ var scopes = map[string][2][]string{
 	// As on GitHub (and Hagane's pulls:read and pulls:write scopes): a pull
 	// request's comments, labels, assignees, reactions and timeline too,
 	// which on a pull request the pull request permissions do as the issue
-	// ones would (00570, 00590, x-permission-pull), and the repo's labels
+	// ones would (00570, 00620, x-permission-pull), and the repo's labels
 	// and milestones; nothing on an issue. Merging takes contents: write
 	// too (below), as on GitHub.
 	"pull-requests": {{"repo.pulls.read"}, {"repo.pulls.read", "repo.pulls.create", "repo.pulls.triage", "repo.labels.write"}},

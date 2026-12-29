@@ -547,8 +547,8 @@ var checkedFunctions = map[string]string{
 	// policies pair it with hagane_sees_issue, or a lookup of issues under
 	// row security.
 	"hagane_request_reads_issue_events": "a policy's helper: whether the request reads the issue's kind, nothing of it; paired with hagane_sees_issue or issues' row security",
-	// The same for read, create or triage (00590): comments, reactions.
-	// Who may be assigned an issue or pull request (00590), by its kind:
+	// The same for read, create or triage (00620): comments, reactions.
+	// Who may be assigned an issue or pull request (00620), by its kind:
 	// an id, nothing of the issue.
 	"hagane_issue_assignee_on": "returns only a principal's id, by whether they and the request read the issue's kind",
 	"hagane_request_on_issue":  "a policy's helper: whether the request's permissions do a level on the issue's kind, nothing of it; paired with hagane_sees_issue",

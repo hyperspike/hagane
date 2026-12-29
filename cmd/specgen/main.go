@@ -136,7 +136,7 @@ func run() error {
 
 // pullCounterpart is the pull request permission that counts as each issue
 // permission on a pull request (internal/server's pullCounterpart, and
-// 00590's hagane_issue_kind_perms).
+// 00620's hagane_issue_kind_perms).
 var pullCounterpart = map[string]string{
 	"repo.issues.read":   "repo.pulls.read",
 	"repo.issues.create": "repo.pulls.create",

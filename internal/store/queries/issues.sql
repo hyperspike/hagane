@@ -111,7 +111,7 @@ DELETE FROM issue_assignees WHERE issue_id = sqlc.arg(issue_id) AND principal_id
 SELECT coalesce(hagane_issue_assignee(sqlc.arg(repo_id)::uuid, sqlc.arg(login)::text)::text, '')::text AS id;
 
 -- name: IssueAssigneeOn :one
--- The same for an issue or pull request that exists: by its kind (00590).
+-- The same for an issue or pull request that exists: by its kind (00620).
 SELECT coalesce(hagane_issue_assignee_on(sqlc.arg(issue_id)::uuid, sqlc.arg(login)::text)::text, '')::text AS id;
 
 -- name: PrincipalRefs :many

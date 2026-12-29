@@ -1,7 +1,7 @@
 -- Forge-wide search (internal/search, docs/design/search.md). RLS decides
 -- what each search can see, as for any read: an issue needs
 -- repo.issues.read on its repo, a pull request that or repo.pulls.read
--- (00590), a repo repo.metadata.read, an org
+-- (00620), a repo repo.metadata.read, an org
 -- org.read. `fragment` is the text lowercased with LIKE's wildcards escaped,
 -- for matching fragments of names. A search gives ids; the *ByID queries
 -- read what a page shows, under RLS again.

@@ -207,7 +207,7 @@ func denied(meta specmeta.Operation, principalHas bool) error {
 
 // pullCounterpart is the pull request permission that counts as each issue
 // permission on a pull request: what GitHub's pull-requests permission
-// covers of the issue API. cmd/specgen and 00590's hagane_issue_kind_perms
+// covers of the issue API. cmd/specgen and 00620's hagane_issue_kind_perms
 // say the same.
 var pullCounterpart = map[string]string{
 	"repo.issues.read":   "repo.pulls.read",
