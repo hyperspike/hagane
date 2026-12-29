@@ -7533,6 +7533,8 @@ paths:
         A push stream (RFC 8935) for a receiver that doesn't make its own
         through the stream management API. It starts with the next audit
         record: nothing earlier is sent. 409 when the receiver has 5 streams.
+        Its SETs name each person only by Hagane's issuer and their id unless
+        include_email is set.
       tags:
         - security
       x-permission: enterprise.ssf.write
@@ -7565,17 +7567,53 @@ paths:
           $ref: '#/components/responses/ErrorResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/ssf/receivers/{receiver_id}/token:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/SSFReceiverIDParam'
+    post:
+      operationId: rotateSsfTransmitterReceiverToken
+      summary: Issue a Shared Signals receiver a new token
+      description: |
+        A new bearer token for the stream management API, shown only here.
+        The old one stops working at once. This is how a token that was
+        revoked (found in a push) is replaced; the receiver keeps its streams.
+      tags:
+        - security
+      x-permission: enterprise.ssf.write
+      x-surface: both
+      x-agent: deny
+      x-step-up: true
+      x-passkey: required
+      x-audit:
+        event: ssf.receiver.token.rotated
+      responses:
+        '200':
+          description: The receiver, and its new token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SSFTransmitterReceiverCreated'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/ssf/streams/{stream_id}:
     parameters:
       - $ref: '#/components/parameters/EnterpriseParam'
       - $ref: '#/components/parameters/StreamIDParam'
     patch:
       operationId: updateSsfTransmitterStream
-      summary: Pause, disable or enable a Shared Signals stream
+      summary: Pause, disable or enable a Shared Signals stream, or choose whether its SETs name people's addresses
       description: |
-        paused holds its events until it's enabled again (for at most 7 days);
-        disabled drops them, and those that come while it is. The receiver
-        can change its stream's status too.
+        status: paused holds its events until it's enabled again (for at most
+        7 days); disabled drops them, and those that come while it is. The
+        receiver can change its stream's status too, but not one an owner
+        paused or disabled: that sticks until an owner changes it.
+
+        include_email: whether each SET names the person by their email
+        address as well as by Hagane's issuer and their id. Only an owner can
+        turn it on; it applies to the SETs made from then on.
       tags:
         - security
       x-permission: enterprise.ssf.write
@@ -7589,7 +7627,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/SetSSFTransmitterStreamStatus'
+              $ref: '#/components/schemas/UpdateSSFTransmitterStream'
       responses:
         '200':
           description: The stream.
@@ -50587,6 +50625,13 @@ components:
           type: string
           format: date-time
           description: When its token last reached the stream management API.
+        token_revoked_at:
+          type: string
+          format: date-time
+          description: 'When its token was revoked, if it was: found in a push (leaked-token-push), it opens nothing until an owner issues a new one. Its push streams still deliver.'
+        token_revoked_reason:
+          type: string
+          description: Why its token was revoked; "" when it is live.
         streams:
           type: array
           items:
@@ -50627,6 +50672,9 @@ components:
         - events_delivered
         - status
         - status_reason
+        - status_by
+        - status_by_login
+        - include_email
         - created_at
         - updated_at
         - last_error
@@ -50662,6 +50710,18 @@ components:
           $ref: '#/components/schemas/SSFTransmitterStreamStatus'
         status_reason:
           type: string
+        status_by:
+          type: string
+          enum:
+            - receiver
+            - owner
+          description: 'Who set the status. An owner''s paused or disabled sticks: the receiver can''t change it, only an owner can.'
+        status_by_login:
+          type: string
+          description: The owner who set it, when status_by is owner and they are still here; else "".
+        include_email:
+          type: boolean
+          description: Whether each SET names the person by their email address too, besides Hagane's issuer and their id (iss_sub). Only an owner can turn it on.
         created_at:
           type: string
           format: date-time
@@ -50711,16 +50771,27 @@ components:
         description:
           type: string
           maxLength: 500
-    SetSSFTransmitterStreamStatus:
+        include_email:
+          type: boolean
+          default: false
+          description: Whether each SET names the person by their email address too. Off, a SET names them only by Hagane's issuer and their id, which the receiver can match only if it knows Hagane's ids.
+    UpdateSSFTransmitterStream:
       type: object
-      required:
-        - status
+      minProperties: 1
       properties:
         status:
-          $ref: '#/components/schemas/SSFTransmitterStreamStatus'
+          allOf:
+            - $ref: '#/components/schemas/SSFTransmitterStreamStatus'
+          x-go-type-skip-optional-pointer: false
         reason:
           type: string
           maxLength: 500
+          description: Why, with status.
+          x-go-type-skip-optional-pointer: false
+        include_email:
+          type: boolean
+          description: Whether each SET names the person by their email address too.
+          x-go-type-skip-optional-pointer: false
     UpdateSessionSettings:
       type: object
       minProperties: 1
@@ -50942,7 +51013,7 @@ components:
           description: The rule's mode when it was raised.
         response:
           type: string
-          description: 'What was done: notified, froze_credential, froze_principal, throttled, or refused (the trust boundary''s).'
+          description: 'What was done: notified, froze_credential, froze_principal, throttled, revoked_ssf_token (a Shared Signals receiver''s token, leaked-token-push), or refused (the trust boundary''s).'
         org:
           type: string
           description: The org every signal was in; empty for none.

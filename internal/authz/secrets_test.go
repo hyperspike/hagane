@@ -14,6 +14,7 @@ import (
 	"github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/server"
+	"github.com/hyperspike/hagane/internal/ssf"
 )
 
 // pushFile commits name with content onto branch (from what the repo has
@@ -155,6 +156,30 @@ func TestSecretScanning(t *testing.T) {
 	}
 	if n := len(leaks.all()); n != heard {
 		t.Fatalf("a revoked token was heard of: %d", n)
+	}
+
+	// A Shared Signals receiver's token is refused the same; revoked (as
+	// leaked-token-push does), it gets in.
+	ssfTok, ssfHash, err := ssf.NewToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := su.Exec(ctx, `INSERT INTO ssf_tx_receivers (id, enterprise_id, name, token_hash, created_at)
+		VALUES (gen_random_uuid(), $1, 'siem', $2, now())`, fixture.EnterpriseAcme, ssfHash); err != nil {
+		t.Fatal(err)
+	}
+	out, err = pushFile(t, ak, url, "main", "ssf.env", "SSF="+ssfTok+"\n")
+	if err == nil || !strings.Contains(out, "a live Hagane token in ssf.env:1 (hgssf_…"+ssfTok[len(ssfTok)-4:]+")") || !strings.Contains(out, "Shared Signals") {
+		t.Fatalf("a push with a receiver's token: %v %s", err, out)
+	}
+	if got := leaks.all(); len(got) != heard+1 || got[heard].Tokens[0].Hash != sha256.Sum256([]byte(ssfTok)) {
+		t.Fatalf("leaks heard: %+v", got)
+	}
+	if _, err := su.Exec(ctx, `UPDATE ssf_tx_receivers SET token_revoked_at = now() WHERE token_hash = $1`, ssfHash); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := pushFile(t, ak, url, "main", "ssf.env", "SSF="+ssfTok+"\n"); err != nil {
+		t.Fatalf("a push with a revoked receiver's token: %v %s", err, out)
 	}
 
 	// Restricted needs an admin's approval to bypass.

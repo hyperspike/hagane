@@ -1,0 +1,25 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+  - $ref: '../openapi.yaml#/components/parameters/SSFReceiverIDParam'
+post:
+  operationId: rotateSsfTransmitterReceiverToken
+  summary: Issue a Shared Signals receiver a new token
+  description: |
+    A new bearer token for the stream management API, shown only here.
+    The old one stops working at once. This is how a token that was
+    revoked (found in a push) is replaced; the receiver keeps its streams.
+  tags: [security]
+  x-permission: enterprise.ssf.write
+  x-surface: both
+  x-agent: deny
+  x-step-up: true
+  x-passkey: required
+  x-audit: {event: ssf.receiver.token.rotated}
+  responses:
+    '200':
+      description: The receiver, and its new token.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/SSFTransmitterReceiverCreated'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

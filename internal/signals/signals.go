@@ -69,6 +69,11 @@ const OrgSighting = "sighting.org"
 // for carrying a live Hagane token (detail.leaked_credential_id).
 const LeakedToken = "leaked_token"
 
+// LeakedSSFReceiver is the detail key naming the Shared Signals receiver
+// whose token a leaked_token signal is about, instead of
+// leaked_credential_id: it is revoked rather than frozen.
+const LeakedSSFReceiver = "leaked_ssf_receiver_id"
+
 // Outcomes.
 const (
 	Allowed = "allowed"

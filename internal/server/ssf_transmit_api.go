@@ -26,7 +26,8 @@ func (s *Server) ssfStream(r db.ListSSFTxStreamsRow) api.SSFTransmitterStream {
 		DeliveryMethod: ssf.Method(r.Delivery), EndpointUrl: ssf.Endpoint(s.baseURL, r.Delivery, r.EndpointUrl, r.ID),
 		Aud: ssf.Audience(s.baseURL, r.Audience, r.Delivery, r.EndpointUrl, r.ID), EventsRequested: r.EventsRequested,
 		EventsDelivered: ssf.Delivered(r.EventsRequested), Status: api.SSFTransmitterStreamStatus(r.Status),
-		StatusReason: r.StatusReason, CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(), LastError: r.LastError,
+		StatusReason: r.StatusReason, StatusBy: api.SSFTransmitterStreamStatusBy(r.StatusBy), StatusByLogin: r.StatusByLogin,
+		IncludeEmail: r.IncludeEmail, CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(), LastError: r.LastError,
 		Queued: r.Queued, LastAttemptAt: when(r.LastAttemptAt), LastSuccessAt: when(r.LastSuccessAt)}
 	if out.EventsRequested == nil {
 		out.EventsRequested = []string{}
@@ -61,6 +62,10 @@ func ssfReceiverAPI(r db.ListSSFTxReceiversRow, streams []api.SSFTransmitterStre
 	out := api.SSFTransmitterReceiver{Id: r.ID, Name: r.Name, Audience: r.Audience, CreatedAt: r.CreatedAt.UTC(), Streams: []api.SSFTransmitterStream{}}
 	if r.LastUsedAt.After(time.Unix(0, 0)) {
 		out.LastUsedAt = r.LastUsedAt.UTC()
+	}
+	if r.TokenRevokedAt.After(time.Unix(0, 0)) {
+		out.TokenRevokedAt = r.TokenRevokedAt.UTC()
+		out.TokenRevokedReason = r.TokenRevokedReason
 	}
 	for _, st := range streams {
 		if st.ReceiverId == r.ID {
@@ -145,6 +150,41 @@ func (s *Server) DeleteSsfTransmitterReceiver(ctx context.Context, req api.Delet
 	return api.DeleteSsfTransmitterReceiver204Response{}, nil
 }
 
+func (s *Server) RotateSsfTransmitterReceiverToken(ctx context.Context, req api.RotateSsfTransmitterReceiverTokenRequestObject) (api.RotateSsfTransmitterReceiverTokenResponseObject, error) {
+	eid, err := enterpriseID(ctx, req.Enterprise)
+	if err != nil {
+		return nil, err
+	}
+	tok, hash, err := ssf.NewToken()
+	if err != nil {
+		return nil, internalError(err)
+	}
+	name, err := q(ctx).RotateSSFTxReceiverToken(ctx, db.RotateSSFTxReceiverTokenParams{ID: req.ReceiverId, EnterpriseID: eid, TokenHash: hash})
+	if store.NotFound(err) {
+		return nil, problem(http.StatusNotFound, "not_found", "No such receiver.")
+	}
+	if err != nil {
+		return nil, internalError(err)
+	}
+	st := stateFrom(ctx)
+	st.resource = "ssf_receiver:" + req.ReceiverId.String()
+	st.detail = map[string]any{"name": name}
+	rows, err := q(ctx).ListSSFTxReceivers(ctx, eid)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	streams, err := s.ssfStreams(ctx, eid, &req.ReceiverId, nil)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		if r.ID == req.ReceiverId {
+			return api.RotateSsfTransmitterReceiverToken200JSONResponse(api.SSFTransmitterReceiverCreated{Receiver: ssfReceiverAPI(r, streams), Token: tok}), nil
+		}
+	}
+	return nil, internalError(errors.New("ssf: the receiver isn't listed"))
+}
+
 func (s *Server) CreateSsfTransmitterStream(ctx context.Context, req api.CreateSsfTransmitterStreamRequestObject) (api.CreateSsfTransmitterStreamResponseObject, error) {
 	eid, err := enterpriseID(ctx, req.Enterprise)
 	if err != nil {
@@ -185,7 +225,8 @@ func (s *Server) CreateSsfTransmitterStream(ctx context.Context, req api.CreateS
 		}
 	}
 	err = q(ctx).CreateSSFTxStream(ctx, db.CreateSSFTxStreamParams{ID: sid, ReceiverID: req.ReceiverId, EnterpriseID: eid,
-		Description: f.Description, Delivery: "push", EndpointUrl: f.Endpoint, AuthorizationHeader: sealed, EventsRequested: events, At: s.now()})
+		Description: f.Description, Delivery: "push", EndpointUrl: f.Endpoint, AuthorizationHeader: sealed, EventsRequested: events,
+		IncludeEmail: b.IncludeEmail, At: s.now()})
 	if store.IsCode(err, "42501") {
 		return nil, problem(http.StatusForbidden, "forbidden", "You need enterprise.ssf.write.")
 	}
@@ -194,7 +235,8 @@ func (s *Server) CreateSsfTransmitterStream(ctx context.Context, req api.CreateS
 	}
 	st := stateFrom(ctx)
 	st.resource = "ssf_stream:" + sid.String()
-	st.detail = map[string]any{"receiver_id": req.ReceiverId.String(), "endpoint_url": f.Endpoint, "events_requested": events}
+	st.detail = map[string]any{"receiver_id": req.ReceiverId.String(), "endpoint_url": f.Endpoint, "events_requested": events,
+		"include_email": b.IncludeEmail}
 	out, err := s.ssfOneStream(ctx, eid, sid)
 	if err != nil {
 		return nil, err
@@ -208,21 +250,53 @@ func (s *Server) UpdateSsfTransmitterStream(ctx context.Context, req api.UpdateS
 		return nil, err
 	}
 	b := req.Body
-	switch b.Status {
-	case api.SSFTransmitterStreamStatusEnabled, api.SSFTransmitterStreamStatusPaused, api.SSFTransmitterStreamStatusDisabled:
-	default:
-		return nil, problem(http.StatusBadRequest, "invalid_status", "status is enabled, paused or disabled.")
+	if b.Status == nil && b.IncludeEmail == nil {
+		return nil, problem(http.StatusBadRequest, "invalid_stream", "Give status or include_email.")
 	}
-	ok, err := ssf.SetStatus(ctx, q(ctx), eid, req.StreamId, nil, string(b.Status), b.Reason, s.now())
-	if err != nil {
-		return nil, internalError(err)
+	if b.Reason != nil && b.Status == nil {
+		return nil, problem(http.StatusBadRequest, "invalid_stream", "reason goes with status.")
 	}
-	if !ok {
-		return nil, problem(http.StatusNotFound, "not_found", "No such stream.")
+	detail := map[string]any{}
+	now := s.now()
+	if b.Status != nil {
+		switch *b.Status {
+		case api.SSFTransmitterStreamStatusEnabled, api.SSFTransmitterStreamStatusPaused, api.SSFTransmitterStreamStatusDisabled:
+		default:
+			return nil, problem(http.StatusBadRequest, "invalid_status", "status is enabled, paused or disabled.")
+		}
+		reason := ""
+		if b.Reason != nil {
+			reason = *b.Reason
+		}
+		var by *uuid.UUID
+		if p := principalFrom(ctx); p != nil {
+			if id, err := uuid.Parse(p.ID); err == nil {
+				by = &id
+			}
+		}
+		ok, err := ssf.SetStatus(ctx, q(ctx), eid, req.StreamId, nil, by, string(*b.Status), reason, now)
+		if err != nil {
+			return nil, internalError(err)
+		}
+		if !ok {
+			return nil, problem(http.StatusNotFound, "not_found", "No such stream.")
+		}
+		detail["status"], detail["reason"] = *b.Status, reason
+	}
+	if b.IncludeEmail != nil {
+		n, err := q(ctx).SetSSFTxStreamIncludeEmail(ctx, db.SetSSFTxStreamIncludeEmailParams{ID: req.StreamId, EnterpriseID: eid,
+			IncludeEmail: *b.IncludeEmail, At: now})
+		if err != nil {
+			return nil, internalError(err)
+		}
+		if n == 0 {
+			return nil, problem(http.StatusNotFound, "not_found", "No such stream.")
+		}
+		detail["include_email"] = *b.IncludeEmail
 	}
 	st := stateFrom(ctx)
 	st.resource = "ssf_stream:" + req.StreamId.String()
-	st.detail = map[string]any{"status": b.Status, "reason": b.Reason}
+	st.detail = detail
 	out, err := s.ssfOneStream(ctx, eid, req.StreamId)
 	if err != nil {
 		return nil, err

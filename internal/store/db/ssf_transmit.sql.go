@@ -52,10 +52,10 @@ func (q *Queries) CreateSSFTxReceiver(ctx context.Context, arg CreateSSFTxReceiv
 
 const createSSFTxStream = `-- name: CreateSSFTxStream :exec
 INSERT INTO ssf_tx_streams (id, receiver_id, enterprise_id, description, delivery, endpoint_url, authorization_header,
-  events_requested, delivered_seq, created_at, updated_at)
+  events_requested, include_email, delivered_seq, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5,
-  $6, $7, $8::text[],
-  hagane_ssf_tx_head($3), $9, $9)
+  $6, $7, $8::text[], $9,
+  hagane_ssf_tx_head($3), $10, $10)
 `
 
 type CreateSSFTxStreamParams struct {
@@ -67,10 +67,12 @@ type CreateSSFTxStreamParams struct {
 	EndpointUrl         string
 	AuthorizationHeader string
 	EventsRequested     []string
+	IncludeEmail        bool
 	At                  time.Time
 }
 
 // A new stream starts at the head of the enterprise's audit log.
+// include_email is an owner's choice: false for a receiver's.
 func (q *Queries) CreateSSFTxStream(ctx context.Context, arg CreateSSFTxStreamParams) error {
 	_, err := q.db.Exec(ctx, createSSFTxStream,
 		arg.ID,
@@ -81,6 +83,7 @@ func (q *Queries) CreateSSFTxStream(ctx context.Context, arg CreateSSFTxStreamPa
 		arg.EndpointUrl,
 		arg.AuthorizationHeader,
 		arg.EventsRequested,
+		arg.IncludeEmail,
 		arg.At,
 	)
 	return err
@@ -137,20 +140,40 @@ func (q *Queries) DropSSFTxQueue(ctx context.Context, arg DropSSFTxQueueParams) 
 	return err
 }
 
+const findingRevokeSSFToken = `-- name: FindingRevokeSSFToken :one
+SELECT hagane_finding_revoke_ssf_token($1::uuid, $2::uuid, $3::timestamptz)::text AS done
+`
+
+type FindingRevokeSSFTokenParams struct {
+	ID         uuid.UUID
+	ReceiverID uuid.UUID
+	At         time.Time
+}
+
+func (q *Queries) FindingRevokeSSFToken(ctx context.Context, arg FindingRevokeSSFTokenParams) (string, error) {
+	row := q.db.QueryRow(ctx, findingRevokeSSFToken, arg.ID, arg.ReceiverID, arg.At)
+	var done string
+	err := row.Scan(&done)
+	return done, err
+}
+
 const listSSFTxReceivers = `-- name: ListSSFTxReceivers :many
 
 
-SELECT id, name, audience, created_at, coalesce(last_used_at, 'epoch')::timestamptz AS last_used_at
+SELECT id, name, audience, created_at, coalesce(last_used_at, 'epoch')::timestamptz AS last_used_at,
+  coalesce(token_revoked_at, 'epoch')::timestamptz AS token_revoked_at, token_revoked_reason
 FROM ssf_tx_receivers WHERE enterprise_id = $1
 ORDER BY lower(name), id
 `
 
 type ListSSFTxReceiversRow struct {
-	ID         uuid.UUID
-	Name       string
-	Audience   string
-	CreatedAt  time.Time
-	LastUsedAt time.Time
+	ID                 uuid.UUID
+	Name               string
+	Audience           string
+	CreatedAt          time.Time
+	LastUsedAt         time.Time
+	TokenRevokedAt     time.Time
+	TokenRevokedReason string
 }
 
 // Hagane as an OpenID Shared Signals transmitter (00624,
@@ -174,6 +197,8 @@ func (q *Queries) ListSSFTxReceivers(ctx context.Context, enterpriseID uuid.UUID
 			&i.Audience,
 			&i.CreatedAt,
 			&i.LastUsedAt,
+			&i.TokenRevokedAt,
+			&i.TokenRevokedReason,
 		); err != nil {
 			return nil, err
 		}
@@ -188,7 +213,8 @@ func (q *Queries) ListSSFTxReceivers(ctx context.Context, enterpriseID uuid.UUID
 const listSSFTxStreams = `-- name: ListSSFTxStreams :many
 
 SELECT s.id, s.receiver_id, s.description, s.delivery, s.endpoint_url, s.events_requested, s.status, s.status_reason,
-  s.created_at, s.updated_at, s.last_error, coalesce(s.last_attempt_at, 'epoch')::timestamptz AS last_attempt_at,
+  s.status_by, coalesce((SELECT p.login FROM principals p WHERE p.id = s.status_by_principal), '')::text AS status_by_login,
+  s.include_email, s.created_at, s.updated_at, s.last_error, coalesce(s.last_attempt_at, 'epoch')::timestamptz AS last_attempt_at,
   coalesce(s.last_success_at, 'epoch')::timestamptz AS last_success_at, r.audience,
   (SELECT count(*) FROM ssf_tx_events e WHERE e.stream_id = s.id)::bigint AS queued
 FROM ssf_tx_streams s JOIN ssf_tx_receivers r ON r.id = s.receiver_id
@@ -213,6 +239,9 @@ type ListSSFTxStreamsRow struct {
 	EventsRequested []string
 	Status          string
 	StatusReason    string
+	StatusBy        string
+	StatusByLogin   string
+	IncludeEmail    bool
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	LastError       string
@@ -242,6 +271,9 @@ func (q *Queries) ListSSFTxStreams(ctx context.Context, arg ListSSFTxStreamsPara
 			&i.EventsRequested,
 			&i.Status,
 			&i.StatusReason,
+			&i.StatusBy,
+			&i.StatusByLogin,
+			&i.IncludeEmail,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.LastError,
@@ -258,6 +290,59 @@ func (q *Queries) ListSSFTxStreams(ctx context.Context, arg ListSSFTxStreamsPara
 		return nil, err
 	}
 	return items, nil
+}
+
+const liveSSFReceiverIDs = `-- name: LiveSSFReceiverIDs :many
+SELECT r.id::uuid AS id, r.token_hash::bytea AS token_hash, r.enterprise_id::uuid AS enterprise_id
+FROM hagane_live_ssf_receiver_ids($1::bytea[]) AS r
+`
+
+type LiveSSFReceiverIDsRow struct {
+	ID           uuid.UUID
+	TokenHash    []byte
+	EnterpriseID uuid.UUID
+}
+
+// The receivers whose live tokens are among these hashes.
+func (q *Queries) LiveSSFReceiverIDs(ctx context.Context, hashes [][]byte) ([]LiveSSFReceiverIDsRow, error) {
+	rows, err := q.db.Query(ctx, liveSSFReceiverIDs, hashes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LiveSSFReceiverIDsRow{}
+	for rows.Next() {
+		var i LiveSSFReceiverIDsRow
+		if err := rows.Scan(&i.ID, &i.TokenHash, &i.EnterpriseID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const rotateSSFTxReceiverToken = `-- name: RotateSSFTxReceiverToken :one
+UPDATE ssf_tx_receivers SET token_hash = $1, token_revoked_at = NULL, token_revoked_reason = ''
+WHERE id = $2 AND enterprise_id = $3
+RETURNING name
+`
+
+type RotateSSFTxReceiverTokenParams struct {
+	TokenHash    []byte
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+}
+
+// An owner's new token for a receiver: the old one stops working, and a
+// revoked one is live again as the new.
+func (q *Queries) RotateSSFTxReceiverToken(ctx context.Context, arg RotateSSFTxReceiverTokenParams) (string, error) {
+	row := q.db.QueryRow(ctx, rotateSSFTxReceiverToken, arg.TokenHash, arg.ID, arg.EnterpriseID)
+	var name string
+	err := row.Scan(&name)
+	return name, err
 }
 
 const sSFTxAck = `-- name: SSFTxAck :execrows
@@ -294,7 +379,7 @@ func (q *Queries) SSFTxAdvance(ctx context.Context, arg SSFTxAdvanceParams) erro
 const sSFTxAllStreams = `-- name: SSFTxAllStreams :many
 
 SELECT s.id, s.enterprise_id, s.delivery, s.endpoint_url, s.authorization_header, s.events_requested, s.status,
-  coalesce(s.retry_after, 'epoch')::timestamptz AS retry_after, r.audience
+  s.include_email, coalesce(s.retry_after, 'epoch')::timestamptz AS retry_after, r.audience
 FROM ssf_tx_streams s JOIN ssf_tx_receivers r ON r.id = s.receiver_id
 ORDER BY s.id
 `
@@ -307,6 +392,7 @@ type SSFTxAllStreamsRow struct {
 	AuthorizationHeader string
 	EventsRequested     []string
 	Status              string
+	IncludeEmail        bool
 	RetryAfter          time.Time
 	Audience            string
 }
@@ -329,6 +415,7 @@ func (q *Queries) SSFTxAllStreams(ctx context.Context) ([]SSFTxAllStreamsRow, er
 			&i.AuthorizationHeader,
 			&i.EventsRequested,
 			&i.Status,
+			&i.IncludeEmail,
 			&i.RetryAfter,
 			&i.Audience,
 		); err != nil {
@@ -344,7 +431,7 @@ func (q *Queries) SSFTxAllStreams(ctx context.Context) ([]SSFTxAllStreamsRow, er
 
 const sSFTxAuthenticate = `-- name: SSFTxAuthenticate :one
 UPDATE ssf_tx_receivers SET last_used_at = $1::timestamptz
-WHERE token_hash = $2
+WHERE token_hash = $2 AND token_revoked_at IS NULL
 RETURNING id, enterprise_id, audience
 `
 
@@ -359,10 +446,29 @@ type SSFTxAuthenticateRow struct {
 	Audience     string
 }
 
-// The receiver a bearer token is, noting that it was used.
+// The receiver a live bearer token is, noting that it was used.
 func (q *Queries) SSFTxAuthenticate(ctx context.Context, arg SSFTxAuthenticateParams) (SSFTxAuthenticateRow, error) {
 	row := q.db.QueryRow(ctx, sSFTxAuthenticate, arg.At, arg.TokenHash)
 	var i SSFTxAuthenticateRow
+	err := row.Scan(&i.ID, &i.EnterpriseID, &i.Audience)
+	return i, err
+}
+
+const sSFTxAuthenticateReadOnly = `-- name: SSFTxAuthenticateReadOnly :one
+SELECT id, enterprise_id, audience FROM ssf_tx_receivers
+WHERE token_hash = $1 AND token_revoked_at IS NULL
+`
+
+type SSFTxAuthenticateReadOnlyRow struct {
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+	Audience     string
+}
+
+// SSFTxAuthenticate while the database is read-only: not noted.
+func (q *Queries) SSFTxAuthenticateReadOnly(ctx context.Context, tokenHash []byte) (SSFTxAuthenticateReadOnlyRow, error) {
+	row := q.db.QueryRow(ctx, sSFTxAuthenticateReadOnly, tokenHash)
+	var i SSFTxAuthenticateReadOnlyRow
 	err := row.Scan(&i.ID, &i.EnterpriseID, &i.Audience)
 	return i, err
 }
@@ -656,30 +762,64 @@ func (q *Queries) SSFTxWindow(ctx context.Context, arg SSFTxWindowParams) (SSFTx
 	return i, err
 }
 
+const setSSFTxStreamIncludeEmail = `-- name: SetSSFTxStreamIncludeEmail :execrows
+UPDATE ssf_tx_streams SET include_email = $1, updated_at = $2
+WHERE id = $3 AND enterprise_id = $4
+`
+
+type SetSSFTxStreamIncludeEmailParams struct {
+	IncludeEmail bool
+	At           time.Time
+	ID           uuid.UUID
+	EnterpriseID uuid.UUID
+}
+
+// An owner's choice of whether SETs name the person's address too.
+func (q *Queries) SetSSFTxStreamIncludeEmail(ctx context.Context, arg SetSSFTxStreamIncludeEmailParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setSSFTxStreamIncludeEmail,
+		arg.IncludeEmail,
+		arg.At,
+		arg.ID,
+		arg.EnterpriseID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setSSFTxStreamStatus = `-- name: SetSSFTxStreamStatus :execrows
 UPDATE ssf_tx_streams SET status = $1, status_reason = $2, updated_at = $3,
-  retry_after = NULL, retry_wait = NULL
-WHERE id = $4 AND enterprise_id = $5
-  AND ($6::uuid IS NULL OR receiver_id = $6::uuid)
+  retry_after = NULL, retry_wait = NULL,
+  status_by = CASE WHEN $4::uuid IS NULL THEN 'owner' ELSE 'receiver' END,
+  status_by_principal = CASE WHEN $4::uuid IS NULL THEN $5::uuid END
+WHERE id = $6 AND enterprise_id = $7
+  AND ($4::uuid IS NULL
+    OR (receiver_id = $4::uuid AND NOT (status_by = 'owner' AND status <> 'enabled')))
 `
 
 type SetSSFTxStreamStatusParams struct {
 	Status       string
 	Reason       string
 	At           time.Time
+	ReceiverID   *uuid.UUID
+	By           *uuid.UUID
 	ID           uuid.UUID
 	EnterpriseID uuid.UUID
-	ReceiverID   *uuid.UUID
 }
 
+// A receiver's change (receiver_id set) or an owner's (by, the owner; nil
+// when the owner isn't a principal). A receiver can't change a status an
+// owner paused or disabled: 0 rows.
 func (q *Queries) SetSSFTxStreamStatus(ctx context.Context, arg SetSSFTxStreamStatusParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setSSFTxStreamStatus,
 		arg.Status,
 		arg.Reason,
 		arg.At,
+		arg.ReceiverID,
+		arg.By,
 		arg.ID,
 		arg.EnterpriseID,
-		arg.ReceiverID,
 	)
 	if err != nil {
 		return 0, err

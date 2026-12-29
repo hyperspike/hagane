@@ -19,6 +19,7 @@ import (
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/ssf"
+	"github.com/hyperspike/hagane/internal/store/db"
 	"github.com/hyperspike/hagane/internal/store/pgtest"
 )
 
@@ -400,9 +401,166 @@ func checkSET(t *testing.T, h *txHarness, s, jti, aud string) {
 	if c["iss"] != h.ts.URL || c["aud"] != aud || c["jti"] != jti || c["exp"] != nil || c["sub"] != nil || len(c["events"].(map[string]any)) != 1 {
 		t.Fatalf("claims %v", c)
 	}
+	// Hagane's issuer and the person's id: no address unless an owner
+	// turned include_email on.
 	sub := c["sub_id"].(map[string]any)
-	if sub["format"] != "aliases" || len(sub["identifiers"].([]any)) != 2 {
+	if sub["format"] != "iss_sub" || sub["iss"] != h.ts.URL || sub["sub"] != fixture.Alice {
 		t.Fatalf("sub_id %v", sub)
+	}
+}
+
+// poll takes what a polled stream holds, acknowledging it: the SETs'
+// subjects.
+func (h *txHarness) pollSubjects(stream string) []map[string]any {
+	h.t.Helper()
+	code, out := h.call("POST", "/ssf/streams/"+stream+"/poll", map[string]any{})
+	if code != 200 {
+		h.t.Fatalf("poll: %d %v", code, out)
+	}
+	var subs []map[string]any
+	var acks []string
+	for jti, s := range out.(map[string]any)["sets"].(map[string]any) {
+		acks = append(acks, jti)
+		tok, err := jwt.ParseSigned(s.(string), []jose.SignatureAlgorithm{jose.ES256})
+		if err != nil {
+			h.t.Fatal(err)
+		}
+		var c map[string]any
+		if err := tok.UnsafeClaimsWithoutVerification(&c); err != nil {
+			h.t.Fatal(err)
+		}
+		subs = append(subs, c["sub_id"].(map[string]any))
+	}
+	if len(acks) > 0 {
+		if code, _ := h.call("POST", "/ssf/streams/"+stream+"/poll", map[string]any{"ack": acks, "maxEvents": 0}); code != 200 {
+			h.t.Fatalf("ack: %d", code)
+		}
+	}
+	return subs
+}
+
+// TestTransmitterIncludeEmail: a SET names its person by Hagane's
+// iss_sub alone, unless the stream's owner turns include_email on; the
+// receiver can't turn it on itself.
+func TestTransmitterIncludeEmail(t *testing.T) {
+	t.Parallel()
+	h := newTxHarness(t)
+	code, out := h.call("POST", "/ssf/stream", map[string]any{"delivery": map[string]any{"method": ssf.DeliveryPoll},
+		"events_requested": ssf.Supported, "include_email": true})
+	if code != 201 {
+		t.Fatalf("create: %d %v", code, out)
+	}
+	sid := out.(map[string]any)["stream_id"].(string)
+	if code, _ := h.call("PATCH", "/ssf/stream", map[string]any{"stream_id": sid, "include_email": true}); code != 200 {
+		t.Fatalf("update: %d", code)
+	}
+	var on bool
+	_ = h.db.Super.QueryRow(ctx, `SELECT include_email FROM ssf_tx_streams WHERE id = $1`, sid).Scan(&on)
+	if on {
+		t.Fatal("the receiver turned include_email on")
+	}
+	h.audit("user.sessions.revoked", "revokeOtherUserSessions", "principal:"+fixture.Alice, nil)
+	h.deliver()
+	subs := h.pollSubjects(sid)
+	if len(subs) != 1 || subs[0]["format"] != "iss_sub" || subs[0]["sub"] != fixture.Alice || subs[0]["email"] != nil {
+		t.Fatalf("subjects by default %v", subs)
+	}
+	// The owner turns it on: the address is an alias.
+	if _, err := h.db.Super.Exec(ctx, `UPDATE ssf_tx_streams SET include_email = true WHERE id = $1`, sid); err != nil {
+		t.Fatal(err)
+	}
+	h.audit("user.sessions.revoked", "revokeOtherUserSessions", "principal:"+fixture.Alice, nil)
+	h.deliver()
+	subs = h.pollSubjects(sid)
+	if len(subs) != 1 || subs[0]["format"] != "aliases" {
+		t.Fatalf("subjects with email %v", subs)
+	}
+	ids := subs[0]["identifiers"].([]any)
+	if len(ids) != 2 || ids[0].(map[string]any)["sub"] != fixture.Alice || ids[1].(map[string]any)["format"] != "email" ||
+		!strings.EqualFold(ids[1].(map[string]any)["email"].(string), "alice@acme.example") {
+		t.Fatalf("identifiers %v", ids)
+	}
+}
+
+// TestTransmitterOwnerStatusSticks: a receiver pauses and resumes its own
+// stream, but can't change a status an owner paused or disabled (403, SSF
+// 1.0 §8.1.2.2); only an owner can.
+func TestTransmitterOwnerStatusSticks(t *testing.T) {
+	t.Parallel()
+	h := newTxHarness(t)
+	sid := h.createStream(map[string]any{"method": ssf.DeliveryPoll})
+	status := func(st string) int {
+		t.Helper()
+		code, _ := h.call("POST", "/ssf/status", map[string]any{"stream_id": sid, "status": st, "reason": "receiver"})
+		return code
+	}
+	if c := status("paused"); c != 200 {
+		t.Fatalf("the receiver pauses: %d", c)
+	}
+	if c := status("enabled"); c != 200 {
+		t.Fatalf("the receiver resumes its pause: %d", c)
+	}
+	if c := status("disabled"); c != 200 {
+		t.Fatalf("the receiver disables: %d", c)
+	}
+	if c := status("enabled"); c != 200 {
+		t.Fatalf("the receiver enables its disable: %d", c)
+	}
+	owner := func(st string) {
+		t.Helper()
+		alice := uuid.MustParse(fixture.Alice)
+		ok, err := ssf.SetStatus(ctx, db.New(h.db.App), uuid.MustParse(fixture.EnterpriseAcme), uuid.MustParse(sid), nil, &alice, st, "owner", time.Now())
+		if err != nil || !ok {
+			t.Fatalf("the owner sets %s: %v %v", st, ok, err)
+		}
+	}
+	for _, held := range []string{"paused", "disabled"} {
+		owner(held)
+		for _, st := range []string{"enabled", "paused", "disabled"} {
+			code, out := h.call("POST", "/ssf/status", map[string]any{"stream_id": sid, "status": st})
+			if code != 403 || !strings.Contains(out.(map[string]any)["description"].(string), "owner") {
+				t.Fatalf("the receiver sets %s over the owner's %s: %d %v", st, held, code, out)
+			}
+		}
+		var got, by, who string
+		_ = h.db.Super.QueryRow(ctx, `SELECT status, status_by, coalesce(status_by_principal::text, '') FROM ssf_tx_streams WHERE id = $1`, sid).Scan(&got, &by, &who)
+		if got != held || by != "owner" || who != fixture.Alice {
+			t.Fatalf("after the receiver's tries: %s by %s (%s)", got, by, who)
+		}
+		if code, out := h.call("GET", "/ssf/status?stream_id="+sid, nil); code != 200 || out.(map[string]any)["status"] != held {
+			t.Fatalf("get status: %d %v", code, out)
+		}
+	}
+	// The owner lifts it: the receiver may pause again.
+	owner("enabled")
+	if c := status("paused"); c != 200 {
+		t.Fatalf("the receiver pauses after the owner enabled: %d", c)
+	}
+	var by string
+	_ = h.db.Super.QueryRow(ctx, `SELECT status_by FROM ssf_tx_streams WHERE id = $1`, sid).Scan(&by)
+	if by != "receiver" {
+		t.Fatalf("status_by %s", by)
+	}
+	// A refused change isn't audited as the receiver's.
+	var n int
+	_ = h.db.Super.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE event = 'ssf.stream.status'`).Scan(&n)
+	if n != 5 {
+		t.Errorf("%d status changes audited, want 5", n)
+	}
+}
+
+// TestTransmitterRevokedToken: a receiver's revoked token opens nothing.
+func TestTransmitterRevokedToken(t *testing.T) {
+	t.Parallel()
+	h := newTxHarness(t)
+	if code, _ := h.call("GET", "/ssf/stream", nil); code != 200 {
+		t.Fatalf("live: %d", code)
+	}
+	if _, err := h.db.Super.Exec(ctx, `UPDATE ssf_tx_receivers SET token_revoked_at = now() WHERE id = $1`, h.recv); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := h.call("GET", "/ssf/stream", nil); code != 401 {
+		t.Fatalf("revoked: %d", code)
 	}
 }
 

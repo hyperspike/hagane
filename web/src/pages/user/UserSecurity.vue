@@ -216,6 +216,7 @@ const responses: Record<string, string> = {
   notified: "You and the owners were told",
   froze_credential: "A credential was frozen",
   froze_principal: "Your account was frozen",
+  revoked_ssf_token: "The Shared Signals token you pushed was revoked",
   throttled: "Your rate limits were cut for a while",
   refused: "The call was refused, and you were told",
 };

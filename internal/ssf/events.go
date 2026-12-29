@@ -152,10 +152,11 @@ func eventFor(r db.SSFTxBatchRow) (typ string, body map[string]any, ok bool) {
 }
 
 // subjectFor is a person as a SET's sub_id: Hagane's iss_sub (their id),
-// with their address as an alias when Hagane knows one.
-func subjectFor(issuer string, id uuid.UUID, email string) map[string]any {
+// with their address as an alias when the stream's owner turned
+// include_email on and Hagane knows one.
+func subjectFor(issuer string, id uuid.UUID, email string, includeEmail bool) map[string]any {
 	s := map[string]any{"format": "iss_sub", "iss": issuer, "sub": id.String()}
-	if email == "" {
+	if email == "" || !includeEmail {
 		return s
 	}
 	return map[string]any{"format": "aliases", "identifiers": []any{s, map[string]any{"format": "email", "email": email}}}

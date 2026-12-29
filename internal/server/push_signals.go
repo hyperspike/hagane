@@ -170,7 +170,9 @@ type LeakedToken struct {
 // LeakedTokens implements authz.Leaks: a push the policy hook refused for
 // live Hagane tokens is a git.refused signal for each live API, bot or
 // agent token in it (reason leaked_token), which leaked-token-push raises
-// and, enforcing, freezes. It returns at once; the push doesn't wait.
+// and, enforcing, freezes; and for each live Shared Signals receiver's
+// token (leaked_ssf_receiver_id), which it raises and, enforcing,
+// revokes. It returns at once; the push doesn't wait.
 func (s *Server) LeakedTokens(ctx context.Context, l LeakedPush) {
 	if s.signals == nil || len(l.Tokens) == 0 {
 		return
@@ -196,7 +198,11 @@ func (s *Server) RecordLeakedTokens(ctx context.Context, l LeakedPush) error {
 		hashes[i] = l.Tokens[i].Hash[:]
 	}
 	live, err := qs.LiveTokenIDs(ctx, hashes)
-	if err != nil || len(live) == 0 {
+	if err != nil {
+		return err
+	}
+	receivers, err := qs.LiveSSFReceiverIDs(ctx, hashes)
+	if err != nil || len(live)+len(receivers) == 0 {
 		return err
 	}
 	m := signalMapper{qs: qs, repos: map[int64]*db.SignalRepoRow{}, principals: map[[2]int64]*db.SignalPrincipalRow{}}
@@ -216,16 +222,26 @@ func (s *Server) RecordLeakedTokens(ctx context.Context, l LeakedPush) error {
 			base.OnBehalfOf = &p.OnBehalfOf
 		}
 	}
-	for _, c := range live {
+	record := func(hash []byte, key, id string) {
 		for _, t := range l.Tokens {
-			if !bytes.Equal(t.Hash[:], c.SecretHash) {
+			if !bytes.Equal(t.Hash[:], hash) {
 				continue
 			}
 			g := base
 			g.Detail = map[string]any{"reason": signals.LeakedToken, "kind": "push", "service": "receive-pack", "ref": l.Ref,
-				"path": t.Path, "line": t.Line, "token": t.Redacted, "leaked_credential_id": c.ID.String()}
+				"path": t.Path, "line": t.Line, "token": t.Redacted, key: id}
 			s.recordSignal(ctx, g)
-			break
+			return
+		}
+	}
+	for _, c := range live {
+		record(c.SecretHash, "leaked_credential_id", c.ID.String())
+	}
+	for _, r := range receivers {
+		// A receiver's token isn't a credential of a principal's: the rule
+		// revokes it (detector.respond), and only its own enterprise's.
+		if r.EnterpriseID == repo.EnterpriseID {
+			record(r.TokenHash, signals.LeakedSSFReceiver, r.ID.String())
 		}
 	}
 	return nil

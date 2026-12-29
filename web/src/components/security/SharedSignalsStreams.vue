@@ -25,11 +25,13 @@ const token = ref<{ name: string; token: string } | null>(null);
 const form = reactive({ name: "", audience: "" });
 // The push stream being made, by receiver.
 const pushing = ref("");
-const push = reactive({ endpoint_url: "https://", authorization_header: "" });
+const push = reactive({ endpoint_url: "https://", authorization_header: "", include_email: false });
 
 const when = (s?: string) => (s ? new Date(s).toLocaleString() : "never");
 const short = (e: string) => e.slice(e.lastIndexOf("/") + 1);
 const method = (s: Stream) => (s.delivery_method.endsWith("8936") ? "poll" : "push");
+// Who set a stream's status, when it isn't enabled: an owner's sticks.
+const setBy = (s: Stream) => (s.status_by === "owner" ? (s.status_by_login ? `by ${s.status_by_login}, an owner` : "by an owner") : "by the receiver");
 
 async function act(f: () => Promise<unknown>) {
   busy.value = true;
@@ -61,12 +63,32 @@ const addStream = (id: string) =>
     await call(
       api.POST("/enterprises/{enterprise}/ssf/receivers/{receiver_id}/streams", {
         params: { path: { enterprise: props.enterprise, receiver_id: id } },
-        body: { endpoint_url: push.endpoint_url.trim(), ...(push.authorization_header ? { authorization_header: push.authorization_header } : {}) },
+        body: {
+          endpoint_url: push.endpoint_url.trim(),
+          include_email: push.include_email,
+          ...(push.authorization_header ? { authorization_header: push.authorization_header } : {}),
+        },
       }),
     );
     pushing.value = "";
-    Object.assign(push, { endpoint_url: "https://", authorization_header: "" });
+    Object.assign(push, { endpoint_url: "https://", authorization_header: "", include_email: false });
   });
+const rotate = (id: string) =>
+  act(async () => {
+    const r = await call(
+      api.POST("/enterprises/{enterprise}/ssf/receivers/{receiver_id}/token", { params: { path: { enterprise: props.enterprise, receiver_id: id } } }),
+    );
+    token.value = { name: r.receiver.name, token: r.token };
+  });
+const setEmail = (s: Stream, include_email: boolean) =>
+  act(() =>
+    call(
+      api.PATCH("/enterprises/{enterprise}/ssf/streams/{stream_id}", {
+        params: { path: { enterprise: props.enterprise, stream_id: s.id } },
+        body: { include_email },
+      }),
+    ),
+  );
 const setStatus = (s: Stream, status: Stream["status"]) =>
   act(() =>
     call(api.PATCH("/enterprises/{enterprise}/ssf/streams/{stream_id}", { params: { path: { enterprise: props.enterprise, stream_id: s.id } }, body: { status } })),
@@ -85,6 +107,10 @@ const removeStream = (s: Stream) =>
         Tell other systems when someone here is frozen, has a session or credential revoked, or a finding is raised or decided about them (OpenID CAEP and
         RISC). A receiver finds Hagane at its configuration URL and makes its streams with its token.
       </p>
+      <p class="small secondary">
+        Each event names the person by Hagane's address and their Hagane user id, which tells the receiver nothing more about them. A stream can also name them by
+        email address: turned on, the receiver learns the address of everyone an event is about.
+      </p>
       <CopyLine label="Configuration URL" :text="list.data.configuration_url" />
       <div v-if="token" class="notice stack" role="status">
         <p class="small">The token for {{ token.name }}. Give it to the receiver now: it isn't shown again.</p>
@@ -98,14 +124,22 @@ const removeStream = (s: Stream) =>
             <strong>{{ r.name }}</strong>
             <span class="small secondary">token last used {{ when(r.last_used_at) }}</span>
             <span v-if="r.audience" class="small secondary mono">aud {{ r.audience }}</span>
-            <button v-if="write" type="button" class="btn btn-small btn-danger end" :disabled="busy" @click="removeReceiver(r.id)">Remove</button>
+            <span class="end row">
+              <button v-if="write" type="button" class="btn btn-small" :disabled="busy" @click="rotate(r.id)">New token</button>
+              <button v-if="write" type="button" class="btn btn-small btn-danger" :disabled="busy" @click="removeReceiver(r.id)">Remove</button>
+            </span>
           </div>
+          <p v-if="r.token_revoked_at" class="small text-danger" role="status">
+            Its token was revoked {{ when(r.token_revoked_at) }}<span v-if="r.token_revoked_reason">: {{ r.token_revoked_reason }}</span><span v-else>.</span> It was found in a push, so
+            it opens nothing now: the receiver can't manage or poll its streams until it has a new token. Push streams still deliver.
+          </p>
           <p v-if="r.streams.length === 0" class="small secondary">No streams: the receiver hasn't made one.</p>
           <table v-else class="streams small">
             <thead>
               <tr>
                 <th scope="col">Stream</th>
                 <th scope="col">Events</th>
+                <th scope="col">Names people by</th>
                 <th scope="col">Status</th>
                 <th scope="col">Last delivery</th>
                 <th v-if="write" scope="col"><span class="sr-only">Actions</span></th>
@@ -122,7 +156,17 @@ const removeStream = (s: Stream) =>
                   <span v-else :title="s.events_delivered.join('\n')">{{ s.events_delivered.map(short).join(", ") }}</span>
                 </td>
                 <td>
-                  {{ s.status }}<span v-if="s.status_reason" class="secondary"> ({{ s.status_reason }})</span>
+                  <label v-if="write" class="check">
+                    <input type="checkbox" :checked="s.include_email" :disabled="busy" @change="setEmail(s, ($event.target as HTMLInputElement).checked)" />
+                    Email address too
+                  </label>
+                  <span v-else>{{ s.include_email ? "id and email address" : "id only" }}</span>
+                  <div v-if="s.include_email" class="secondary">The receiver sees each person's email address.</div>
+                </td>
+                <td>
+                  {{ s.status }}<span v-if="s.status !== 'enabled'" class="secondary"> {{ setBy(s) }}</span
+                  ><span v-if="s.status_reason" class="secondary"> ({{ s.status_reason }})</span>
+                  <div v-if="s.status !== 'enabled' && s.status_by === 'owner'" class="secondary">The receiver can't change this.</div>
                   <div v-if="s.queued > 0" class="secondary">{{ s.queued }} waiting</div>
                 </td>
                 <td>
@@ -150,6 +194,14 @@ const removeStream = (s: Stream) =>
                   <label :for="`ssft-auth-${r.id}`">Authorization header <span class="muted">(optional)</span></label>
                   <input :id="`ssft-auth-${r.id}`" v-model="push.authorization_header" type="password" class="input mono" maxlength="4096" autocomplete="off" />
                 </div>
+                <label class="check">
+                  <input v-model="push.include_email" type="checkbox" />
+                  Name people by email address too
+                </label>
+                <p class="small secondary">
+                  Off, each event names the person only by Hagane's address and their user id. On, the receiver also learns the email address of everyone an event is
+                  about.
+                </p>
                 <div class="form-actions">
                   <button type="submit" class="btn btn-primary">Add stream</button>
                   <button type="button" class="btn" @click="pushing = ''">Cancel</button>
@@ -206,6 +258,12 @@ const removeStream = (s: Stream) =>
 
 .end {
   margin-left: auto;
+}
+
+.check {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
 }
 
 .start {

@@ -8,6 +8,8 @@ post:
     A push stream (RFC 8935) for a receiver that doesn't make its own
     through the stream management API. It starts with the next audit
     record: nothing earlier is sent. 409 when the receiver has 5 streams.
+    Its SETs name each person only by Hagane's issuer and their id unless
+    include_email is set.
   tags: [security]
   x-permission: enterprise.ssf.write
   x-surface: both

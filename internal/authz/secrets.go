@@ -73,7 +73,15 @@ func (p *Provider) scanSecrets(ctx context.Context, push *hookv1.Push, objs obje
 		}
 		fmt.Fprintf(&b, " %s:%d (%s)", l.path, l.Line, l.Redacted)
 	}
-	b.WriteString(": remove it from your commits and revoke it (Settings > API tokens). This can't be bypassed")
+	b.WriteString(": remove it from your commits and revoke it (Settings > API tokens")
+	for _, l := range leaks {
+		if strings.HasPrefix(l.Redacted, "hgssf_") {
+			// A Shared Signals receiver's: an enterprise owner's to replace.
+			b.WriteString("; a Shared Signals receiver's, hgssf_, under the enterprise's Security > Shared Signals receivers")
+			break
+		}
+	}
+	b.WriteString("). This can't be bypassed")
 	for _, ref := range refs {
 		rej = append(rej, &hookv1.Rejection{RefName: ref, Message: b.String()})
 	}

@@ -4554,6 +4554,24 @@ func (e RunnerScaleSetScope) Valid() bool {
 	}
 }
 
+// Defines values for SSFTransmitterStreamStatusBy.
+const (
+	SSFTransmitterStreamStatusByOwner    SSFTransmitterStreamStatusBy = "owner"
+	SSFTransmitterStreamStatusByReceiver SSFTransmitterStreamStatusBy = "receiver"
+)
+
+// Valid indicates whether the value is a known member of the SSFTransmitterStreamStatusBy enum.
+func (e SSFTransmitterStreamStatusBy) Valid() bool {
+	switch e {
+	case SSFTransmitterStreamStatusByOwner:
+		return true
+	case SSFTransmitterStreamStatusByReceiver:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SSFTransmitterStreamStatus.
 const (
 	SSFTransmitterStreamStatusDisabled SSFTransmitterStreamStatus = "disabled"
@@ -11304,6 +11322,9 @@ type CreateSSFTransmitterStream struct {
 
 	// EventsRequested The event types to send; every one Hagane sends when absent.
 	EventsRequested *[]string `json:"events_requested,omitempty"`
+
+	// IncludeEmail Whether each SET names the person by their email address too. Off, a SET names them only by Hagane's issuer and their id, which the receiver can match only if it knows Hagane's ids.
+	IncludeEmail *bool `json:"include_email,omitempty"`
 }
 
 // CreateSecurityAdvisory severity alone, or cvss_vector_string (CVSS 3.0 or 3.1, base metrics), from which the score and severity are worked out; with both, they must agree.
@@ -18975,6 +18996,12 @@ type SSFTransmitterReceiver struct {
 	LastUsedAt *time.Time             `json:"last_used_at,omitempty"`
 	Name       string                 `json:"name"`
 	Streams    []SSFTransmitterStream `json:"streams"`
+
+	// TokenRevokedAt When its token was revoked, if it was: found in a push (leaked-token-push), it opens nothing until an owner issues a new one. Its push streams still deliver.
+	TokenRevokedAt *time.Time `json:"token_revoked_at,omitempty"`
+
+	// TokenRevokedReason Why its token was revoked; "" when it is live.
+	TokenRevokedReason *string `json:"token_revoked_reason,omitempty"`
 }
 
 // SSFTransmitterReceiverCreated defines model for SSFTransmitterReceiverCreated.
@@ -19018,19 +19045,31 @@ type SSFTransmitterStream struct {
 	EventsDelivered []string           `json:"events_delivered"`
 	EventsRequested []string           `json:"events_requested"`
 	Id              openapi_types.UUID `json:"id"`
-	LastAttemptAt   *time.Time         `json:"last_attempt_at,omitempty"`
+
+	// IncludeEmail Whether each SET names the person by their email address too, besides Hagane's issuer and their id (iss_sub). Only an owner can turn it on.
+	IncludeEmail  bool       `json:"include_email"`
+	LastAttemptAt *time.Time `json:"last_attempt_at,omitempty"`
 
 	// LastError The last push's error, or the SET the receiver last refused; empty once one succeeds.
 	LastError     string     `json:"last_error"`
 	LastSuccessAt *time.Time `json:"last_success_at,omitempty"`
 
 	// Queued SETs waiting to be pushed or polled.
-	Queued       int64                      `json:"queued"`
-	ReceiverId   openapi_types.UUID         `json:"receiver_id"`
-	Status       SSFTransmitterStreamStatus `json:"status"`
-	StatusReason string                     `json:"status_reason"`
-	UpdatedAt    time.Time                  `json:"updated_at"`
+	Queued     int64                      `json:"queued"`
+	ReceiverId openapi_types.UUID         `json:"receiver_id"`
+	Status     SSFTransmitterStreamStatus `json:"status"`
+
+	// StatusBy Who set the status. An owner's paused or disabled sticks: the receiver can't change it, only an owner can.
+	StatusBy SSFTransmitterStreamStatusBy `json:"status_by"`
+
+	// StatusByLogin The owner who set it, when status_by is owner and they are still here; else "".
+	StatusByLogin string    `json:"status_by_login"`
+	StatusReason  string    `json:"status_reason"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
+
+// SSFTransmitterStreamStatusBy Who set the status. An owner's paused or disabled sticks: the receiver can't change it, only an owner can.
+type SSFTransmitterStreamStatusBy string
 
 // SSFTransmitterStreamStatus defines model for SSFTransmitterStreamStatus.
 type SSFTransmitterStreamStatus string
@@ -19306,7 +19345,7 @@ type SecurityFinding struct {
 	// Org The org every signal was in; empty for none.
 	Org string `json:"org"`
 
-	// Response What was done: notified, froze_credential, froze_principal, throttled, or refused (the trust boundary's).
+	// Response What was done: notified, froze_credential, froze_principal, throttled, revoked_ssf_token (a Shared Signals receiver's token, leaked-token-push), or refused (the trust boundary's).
 	Response string `json:"response"`
 
 	// Rule The rule's id: repo-fan-out, new-network...
@@ -19801,12 +19840,6 @@ type SetSSFReceiver struct {
 
 	// RevokeTokens Whether a disabled or purged account's API tokens are revoked too; true by default, as not every org deprovisions through SCIM.
 	RevokeTokens *bool `json:"revoke_tokens,omitempty"`
-}
-
-// SetSSFTransmitterStreamStatus defines model for SetSSFTransmitterStreamStatus.
-type SetSSFTransmitterStreamStatus struct {
-	Reason *string                    `json:"reason,omitempty"`
-	Status SSFTransmitterStreamStatus `json:"status"`
 }
 
 // SetTeamMember defines model for SetTeamMember.
@@ -21309,6 +21342,16 @@ type UpdateRuleset struct {
 	Name         *string             `json:"name,omitempty"`
 	Rules        *[]RulesetRule      `json:"rules,omitempty"`
 	Target       *RulesetTarget      `json:"target,omitempty"`
+}
+
+// UpdateSSFTransmitterStream defines model for UpdateSSFTransmitterStream.
+type UpdateSSFTransmitterStream struct {
+	// IncludeEmail Whether each SET names the person by their email address too.
+	IncludeEmail *bool `json:"include_email,omitempty"`
+
+	// Reason Why, with status.
+	Reason *string                     `json:"reason,omitempty"`
+	Status *SSFTransmitterStreamStatus `json:"status,omitempty"`
 }
 
 // UpdateSecurityAdvisory What is given changes. state: draft accepts a report or reopens a closed one, published publishes a draft, closed closes either; only those who hold repo.advisories.write change it. An empty cvss_vector_string or severity clears it.
@@ -25665,7 +25708,7 @@ type CreateSsfTransmitterReceiverJSONRequestBody = CreateSSFTransmitterReceiver
 type CreateSsfTransmitterStreamJSONRequestBody = CreateSSFTransmitterStream
 
 // UpdateSsfTransmitterStreamJSONRequestBody defines body for UpdateSsfTransmitterStream for application/json ContentType.
-type UpdateSsfTransmitterStreamJSONRequestBody = SetSSFTransmitterStreamStatus
+type UpdateSsfTransmitterStreamJSONRequestBody = UpdateSSFTransmitterStream
 
 // AddEnterpriseSSHCertificateAuthorityJSONRequestBody defines body for AddEnterpriseSSHCertificateAuthority for application/json ContentType.
 type AddEnterpriseSSHCertificateAuthorityJSONRequestBody = AddSSHCertificateAuthority
@@ -29129,6 +29172,8 @@ type ClientInterface interface {
 	// A push stream (RFC 8935) for a receiver that doesn't make its own
 	// through the stream management API. It starts with the next audit
 	// record: nothing earlier is sent. 409 when the receiver has 5 streams.
+	// Its SETs name each person only by Hagane's issuer and their id unless
+	// include_email is set.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -29140,33 +29185,54 @@ type ClientInterface interface {
 	// A push stream (RFC 8935) for a receiver that doesn't make its own
 	// through the stream management API. It starts with the next audit
 	// record: nothing earlier is sent. 409 when the receiver has 5 streams.
+	// Its SETs name each person only by Hagane's issuer and their id unless
+	// include_email is set.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /enterprises/{enterprise}/ssf/receivers/{receiver_id}/streams (the `CreateSsfTransmitterStream` operationId).
 	CreateSsfTransmitterStream(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, body CreateSsfTransmitterStreamJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// RotateSsfTransmitterReceiverToken Issue a Shared Signals receiver a new token
+	//
+	// A new bearer token for the stream management API, shown only here.
+	// The old one stops working at once. This is how a token that was
+	// revoked (found in a push) is replaced; the receiver keeps its streams.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/ssf/receivers/{receiver_id}/token (the `RotateSsfTransmitterReceiverToken` operationId).
+	RotateSsfTransmitterReceiverToken(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// DeleteSsfTransmitterStream Remove a Shared Signals stream
 	//
 	// Corresponds with DELETE /enterprises/{enterprise}/ssf/streams/{stream_id} (the `DeleteSsfTransmitterStream` operationId).
 	DeleteSsfTransmitterStream(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateSsfTransmitterStreamWithBody Pause, disable or enable a Shared Signals stream
+	// UpdateSsfTransmitterStreamWithBody Pause, disable or enable a Shared Signals stream, or choose whether its SETs name people's addresses
 	//
-	// paused holds its events until it's enabled again (for at most 7 days);
-	// disabled drops them, and those that come while it is. The receiver
-	// can change its stream's status too.
+	// status: paused holds its events until it's enabled again (for at most
+	// 7 days); disabled drops them, and those that come while it is. The
+	// receiver can change its stream's status too, but not one an owner
+	// paused or disabled: that sticks until an owner changes it.
+	//
+	// include_email: whether each SET names the person by their email
+	// address as well as by Hagane's issuer and their id. Only an owner can
+	// turn it on; it applies to the SETs made from then on.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PATCH /enterprises/{enterprise}/ssf/streams/{stream_id} (the `UpdateSsfTransmitterStream` operationId).
 	UpdateSsfTransmitterStreamWithBody(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateSsfTransmitterStream Pause, disable or enable a Shared Signals stream
+	// UpdateSsfTransmitterStream Pause, disable or enable a Shared Signals stream, or choose whether its SETs name people's addresses
 	//
-	// paused holds its events until it's enabled again (for at most 7 days);
-	// disabled drops them, and those that come while it is. The receiver
-	// can change its stream's status too.
+	// status: paused holds its events until it's enabled again (for at most
+	// 7 days); disabled drops them, and those that come while it is. The
+	// receiver can change its stream's status too, but not one an owner
+	// paused or disabled: that sticks until an owner changes it.
+	//
+	// include_email: whether each SET names the person by their email
+	// address as well as by Hagane's issuer and their id. Only an owner can
+	// turn it on; it applies to the SETs made from then on.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -43144,6 +43210,8 @@ func (c *Client) DeleteSsfTransmitterReceiver(ctx context.Context, enterprise En
 // A push stream (RFC 8935) for a receiver that doesn't make its own
 // through the stream management API. It starts with the next audit
 // record: nothing earlier is sent. 409 when the receiver has 5 streams.
+// Its SETs name each person only by Hagane's issuer and their id unless
+// include_email is set.
 //
 // Takes any type of body and a specified content type.
 //
@@ -43165,12 +43233,33 @@ func (c *Client) CreateSsfTransmitterStreamWithBody(ctx context.Context, enterpr
 // A push stream (RFC 8935) for a receiver that doesn't make its own
 // through the stream management API. It starts with the next audit
 // record: nothing earlier is sent. 409 when the receiver has 5 streams.
+// Its SETs name each person only by Hagane's issuer and their id unless
+// include_email is set.
 //
 // Takes a body of the `application/json` content type.
 //
 // Corresponds with POST /enterprises/{enterprise}/ssf/receivers/{receiver_id}/streams (the `CreateSsfTransmitterStream` operationId).
 func (c *Client) CreateSsfTransmitterStream(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, body CreateSsfTransmitterStreamJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateSsfTransmitterStreamRequest(c.Server, enterprise, receiverId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RotateSsfTransmitterReceiverToken Issue a Shared Signals receiver a new token
+//
+// A new bearer token for the stream management API, shown only here.
+// The old one stops working at once. This is how a token that was
+// revoked (found in a push) is replaced; the receiver keeps its streams.
+//
+// Corresponds with POST /enterprises/{enterprise}/ssf/receivers/{receiver_id}/token (the `RotateSsfTransmitterReceiverToken` operationId).
+func (c *Client) RotateSsfTransmitterReceiverToken(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRotateSsfTransmitterReceiverTokenRequest(c.Server, enterprise, receiverId)
 	if err != nil {
 		return nil, err
 	}
@@ -43196,11 +43285,16 @@ func (c *Client) DeleteSsfTransmitterStream(ctx context.Context, enterprise Ente
 	return c.Client.Do(req)
 }
 
-// UpdateSsfTransmitterStreamWithBody Pause, disable or enable a Shared Signals stream
+// UpdateSsfTransmitterStreamWithBody Pause, disable or enable a Shared Signals stream, or choose whether its SETs name people's addresses
 //
-// paused holds its events until it's enabled again (for at most 7 days);
-// disabled drops them, and those that come while it is. The receiver
-// can change its stream's status too.
+// status: paused holds its events until it's enabled again (for at most
+// 7 days); disabled drops them, and those that come while it is. The
+// receiver can change its stream's status too, but not one an owner
+// paused or disabled: that sticks until an owner changes it.
+//
+// include_email: whether each SET names the person by their email
+// address as well as by Hagane's issuer and their id. Only an owner can
+// turn it on; it applies to the SETs made from then on.
 //
 // Takes any type of body and a specified content type.
 //
@@ -43217,11 +43311,16 @@ func (c *Client) UpdateSsfTransmitterStreamWithBody(ctx context.Context, enterpr
 	return c.Client.Do(req)
 }
 
-// UpdateSsfTransmitterStream Pause, disable or enable a Shared Signals stream
+// UpdateSsfTransmitterStream Pause, disable or enable a Shared Signals stream, or choose whether its SETs name people's addresses
 //
-// paused holds its events until it's enabled again (for at most 7 days);
-// disabled drops them, and those that come while it is. The receiver
-// can change its stream's status too.
+// status: paused holds its events until it's enabled again (for at most
+// 7 days); disabled drops them, and those that come while it is. The
+// receiver can change its stream's status too, but not one an owner
+// paused or disabled: that sticks until an owner changes it.
+//
+// include_email: whether each SET names the person by their email
+// address as well as by Hagane's issuer and their id. Only an owner can
+// turn it on; it applies to the SETs made from then on.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -71396,6 +71495,47 @@ func NewCreateSsfTransmitterStreamRequestWithBody(server string, enterprise Ente
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRotateSsfTransmitterReceiverTokenRequest constructs an http.Request for the RotateSsfTransmitterReceiverToken method
+func NewRotateSsfTransmitterReceiverTokenRequest(server string, enterprise EnterpriseParam, receiverId SSFReceiverIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "receiver_id", receiverId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/ssf/receivers/" + pathParam1 + "/token"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -118646,6 +118786,8 @@ type ClientWithResponsesInterface interface {
 	// A push stream (RFC 8935) for a receiver that doesn't make its own
 	// through the stream management API. It starts with the next audit
 	// record: nothing earlier is sent. 409 when the receiver has 5 streams.
+	// Its SETs name each person only by Hagane's issuer and their id unless
+	// include_email is set.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -118657,11 +118799,24 @@ type ClientWithResponsesInterface interface {
 	// A push stream (RFC 8935) for a receiver that doesn't make its own
 	// through the stream management API. It starts with the next audit
 	// record: nothing earlier is sent. 409 when the receiver has 5 streams.
+	// Its SETs name each person only by Hagane's issuer and their id unless
+	// include_email is set.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /enterprises/{enterprise}/ssf/receivers/{receiver_id}/streams (the `CreateSsfTransmitterStream` operationId).
 	CreateSsfTransmitterStreamWithResponse(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, body CreateSsfTransmitterStreamJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSsfTransmitterStreamResponse, error)
+
+	// RotateSsfTransmitterReceiverTokenWithResponse Issue a Shared Signals receiver a new token
+	//
+	// A new bearer token for the stream management API, shown only here.
+	// The old one stops working at once. This is how a token that was
+	// revoked (found in a push) is replaced; the receiver keeps its streams.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/ssf/receivers/{receiver_id}/token (the `RotateSsfTransmitterReceiverToken` operationId).
+	RotateSsfTransmitterReceiverTokenWithResponse(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, reqEditors ...RequestEditorFn) (*RotateSsfTransmitterReceiverTokenResponse, error)
 
 	// DeleteSsfTransmitterStreamWithResponse Remove a Shared Signals stream
 	//
@@ -118670,22 +118825,32 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /enterprises/{enterprise}/ssf/streams/{stream_id} (the `DeleteSsfTransmitterStream` operationId).
 	DeleteSsfTransmitterStreamWithResponse(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, reqEditors ...RequestEditorFn) (*DeleteSsfTransmitterStreamResponse, error)
 
-	// UpdateSsfTransmitterStreamWithBodyWithResponse Pause, disable or enable a Shared Signals stream
+	// UpdateSsfTransmitterStreamWithBodyWithResponse Pause, disable or enable a Shared Signals stream, or choose whether its SETs name people's addresses
 	//
-	// paused holds its events until it's enabled again (for at most 7 days);
-	// disabled drops them, and those that come while it is. The receiver
-	// can change its stream's status too.
+	// status: paused holds its events until it's enabled again (for at most
+	// 7 days); disabled drops them, and those that come while it is. The
+	// receiver can change its stream's status too, but not one an owner
+	// paused or disabled: that sticks until an owner changes it.
+	//
+	// include_email: whether each SET names the person by their email
+	// address as well as by Hagane's issuer and their id. Only an owner can
+	// turn it on; it applies to the SETs made from then on.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PATCH /enterprises/{enterprise}/ssf/streams/{stream_id} (the `UpdateSsfTransmitterStream` operationId).
 	UpdateSsfTransmitterStreamWithBodyWithResponse(ctx context.Context, enterprise EnterpriseParam, streamId StreamIDParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSsfTransmitterStreamResponse, error)
 
-	// UpdateSsfTransmitterStreamWithResponse Pause, disable or enable a Shared Signals stream
+	// UpdateSsfTransmitterStreamWithResponse Pause, disable or enable a Shared Signals stream, or choose whether its SETs name people's addresses
 	//
-	// paused holds its events until it's enabled again (for at most 7 days);
-	// disabled drops them, and those that come while it is. The receiver
-	// can change its stream's status too.
+	// status: paused holds its events until it's enabled again (for at most
+	// 7 days); disabled drops them, and those that come while it is. The
+	// receiver can change its stream's status too, but not one an owner
+	// paused or disabled: that sticks until an owner changes it.
+	//
+	// include_email: whether each SET names the person by their email
+	// address as well as by Hagane's issuer and their id. Only an owner can
+	// turn it on; it applies to the SETs made from then on.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -139753,6 +139918,61 @@ func (r CreateSsfTransmitterStreamResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CreateSsfTransmitterStreamResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RotateSsfTransmitterReceiverTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SSFTransmitterReceiverCreated
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RotateSsfTransmitterReceiverTokenResponse) GetJSON200() *SSFTransmitterReceiverCreated {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RotateSsfTransmitterReceiverTokenResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RotateSsfTransmitterReceiverTokenResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RotateSsfTransmitterReceiverTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RotateSsfTransmitterReceiverTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RotateSsfTransmitterReceiverTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RotateSsfTransmitterReceiverTokenResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -189980,6 +190200,8 @@ func (c *ClientWithResponses) DeleteSsfTransmitterReceiverWithResponse(ctx conte
 // A push stream (RFC 8935) for a receiver that doesn't make its own
 // through the stream management API. It starts with the next audit
 // record: nothing earlier is sent. 409 when the receiver has 5 streams.
+// Its SETs name each person only by Hagane's issuer and their id unless
+// include_email is set.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -189997,6 +190219,8 @@ func (c *ClientWithResponses) CreateSsfTransmitterStreamWithBodyWithResponse(ctx
 // A push stream (RFC 8935) for a receiver that doesn't make its own
 // through the stream management API. It starts with the next audit
 // record: nothing earlier is sent. 409 when the receiver has 5 streams.
+// Its SETs name each person only by Hagane's issuer and their id unless
+// include_email is set.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -190007,6 +190231,23 @@ func (c *ClientWithResponses) CreateSsfTransmitterStreamWithResponse(ctx context
 		return nil, err
 	}
 	return ParseCreateSsfTransmitterStreamResponse(rsp)
+}
+
+// RotateSsfTransmitterReceiverTokenWithResponse Issue a Shared Signals receiver a new token
+//
+// A new bearer token for the stream management API, shown only here.
+// The old one stops working at once. This is how a token that was
+// revoked (found in a push) is replaced; the receiver keeps its streams.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/ssf/receivers/{receiver_id}/token (the `RotateSsfTransmitterReceiverToken` operationId).
+func (c *ClientWithResponses) RotateSsfTransmitterReceiverTokenWithResponse(ctx context.Context, enterprise EnterpriseParam, receiverId SSFReceiverIDParam, reqEditors ...RequestEditorFn) (*RotateSsfTransmitterReceiverTokenResponse, error) {
+	rsp, err := c.RotateSsfTransmitterReceiverToken(ctx, enterprise, receiverId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRotateSsfTransmitterReceiverTokenResponse(rsp)
 }
 
 // DeleteSsfTransmitterStreamWithResponse Remove a Shared Signals stream
@@ -190022,11 +190263,16 @@ func (c *ClientWithResponses) DeleteSsfTransmitterStreamWithResponse(ctx context
 	return ParseDeleteSsfTransmitterStreamResponse(rsp)
 }
 
-// UpdateSsfTransmitterStreamWithBodyWithResponse Pause, disable or enable a Shared Signals stream
+// UpdateSsfTransmitterStreamWithBodyWithResponse Pause, disable or enable a Shared Signals stream, or choose whether its SETs name people's addresses
 //
-// paused holds its events until it's enabled again (for at most 7 days);
-// disabled drops them, and those that come while it is. The receiver
-// can change its stream's status too.
+// status: paused holds its events until it's enabled again (for at most
+// 7 days); disabled drops them, and those that come while it is. The
+// receiver can change its stream's status too, but not one an owner
+// paused or disabled: that sticks until an owner changes it.
+//
+// include_email: whether each SET names the person by their email
+// address as well as by Hagane's issuer and their id. Only an owner can
+// turn it on; it applies to the SETs made from then on.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -190039,11 +190285,16 @@ func (c *ClientWithResponses) UpdateSsfTransmitterStreamWithBodyWithResponse(ctx
 	return ParseUpdateSsfTransmitterStreamResponse(rsp)
 }
 
-// UpdateSsfTransmitterStreamWithResponse Pause, disable or enable a Shared Signals stream
+// UpdateSsfTransmitterStreamWithResponse Pause, disable or enable a Shared Signals stream, or choose whether its SETs name people's addresses
 //
-// paused holds its events until it's enabled again (for at most 7 days);
-// disabled drops them, and those that come while it is. The receiver
-// can change its stream's status too.
+// status: paused holds its events until it's enabled again (for at most
+// 7 days); disabled drops them, and those that come while it is. The
+// receiver can change its stream's status too, but not one an owner
+// paused or disabled: that sticks until an owner changes it.
+//
+// include_email: whether each SET names the person by their email
+// address as well as by Hagane's issuer and their id. Only an owner can
+// turn it on; it applies to the SETs made from then on.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -214508,6 +214759,46 @@ func ParseCreateSsfTransmitterStreamResponse(rsp *http.Response) (*CreateSsfTran
 			return nil, err
 		}
 		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRotateSsfTransmitterReceiverTokenResponse parses an HTTP response from a RotateSsfTransmitterReceiverTokenWithResponse call
+func ParseRotateSsfTransmitterReceiverTokenResponse(rsp *http.Response) (*RotateSsfTransmitterReceiverTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RotateSsfTransmitterReceiverTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SSFTransmitterReceiverCreated
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

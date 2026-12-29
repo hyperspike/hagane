@@ -57,8 +57,16 @@ func TestEventFor(t *testing.T) {
 	if _, _, ok := eventFor(r); ok {
 		t.Error("an event about nobody")
 	}
-	if s := subjectFor("https://h.example", p, ""); s["format"] != "iss_sub" || s["sub"] != p.String() {
+	if s := subjectFor("https://h.example", p, "", true); s["format"] != "iss_sub" || s["sub"] != p.String() {
 		t.Errorf("subject %v", s)
+	}
+	// The address is an alias only when the stream's owner turned it on.
+	if s := subjectFor("https://h.example", p, "a@h.example", false); s["format"] != "iss_sub" || s["email"] != nil {
+		t.Errorf("subject without email %v", s)
+	}
+	s := subjectFor("https://h.example", p, "a@h.example", true)
+	if ids, _ := s["identifiers"].([]any); s["format"] != "aliases" || len(ids) != 2 || ids[1].(map[string]any)["email"] != "a@h.example" {
+		t.Errorf("subject with email %v", s)
 	}
 	if got := Delivered([]string{SessionRevoked, "https://x.example/e", SessionRevoked}); len(got) != 1 {
 		t.Errorf("delivered %v", got)

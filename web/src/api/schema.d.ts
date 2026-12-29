@@ -4100,8 +4100,36 @@ export interface paths {
          * @description A push stream (RFC 8935) for a receiver that doesn't make its own
          *     through the stream management API. It starts with the next audit
          *     record: nothing earlier is sent. 409 when the receiver has 5 streams.
+         *     Its SETs name each person only by Hagane's issuer and their id unless
+         *     include_email is set.
          */
         post: operations["createSsfTransmitterStream"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/ssf/receivers/{receiver_id}/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                receiver_id: components["parameters"]["SSFReceiverIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue a Shared Signals receiver a new token
+         * @description A new bearer token for the stream management API, shown only here.
+         *     The old one stops working at once. This is how a token that was
+         *     revoked (found in a push) is replaced; the receiver keeps its streams.
+         */
+        post: operations["rotateSsfTransmitterReceiverToken"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4127,10 +4155,15 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Pause, disable or enable a Shared Signals stream
-         * @description paused holds its events until it's enabled again (for at most 7 days);
-         *     disabled drops them, and those that come while it is. The receiver
-         *     can change its stream's status too.
+         * Pause, disable or enable a Shared Signals stream, or choose whether its SETs name people's addresses
+         * @description status: paused holds its events until it's enabled again (for at most
+         *     7 days); disabled drops them, and those that come while it is. The
+         *     receiver can change its stream's status too, but not one an owner
+         *     paused or disabled: that sticks until an owner changes it.
+         *
+         *     include_email: whether each SET names the person by their email
+         *     address as well as by Hagane's issuer and their id. Only an owner can
+         *     turn it on; it applies to the SETs made from then on.
          */
         patch: operations["updateSsfTransmitterStream"];
         trace?: never;
@@ -26040,6 +26073,13 @@ export interface components {
              * @description When its token last reached the stream management API.
              */
             last_used_at?: string;
+            /**
+             * Format: date-time
+             * @description When its token was revoked, if it was: found in a push (leaked-token-push), it opens nothing until an owner issues a new one. Its push streams still deliver.
+             */
+            token_revoked_at?: string;
+            /** @description Why its token was revoked; "" when it is live. */
+            token_revoked_reason?: string;
             streams: components["schemas"]["SSFTransmitterStream"][];
         };
         CreateSSFTransmitterReceiver: {
@@ -26069,6 +26109,15 @@ export interface components {
             events_delivered: string[];
             status: components["schemas"]["SSFTransmitterStreamStatus"];
             status_reason: string;
+            /**
+             * @description Who set the status. An owner's paused or disabled sticks: the receiver can't change it, only an owner can.
+             * @enum {string}
+             */
+            status_by: "receiver" | "owner";
+            /** @description The owner who set it, when status_by is owner and they are still here; else "". */
+            status_by_login: string;
+            /** @description Whether each SET names the person by their email address too, besides Hagane's issuer and their id (iss_sub). Only an owner can turn it on. */
+            include_email: boolean;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -26095,10 +26144,18 @@ export interface components {
             /** @description The event types to send; every one Hagane sends when absent. */
             events_requested?: string[];
             description?: string;
+            /**
+             * @description Whether each SET names the person by their email address too. Off, a SET names them only by Hagane's issuer and their id, which the receiver can match only if it knows Hagane's ids.
+             * @default false
+             */
+            include_email: boolean;
         };
-        SetSSFTransmitterStreamStatus: {
-            status: components["schemas"]["SSFTransmitterStreamStatus"];
+        UpdateSSFTransmitterStream: {
+            status?: components["schemas"]["SSFTransmitterStreamStatus"];
+            /** @description Why, with status. */
             reason?: string;
+            /** @description Whether each SET names the person by their email address too. */
+            include_email?: boolean;
         };
         UpdateSessionSettings: {
             step_up_max_age?: number;
@@ -26198,7 +26255,7 @@ export interface components {
              * @enum {string}
              */
             mode: "notify" | "enforce";
-            /** @description What was done: notified, froze_credential, froze_principal, throttled, or refused (the trust boundary's). */
+            /** @description What was done: notified, froze_credential, froze_principal, throttled, revoked_ssf_token (a Shared Signals receiver's token, leaked-token-push), or refused (the trust boundary's). */
             response: string;
             /** @description The org every signal was in; empty for none. */
             org: string;
@@ -36074,6 +36131,32 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    rotateSsfTransmitterReceiverToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                receiver_id: components["parameters"]["SSFReceiverIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The receiver, and its new token. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SSFTransmitterReceiverCreated"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     deleteSsfTransmitterStream: {
         parameters: {
             query?: never;
@@ -36111,7 +36194,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SetSSFTransmitterStreamStatus"];
+                "application/json": components["schemas"]["UpdateSSFTransmitterStream"];
             };
         };
         responses: {

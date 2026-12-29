@@ -3313,14 +3313,16 @@ type SsfTxExcluded struct {
 }
 
 type SsfTxReceiver struct {
-	ID           uuid.UUID
-	EnterpriseID uuid.UUID
-	Name         string
-	TokenHash    []byte
-	Audience     string
-	CreatedBy    *uuid.UUID
-	CreatedAt    time.Time
-	LastUsedAt   *time.Time
+	ID                 uuid.UUID
+	EnterpriseID       uuid.UUID
+	Name               string
+	TokenHash          []byte
+	Audience           string
+	CreatedBy          *uuid.UUID
+	CreatedAt          time.Time
+	LastUsedAt         *time.Time
+	TokenRevokedAt     *time.Time
+	TokenRevokedReason string
 }
 
 type SsfTxStream struct {
@@ -3343,6 +3345,9 @@ type SsfTxStream struct {
 	LastSuccessAt       *time.Time
 	RetryAfter          *time.Time
 	RetryWait           pgtype.Interval
+	IncludeEmail        bool
+	StatusBy            string
+	StatusByPrincipal   *uuid.UUID
 }
 
 type SshCa struct {

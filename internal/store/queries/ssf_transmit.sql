@@ -7,7 +7,8 @@
 -- ---- receivers ----
 
 -- name: ListSSFTxReceivers :many
-SELECT id, name, audience, created_at, coalesce(last_used_at, 'epoch')::timestamptz AS last_used_at
+SELECT id, name, audience, created_at, coalesce(last_used_at, 'epoch')::timestamptz AS last_used_at,
+  coalesce(token_revoked_at, 'epoch')::timestamptz AS token_revoked_at, token_revoked_reason
 FROM ssf_tx_receivers WHERE enterprise_id = sqlc.arg(enterprise_id)
 ORDER BY lower(name), id;
 
@@ -21,17 +22,38 @@ DELETE FROM ssf_tx_receivers WHERE id = sqlc.arg(id) AND enterprise_id = sqlc.ar
 RETURNING name;
 
 -- name: SSFTxAuthenticate :one
--- The receiver a bearer token is, noting that it was used.
+-- The receiver a live bearer token is, noting that it was used.
 UPDATE ssf_tx_receivers SET last_used_at = sqlc.arg(at)::timestamptz
-WHERE token_hash = sqlc.arg(token_hash)
+WHERE token_hash = sqlc.arg(token_hash) AND token_revoked_at IS NULL
 RETURNING id, enterprise_id, audience;
+
+-- name: SSFTxAuthenticateReadOnly :one
+-- SSFTxAuthenticate while the database is read-only: not noted.
+SELECT id, enterprise_id, audience FROM ssf_tx_receivers
+WHERE token_hash = sqlc.arg(token_hash) AND token_revoked_at IS NULL;
+
+-- name: RotateSSFTxReceiverToken :one
+-- An owner's new token for a receiver: the old one stops working, and a
+-- revoked one is live again as the new.
+UPDATE ssf_tx_receivers SET token_hash = sqlc.arg(token_hash), token_revoked_at = NULL, token_revoked_reason = ''
+WHERE id = sqlc.arg(id) AND enterprise_id = sqlc.arg(enterprise_id)
+RETURNING name;
+
+-- name: LiveSSFReceiverIDs :many
+-- The receivers whose live tokens are among these hashes.
+SELECT r.id::uuid AS id, r.token_hash::bytea AS token_hash, r.enterprise_id::uuid AS enterprise_id
+FROM hagane_live_ssf_receiver_ids(sqlc.arg(hashes)::bytea[]) AS r;
+
+-- name: FindingRevokeSSFToken :one
+SELECT hagane_finding_revoke_ssf_token(sqlc.arg(id)::uuid, sqlc.arg(receiver_id)::uuid, sqlc.arg(at)::timestamptz)::text AS done;
 
 -- ---- streams ----
 
 -- name: ListSSFTxStreams :many
 -- An enterprise's streams, or a receiver's, or one of them.
 SELECT s.id, s.receiver_id, s.description, s.delivery, s.endpoint_url, s.events_requested, s.status, s.status_reason,
-  s.created_at, s.updated_at, s.last_error, coalesce(s.last_attempt_at, 'epoch')::timestamptz AS last_attempt_at,
+  s.status_by, coalesce((SELECT p.login FROM principals p WHERE p.id = s.status_by_principal), '')::text AS status_by_login,
+  s.include_email, s.created_at, s.updated_at, s.last_error, coalesce(s.last_attempt_at, 'epoch')::timestamptz AS last_attempt_at,
   coalesce(s.last_success_at, 'epoch')::timestamptz AS last_success_at, r.audience,
   (SELECT count(*) FROM ssf_tx_events e WHERE e.stream_id = s.id)::bigint AS queued
 FROM ssf_tx_streams s JOIN ssf_tx_receivers r ON r.id = s.receiver_id
@@ -45,10 +67,11 @@ SELECT count(*)::int FROM ssf_tx_streams WHERE receiver_id = sqlc.arg(receiver_i
 
 -- name: CreateSSFTxStream :exec
 -- A new stream starts at the head of the enterprise's audit log.
+-- include_email is an owner's choice: false for a receiver's.
 INSERT INTO ssf_tx_streams (id, receiver_id, enterprise_id, description, delivery, endpoint_url, authorization_header,
-  events_requested, delivered_seq, created_at, updated_at)
+  events_requested, include_email, delivered_seq, created_at, updated_at)
 VALUES (sqlc.arg(id), sqlc.arg(receiver_id), sqlc.arg(enterprise_id), sqlc.arg(description), sqlc.arg(delivery),
-  sqlc.arg(endpoint_url), sqlc.arg(authorization_header), sqlc.arg(events_requested)::text[],
+  sqlc.arg(endpoint_url), sqlc.arg(authorization_header), sqlc.arg(events_requested)::text[], sqlc.arg(include_email),
   hagane_ssf_tx_head(sqlc.arg(enterprise_id)), sqlc.arg(at), sqlc.arg(at));
 
 -- name: UpdateSSFTxStream :execrows
@@ -60,10 +83,21 @@ UPDATE ssf_tx_streams SET description = sqlc.arg(description), delivery = sqlc.a
 WHERE id = sqlc.arg(id) AND receiver_id = sqlc.arg(receiver_id) AND enterprise_id = sqlc.arg(enterprise_id);
 
 -- name: SetSSFTxStreamStatus :execrows
+-- A receiver's change (receiver_id set) or an owner's (by, the owner; nil
+-- when the owner isn't a principal). A receiver can't change a status an
+-- owner paused or disabled: 0 rows.
 UPDATE ssf_tx_streams SET status = sqlc.arg(status), status_reason = sqlc.arg(reason), updated_at = sqlc.arg(at),
-  retry_after = NULL, retry_wait = NULL
+  retry_after = NULL, retry_wait = NULL,
+  status_by = CASE WHEN sqlc.narg(receiver_id)::uuid IS NULL THEN 'owner' ELSE 'receiver' END,
+  status_by_principal = CASE WHEN sqlc.narg(receiver_id)::uuid IS NULL THEN sqlc.narg(by)::uuid END
 WHERE id = sqlc.arg(id) AND enterprise_id = sqlc.arg(enterprise_id)
-  AND (sqlc.narg(receiver_id)::uuid IS NULL OR receiver_id = sqlc.narg(receiver_id)::uuid);
+  AND (sqlc.narg(receiver_id)::uuid IS NULL
+    OR (receiver_id = sqlc.narg(receiver_id)::uuid AND NOT (status_by = 'owner' AND status <> 'enabled')));
+
+-- name: SetSSFTxStreamIncludeEmail :execrows
+-- An owner's choice of whether SETs name the person's address too.
+UPDATE ssf_tx_streams SET include_email = sqlc.arg(include_email), updated_at = sqlc.arg(at)
+WHERE id = sqlc.arg(id) AND enterprise_id = sqlc.arg(enterprise_id);
 
 -- name: DropSSFTxQueue :exec
 -- A disabled stream holds nothing.
@@ -119,7 +153,7 @@ DELETE FROM ssf_tx_events WHERE created_at < sqlc.arg(before);
 
 -- name: SSFTxAllStreams :many
 SELECT s.id, s.enterprise_id, s.delivery, s.endpoint_url, s.authorization_header, s.events_requested, s.status,
-  coalesce(s.retry_after, 'epoch')::timestamptz AS retry_after, r.audience
+  s.include_email, coalesce(s.retry_after, 'epoch')::timestamptz AS retry_after, r.audience
 FROM ssf_tx_streams s JOIN ssf_tx_receivers r ON r.id = s.receiver_id
 ORDER BY s.id;
 

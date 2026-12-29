@@ -66,6 +66,7 @@ const responses: Record<string, string> = {
   notified: "Notified",
   froze_credential: "Froze the credential",
   froze_principal: "Froze the account",
+  revoked_ssf_token: "Revoked the Shared Signals receiver's token",
   throttled: "Throttled",
   refused: "Call refused",
 };

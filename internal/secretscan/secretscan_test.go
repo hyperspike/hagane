@@ -15,6 +15,7 @@ func TestScan(t *testing.T) {
 		"hgbot_" + rep("x_Z9", 43),
 		"hgagent_" + rep("Q", 43),
 		"hgscim_" + rep("ab", 43),
+		"hgssf_" + rep("Zz-_", 43),
 		"hgj_" + rep("0af9", 64),
 		"hgr_" + rep("12cd", 64),
 	} {
@@ -29,6 +30,7 @@ func TestScan(t *testing.T) {
 		"inside a word": "xhguser_" + rep("a", 43),
 		"not hex":       "hgj_" + rep("g", 64),
 		"another kind":  "hgfoo_" + rep("a", 43),
+		"ssf too short": "hgssf_" + rep("a", 42),
 		"binary":        "\x00hguser_" + rep("a", 43),
 	} {
 		if got := Scan([]byte(text)); len(got) != 0 {

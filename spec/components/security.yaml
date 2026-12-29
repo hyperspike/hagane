@@ -14,7 +14,7 @@ SecurityFinding:
     mode: {type: string, enum: [notify, enforce], description: 'The rule''s mode when it was raised.'}
     response:
       type: string
-      description: 'What was done: notified, froze_credential, froze_principal, throttled, or refused (the trust boundary''s).'
+      description: 'What was done: notified, froze_credential, froze_principal, throttled, revoked_ssf_token (a Shared Signals receiver''s token, leaked-token-push), or refused (the trust boundary''s).'
     org: {type: string, description: 'The org every signal was in; empty for none.'}
     actor: {type: string, description: 'The login of whom it''s about, now; empty for an address.'}
     actor_kind: {type: string}

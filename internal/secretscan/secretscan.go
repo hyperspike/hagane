@@ -1,10 +1,13 @@
 // Package secretscan finds Hagane's own tokens in what people push. Every
 // other credential is gitdb's to find: it scans each push with Gitleaks'
 // rules and its own (gitdb's design §11.9). Hagane's tokens are prefixed
-// ("hguser_", "hgbot_", "hgagent_", "hgscim_" with 43 base64url
-// characters; Actions' "hgj_" and "hgr_" with 64 hex digits), so a match
-// is almost always one, and the policy hook can tell a live one by its
-// hash.
+// ("hguser_", "hgbot_", "hgagent_", "hgscim_" and Shared Signals
+// receivers' "hgssf_" with 43 base64url characters, 256 random bits;
+// Actions' "hgj_" and "hgr_" with 64 hex digits), so a match is almost
+// always one, and the policy hook can tell a live one by its hash. None
+// has a checksum, nor needs one: the prefix, the exact length and the
+// word boundaries keep chance matches rare, and one that isn't a live
+// token's hash costs a lookup and is let through.
 package secretscan
 
 import (
@@ -13,7 +16,7 @@ import (
 	"regexp"
 )
 
-var token = regexp.MustCompile(`(?:^|[^A-Za-z0-9_])(hg(?:user|bot|agent|scim)_[A-Za-z0-9_-]{43}|hg[jr]_[0-9a-f]{64})(?:[^A-Za-z0-9_-]|$)`)
+var token = regexp.MustCompile(`(?:^|[^A-Za-z0-9_])(hg(?:user|bot|agent|scim|ssf)_[A-Za-z0-9_-]{43}|hg[jr]_[0-9a-f]{64})(?:[^A-Za-z0-9_-]|$)`)
 
 // Finding is a Hagane token in a file.
 type Finding struct {

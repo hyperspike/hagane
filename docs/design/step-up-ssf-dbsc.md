@@ -2,7 +2,7 @@
 
 The last open items of [security signals](security-signals.md) (§7, slice 7, and §5.2's `step_up` response): roadmap "Step-up at the IdP for risky actions; OpenID Shared Signals (SSF); device-bound sessions (DBSC)". Three slices, in this order.
 
-Status: landed 2026-12-28, migrations 00364–00366; the SSF transmitter (§2, Transmitting) 2026-12-29, migration 00624. DBSC tried in Chrome 159 on 2026-12-29 (§3). Not tried against a real IdP or another vendor's SSF transmitter or receiver: the tests use the in-test OIDC provider (`login/idptest`), crewjam's IdP, a fake SSF transmitter, Hagane's own receiver and a software DBSC key.
+Status: landed 2026-12-28, migrations 00364–00366; the SSF transmitter (§2, Transmitting) 2026-12-29, migration 00624, and Dan's three follow-ups to it (opt-in email subjects, an owner's status sticking, receivers' tokens in the leaked-token scan) 2026-12-29, migration 00636. DBSC tried in Chrome 159 on 2026-12-29 (§3). Not tried against a real IdP or another vendor's SSF transmitter or receiver: the tests use the in-test OIDC provider (`login/idptest`), crewjam's IdP, a fake SSF transmitter, Hagane's own receiver and a software DBSC key.
 
 ## 1. Step-up at the IdP
 
@@ -82,8 +82,15 @@ Hagane is also a transmitter of its own CAEP and RISC events, to receivers an en
 **Receivers and owners.** An owner (new permissions `enterprise.ssf.read` and `enterprise.ssf.write`, in the owner role and the `enterprise:security` scope) makes a *receiver*: a name, an optional `audience`, and a bearer token (`hgssf_` and 43 base64url characters), shown once and kept as a SHA-256. Owners' API (the SPA's "Shared Signals receivers" box on the enterprise security page, behaviour tab, next to the findings):
 - `GET/POST /enterprises/{e}/ssf/receivers`, `DELETE …/ssf/receivers/{receiver_id}` (its streams and queues go with it);
 - `POST …/ssf/receivers/{receiver_id}/streams`: a push stream for a receiver that doesn't speak the stream management API (endpoint URL, optional `Authorization` header, sealed like an audit stream's secret);
-- `PATCH/DELETE …/ssf/streams/{stream_id}`: enable, pause, disable, remove.
-Every write is `x-step-up` and audited (`ssf.receiver.*`, `ssf.stream.*`); the two creates are `x-passkey: required`.
+- `PATCH/DELETE …/ssf/streams/{stream_id}`: enable, pause, disable (`status`, `reason`), turn `include_email` on or off, remove;
+- `POST …/ssf/receivers/{receiver_id}/token`: a new token, shown once; the old one stops working, and a revoked one is replaced (the receiver keeps its streams).
+Every write is `x-step-up` and audited (`ssf.receiver.*`, `ssf.stream.*`); the two creates and the new token are `x-passkey: required`.
+
+**Email is opt-in per stream** (Dan, 2026-12-29). By default a SET names its person only by `iss_sub`: Hagane's issuer and their id, which tells a receiver nothing about them it didn't know. An owner can turn `include_email` on for a stream (when making a push stream, or by `PATCH`), and then `sub_id` is `aliases` of the `iss_sub` and their address, for receivers that match people by email. The SPA says what that discloses: the receiver learns the address of everyone an event is about. A receiver can't turn it on: the stream management API takes no such field (an `include_email` in its body is ignored, as any unknown field is). It applies to SETs made from then on; those already queued keep the subject they were made with.
+
+**An owner's pause or disable sticks** (Dan, 2026-12-29). A stream keeps who set its status (`status_by`: `receiver` or `owner`, and which owner). A receiver may pause, disable, resume or re-enable its own changes, but `POST /ssf/status` on a stream an owner paused or disabled is 403, whatever status it asks for (SSF 1.0 §8.1.2.2: "the Event Receiver is not allowed to update the stream status"), checked again in the `UPDATE` so a race with the owner can't slip through. Only an owner lifts it; once an owner enables it, the receiver can pause it again. The SPA shows who set a stream's status, and that the receiver can't change an owner's. A receiver can still update, replace or delete its stream while it's held: deleting stops delivery too, which is no more than the receiver could do by ignoring it.
+
+**A receiver's token is a Hagane token in the push scan** (Dan, 2026-12-29). `hgssf_` joins `internal/secretscan`'s prefixes: 43 base64url characters (256 random bits), the same shape as `hguser_` and `hgscim_`, and like them with no checksum, nor a need for one: the prefix, the exact length and the word boundaries make a chance match rare, and a match that isn't a live token's hash costs one lookup and is let through. `hagane_live_token_count` counts receivers' tokens not revoked, so the policy hook refuses a push carrying one with no bypass, and its message says where an owner replaces it. A receiver's token isn't a credential that freezes (it belongs to no principal), so leaked-token-push has a second limit, by `leaked_ssf_receiver_id`, and its enforcing response to such a hit is to **revoke the token** (`token_revoked_at`, finding response `revoked_ssf_token`, audited `ssf.receiver.token.revoked` by the detector) rather than freeze the pusher or disable the receiver. Revoking was chosen over disabling because the leak is of the token, not of the streams: the receiver's push streams keep delivering to their endpoints, so the security events it relies on don't stop, while whoever found the token can't read the streams, repoint them, pause them or poll them. A polled stream's SETs wait (at most 7 days) until an owner issues a new token. In notify mode the push is still refused and the finding raised; the token stays live. Only the receiver's own enterprise's push revokes it.
 
 **Transmitter metadata.** `GET /.well-known/ssf-configuration` (SSF 1.0 §7.1): `spec_version 1_0`, `issuer` (Hagane's base URL), `jwks_uri` (`/ssf/jwks.json`), both delivery methods, the configuration, status, add/remove-subject and verification endpoints, `authorization_schemes` RFC 6750, `default_subjects: ALL`.
 
@@ -95,7 +102,7 @@ Every write is `x-step-up` and audited (`ssf.receiver.*`, `ssf.stream.*`); the t
 | `POST /ssf/stream` | create (`delivery`, `events_requested`, `description`); 409 past 5 streams a receiver |
 | `PATCH /ssf/stream`, `PUT /ssf/stream` | update (partial), replace |
 | `DELETE /ssf/stream?stream_id=` | delete |
-| `GET/POST /ssf/status` | `enabled`, `paused` (held, at most 7 days), `disabled` (dropped, and nothing held) |
+| `GET/POST /ssf/status` | `enabled`, `paused` (held, at most 7 days), `disabled` (dropped, and nothing held); 403 for a status an owner paused or disabled |
 | `POST /ssf/subjects:add`, `:remove` | subjects are ALL by default; remove leaves a person out, add puts them back. Subjects: `iss_sub` (Hagane's issuer, the person's id), `email`, `aliases`. An unknown subject is taken all the same (200/204), so the answer says nothing of who is in the enterprise |
 | `POST /ssf/verify` | queues a verification SET with the receiver's `state`; at most every 10 s (`min_verification_interval`, else 429) |
 | `POST /ssf/streams/{id}/poll` | RFC 8936 poll: `ack` and `setErrs` take SETs off the queue, `maxEvents` (≤ 100) the next, `moreAvailable`; it answers at once (no long polling) |
@@ -122,11 +129,11 @@ The configuration Hagane answers: `iss`, `aud` (the receiver's `audience`, else 
 | `user.sessions.revoked` | RISC `sessions-revoked` |
 | a freeze in one org only | nothing: the account is otherwise as it was |
 
-CAEP events carry `event_timestamp` (the record's time) and `initiating_entity` (`policy` for the detector, `user` for a person's own sign-out, else `admin`). API tokens and SSH keys have no registered CAEP `credential_type`, so they're `hagane-api-token` and `ssh-key` (CAEP allows types agreed with the receiver). The subject is `sub_id`: `aliases` of `iss_sub` (Hagane's issuer and the person's id) and `email` (their address, from their IdP) when Hagane knows one, else the `iss_sub` alone. The SET has `iss`, `aud`, `iat`, `jti`, `sub_id`, one event; never `exp` or `sub`.
+CAEP events carry `event_timestamp` (the record's time) and `initiating_entity` (`policy` for the detector, `user` for a person's own sign-out, else `admin`). API tokens and SSH keys have no registered CAEP `credential_type`, so they're `hagane-api-token` and `ssh-key` (CAEP allows types agreed with the receiver). The subject is `sub_id`: `iss_sub` (Hagane's issuer and the person's id); on a stream whose owner turned `include_email` on, `aliases` of that and `email` (their address, from their IdP) when Hagane knows one. The SET has `iss`, `aud`, `iat`, `jti`, `sub_id`, one event; never `exp` or `sub`.
 
 **Delivery.** SETs wait in `ssf_tx_events`, at most 7 days (a receiver refuses older ones: Hagane's own does). The worker (every 5 s, one replica per stream by an advisory lock) fills each stream's queue and pushes an enabled push stream's in order (RFC 8935: `Content-Type: application/secevent+jwt`, and the stream's `Authorization` header if it has one) through the egress client (no private addresses unless `HAGANE_SSF_ALLOW_PRIVATE=1`). A 2xx takes a SET off the queue; a 400 (RFC 8935's `{"err", "description"}`) is the receiver refusing it for good, so it's dropped and the stream's `last_error` names it; anything else stops the push and the stream waits, 10 s doubling to 15 minutes, kept in its row so every replica waits it out. Counted as `hagane_ssf_sets_sent_total{outcome}`.
 
-**Tried.** `internal/ssf`'s tests run the transmitter against Hagane's own receiver on one TLS server: discovery, verification, a revoked session that ends the person's sessions at the receiver, a removed subject, and a detector's freeze that freezes them there, plus poll with acks and `setErrs`, push failures and backoff, refusal, and disabling. Not tried against another vendor's receiver.
+**Tried.** `internal/ssf`'s tests run the transmitter against Hagane's own receiver on one TLS server: discovery, verification, a revoked session that ends the person's sessions at the receiver, a removed subject, and a detector's freeze that freezes them there, plus poll with acks and `setErrs`, push failures and backoff, refusal, and disabling; the follow-ups' tests cover `iss_sub`-only subjects and `include_email`, an owner's pause and disable refusing the receiver (403), a revoked token's 401, a pushed receiver's token refused by the hook, and leaked-token-push revoking one. Not tried against another vendor's receiver, nor the SPA's new parts in a browser.
 
 ## 3. Device-bound session credentials (DBSC)
 
@@ -182,8 +189,10 @@ Where Dan might disagree:
 16. **A refused bound session answers 401 `unauthenticated`,** the same as no session, so the SPA sends the person to sign in; it doesn't name DBSC to the caller.
 17. **SETs have keys of their own**, not the issuer's, so they can't be mistaken for tokens.
 18. **Default subjects are ALL**, and the receiver's `remove_subject` leaves people out; agents and bots are never subjects.
-19. **A receiver can change its stream's status**, including undoing an owner's pause; an owner who wants it stopped for good removes the stream or the receiver.
+19. **An owner's pause or disable sticks** (Dan, 2026-12-29; it was "a receiver can change its stream's status, including undoing an owner's pause"): the receiver gets 403 until an owner changes it.
 20. **One org's freeze isn't sent**: RISC has no event for "frozen in part of the account".
+21. **Email in subjects is opt-in per stream** (Dan, 2026-12-29), an owner's choice only.
+22. **A leaked receiver's token is revoked, not frozen** (Dan asked for `hgssf_` in the scan, 2026-12-29; revoking over disabling the receiver is this design's choice): its push streams keep delivering, and an owner issues a new token.
 
 ## Open questions for Dan
 
@@ -191,6 +200,4 @@ Where Dan might disagree:
 - Should `new-network`'s response become `step_up` in enforce mode? It is `step_up` now, but the rule ships in `notify`.
 - ~~DBSC is untried in a real browser.~~ Dan, 2026-12-29: trial it with Playwright. Done in Chrome 159 (§3, "Trial in a real browser"): one mismatch, the bare `Sec-Secure-Session-Id`, fixed.
 - Transmitting: is the event table right? In particular a confirmed finding about a credential as RISC `credential-compromise`, a detector's credential freeze as `credential-compromise` while an owner's is `credential-change`, and no SET for one org's freeze.
-- Should SET subjects carry the person's email (as `aliases` now do)? Most receivers match by email; it does tell the receiver everyone's address that has an event.
-- Should an owner's pause or disable stick, so the receiver can't re-enable it?
-- Should a new stream be able to start from earlier in the log (as an audit stream's backfill), and should a stream-updated SET be sent when the owner changes its status?
+- Should a new stream be able to start from earlier in the log (as an audit stream's backfill), and should a stream-updated SET be sent when the owner changes its status? SSF 1.0 §8.1.5 says a transmitter that pauses or disables a stream MUST send one first; Hagane doesn't yet, so a receiver learns of an owner's pause only from `GET /ssf/status` or the 403.

@@ -3,11 +3,16 @@ parameters:
   - $ref: '../openapi.yaml#/components/parameters/StreamIDParam'
 patch:
   operationId: updateSsfTransmitterStream
-  summary: Pause, disable or enable a Shared Signals stream
+  summary: Pause, disable or enable a Shared Signals stream, or choose whether its SETs name people's addresses
   description: |
-    paused holds its events until it's enabled again (for at most 7 days);
-    disabled drops them, and those that come while it is. The receiver
-    can change its stream's status too.
+    status: paused holds its events until it's enabled again (for at most
+    7 days); disabled drops them, and those that come while it is. The
+    receiver can change its stream's status too, but not one an owner
+    paused or disabled: that sticks until an owner changes it.
+
+    include_email: whether each SET names the person by their email
+    address as well as by Hagane's issuer and their id. Only an owner can
+    turn it on; it applies to the SETs made from then on.
   tags: [security]
   x-permission: enterprise.ssf.write
   x-surface: both
@@ -18,7 +23,7 @@ patch:
     required: true
     content:
       application/json:
-        schema: {$ref: '../openapi.yaml#/components/schemas/SetSSFTransmitterStreamStatus'}
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateSSFTransmitterStream'}
   responses:
     '200':
       description: The stream.

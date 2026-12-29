@@ -213,14 +213,15 @@ func (t *Transmitter) auth(next handler) http.HandlerFunc {
 		var err error
 		if _, refused := t.refusing(); refused {
 			// Read-only: the token can't be marked used, but is still checked.
-			err = t.pool.QueryRow(r.Context(), `SELECT id, enterprise_id, audience FROM ssf_tx_receivers WHERE token_hash = $1`, sum[:]).
-				Scan(&row.ID, &row.EnterpriseID, &row.Audience)
+			var ro db.SSFTxAuthenticateReadOnlyRow
+			ro, err = t.q.SSFTxAuthenticateReadOnly(r.Context(), sum[:])
+			row = db.SSFTxAuthenticateRow(ro)
 		} else {
 			row, err = t.q.SSFTxAuthenticate(r.Context(), db.SSFTxAuthenticateParams{TokenHash: sum[:], At: t.opt.Now()})
 		}
 		if store.NotFound(err) {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="ssf", error="invalid_token"`)
-			apiError(w, http.StatusUnauthorized, "The token isn't a receiver's.")
+			apiError(w, http.StatusUnauthorized, "The token isn't a live receiver's.")
 			return
 		}
 		if err != nil {
@@ -580,10 +581,12 @@ func (t *Transmitter) getStatus(w http.ResponseWriter, r *http.Request, rc recei
 	}
 }
 
-// SetStatus changes a stream's status (receiver nil: the owner's
-// change); disabled drops what it held.
-func SetStatus(ctx context.Context, q *db.Queries, eid, sid uuid.UUID, receiver *uuid.UUID, st, reason string, at time.Time) (bool, error) {
-	n, err := q.SetSSFTxStreamStatus(ctx, db.SetSSFTxStreamStatusParams{ID: sid, EnterpriseID: eid, ReceiverID: receiver,
+// SetStatus changes a stream's status: the receiver's change, or (receiver
+// nil) an owner's, by (nil when the owner isn't a principal). An owner's
+// paused or disabled sticks: a receiver's change to it is refused (false,
+// as for no such stream). Disabled drops what the stream held.
+func SetStatus(ctx context.Context, q *db.Queries, eid, sid uuid.UUID, receiver, by *uuid.UUID, st, reason string, at time.Time) (bool, error) {
+	n, err := q.SetSSFTxStreamStatus(ctx, db.SetSSFTxStreamStatusParams{ID: sid, EnterpriseID: eid, ReceiverID: receiver, By: by,
 		Status: st, Reason: reason, At: at})
 	if err != nil || n == 0 {
 		return false, err
@@ -607,18 +610,42 @@ func (t *Transmitter) setStatus(w http.ResponseWriter, r *http.Request, rc recei
 	if !ok {
 		return
 	}
+	if OwnerHeld(s.StatusBy, s.Status) {
+		apiError(w, http.StatusForbidden, ownerHeld(s.Status))
+		return
+	}
 	now := t.opt.Now()
+	errHeld := errors.New("held")
 	err := pgx.BeginFunc(r.Context(), t.pool, func(tx pgx.Tx) error {
-		if _, err := SetStatus(r.Context(), db.New(tx), rc.enterprise, s.ID, &rc.id, b.Status, b.Reason, now); err != nil {
+		done, err := SetStatus(r.Context(), db.New(tx), rc.enterprise, s.ID, &rc.id, nil, b.Status, b.Reason, now)
+		if err != nil {
 			return err
+		}
+		if !done {
+			// An owner paused or disabled it since it was read.
+			return errHeld
 		}
 		return Audit(r.Context(), tx, "ssf.stream.status", rc.id, s.ID, map[string]any{"status": b.Status, "reason": b.Reason}, now)
 	})
+	if errors.Is(err, errHeld) {
+		apiError(w, http.StatusForbidden, ownerHeld("paused or disabled"))
+		return
+	}
 	if err != nil {
 		internal(w, "status", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, status{StreamID: s.ID.String(), Status: b.Status, Reason: b.Reason})
+}
+
+// OwnerHeld reports whether a stream's status is an owner's that its
+// receiver can't change: paused or disabled by an owner.
+func OwnerHeld(by, status string) bool { return by == "owner" && status != "enabled" }
+
+// ownerHeld is the 403 SSF 1.0 §8.1.2.2 gives a receiver "not allowed to
+// update the stream status".
+func ownerHeld(status string) string {
+	return "The enterprise's owner " + status + " this stream: only they can change its status."
 }
 
 // person is the enterprise's person a subject names: iss_sub with

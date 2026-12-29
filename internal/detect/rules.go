@@ -124,13 +124,17 @@ var Builtins = []Rule{
 	},
 	{
 		ID: "leaked-token-push", Name: "Token pushed",
-		Description: "A push carries a live Hagane token in a file. The push is refused whatever the mode; enforcing, the token is frozen too: it was in someone's files, so it may be in other places as well.",
+		Description: "A push carries a live Hagane token in a file. The push is refused whatever the mode; enforcing, the token is frozen too (a Shared Signals receiver's is revoked, until an owner issues a new one): it was in someone's files, so it may be in other places as well.",
 		Kind:        Threshold, Severity: High, Response: FreezeCredential, DefaultMode: Enforce,
 		Match: Match{Classes: []string{signals.GitRefused}, Detail: map[string][]string{"reason": {signals.LeakedToken}}},
-		// One finding for each token, whoever pushed it.
-		Limits:         []Limit{{Group: GroupPrincipal, By: "leaked_credential_id", Window: 24 * time.Hour, Threshold: 1}},
+		// One finding for each token, whoever pushed it: a credential, or a
+		// Shared Signals receiver's.
+		Limits: []Limit{
+			{Group: GroupPrincipal, By: "leaked_credential_id", Window: 24 * time.Hour, Threshold: 1},
+			{Group: GroupPrincipal, By: signals.LeakedSSFReceiver, Window: 24 * time.Hour, Threshold: 1},
+		},
 		CredentialFrom: "leaked_credential_id",
-		Evidence:       []string{"ref", "path", "line", "token"},
+		Evidence:       []string{"ref", "path", "line", "token", signals.LeakedSSFReceiver},
 	},
 	{
 		ID: "impossible-travel", Name: "Impossible travel",

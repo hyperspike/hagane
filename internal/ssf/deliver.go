@@ -113,7 +113,7 @@ func (t *Transmitter) fill(ctx context.Context, q *db.Queries, s db.SSFTxAllStre
 				if !ok || !slices.Contains(want, typ) {
 					continue
 				}
-				if err := t.queue(ctx, q, s.ID, s.EnterpriseID, aud, typ, subjectFor(t.base, r.PrincipalID, r.Email), body, now); err != nil {
+				if err := t.queue(ctx, q, s.ID, s.EnterpriseID, aud, typ, subjectFor(t.base, r.PrincipalID, r.Email, s.IncludeEmail), body, now); err != nil {
 					return err
 				}
 			}

@@ -518,6 +518,8 @@ paths:
     $ref: paths/enterprise-ssf-receiver.yaml
   /enterprises/{enterprise}/ssf/receivers/{receiver_id}/streams:
     $ref: paths/enterprise-ssf-receiver-streams.yaml
+  /enterprises/{enterprise}/ssf/receivers/{receiver_id}/token:
+    $ref: paths/enterprise-ssf-receiver-token.yaml
   /enterprises/{enterprise}/ssf/streams/{stream_id}:
     $ref: paths/enterprise-ssf-stream.yaml
   /enterprises/{enterprise}/identity-providers/{idp}/saml/rotate-key:
@@ -3898,8 +3900,8 @@ components:
       $ref: components/sso.yaml#/SSFTransmitterStreamStatus
     CreateSSFTransmitterStream:
       $ref: components/sso.yaml#/CreateSSFTransmitterStream
-    SetSSFTransmitterStreamStatus:
-      $ref: components/sso.yaml#/SetSSFTransmitterStreamStatus
+    UpdateSSFTransmitterStream:
+      $ref: components/sso.yaml#/UpdateSSFTransmitterStream
     UpdateSessionSettings:
       $ref: components/sso.yaml#/UpdateSessionSettings
     UpdateSignalSettings:

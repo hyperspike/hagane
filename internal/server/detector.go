@@ -15,6 +15,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/detect"
 	"github.com/hyperspike/hagane/internal/metrics"
+	"github.com/hyperspike/hagane/internal/signals"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -358,6 +359,24 @@ func (d *detector) raise(ctx context.Context, h detect.Hit) error {
 
 // respond applies an enforcing rule's response to finding fid.
 func (d *detector) respond(ctx context.Context, fid uuid.UUID, h detect.Hit) error {
+	if h.Response == detect.FreezeCredential && h.CredentialID == nil {
+		// A Shared Signals receiver's token (leaked-token-push) isn't a
+		// credential that freezes: it is revoked, not its pusher frozen.
+		if id, ok := h.Summary[signals.LeakedSSFReceiver].(string); ok {
+			rid, err := uuid.Parse(id)
+			if err != nil {
+				return nil
+			}
+			done, err := d.qs.FindingRevokeSSFToken(ctx, db.FindingRevokeSSFTokenParams{ID: fid, ReceiverID: rid, At: d.s.now()})
+			if err != nil {
+				return err
+			}
+			if done != "" {
+				slog.Info("signals: revoked a Shared Signals receiver's token", "rule", h.Rule.ID, "finding", fid, "receiver", rid)
+			}
+			return nil
+		}
+	}
 	switch h.Response {
 	case detect.FreezeCredential, detect.FreezePrincipal:
 		// A credential when the hit has one; gitdb's signals don't, and

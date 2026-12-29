@@ -743,7 +743,7 @@ func TestPasskeyGatedOperations(t *testing.T) {
 		"createTrustDomain": "required", "updateTrustDomain": "required", "createAgentIssuer": "required",
 		"addEnterpriseSSHCertificateAuthority": "required", "createEnterpriseBotToken": "required",
 		"createAuditStream": "required", "updateAuditStream": "required",
-		"createSsfTransmitterReceiver": "required", "createSsfTransmitterStream": "required", "updateSignalSettings": "required",
+		"createSsfTransmitterReceiver": "required", "createSsfTransmitterStream": "required", "rotateSsfTransmitterReceiverToken": "required", "updateSignalSettings": "required",
 		"createRole": "required", "updateRole": "required", "deleteRole": "required",
 		"unfreezeEnterpriseMember": "required", "unfreezeEnterpriseMemberCredential": "required",
 		"unfreezeOrgMember": "required", "unfreezeOrgMemberCredential": "required",
