@@ -130,3 +130,8 @@ SELECT hagane_evidence_signed(sqlc.arg(id)::uuid, sqlc.arg(bundle)::bytea, sqlc.
 
 -- name: EvidenceSignFailed :exec
 SELECT hagane_evidence_sign_failed(sqlc.arg(id)::uuid, sqlc.arg(error)::text, sqlc.arg(now)::timestamptz);
+
+-- name: EvidenceFromBase :one
+-- Whether a version was written from its repository, as required_evidence
+-- needs (00713).
+SELECT hagane_evidence_from_base(sqlc.arg(id)::uuid)::boolean AS ok;

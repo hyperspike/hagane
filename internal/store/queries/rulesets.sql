@@ -67,3 +67,9 @@ SELECT id::uuid AS id, name::text AS name, level::text AS level, target::text AS
   repo_include::text[] AS repo_include, repo_exclude::text[] AS repo_exclude, rules::jsonb AS rules,
   bypassed::boolean AS bypassed, repo_name::text AS repo_name, default_branch::text AS default_branch
 FROM hagane_gitdb_service_rulesets(sqlc.arg(repo)::bigint);
+
+-- name: FindWriterIn :one
+-- A live user, bot or agent of the enterprise, by login and kind: a
+-- required_evidence rule's writer.
+SELECT id FROM principals
+WHERE enterprise_id = sqlc.arg(enterprise_id) AND lower(login) = lower(sqlc.arg(login)) AND kind = sqlc.arg(kind)::text AND deleted_at IS NULL;

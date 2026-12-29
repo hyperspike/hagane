@@ -102,12 +102,18 @@ const (
 	// policies deny (docs/design/licence-compliance.md). It refuses no
 	// write.
 	LicenceCompliance = "licence_compliance"
+	// RequiredEvidence blocks merging a pull request into a matching
+	// branch until each piece of evidence it names has a latest version
+	// on the head, written by one of the piece's writers from the base
+	// repo, and signed where it says (docs/design/evidence.md decision
+	// 15). It refuses no write.
+	RequiredEvidence = "required_evidence"
 )
 
 // Types are the rule types, for validation.
 var Types = []string{Creation, UpdateRule, Deletion, NonFastForward, Agents, PullRequest, RequiredStatusChecks, MergeQueue,
 	RequiredLinearHistory, RequiredSignatures, WorkflowPolicy, RequiredWorkflows, ReviewTier, WorkflowLockfile, LicenceCompliance,
-	MaxFileSize, FilePathRestriction, FileExtensionRestriction, MaxFilePathLength,
+	RequiredEvidence, MaxFileSize, FilePathRestriction, FileExtensionRestriction, MaxFilePathLength,
 	CommitMessagePattern, CommitAuthorEmailPattern, CommitterEmailPattern}
 
 // Ruleset is a ruleset as it applies to one caller on one repo.
@@ -125,6 +131,7 @@ type Ruleset struct {
 	Workflows                *WorkflowParams
 	Tiers                    *TierParams
 	Lockfile                 *LockfileParams
+	Evidence                 *EvidenceParams
 	Files                    *FileParams              // the file rules'
 	Patterns                 map[string]PatternParams // the pattern rules', by type
 	Bypassed                 bool                     // the caller is one of its bypass actors
@@ -133,7 +140,7 @@ type Ruleset struct {
 // SetParams sets the parameters of its rules that have them.
 func (rs *Ruleset) SetParams(ps Params) {
 	rs.PullRequest, rs.StatusChecks, rs.MergeQueue, rs.Policy = ps.PullRequest, ps.StatusChecks, ps.MergeQueue, ps.Policy
-	rs.Workflows, rs.Tiers, rs.Lockfile = ps.Workflows, ps.Tiers, ps.Lockfile
+	rs.Workflows, rs.Tiers, rs.Lockfile, rs.Evidence = ps.Workflows, ps.Tiers, ps.Lockfile, ps.Evidence
 	rs.Files, rs.Patterns = ps.Files, ps.Patterns
 }
 
@@ -377,6 +384,77 @@ func LicenceRules(sets []Ruleset, repo Repo, ref string) []LicenceRule {
 		}
 		out = append(out, LicenceRule{Hit: Hit{RulesetID: rs.ID, Ruleset: rs.Name, Level: rs.Level, Rule: LicenceCompliance,
 			Evaluate: rs.Enforcement == "evaluate"}, Bypassed: rs.Bypassed})
+	}
+	return out
+}
+
+// EvidenceParams are the required_evidence rule's.
+type EvidenceParams struct {
+	Evidence []EvidenceRequirement `json:"required_evidence"`
+}
+
+// EvidenceRequirement is a piece of evidence a pull request needs: by
+// name (matched without regard to case), written by one of Writers, and
+// with Signed, signed and verified.
+type EvidenceRequirement struct {
+	Name    string           `json:"name"`
+	Writers []EvidenceWriter `json:"writers"`
+	Signed  bool             `json:"signed,omitempty"`
+}
+
+// Evidence writers' kinds.
+const (
+	WriterUser  = "user"
+	WriterBot   = "bot"
+	WriterAgent = "agent"
+	WriterTeam  = "team"
+)
+
+// EvidenceWriter is who may write the version that counts: a user, bot or
+// agent by login, or a team of the repo's org by slug.
+type EvidenceWriter struct {
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+}
+
+// Merge combines one ruleset's required_evidence rules: a name given
+// twice is one piece, which any writer of either may write, and which is
+// signed if either says so.
+func (p EvidenceParams) Merge(o EvidenceParams) EvidenceParams {
+	for _, r := range o.Evidence {
+		i := slices.IndexFunc(p.Evidence, func(x EvidenceRequirement) bool { return strings.EqualFold(x.Name, r.Name) })
+		if i < 0 {
+			p.Evidence = append(p.Evidence, r)
+			continue
+		}
+		cur := &p.Evidence[i]
+		cur.Signed = cur.Signed || r.Signed
+		for _, w := range r.Writers {
+			if !slices.ContainsFunc(cur.Writers, func(x EvidenceWriter) bool { return x.Kind == w.Kind && strings.EqualFold(x.Name, w.Name) }) {
+				cur.Writers = append(cur.Writers, w)
+			}
+		}
+	}
+	return p
+}
+
+// EvidenceRule is a required_evidence rule that applies to a merge.
+type EvidenceRule struct {
+	Hit
+	Params   EvidenceParams
+	Bypassed bool
+}
+
+// EvidenceRules are the required_evidence rules that apply to a merge into
+// ref: evaluate-mode ones too (they only report).
+func EvidenceRules(sets []Ruleset, repo Repo, ref string) []EvidenceRule {
+	var out []EvidenceRule
+	for _, rs := range sets {
+		if rs.Evidence == nil || len(rs.Evidence.Evidence) == 0 || !Applies(rs, repo, ref) {
+			continue
+		}
+		out = append(out, EvidenceRule{Hit: Hit{RulesetID: rs.ID, Ruleset: rs.Name, Level: rs.Level, Rule: RequiredEvidence,
+			Evaluate: rs.Enforcement == "evaluate"}, Params: *rs.Evidence, Bypassed: rs.Bypassed})
 	}
 	return out
 }
@@ -686,6 +764,7 @@ type Params struct {
 	Workflows    *WorkflowParams
 	Tiers        *TierParams
 	Lockfile     *LockfileParams
+	Evidence     *EvidenceParams
 	Files        *FileParams
 	Patterns     map[string]PatternParams
 }
@@ -735,6 +814,10 @@ func ParseRules(raw []byte) (types []string, ps Params) {
 			p := LockfileParams{}
 			_ = json.Unmarshal(r.Parameters, &p)
 			ps.Lockfile = &p
+		case RequiredEvidence:
+			p := EvidenceParams{}
+			_ = json.Unmarshal(r.Parameters, &p)
+			ps.Evidence = &p
 		case MaxFileSize, FilePathRestriction, FileExtensionRestriction, MaxFilePathLength:
 			p := FileParams{}
 			_ = json.Unmarshal(r.Parameters, &p)
@@ -800,6 +883,12 @@ func EncodeRules(types []string, ps Params) []byte {
 			p := LockfileParams{}
 			if ps.Lockfile != nil {
 				p = *ps.Lockfile
+			}
+			params = p
+		case RequiredEvidence:
+			p := EvidenceParams{Evidence: []EvidenceRequirement{}}
+			if ps.Evidence != nil {
+				p = *ps.Evidence
 			}
 			params = p
 		case MaxFileSize, FilePathRestriction, FileExtensionRestriction, MaxFilePathLength:

@@ -113,6 +113,19 @@ func (q *Queries) EvidenceCounts(ctx context.Context, issueID uuid.UUID) (Eviden
 	return i, err
 }
 
+const evidenceFromBase = `-- name: EvidenceFromBase :one
+SELECT hagane_evidence_from_base($1::uuid)::boolean AS ok
+`
+
+// Whether a version was written from its repository, as required_evidence
+// needs (00713).
+func (q *Queries) EvidenceFromBase(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, evidenceFromBase, id)
+	var ok bool
+	err := row.Scan(&ok)
+	return ok, err
+}
+
 const evidenceHidden = `-- name: EvidenceHidden :one
 SELECT hagane_agent_evidence_hidden($1::uuid, $2::uuid[])::uuid[] AS ids
 `

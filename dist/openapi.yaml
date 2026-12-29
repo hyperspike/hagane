@@ -31975,6 +31975,13 @@ components:
             minLength: 1
             maxLength: 255
           description: 'workflow_lockfile''s: globs (* within a segment, ** across) of the workflow paths it requires the lockfile for, such as .github/workflows/release.yml; none is every workflow.'
+        required_evidence:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/RequiredEvidence'
+          description: 'required_evidence''s: the pieces of evidence a pull request needs on its head to merge, each named once.'
         max_file_size:
           type: integer
           minimum: 1
@@ -33175,6 +33182,7 @@ components:
             - review_tier
             - approval_rule
             - licences
+            - evidence
           x-enum-varnames:
             - BlockerApprovals
             - BlockerChangesRequested
@@ -33185,7 +33193,8 @@ components:
             - BlockerReviewTier
             - BlockerApprovalRule
             - BlockerLicences
-          description: 'New kinds may be added: show an unknown one by its message. status_checks: a required status hasn''t succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request''s tier (getPullReviewTier); approval_rule: one of the repository''s approval rules, or its org''s, needs more approvals (getPullApprovalRules), and then ruleset and ruleset_id are the approval rule''s name and id; licences: a licence_compliance rule refuses a licence the pull request brings in, or waits for the head''s code graph (getPullLicences).'
+            - BlockerEvidence
+          description: 'New kinds may be added: show an unknown one by its message. status_checks: a required status hasn''t succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request''s tier (getPullReviewTier); approval_rule: one of the repository''s approval rules, or its org''s, needs more approvals (getPullApprovalRules), and then ruleset and ruleset_id are the approval rule''s name and id; licences: a licence_compliance rule refuses a licence the pull request brings in, or waits for the head''s code graph (getPullLicences); evidence: a required_evidence rule''s pieces aren''t all on the head, and evidence lists each and why.'
         message:
           type: string
         ruleset:
@@ -33199,6 +33208,11 @@ components:
         bypassed:
           type: boolean
           description: You are one of its bypass actors; this doesn't block you.
+        evidence:
+          type: array
+          items:
+            $ref: '#/components/schemas/MissingEvidence'
+          description: 'evidence''s: each piece the rule still needs, in the rule''s order.'
     LicenceAction:
       type: string
       enum:
@@ -49974,6 +49988,7 @@ components:
             - review_tier
             - workflow_lockfile
             - licence_compliance
+            - required_evidence
             - max_file_size
             - file_path_restriction
             - file_extension_restriction
@@ -49997,6 +50012,7 @@ components:
             - RuleReviewTier
             - RuleWorkflowLockfile
             - RuleLicenceCompliance
+            - RuleRequiredEvidence
             - RuleMaxFileSize
             - RuleFilePathRestriction
             - RuleFileExtensionRestriction
@@ -50047,6 +50063,16 @@ components:
             only while it brings in no dependency whose licence the licence
             policies deny (getPullLicences), and only once the head's code
             graph is of its head commit; it refuses no push.
+            required_evidence: a pull request into a matching branch merges
+            only once each piece of evidence its parameters name (by name,
+            as on the pull request's Evidence tab) has a latest version that
+            names the pull request's head, written by one of the piece's
+            writers from the base repository: a version written by a job of a
+            fork's run, by a principal with no standing in the base
+            repository (not a member of its org or one of its teams, nor
+            granted it), or for one, never counts. With signed, that version
+            must also be signed and verified: one waiting for its signature
+            waits. It refuses no write, of evidence or of the branch.
 
             The push rules read every commit that reaches a matching ref, as
             required_signatures does: pushed, already in the repo, or written by
@@ -50067,7 +50093,7 @@ components:
         parameters:
           allOf:
             - $ref: '#/components/schemas/PullRequestRuleParameters'
-          description: The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows) or the review_tier rule's (tier_paths, tier_approvals, tier_thresholds), or the workflow_lockfile rule's (lockfile_workflows), or a push rule's (its own field, or a pattern rule's operator, pattern, negate and name); no other rule has any.
+          description: The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows) or the review_tier rule's (tier_paths, tier_approvals, tier_thresholds), or the workflow_lockfile rule's (lockfile_workflows), or the required_evidence rule's (required_evidence), or a push rule's (its own field, or a pattern rule's operator, pattern, negate and name); no other rule has any.
           x-go-type-skip-optional-pointer: false
     BypassActor:
       type: object
@@ -56822,6 +56848,51 @@ components:
           type: string
         error:
           type: string
+    EvidenceWriter:
+      type: object
+      required:
+        - kind
+        - name
+      description: 'user: a person, by login. bot: a bot, by login; a job''s versions are written by the enterprise''s Actions bot (actions-<enterprise>), so naming it lets the base repository''s workflows write the piece. agent: an agent, by login, through its own token, a task''s or a grant. team: a team of the repository''s org, by slug, its members and those of the teams below it.'
+      properties:
+        kind:
+          type: string
+          enum:
+            - user
+            - bot
+            - agent
+            - team
+          x-enum-varnames:
+            - EvidenceWriterUser
+            - EvidenceWriterBot
+            - EvidenceWriterAgent
+            - EvidenceWriterTeam
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+    RequiredEvidence:
+      type: object
+      required:
+        - name
+        - writers
+      description: 'A piece of evidence a pull request needs: its name, who may write the version that counts, and whether that version must be signed.'
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 231
+          description: The evidence's name, matched without regard to case, as evidence names are (createPullArtifact).
+        writers:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/EvidenceWriter'
+          description: Who may write the version that counts. Any one of them will do.
+        signed:
+          type: boolean
+          description: The version must be signed by Hagane and verify against a key it publishes now (signature.verified). A job's, an agent task's and an agent's versions are signed always; a person's when they ask (sign).
     ActivityTeam:
       type: object
       required:
@@ -56832,6 +56903,42 @@ components:
           type: string
         name:
           type: string
+    MissingEvidence:
+      type: object
+      required:
+        - name
+        - reason
+        - signed
+      description: 'A piece of evidence a required_evidence rule needs and the pull request hasn''t got as it must. reason: missing, there is no live evidence by that name; outdated, its latest version doesn''t name the head; writer, its latest version wasn''t written by one of the rule''s writers from the base repository; pending, it must be signed and its signature hasn''t been made yet (or a try failed and is being made again); unsigned, it must be signed and isn''t; unverified, its signature doesn''t verify.'
+      properties:
+        name:
+          type: string
+          description: The name the rule gives.
+        reason:
+          type: string
+          enum:
+            - missing
+            - outdated
+            - writer
+            - pending
+            - unsigned
+            - unverified
+          x-enum-varnames:
+            - EvidenceMissing
+            - EvidenceOutdated
+            - EvidenceWrongWriter
+            - EvidencePending
+            - EvidenceUnsigned
+            - EvidenceUnverified
+        number:
+          type: integer
+          description: The evidence's number on the pull request, when there is any by that name.
+        version:
+          type: integer
+          description: Its latest version, when there is one.
+        signed:
+          type: boolean
+          description: The rule needs it signed.
     ProjectValueCount:
       type: object
       required:

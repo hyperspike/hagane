@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -99,6 +100,7 @@ func onlyParams(p api.PullRequestRuleParameters, rule string) error {
 		rules.RequiredWorkflows:        len(p.Workflows) > 0,
 		rules.ReviewTier:               len(p.TierPaths) > 0 || p.TierApprovals != nil || p.TierThresholds != nil,
 		rules.WorkflowLockfile:         len(p.LockfileWorkflows) > 0,
+		rules.RequiredEvidence:         len(p.RequiredEvidence) > 0,
 		rules.MaxFileSize:              p.MaxFileSize != 0,
 		rules.FilePathRestriction:      len(p.RestrictedFilePaths) > 0,
 		rules.FileExtensionRestriction: len(p.RestrictedFileExtensions) > 0,
@@ -112,7 +114,7 @@ func onlyParams(p api.PullRequestRuleParameters, rule string) error {
 		if on && r != rule {
 			return invalid("rules", "a pull_request rule takes the review parameters, required_status_checks the check ones, "+
 				"merge_queue the queue ones, workflow_policy the agent_approval ones, required_workflows workflows, review_tier "+
-				"tier_paths, tier_approvals and tier_thresholds, workflow_lockfile lockfile_workflows, each file rule its own field (max_file_size, restricted_file_paths, "+
+				"tier_paths, tier_approvals and tier_thresholds, workflow_lockfile lockfile_workflows, required_evidence required_evidence, each file rule its own field (max_file_size, restricted_file_paths, "+
 				"restricted_file_extensions, max_file_path_length) and the commit pattern rules operator, pattern, negate and name")
 		}
 	}
@@ -180,6 +182,77 @@ func tierParamsAPI(p rules.TierParams) *api.PullRequestRuleParameters {
 		}
 	}
 	return out
+}
+
+func evidenceParamsAPI(p rules.EvidenceParams) *api.PullRequestRuleParameters {
+	out := &api.PullRequestRuleParameters{RequiredEvidence: []api.RequiredEvidence{}}
+	for _, e := range p.Evidence {
+		r := api.RequiredEvidence{Name: e.Name, Signed: e.Signed, Writers: []api.EvidenceWriter{}}
+		for _, w := range e.Writers {
+			r.Writers = append(r.Writers, api.EvidenceWriter{Kind: api.EvidenceWriterKind(w.Kind), Name: w.Name})
+		}
+		out.RequiredEvidence = append(out.RequiredEvidence, r)
+	}
+	return out
+}
+
+// evidenceParams are a required_evidence rule's: each piece named once, by
+// a name evidence can have, with writers that exist: a user, bot or
+// agent of the enterprise, and on an org's or repo's ruleset a team of
+// the org (an enterprise's names a team of whichever org the repo is in).
+func evidenceParams(ctx context.Context, l layer, es []api.RequiredEvidence) (rules.EvidenceParams, error) {
+	out := rules.EvidenceParams{Evidence: []rules.EvidenceRequirement{}}
+	bad := func(msg string) error { return invalid("rules", "required_evidence: "+msg) }
+	for _, e := range es {
+		if err := checkEvidenceName(e.Name); err != nil {
+			return out, bad(strconv.Quote(e.Name) + " isn't a name evidence can have")
+		}
+		if slices.ContainsFunc(out.Evidence, func(x rules.EvidenceRequirement) bool { return strings.EqualFold(x.Name, e.Name) }) {
+			return out, bad(strconv.Quote(e.Name) + " is named twice")
+		}
+		if len(e.Writers) == 0 {
+			return out, bad(strconv.Quote(e.Name) + " names who may write it: writers")
+		}
+		r := rules.EvidenceRequirement{Name: e.Name, Signed: e.Signed}
+		for _, w := range e.Writers {
+			if !w.Kind.Valid() {
+				return out, bad("a writer is a user, bot, agent or team")
+			}
+			if err := checkWriter(ctx, l, string(w.Kind), w.Name); err != nil {
+				return out, err
+			}
+			if !slices.ContainsFunc(r.Writers, func(x rules.EvidenceWriter) bool {
+				return x.Kind == string(w.Kind) && strings.EqualFold(x.Name, w.Name)
+			}) {
+				r.Writers = append(r.Writers, rules.EvidenceWriter{Kind: string(w.Kind), Name: w.Name})
+			}
+		}
+		out.Evidence = append(out.Evidence, r)
+	}
+	return out, nil
+}
+
+// checkWriter checks a required_evidence writer names something that
+// exists.
+func checkWriter(ctx context.Context, l layer, kind, name string) error {
+	if kind != rules.WriterTeam {
+		_, err := q(ctx).FindWriterIn(ctx, db.FindWriterInParams{EnterpriseID: l.eid, Login: name, Kind: kind})
+		if store.NotFound(err) {
+			return invalid("rules", "required_evidence: no "+kind+" is named "+name)
+		}
+		return dbErr(err)
+	}
+	if l.level == "enterprise" {
+		return nil
+	}
+	rows, err := q(ctx).ListTeams(ctx, db.ListTeamsParams{OrgID: l.repoOrg, Slug: name, Lim: 1})
+	if err != nil {
+		return internalError(err)
+	}
+	if len(rows) == 0 {
+		return invalid("rules", "required_evidence: the org has no team "+name)
+	}
+	return nil
 }
 
 // tierNothing refuses a review_tier rule with no parameters.
@@ -258,6 +331,8 @@ func rulesetAPI(l layer, r db.Ruleset) api.Ruleset {
 			rule.Parameters = policyParamsAPI(*ps.Policy)
 		case t == rules.ReviewTier && ps.Tiers != nil:
 			rule.Parameters = tierParamsAPI(*ps.Tiers)
+		case t == rules.RequiredEvidence && ps.Evidence != nil:
+			rule.Parameters = evidenceParamsAPI(*ps.Evidence)
 		case t == rules.WorkflowLockfile && ps.Lockfile != nil && len(ps.Lockfile.Workflows) > 0:
 			rule.Parameters = &api.PullRequestRuleParameters{LockfileWorkflows: ps.Lockfile.Workflows}
 		case slices.Contains(rules.FileRules, t) && ps.Files != nil:
@@ -488,6 +563,21 @@ func (f *rulesetFields) set(ctx context.Context, l layer, cond *api.RulesetCondi
 					p = ps.Lockfile.Merge(p)
 				}
 				ps.Lockfile = &p
+			case rules.RequiredEvidence:
+				if r.Parameters == nil || len(r.Parameters.RequiredEvidence) == 0 {
+					return invalid("rules", "required_evidence names its evidence: parameters.required_evidence")
+				}
+				if err := onlyParams(*r.Parameters, rules.RequiredEvidence); err != nil {
+					return err
+				}
+				p, err := evidenceParams(ctx, l, r.Parameters.RequiredEvidence)
+				if err != nil {
+					return err
+				}
+				if ps.Evidence != nil {
+					p = ps.Evidence.Merge(p)
+				}
+				ps.Evidence = &p
 			case rules.MaxFileSize, rules.FilePathRestriction, rules.FileExtensionRestriction, rules.MaxFilePathLength,
 				rules.CommitMessagePattern, rules.CommitAuthorEmailPattern, rules.CommitterEmailPattern:
 				if err := pushParams(string(r.Type), r.Parameters, types, &ps); err != nil {
@@ -496,7 +586,7 @@ func (f *rulesetFields) set(ctx context.Context, l layer, cond *api.RulesetCondi
 			default:
 				if r.Parameters != nil {
 					return invalid("rules", "only pull_request, required_status_checks, merge_queue, workflow_policy, required_workflows, "+
-						"review_tier, workflow_lockfile and the push rules have parameters")
+						"review_tier, workflow_lockfile, required_evidence and the push rules have parameters")
 				}
 			}
 			if !slices.Contains(types, string(r.Type)) {

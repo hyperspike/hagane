@@ -17466,6 +17466,8 @@ export interface components {
             tier_thresholds?: components["schemas"]["TierThresholds"];
             /** @description workflow_lockfile's: globs (* within a segment, ** across) of the workflow paths it requires the lockfile for, such as .github/workflows/release.yml; none is every workflow. */
             lockfile_workflows?: string[];
+            /** @description required_evidence's: the pieces of evidence a pull request needs on its head to merge, each named once. */
+            required_evidence?: components["schemas"]["RequiredEvidence"][];
             /** @description max_file_size's: the largest file a commit may add or change, in MiB. */
             max_file_size?: number;
             /** @description file_path_restriction's: globs (* within a segment, ** across) of paths no commit may change. */
@@ -17984,10 +17986,10 @@ export interface components {
         };
         MergeBlocker: {
             /**
-             * @description New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier); approval_rule: one of the repository's approval rules, or its org's, needs more approvals (getPullApprovalRules), and then ruleset and ruleset_id are the approval rule's name and id; licences: a licence_compliance rule refuses a licence the pull request brings in, or waits for the head's code graph (getPullLicences).
+             * @description New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier); approval_rule: one of the repository's approval rules, or its org's, needs more approvals (getPullApprovalRules), and then ruleset and ruleset_id are the approval rule's name and id; licences: a licence_compliance rule refuses a licence the pull request brings in, or waits for the head's code graph (getPullLicences); evidence: a required_evidence rule's pieces aren't all on the head, and evidence lists each and why.
              * @enum {string}
              */
-            kind: "approvals" | "changes_requested" | "code_owners" | "threads" | "status_checks" | "behind" | "review_tier" | "approval_rule" | "licences";
+            kind: "approvals" | "changes_requested" | "code_owners" | "threads" | "status_checks" | "behind" | "review_tier" | "approval_rule" | "licences" | "evidence";
             message: string;
             ruleset: string;
             /** Format: uuid */
@@ -17996,6 +17998,8 @@ export interface components {
             evaluate: boolean;
             /** @description You are one of its bypass actors; this doesn't block you. */
             bypassed: boolean;
+            /** @description evidence's: each piece the rule still needs, in the rule's order. */
+            evidence?: components["schemas"]["MissingEvidence"][];
         };
         /**
          * @description allow: nothing to do. review: flagged for a person to look at; it never blocks. deny: a violation, which blocks merging where a ruleset's licence_compliance rule applies.
@@ -25741,6 +25745,16 @@ export interface components {
              *     only while it brings in no dependency whose licence the licence
              *     policies deny (getPullLicences), and only once the head's code
              *     graph is of its head commit; it refuses no push.
+             *     required_evidence: a pull request into a matching branch merges
+             *     only once each piece of evidence its parameters name (by name,
+             *     as on the pull request's Evidence tab) has a latest version that
+             *     names the pull request's head, written by one of the piece's
+             *     writers from the base repository: a version written by a job of a
+             *     fork's run, by a principal with no standing in the base
+             *     repository (not a member of its org or one of its teams, nor
+             *     granted it), or for one, never counts. With signed, that version
+             *     must also be signed and verified: one waiting for its signature
+             *     waits. It refuses no write, of evidence or of the branch.
              *
              *     The push rules read every commit that reaches a matching ref, as
              *     required_signatures does: pushed, already in the repo, or written by
@@ -25760,8 +25774,8 @@ export interface components {
              *     refuses any write to a matching ref.
              * @enum {string}
              */
-            type: "creation" | "update" | "deletion" | "non_fast_forward" | "agents" | "pull_request" | "required_status_checks" | "merge_queue" | "required_linear_history" | "required_signatures" | "workflow_policy" | "required_workflows" | "review_tier" | "workflow_lockfile" | "licence_compliance" | "max_file_size" | "file_path_restriction" | "file_extension_restriction" | "max_file_path_length" | "commit_message_pattern" | "commit_author_email_pattern" | "committer_email_pattern";
-            /** @description The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows) or the review_tier rule's (tier_paths, tier_approvals, tier_thresholds), or the workflow_lockfile rule's (lockfile_workflows), or a push rule's (its own field, or a pattern rule's operator, pattern, negate and name); no other rule has any. */
+            type: "creation" | "update" | "deletion" | "non_fast_forward" | "agents" | "pull_request" | "required_status_checks" | "merge_queue" | "required_linear_history" | "required_signatures" | "workflow_policy" | "required_workflows" | "review_tier" | "workflow_lockfile" | "licence_compliance" | "required_evidence" | "max_file_size" | "file_path_restriction" | "file_extension_restriction" | "max_file_path_length" | "commit_message_pattern" | "commit_author_email_pattern" | "committer_email_pattern";
+            /** @description The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows) or the review_tier rule's (tier_paths, tier_approvals, tier_thresholds), or the workflow_lockfile rule's (lockfile_workflows), or the required_evidence rule's (required_evidence), or a push rule's (its own field, or a pattern rule's operator, pattern, negate and name); no other rule has any. */
             parameters?: components["schemas"]["PullRequestRuleParameters"];
         };
         /** @description Exempt from this ruleset. Agents never are. */
@@ -28856,9 +28870,37 @@ export interface components {
             worker?: string;
             error?: string;
         };
+        /** @description user: a person, by login. bot: a bot, by login; a job's versions are written by the enterprise's Actions bot (actions-<enterprise>), so naming it lets the base repository's workflows write the piece. agent: an agent, by login, through its own token, a task's or a grant. team: a team of the repository's org, by slug, its members and those of the teams below it. */
+        EvidenceWriter: {
+            /** @enum {string} */
+            kind: "user" | "bot" | "agent" | "team";
+            name: string;
+        };
+        /** @description A piece of evidence a pull request needs: its name, who may write the version that counts, and whether that version must be signed. */
+        RequiredEvidence: {
+            /** @description The evidence's name, matched without regard to case, as evidence names are (createPullArtifact). */
+            name: string;
+            /** @description Who may write the version that counts. Any one of them will do. */
+            writers: components["schemas"]["EvidenceWriter"][];
+            /** @description The version must be signed by Hagane and verify against a key it publishes now (signature.verified). A job's, an agent task's and an agent's versions are signed always; a person's when they ask (sign). */
+            signed?: boolean;
+        };
         ActivityTeam: {
             slug: string;
             name: string;
+        };
+        /** @description A piece of evidence a required_evidence rule needs and the pull request hasn't got as it must. reason: missing, there is no live evidence by that name; outdated, its latest version doesn't name the head; writer, its latest version wasn't written by one of the rule's writers from the base repository; pending, it must be signed and its signature hasn't been made yet (or a try failed and is being made again); unsigned, it must be signed and isn't; unverified, its signature doesn't verify. */
+        MissingEvidence: {
+            /** @description The name the rule gives. */
+            name: string;
+            /** @enum {string} */
+            reason: "missing" | "outdated" | "writer" | "pending" | "unsigned" | "unverified";
+            /** @description The evidence's number on the pull request, when there is any by that name. */
+            number?: number;
+            /** @description Its latest version, when there is one. */
+            version?: number;
+            /** @description The rule needs it signed. */
+            signed: boolean;
         };
         ProjectValueCount: {
             /**

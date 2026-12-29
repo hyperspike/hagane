@@ -52,10 +52,12 @@ RulesetRule:
       type: string
       enum: [creation, update, deletion, non_fast_forward, agents, pull_request, required_status_checks, merge_queue,
              required_linear_history, required_signatures, workflow_policy, required_workflows, review_tier, workflow_lockfile, licence_compliance,
+             required_evidence,
              max_file_size, file_path_restriction, file_extension_restriction, max_file_path_length,
              commit_message_pattern, commit_author_email_pattern, committer_email_pattern]
       x-enum-varnames: [Creation, Update, Deletion, NonFastForward, Agents, PullRequest, RequiredStatusChecks, RuleMergeQueue,
                         RequiredLinearHistory, RequiredSignatures, RuleWorkflowPolicy, RuleRequiredWorkflows, RuleReviewTier, RuleWorkflowLockfile, RuleLicenceCompliance,
+                        RuleRequiredEvidence,
                         RuleMaxFileSize, RuleFilePathRestriction, RuleFileExtensionRestriction, RuleMaxFilePathLength,
                         RuleCommitMessagePattern, RuleCommitAuthorEmailPattern, RuleCommitterEmailPattern]
       description: |
@@ -101,6 +103,16 @@ RulesetRule:
         only while it brings in no dependency whose licence the licence
         policies deny (getPullLicences), and only once the head's code
         graph is of its head commit; it refuses no push.
+        required_evidence: a pull request into a matching branch merges
+        only once each piece of evidence its parameters name (by name,
+        as on the pull request's Evidence tab) has a latest version that
+        names the pull request's head, written by one of the piece's
+        writers from the base repository: a version written by a job of a
+        fork's run, by a principal with no standing in the base
+        repository (not a member of its org or one of its teams, nor
+        granted it), or for one, never counts. With signed, that version
+        must also be signed and verified: one waiting for its signature
+        waits. It refuses no write, of evidence or of the branch.
 
         The push rules read every commit that reaches a matching ref, as
         required_signatures does: pushed, already in the repo, or written by
@@ -120,7 +132,7 @@ RulesetRule:
         refuses any write to a matching ref.
     parameters:
       allOf: [{$ref: '#/PullRequestRuleParameters'}]
-      description: 'The pull_request rule''s (the review fields), the required_status_checks rule''s (the check fields), the merge_queue rule''s (the queue fields), the workflow_policy rule''s (agent_approval and agent_approval_paths) or the required_workflows rule''s (workflows) or the review_tier rule''s (tier_paths, tier_approvals, tier_thresholds), or the workflow_lockfile rule''s (lockfile_workflows), or a push rule''s (its own field, or a pattern rule''s operator, pattern, negate and name); no other rule has any.'
+      description: 'The pull_request rule''s (the review fields), the required_status_checks rule''s (the check fields), the merge_queue rule''s (the queue fields), the workflow_policy rule''s (agent_approval and agent_approval_paths) or the required_workflows rule''s (workflows) or the review_tier rule''s (tier_paths, tier_approvals, tier_thresholds), or the workflow_lockfile rule''s (lockfile_workflows), or the required_evidence rule''s (required_evidence), or a push rule''s (its own field, or a pattern rule''s operator, pattern, negate and name); no other rule has any.'
       x-go-type-skip-optional-pointer: false
 PullRequestRuleParameters:
   type: object
@@ -191,6 +203,12 @@ PullRequestRuleParameters:
       maxItems: 50
       items: {type: string, minLength: 1, maxLength: 255}
       description: 'workflow_lockfile''s: globs (* within a segment, ** across) of the workflow paths it requires the lockfile for, such as .github/workflows/release.yml; none is every workflow.'
+    required_evidence:
+      type: array
+      minItems: 1
+      maxItems: 20
+      items: {$ref: '#/RequiredEvidence'}
+      description: 'required_evidence''s: the pieces of evidence a pull request needs on its head to merge, each named once.'
     max_file_size: {type: integer, minimum: 1, maximum: 1024, description: 'max_file_size''s: the largest file a commit may add or change, in MiB.'}
     restricted_file_paths:
       type: array
@@ -270,6 +288,46 @@ RequiredWorkflow:
         A commit's full sha, or a tag as refs/tags/NAME; never a branch, so
         what runs can't change without the rule changing (a tag can be
         moved, by whoever may write the source repo's tags).
+RequiredEvidence:
+  type: object
+  required: [name, writers]
+  description: >-
+    A piece of evidence a pull request needs: its name, who may write the
+    version that counts, and whether that version must be signed.
+  properties:
+    name:
+      type: string
+      minLength: 1
+      maxLength: 231
+      description: 'The evidence''s name, matched without regard to case, as evidence names are (createPullArtifact).'
+    writers:
+      type: array
+      minItems: 1
+      maxItems: 20
+      items: {$ref: '#/EvidenceWriter'}
+      description: 'Who may write the version that counts. Any one of them will do.'
+    signed:
+      type: boolean
+      description: >-
+        The version must be signed by Hagane and verify against a key it
+        publishes now (signature.verified). A job's, an agent task's and an
+        agent's versions are signed always; a person's when they ask (sign).
+EvidenceWriter:
+  type: object
+  required: [kind, name]
+  description: >-
+    user: a person, by login. bot: a bot, by login; a job's versions are
+    written by the enterprise's Actions bot (actions-<enterprise>), so
+    naming it lets the base repository's workflows write the piece. agent:
+    an agent, by login, through its own token, a task's or a grant. team:
+    a team of the repository's org, by slug, its members and those of the
+    teams below it.
+  properties:
+    kind:
+      type: string
+      enum: [user, bot, agent, team]
+      x-enum-varnames: [EvidenceWriterUser, EvidenceWriterBot, EvidenceWriterAgent, EvidenceWriterTeam]
+    name: {type: string, minLength: 1, maxLength: 100}
 RequiredStatusCheck:
   type: object
   required: [context]

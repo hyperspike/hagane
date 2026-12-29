@@ -1572,6 +1572,30 @@ func (e EnvironmentReviewerKind) Valid() bool {
 	}
 }
 
+// Defines values for EvidenceWriterKind.
+const (
+	EvidenceWriterAgent EvidenceWriterKind = "agent"
+	EvidenceWriterBot   EvidenceWriterKind = "bot"
+	EvidenceWriterTeam  EvidenceWriterKind = "team"
+	EvidenceWriterUser  EvidenceWriterKind = "user"
+)
+
+// Valid indicates whether the value is a known member of the EvidenceWriterKind enum.
+func (e EvidenceWriterKind) Valid() bool {
+	switch e {
+	case EvidenceWriterAgent:
+		return true
+	case EvidenceWriterBot:
+		return true
+	case EvidenceWriterTeam:
+		return true
+	case EvidenceWriterUser:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportImportSourceKind.
 const (
 	Bucket ExportImportSourceKind = "bucket"
@@ -2983,6 +3007,7 @@ const (
 	BlockerBehind           MergeBlockerKind = "behind"
 	BlockerChangesRequested MergeBlockerKind = "changes_requested"
 	BlockerCodeOwners       MergeBlockerKind = "code_owners"
+	BlockerEvidence         MergeBlockerKind = "evidence"
 	BlockerLicences         MergeBlockerKind = "licences"
 	BlockerReviewTier       MergeBlockerKind = "review_tier"
 	BlockerStatusChecks     MergeBlockerKind = "status_checks"
@@ -3001,6 +3026,8 @@ func (e MergeBlockerKind) Valid() bool {
 	case BlockerChangesRequested:
 		return true
 	case BlockerCodeOwners:
+		return true
+	case BlockerEvidence:
 		return true
 	case BlockerLicences:
 		return true
@@ -3051,6 +3078,36 @@ func (e MergeQueueEntryState) Valid() bool {
 	case QueueBatched:
 		return true
 	case QueueQueued:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MissingEvidenceReason.
+const (
+	EvidenceMissing     MissingEvidenceReason = "missing"
+	EvidenceOutdated    MissingEvidenceReason = "outdated"
+	EvidencePending     MissingEvidenceReason = "pending"
+	EvidenceUnsigned    MissingEvidenceReason = "unsigned"
+	EvidenceUnverified  MissingEvidenceReason = "unverified"
+	EvidenceWrongWriter MissingEvidenceReason = "writer"
+)
+
+// Valid indicates whether the value is a known member of the MissingEvidenceReason enum.
+func (e MissingEvidenceReason) Valid() bool {
+	switch e {
+	case EvidenceMissing:
+		return true
+	case EvidenceOutdated:
+		return true
+	case EvidencePending:
+		return true
+	case EvidenceUnsigned:
+		return true
+	case EvidenceUnverified:
+		return true
+	case EvidenceWrongWriter:
 		return true
 	default:
 		return false
@@ -4339,6 +4396,7 @@ const (
 	RuleMaxFilePathLength        RulesetRuleType = "max_file_path_length"
 	RuleMaxFileSize              RulesetRuleType = "max_file_size"
 	RuleMergeQueue               RulesetRuleType = "merge_queue"
+	RuleRequiredEvidence         RulesetRuleType = "required_evidence"
 	RuleRequiredWorkflows        RulesetRuleType = "required_workflows"
 	RuleReviewTier               RulesetRuleType = "review_tier"
 	RuleWorkflowLockfile         RulesetRuleType = "workflow_lockfile"
@@ -4382,6 +4440,8 @@ func (e RulesetRuleType) Valid() bool {
 	case RuleMaxFileSize:
 		return true
 	case RuleMergeQueue:
+		return true
+	case RuleRequiredEvidence:
 		return true
 	case RuleRequiredWorkflows:
 		return true
@@ -11882,6 +11942,15 @@ type EvidenceBundle struct {
 	AdditionalProperties map[string]any `json:"-"`
 }
 
+// EvidenceWriter user: a person, by login. bot: a bot, by login; a job's versions are written by the enterprise's Actions bot (actions-<enterprise>), so naming it lets the base repository's workflows write the piece. agent: an agent, by login, through its own token, a task's or a grant. team: a team of the repository's org, by slug, its members and those of the teams below it.
+type EvidenceWriter struct {
+	Kind EvidenceWriterKind `json:"kind"`
+	Name string             `json:"name"`
+}
+
+// EvidenceWriterKind defines model for EvidenceWriter.Kind.
+type EvidenceWriterKind string
+
 // ExportImportFromBucket An export's parts, read from the bucket they're in, for when the Hagane that made it can't serve them.
 type ExportImportFromBucket struct {
 	AccessKeyId string `json:"access_key_id"`
@@ -15721,14 +15790,17 @@ type MergeBlocker struct {
 	// Evaluate The ruleset is in evaluate mode; this only reports.
 	Evaluate bool `json:"evaluate"`
 
-	// Kind New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier); approval_rule: one of the repository's approval rules, or its org's, needs more approvals (getPullApprovalRules), and then ruleset and ruleset_id are the approval rule's name and id; licences: a licence_compliance rule refuses a licence the pull request brings in, or waits for the head's code graph (getPullLicences).
+	// Evidence evidence's: each piece the rule still needs, in the rule's order.
+	Evidence *[]MissingEvidence `json:"evidence,omitempty"`
+
+	// Kind New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier); approval_rule: one of the repository's approval rules, or its org's, needs more approvals (getPullApprovalRules), and then ruleset and ruleset_id are the approval rule's name and id; licences: a licence_compliance rule refuses a licence the pull request brings in, or waits for the head's code graph (getPullLicences); evidence: a required_evidence rule's pieces aren't all on the head, and evidence lists each and why.
 	Kind      MergeBlockerKind   `json:"kind"`
 	Message   string             `json:"message"`
 	Ruleset   string             `json:"ruleset"`
 	RulesetId openapi_types.UUID `json:"ruleset_id"`
 }
 
-// MergeBlockerKind New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier); approval_rule: one of the repository's approval rules, or its org's, needs more approvals (getPullApprovalRules), and then ruleset and ruleset_id are the approval rule's name and id; licences: a licence_compliance rule refuses a licence the pull request brings in, or waits for the head's code graph (getPullLicences).
+// MergeBlockerKind New kinds may be added: show an unknown one by its message. status_checks: a required status hasn't succeeded on the head; behind: a strict required_status_checks rule needs the head up to date with the base; review_tier: a review_tier rule needs more approvals at the pull request's tier (getPullReviewTier); approval_rule: one of the repository's approval rules, or its org's, needs more approvals (getPullApprovalRules), and then ruleset and ruleset_id are the approval rule's name and id; licences: a licence_compliance rule refuses a licence the pull request brings in, or waits for the head's code graph (getPullLicences); evidence: a required_evidence rule's pieces aren't all on the head, and evidence lists each and why.
 type MergeBlockerKind string
 
 // MergeMethod merge: a merge commit. squash: one commit of the change. rebase: the
@@ -15840,6 +15912,25 @@ type MilestonePage struct {
 	Items      []Milestone `json:"items"`
 	NextCursor *string     `json:"next_cursor"`
 }
+
+// MissingEvidence A piece of evidence a required_evidence rule needs and the pull request hasn't got as it must. reason: missing, there is no live evidence by that name; outdated, its latest version doesn't name the head; writer, its latest version wasn't written by one of the rule's writers from the base repository; pending, it must be signed and its signature hasn't been made yet (or a try failed and is being made again); unsigned, it must be signed and isn't; unverified, its signature doesn't verify.
+type MissingEvidence struct {
+	// Name The name the rule gives.
+	Name string `json:"name"`
+
+	// Number The evidence's number on the pull request, when there is any by that name.
+	Number *int                  `json:"number,omitempty"`
+	Reason MissingEvidenceReason `json:"reason"`
+
+	// Signed The rule needs it signed.
+	Signed bool `json:"signed"`
+
+	// Version Its latest version, when there is one.
+	Version *int `json:"version,omitempty"`
+}
+
+// MissingEvidenceReason defines model for MissingEvidence.Reason.
+type MissingEvidenceReason string
 
 // MoveLibrary defines model for MoveLibrary.
 type MoveLibrary struct {
@@ -17575,6 +17666,9 @@ type PullRequestRuleParameters struct {
 	// RequiredApprovingReviewCount Approvals from those who may merge, other than the author.
 	RequiredApprovingReviewCount *int `json:"required_approving_review_count,omitempty"`
 
+	// RequiredEvidence required_evidence's: the pieces of evidence a pull request needs on its head to merge, each named once.
+	RequiredEvidence *[]RequiredEvidence `json:"required_evidence,omitempty"`
+
 	// RequiredReviewThreadResolution Every line-comment thread resolved.
 	RequiredReviewThreadResolution *bool `json:"required_review_thread_resolution,omitempty"`
 
@@ -18270,6 +18364,18 @@ type ReprioritizeSubIssue struct {
 	SubIssueId *openapi_types.UUID `json:"sub_issue_id,omitempty"`
 }
 
+// RequiredEvidence A piece of evidence a pull request needs: its name, who may write the version that counts, and whether that version must be signed.
+type RequiredEvidence struct {
+	// Name The evidence's name, matched without regard to case, as evidence names are (createPullArtifact).
+	Name string `json:"name"`
+
+	// Signed The version must be signed by Hagane and verify against a key it publishes now (signature.verified). A job's, an agent task's and an agent's versions are signed always; a person's when they ask (sign).
+	Signed *bool `json:"signed,omitempty"`
+
+	// Writers Who may write the version that counts. Any one of them will do.
+	Writers []EvidenceWriter `json:"writers"`
+}
+
 // RequiredStatusCheck defines model for RequiredStatusCheck.
 type RequiredStatusCheck struct {
 	// Context A commit status's context.
@@ -18525,7 +18631,7 @@ type RulesetPage struct {
 
 // RulesetRule defines model for RulesetRule.
 type RulesetRule struct {
-	// Parameters The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows) or the review_tier rule's (tier_paths, tier_approvals, tier_thresholds), or the workflow_lockfile rule's (lockfile_workflows), or a push rule's (its own field, or a pattern rule's operator, pattern, negate and name); no other rule has any.
+	// Parameters The pull_request rule's (the review fields), the required_status_checks rule's (the check fields), the merge_queue rule's (the queue fields), the workflow_policy rule's (agent_approval and agent_approval_paths) or the required_workflows rule's (workflows) or the review_tier rule's (tier_paths, tier_approvals, tier_thresholds), or the workflow_lockfile rule's (lockfile_workflows), or the required_evidence rule's (required_evidence), or a push rule's (its own field, or a pattern rule's operator, pattern, negate and name); no other rule has any.
 	Parameters *PullRequestRuleParameters `json:"parameters,omitempty"`
 
 	// Type creation: nobody may create a matching ref. update: nobody may move
@@ -18570,6 +18676,16 @@ type RulesetRule struct {
 	// only while it brings in no dependency whose licence the licence
 	// policies deny (getPullLicences), and only once the head's code
 	// graph is of its head commit; it refuses no push.
+	// required_evidence: a pull request into a matching branch merges
+	// only once each piece of evidence its parameters name (by name,
+	// as on the pull request's Evidence tab) has a latest version that
+	// names the pull request's head, written by one of the piece's
+	// writers from the base repository: a version written by a job of a
+	// fork's run, by a principal with no standing in the base
+	// repository (not a member of its org or one of its teams, nor
+	// granted it), or for one, never counts. With signed, that version
+	// must also be signed and verified: one waiting for its signature
+	// waits. It refuses no write, of evidence or of the branch.
 	//
 	// The push rules read every commit that reaches a matching ref, as
 	// required_signatures does: pushed, already in the repo, or written by
@@ -18632,6 +18748,16 @@ type RulesetRule struct {
 // only while it brings in no dependency whose licence the licence
 // policies deny (getPullLicences), and only once the head's code
 // graph is of its head commit; it refuses no push.
+// required_evidence: a pull request into a matching branch merges
+// only once each piece of evidence its parameters name (by name,
+// as on the pull request's Evidence tab) has a latest version that
+// names the pull request's head, written by one of the piece's
+// writers from the base repository: a version written by a job of a
+// fork's run, by a principal with no standing in the base
+// repository (not a member of its org or one of its teams, nor
+// granted it), or for one, never counts. With signed, that version
+// must also be signed and verified: one waiting for its signature
+// waits. It refuses no write, of evidence or of the branch.
 //
 // The push rules read every commit that reaches a matching ref, as
 // required_signatures does: pushed, already in the repo, or written by

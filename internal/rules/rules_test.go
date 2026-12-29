@@ -214,3 +214,45 @@ func TestAgentBranch(t *testing.T) {
 		t.Error("a branch named agent/... that no task has is refused")
 	}
 }
+
+func TestRequiredEvidenceRule(t *testing.T) {
+	t.Parallel()
+	ev := &EvidenceParams{Evidence: []EvidenceRequirement{{Name: "Agent review", Signed: true,
+		Writers: []EvidenceWriter{{Kind: WriterAgent, Name: "reviewer"}}}}}
+	sets := []Ruleset{
+		{ID: "1", Name: "evidence", Level: "repo", Target: "branch", Enforcement: "active", RefInclude: []string{"main"},
+			Rules: []string{RequiredEvidence}, Evidence: ev},
+		{ID: "2", Name: "trying", Level: "org", Target: "branch", Enforcement: "evaluate", RefInclude: []string{"~ALL"},
+			RepoInclude: []string{"~ALL"}, Rules: []string{RequiredEvidence}, Evidence: ev, Bypassed: true},
+	}
+	repo := Repo{Name: "widgets", DefaultBranch: "main"}
+	// It refuses no ref change: it blocks merges.
+	for _, op := range []Op{Create, Update, Write, ForcePush, Delete, Merge} {
+		if b, _ := Check(sets, repo, "refs/heads/main", op, false); len(b) > 0 {
+			t.Errorf("required_evidence refused %s", op)
+		}
+	}
+	got := EvidenceRules(sets, repo, "refs/heads/main")
+	if len(got) != 2 || got[0].Evaluate || got[0].Bypassed || !got[1].Evaluate || !got[1].Bypassed || got[0].Rule != RequiredEvidence {
+		t.Fatalf("EvidenceRules %+v", got)
+	}
+	if got := EvidenceRules(sets, repo, "refs/heads/dev"); len(got) != 1 || got[0].RulesetID != "2" {
+		t.Errorf("on dev: %+v", got)
+	}
+	// Stored, both ways.
+	types, ps := ParseRules(EncodeRules([]string{RequiredEvidence}, Params{Evidence: ev}))
+	if !slices.Equal(types, []string{RequiredEvidence}) || ps.Evidence == nil || len(ps.Evidence.Evidence) != 1 ||
+		ps.Evidence.Evidence[0].Name != "Agent review" || !ps.Evidence.Evidence[0].Signed ||
+		!slices.Equal(ps.Evidence.Evidence[0].Writers, []EvidenceWriter{{Kind: WriterAgent, Name: "reviewer"}}) {
+		t.Errorf("round trip: %v %+v", types, ps.Evidence)
+	}
+	// One ruleset's two rules naming a piece twice: one piece, either's
+	// writers, signed if either says so.
+	m := EvidenceParams{Evidence: []EvidenceRequirement{{Name: "Test evidence", Writers: []EvidenceWriter{{Kind: WriterTeam, Name: "qa"}}}}}.
+		Merge(EvidenceParams{Evidence: []EvidenceRequirement{
+			{Name: "test EVIDENCE", Signed: true, Writers: []EvidenceWriter{{Kind: WriterTeam, Name: "QA"}, {Kind: WriterBot, Name: "ci"}}},
+			{Name: "Plan", Writers: []EvidenceWriter{{Kind: WriterUser, Name: "alice"}}}}})
+	if len(m.Evidence) != 2 || !m.Evidence[0].Signed || len(m.Evidence[0].Writers) != 2 || m.Evidence[1].Name != "Plan" {
+		t.Errorf("merge: %+v", m)
+	}
+}

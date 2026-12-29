@@ -123,6 +123,26 @@ func (q *Queries) FindPrincipalIn(ctx context.Context, arg FindPrincipalInParams
 	return id, err
 }
 
+const findWriterIn = `-- name: FindWriterIn :one
+SELECT id FROM principals
+WHERE enterprise_id = $1 AND lower(login) = lower($2) AND kind = $3::text AND deleted_at IS NULL
+`
+
+type FindWriterInParams struct {
+	EnterpriseID uuid.UUID
+	Login        string
+	Kind         string
+}
+
+// A live user, bot or agent of the enterprise, by login and kind: a
+// required_evidence rule's writer.
+func (q *Queries) FindWriterIn(ctx context.Context, arg FindWriterInParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, findWriterIn, arg.EnterpriseID, arg.Login, arg.Kind)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const gitdbRulesets = `-- name: GitdbRulesets :many
 SELECT id::uuid AS id, name::text AS name, level::text AS level, target::text AS target,
   enforcement::text AS enforcement, ref_include::text[] AS ref_include, ref_exclude::text[] AS ref_exclude,
