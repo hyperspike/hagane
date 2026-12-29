@@ -1,8 +1,9 @@
 // Command hags is Hagane's own CLI (docs/design/everyday.md, D13): the
 // small binary people and agent hosts run. Its commands (issues, pull
-// requests, runs, releases, the API) are answered by hagsd, this user's
-// daemon, which it starts when needed; 'hags mcp' relays an agent host's
-// MCP session to the same daemon, as codeboard-shim does for Codeboard.
+// requests, runs, releases, projects, chat, the wiki, the API) are
+// answered by hagsd, this user's daemon, which it starts when needed;
+// 'hags mcp' relays an agent host's MCP session to the same daemon, as
+// codeboard-shim does for Codeboard.
 //
 // It stays small, the standard library and the shim protocol only,
 // because an agent host starts one per session and a person one per
@@ -37,8 +38,12 @@ const usage = `usage: hags <command> [flags]
              check workflows before pushing them, with Hagane's parser
   release list|view|create
   repo view
+  project list|view|item-add
+  chat list|read|send
+  wiki list|view|edit
   api [-X METHOD] PATH [-f key=value]... [--input FILE]
   auth login|status|logout
+  completion bash|zsh|fish
 
   mcp [--url URL] [--repo OWNER/REPO] [DIR]
              serve Hagane's MCP tools for DIR's repository on stdio, through

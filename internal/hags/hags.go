@@ -1,8 +1,9 @@
 // Package hags is the commands of Hagane's own CLI (docs/design/everyday.md,
-// D13): issues, pull requests, runs, releases and the raw API, for the
-// repository a checkout's remote names. They run in hagsd, the per-user
-// daemon, which hags (the small binary people type) hands its command line
-// to, or in hagsd's own process when no daemon can be used.
+// D13): issues, pull requests, runs, releases, projects, chat, the wiki
+// and the raw API, for the repository a checkout's remote names. They run
+// in hagsd, the per-user daemon, which hags (the small binary people type)
+// hands its command line to, or in hagsd's own process when no daemon can
+// be used.
 package hags
 
 import (
@@ -36,8 +37,12 @@ const Usage = `usage: hags <command> [flags]
   workflow lint [--ref REF] [FILE]...
   release list|view|create
   repo view
+  project list|view|item-add
+  chat list|read|send
+  wiki list|view|edit
   api [-X METHOD] PATH [-f key=value]... [--input FILE]
   auth login|status|logout
+  completion bash|zsh|fish
 
 Each takes --repo OWNER/REPO (default: HAGANE_REPO, else the git remote on
 HAGANE_URL's host) and, where it lists or shows, --json. A body or notes
@@ -94,67 +99,27 @@ type cmd struct {
 	name  string
 	// header goes on every request (Approval-Id).
 	header http.Header
+	// seen is told of each flag set made, for completion (flagsOf).
+	seen func(*flag.FlagSet)
 }
 
 func (c *cmd) run(args []string) error {
 	if len(args) == 0 {
 		return errUsage
 	}
+	if args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
+		fmt.Fprintln(c.Stdout, Usage)
+		return nil
+	}
 	sub := ""
 	if len(args) > 1 {
 		sub = args[1]
 	}
-	rest := args[min(2, len(args)):]
-	switch args[0] + " " + sub {
-	case "issue list":
-		return c.issueList(rest)
-	case "issue view":
-		return c.issueView(rest)
-	case "issue create":
-		return c.issueCreate(rest)
-	case "issue close":
-		return c.issueState(rest, hagane.Closed)
-	case "issue reopen":
-		return c.issueState(rest, hagane.Open)
-	case "issue comment":
-		return c.issueComment(rest)
-	case "pr list":
-		return c.prList(rest)
-	case "pr view":
-		return c.prView(rest)
-	case "pr create":
-		return c.prCreate(rest)
-	case "pr merge":
-		return c.prMerge(rest)
-	case "pr checkout":
-		return c.prCheckout(rest)
-	case "run list":
-		return c.runList(rest)
-	case "run view":
-		return c.runView(rest)
-	case "workflow lint":
-		return c.workflowLint(rest)
-	case "release list":
-		return c.releaseList(rest)
-	case "release view":
-		return c.releaseView(rest)
-	case "release create":
-		return c.releaseCreate(rest)
-	case "repo view":
-		return c.repoView(rest)
-	case "auth login":
-		return c.authLogin(rest)
-	case "auth status":
-		return c.authStatus(rest)
-	case "auth logout":
-		return c.authLogout(rest)
-	}
-	if args[0] == "api" {
-		return c.api(args[1:])
-	}
-	if args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
-		fmt.Fprintln(c.Stdout, Usage)
-		return nil
+	if k := find(args[0], sub); k != nil && k.run != nil {
+		if k.sub == "" {
+			return k.run(c, args[1:])
+		}
+		return k.run(c, args[2:])
 	}
 	return errUsage
 }
@@ -168,6 +133,9 @@ func (c *cmd) flags(name string, repo, asJSON bool) *flag.FlagSet {
 	}
 	if asJSON {
 		fs.BoolVar(&c.json, "json", false, "print the API's JSON")
+	}
+	if c.seen != nil {
+		c.seen(fs)
 	}
 	return fs
 }
