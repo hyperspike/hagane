@@ -52,3 +52,35 @@ FROM hagane_local_policy(sqlc.arg(enterprise_id)::uuid, sqlc.arg(at)::timestampt
 
 -- name: SetLocalPolicy :one
 SELECT hagane_local_set_policy(sqlc.arg(enterprise_id)::uuid, sqlc.arg(mode)::text, sqlc.arg(at)::timestamptz)::text AS was;
+
+-- LA5 (00631): the People list, disabling, enabling and deleting local
+-- accounts, revoking invitations, and the inactivity sweep.
+-- name: LocalAccounts :many
+SELECT principal_id::uuid AS principal_id, login::text AS login, display_name::text AS display_name, email::text AS email,
+  owner::boolean AS owner, coalesce(disabled_at, 'epoch')::timestamptz AS disabled_at, created_at::timestamptz AS created_at,
+  coalesce(last_sign_in_at, 'epoch')::timestamptz AS last_sign_in_at, last_used_at::timestamptz AS last_used_at,
+  passkeys::int AS passkeys, inactive::boolean AS inactive, password::boolean AS password, totp::boolean AS totp
+FROM hagane_local_accounts(sqlc.arg(enterprise_id)::uuid, sqlc.arg(at)::timestamptz, sqlc.arg(idle)::interval);
+
+-- name: LocalInvitations :many
+SELECT id::uuid AS id, login::text AS login, display_name::text AS display_name, email::text AS email, owner::boolean AS owner,
+  reset::boolean AS reset, created_at::timestamptz AS created_at, expires_at::timestamptz AS expires_at, created_by::text AS created_by
+FROM hagane_local_invitations(sqlc.arg(enterprise_id)::uuid);
+
+-- name: LocalChange :one
+SELECT outcome::text AS outcome,
+  coalesce(principal_id, '00000000-0000-0000-0000-000000000000')::uuid AS principal_id,
+  coalesce(login, '')::text AS login, coalesce(is_owner, false)::boolean AS is_owner, coalesce(changed, false)::boolean AS changed
+FROM hagane_local_change(sqlc.arg(enterprise_id)::uuid, sqlc.arg(login)::text, sqlc.arg(action)::text, sqlc.arg(at)::timestamptz);
+
+-- name: LocalRevokeInvitation :one
+SELECT outcome::text AS outcome,
+  coalesce(principal_id, '00000000-0000-0000-0000-000000000000')::uuid AS principal_id,
+  coalesce(login, '')::text AS login, coalesce(is_reset, false)::boolean AS is_reset
+FROM hagane_local_revoke_invitation(sqlc.arg(enterprise_id)::uuid, sqlc.arg(invitation_id)::uuid, sqlc.arg(at)::timestamptz);
+
+-- name: LocalInactiveNotices :one
+SELECT hagane_local_inactive_notices(sqlc.arg(at)::timestamptz, sqlc.arg(idle)::interval)::int AS notices;
+
+-- name: SecurityNoticeEnterprise :one
+SELECT coalesce(hagane_security_notice_enterprise(sqlc.arg(notice_id)::uuid), '')::text AS slug;

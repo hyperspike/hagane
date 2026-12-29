@@ -10203,6 +10203,52 @@
     }
   },
   {
+    "name": "get_local_account",
+    "title": "Get a local account, or its invitation",
+    "description": "Get a local account, or its invitation. Where login stands, for one caller that tracks a person (forge-operator,\nwith an enterprise owner's bot token): `invited` (an open invitation,\nmaybe expired, and no account yet), `enrolled` (an account that may\nsign in) or `disabled`, with the account and its open invitation (a\nreset's, for an account) when there is one. 404 when there is neither:\nnever invited, deleted, or an invitation revoked or replaced unused.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        },
+        "login": {
+          "description": "A user or bot login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enterprise",
+        "login"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        },
+        "login": {
+          "in": "path",
+          "name": "login"
+        }
+      },
+      "id": "getLocalAccount",
+      "method": "GET",
+      "path": "/enterprises/{enterprise}/local-accounts/{login}"
+    }
+  },
+  {
     "name": "get_local_account_policy",
     "title": "Get the enterprise's local-account policy",
     "description": "Get the enterprise's local-account policy. Who may have a local account: anyone the owners invite (`on`, the\ndefault without an identity provider), enterprise owners only\n(`owners`, the default with one), or nobody (`off`). And what they\nsign in with (`local_credentials`): a passkey, or a password with a\nTOTP code (`passkey_or_password`, the default; owners always with a\npasskey), or passkeys only (`passkey`).",
@@ -16958,6 +17004,42 @@
       "id": "listLibraryVersions",
       "method": "GET",
       "path": "/repos/{owner}/{repo}/packages/{format}/{name}/versions"
+    }
+  },
+  {
+    "name": "list_local_accounts",
+    "title": "List local accounts and open invitations",
+    "description": "List local accounts and open invitations. The People list of local accounts (docs/design/local-accounts.md §7):\neach account with its status, whether it is an enterprise owner, when\nit last signed in and was last used, its credentials, and whether it\nhas gone unused for `inactive_days` (owners are told of those); and\nthe invitations neither used nor replaced, expired ones too. Nothing\noutside Hagane deprovisions a local account, so this is where owners\nfind the ones to disable or delete. A deleted account isn't listed.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enterprise"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        }
+      },
+      "id": "listLocalAccounts",
+      "method": "GET",
+      "path": "/enterprises/{enterprise}/local-accounts"
     }
   },
   {

@@ -45,6 +45,112 @@ func (q *Queries) LocalAccount(ctx context.Context, arg LocalAccountParams) (Loc
 	return i, err
 }
 
+const localAccounts = `-- name: LocalAccounts :many
+SELECT principal_id::uuid AS principal_id, login::text AS login, display_name::text AS display_name, email::text AS email,
+  owner::boolean AS owner, coalesce(disabled_at, 'epoch')::timestamptz AS disabled_at, created_at::timestamptz AS created_at,
+  coalesce(last_sign_in_at, 'epoch')::timestamptz AS last_sign_in_at, last_used_at::timestamptz AS last_used_at,
+  passkeys::int AS passkeys, inactive::boolean AS inactive, password::boolean AS password, totp::boolean AS totp
+FROM hagane_local_accounts($1::uuid, $2::timestamptz, $3::interval)
+`
+
+type LocalAccountsParams struct {
+	EnterpriseID uuid.UUID
+	At           time.Time
+	Idle         pgtype.Interval
+}
+
+type LocalAccountsRow struct {
+	PrincipalID  uuid.UUID
+	Login        string
+	DisplayName  string
+	Email        string
+	Owner        bool
+	DisabledAt   time.Time
+	CreatedAt    time.Time
+	LastSignInAt time.Time
+	LastUsedAt   time.Time
+	Passkeys     int32
+	Inactive     bool
+	Password     bool
+	Totp         bool
+}
+
+// LA5 (00631): the People list, disabling, enabling and deleting local
+// accounts, revoking invitations, and the inactivity sweep.
+func (q *Queries) LocalAccounts(ctx context.Context, arg LocalAccountsParams) ([]LocalAccountsRow, error) {
+	rows, err := q.db.Query(ctx, localAccounts, arg.EnterpriseID, arg.At, arg.Idle)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LocalAccountsRow{}
+	for rows.Next() {
+		var i LocalAccountsRow
+		if err := rows.Scan(
+			&i.PrincipalID,
+			&i.Login,
+			&i.DisplayName,
+			&i.Email,
+			&i.Owner,
+			&i.DisabledAt,
+			&i.CreatedAt,
+			&i.LastSignInAt,
+			&i.LastUsedAt,
+			&i.Passkeys,
+			&i.Inactive,
+			&i.Password,
+			&i.Totp,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const localChange = `-- name: LocalChange :one
+SELECT outcome::text AS outcome,
+  coalesce(principal_id, '00000000-0000-0000-0000-000000000000')::uuid AS principal_id,
+  coalesce(login, '')::text AS login, coalesce(is_owner, false)::boolean AS is_owner, coalesce(changed, false)::boolean AS changed
+FROM hagane_local_change($1::uuid, $2::text, $3::text, $4::timestamptz)
+`
+
+type LocalChangeParams struct {
+	EnterpriseID uuid.UUID
+	Login        string
+	Action       string
+	At           time.Time
+}
+
+type LocalChangeRow struct {
+	Outcome     string
+	PrincipalID uuid.UUID
+	Login       string
+	IsOwner     bool
+	Changed     bool
+}
+
+func (q *Queries) LocalChange(ctx context.Context, arg LocalChangeParams) (LocalChangeRow, error) {
+	row := q.db.QueryRow(ctx, localChange,
+		arg.EnterpriseID,
+		arg.Login,
+		arg.Action,
+		arg.At,
+	)
+	var i LocalChangeRow
+	err := row.Scan(
+		&i.Outcome,
+		&i.PrincipalID,
+		&i.Login,
+		&i.IsOwner,
+		&i.Changed,
+	)
+	return i, err
+}
+
 const localEnrol = `-- name: LocalEnrol :one
 SELECT outcome::text AS outcome,
   coalesce(principal_id, '00000000-0000-0000-0000-000000000000')::uuid AS principal_id,
@@ -93,6 +199,22 @@ func (q *Queries) LocalEnrol(ctx context.Context, arg LocalEnrolParams) (LocalEn
 	return i, err
 }
 
+const localInactiveNotices = `-- name: LocalInactiveNotices :one
+SELECT hagane_local_inactive_notices($1::timestamptz, $2::interval)::int AS notices
+`
+
+type LocalInactiveNoticesParams struct {
+	At   time.Time
+	Idle pgtype.Interval
+}
+
+func (q *Queries) LocalInactiveNotices(ctx context.Context, arg LocalInactiveNoticesParams) (int32, error) {
+	row := q.db.QueryRow(ctx, localInactiveNotices, arg.At, arg.Idle)
+	var notices int32
+	err := row.Scan(&notices)
+	return notices, err
+}
+
 const localInvitation = `-- name: LocalInvitation :one
 SELECT outcome::text AS outcome,
   coalesce(principal_id, '00000000-0000-0000-0000-000000000000')::uuid AS principal_id,
@@ -131,6 +253,54 @@ func (q *Queries) LocalInvitation(ctx context.Context, arg LocalInvitationParams
 		&i.ExpiresAt,
 	)
 	return i, err
+}
+
+const localInvitations = `-- name: LocalInvitations :many
+SELECT id::uuid AS id, login::text AS login, display_name::text AS display_name, email::text AS email, owner::boolean AS owner,
+  reset::boolean AS reset, created_at::timestamptz AS created_at, expires_at::timestamptz AS expires_at, created_by::text AS created_by
+FROM hagane_local_invitations($1::uuid)
+`
+
+type LocalInvitationsRow struct {
+	ID          uuid.UUID
+	Login       string
+	DisplayName string
+	Email       string
+	Owner       bool
+	Reset       bool
+	CreatedAt   time.Time
+	ExpiresAt   time.Time
+	CreatedBy   string
+}
+
+func (q *Queries) LocalInvitations(ctx context.Context, enterpriseID uuid.UUID) ([]LocalInvitationsRow, error) {
+	rows, err := q.db.Query(ctx, localInvitations, enterpriseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LocalInvitationsRow{}
+	for rows.Next() {
+		var i LocalInvitationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Login,
+			&i.DisplayName,
+			&i.Email,
+			&i.Owner,
+			&i.Reset,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.CreatedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const localInvite = `-- name: LocalInvite :one
@@ -297,6 +467,49 @@ func (q *Queries) LocalPolicy(ctx context.Context, arg LocalPolicyParams) (Local
 		&i.OwnerAccounts,
 	)
 	return i, err
+}
+
+const localRevokeInvitation = `-- name: LocalRevokeInvitation :one
+SELECT outcome::text AS outcome,
+  coalesce(principal_id, '00000000-0000-0000-0000-000000000000')::uuid AS principal_id,
+  coalesce(login, '')::text AS login, coalesce(is_reset, false)::boolean AS is_reset
+FROM hagane_local_revoke_invitation($1::uuid, $2::uuid, $3::timestamptz)
+`
+
+type LocalRevokeInvitationParams struct {
+	EnterpriseID uuid.UUID
+	InvitationID uuid.UUID
+	At           time.Time
+}
+
+type LocalRevokeInvitationRow struct {
+	Outcome     string
+	PrincipalID uuid.UUID
+	Login       string
+	IsReset     bool
+}
+
+func (q *Queries) LocalRevokeInvitation(ctx context.Context, arg LocalRevokeInvitationParams) (LocalRevokeInvitationRow, error) {
+	row := q.db.QueryRow(ctx, localRevokeInvitation, arg.EnterpriseID, arg.InvitationID, arg.At)
+	var i LocalRevokeInvitationRow
+	err := row.Scan(
+		&i.Outcome,
+		&i.PrincipalID,
+		&i.Login,
+		&i.IsReset,
+	)
+	return i, err
+}
+
+const securityNoticeEnterprise = `-- name: SecurityNoticeEnterprise :one
+SELECT coalesce(hagane_security_notice_enterprise($1::uuid), '')::text AS slug
+`
+
+func (q *Queries) SecurityNoticeEnterprise(ctx context.Context, noticeID uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, securityNoticeEnterprise, noticeID)
+	var slug string
+	err := row.Scan(&slug)
+	return slug, err
 }
 
 const setLocalPolicy = `-- name: SetLocalPolicy :one

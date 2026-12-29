@@ -180,6 +180,7 @@ type localHarness struct {
 	ts    *httptest.Server
 	clock *clock
 	mail  *servertest.Mailbox
+	srv   *server.Server
 }
 
 // newLocalHarness is Hagane (sign-in and /api) on the fixture, whose
@@ -214,7 +215,7 @@ func newLocalHarness(t *testing.T, opt func(*login.Options)) *localHarness {
 		opt(&o)
 	}
 	login.New(d.App, o).Register(mux)
-	return &localHarness{t: t, base: servertest.BaseURL, db: d, ts: ts, clock: c, mail: mb}
+	return &localHarness{t: t, base: servertest.BaseURL, db: d, ts: ts, clock: c, mail: mb, srv: srv}
 }
 
 // browser keeps cookies and doesn't follow redirects.

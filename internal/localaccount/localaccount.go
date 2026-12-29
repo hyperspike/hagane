@@ -127,3 +127,7 @@ func Invite(ctx context.Context, pool *pgxpool.Pool, baseURL, enterprise, login 
 	})
 	return inv, err
 }
+
+// InactiveAfter is how long unused makes a local account inactive: its
+// enterprise's owners are told of it (docs/design/local-accounts.md §7).
+const InactiveAfter = 90 * 24 * time.Hour

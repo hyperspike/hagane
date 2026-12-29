@@ -82,3 +82,57 @@ ConfirmLocalTotp:
   required: [totp_code]
   properties:
     totp_code: {type: string, maxLength: 16, description: 'A code from the authenticator app being set up: it replaces the one you had.'}
+LocalAccountStatus:
+  type: string
+  enum: [active, disabled]
+  x-enum-varnames: [LocalAccountActive, LocalAccountDisabled]
+  description: 'Whether it may sign in (as the policy allows), or an owner disabled it.'
+LocalAccount:
+  type: object
+  required: [login, name, email, owner, status, credentials, passkeys, created_at, last_used_at, inactive]
+  properties:
+    login: {type: string}
+    name: {type: string}
+    email: {type: string, description: 'Where their mail goes; "" for none.'}
+    owner: {type: boolean, description: 'An enterprise owner.'}
+    status: {$ref: '#/LocalAccountStatus'}
+    disabled_at: {type: string, format: date-time, description: 'When it was disabled; absent unless it is.'}
+    credentials: {type: array, items: {type: string, enum: [passkey, password, totp]}, description: 'The kinds of credential it signs in with: passkey, and LA2''s password with its authenticator app (totp).'}
+    passkeys: {type: integer}
+    created_at: {type: string, format: date-time, description: 'When it enrolled.'}
+    last_sign_in_at: {type: string, format: date-time, description: 'Its latest sign-in; absent if it never signed in.'}
+    last_used_at: {type: string, format: date-time, description: 'When it was last seen: its latest sign-in or use of a session or token, or its enrolment.'}
+    inactive: {type: boolean, description: 'Unused for the page''s inactive_days, and not disabled: its owners are told.'}
+OpenLocalInvitation:
+  type: object
+  required: [id, login, name, email, owner, reset, created_at, expires_at, expired, created_by]
+  properties:
+    id: {type: string, format: uuid}
+    login: {type: string}
+    name: {type: string}
+    email: {type: string}
+    owner: {type: boolean, description: 'Enrolling makes them an enterprise owner.'}
+    reset: {type: boolean, description: 'A reset of the account login: using it replaces its passkeys.'}
+    created_at: {type: string, format: date-time}
+    expires_at: {type: string, format: date-time}
+    expired: {type: boolean}
+    created_by: {type: string, description: 'The owner who made it, or hagane for the operator.'}
+LocalAccountsPage:
+  type: object
+  required: [accounts, invitations, inactive_days]
+  properties:
+    accounts: {type: array, items: {$ref: '#/LocalAccount'}}
+    invitations: {type: array, items: {$ref: '#/OpenLocalInvitation'}}
+    inactive_days: {type: integer, description: 'How long unused makes an account inactive.'}
+LocalAccountState:
+  type: object
+  required: [login, state]
+  properties:
+    login: {type: string}
+    state:
+      type: string
+      enum: [invited, enrolled, disabled]
+      x-enum-varnames: [LocalAccountInvited, LocalAccountEnrolled, LocalAccountStateDisabled]
+      description: 'Invited (no account yet), enrolled, or disabled by an owner.'
+    account: {$ref: '#/LocalAccount'}
+    invitation: {$ref: '#/OpenLocalInvitation'}

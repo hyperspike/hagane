@@ -581,8 +581,16 @@ paths:
     $ref: paths/enterprise-member-passkeys.yaml
   /enterprises/{enterprise}/local-accounts:
     $ref: paths/enterprise-local-accounts.yaml
+  /enterprises/{enterprise}/local-accounts/{login}:
+    $ref: paths/enterprise-local-account.yaml
   /enterprises/{enterprise}/local-accounts/{login}/reset:
     $ref: paths/enterprise-local-account-reset.yaml
+  /enterprises/{enterprise}/local-accounts/{login}/disable:
+    $ref: paths/enterprise-local-account-disable.yaml
+  /enterprises/{enterprise}/local-accounts/{login}/enable:
+    $ref: paths/enterprise-local-account-enable.yaml
+  /enterprises/{enterprise}/local-invitations/{invitation_id}:
+    $ref: paths/enterprise-local-invitation.yaml
   /enterprises/{enterprise}/local-account-policy:
     $ref: paths/enterprise-local-account-policy.yaml
   /enterprises/{enterprise}/token-policy:
@@ -1701,6 +1709,11 @@ components:
       schema: {type: string, format: uuid}
     SessionIDParam:
       name: session_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    LocalInvitationIDParam:
+      name: invitation_id
       in: path
       required: true
       schema: {type: string, format: uuid}
@@ -3960,6 +3973,16 @@ components:
       $ref: components/local-accounts.yaml#/SetLocalPassword
     ConfirmLocalTotp:
       $ref: components/local-accounts.yaml#/ConfirmLocalTotp
+    LocalAccountStatus:
+      $ref: components/local-accounts.yaml#/LocalAccountStatus
+    LocalAccount:
+      $ref: components/local-accounts.yaml#/LocalAccount
+    OpenLocalInvitation:
+      $ref: components/local-accounts.yaml#/OpenLocalInvitation
+    LocalAccountsPage:
+      $ref: components/local-accounts.yaml#/LocalAccountsPage
+    LocalAccountState:
+      $ref: components/local-accounts.yaml#/LocalAccountState
     SecurityNotice:
       $ref: components/security.yaml#/SecurityNotice
     SecurityAppeal:

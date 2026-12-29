@@ -4983,7 +4983,17 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List local accounts and open invitations
+         * @description The People list of local accounts (docs/design/local-accounts.md §7):
+         *     each account with its status, whether it is an enterprise owner, when
+         *     it last signed in and was last used, its credentials, and whether it
+         *     has gone unused for `inactive_days` (owners are told of those); and
+         *     the invitations neither used nor replaced, expired ones too. Nothing
+         *     outside Hagane deprovisions a local account, so this is where owners
+         *     find the ones to disable or delete. A deleted account isn't listed.
+         */
+        get: operations["listLocalAccounts"];
         put?: never;
         /**
          * Invite someone to a local account
@@ -5005,6 +5015,46 @@ export interface paths {
          */
         post: operations["inviteLocalAccount"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/local-accounts/{login}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a local account, or its invitation
+         * @description Where login stands, for one caller that tracks a person (forge-operator,
+         *     with an enterprise owner's bot token): `invited` (an open invitation,
+         *     maybe expired, and no account yet), `enrolled` (an account that may
+         *     sign in) or `disabled`, with the account and its open invitation (a
+         *     reset's, for an account) when there is one. 404 when there is neither:
+         *     never invited, deleted, or an invitation revoked or replaced unused.
+         */
+        get: operations["getLocalAccount"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a local account
+         * @description Deactivates the person as SCIM does (their agents, sessions and tokens
+         *     end, and the enterprise's retention purges them), removes their
+         *     passkeys and open invitations, and unlinks them from the local
+         *     provider: they are no longer a local account, can't sign in and can't
+         *     be reset. Their login stays taken until the purge. Not your own
+         *     (409 `yourself`), nor the enterprise's last owner who can act (409
+         *     `last_owner`).
+         */
+        delete: operations["deleteLocalAccount"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5034,6 +5084,87 @@ export interface paths {
          */
         post: operations["resetLocalAccount"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/local-accounts/{login}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Disable a local account
+         * @description It can't sign in, and every session and token it and its agents hold
+         *     ends at once, as do its open invitations. It keeps its data and its
+         *     seat, and isn't purged: enabling it lets it sign in again. Not your
+         *     own (409 `yourself`), nor the enterprise's last owner who can act
+         *     (409 `last_owner`). Disabling one that is disabled changes nothing.
+         */
+        post: operations["disableLocalAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/local-accounts/{login}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enable a disabled local account
+         * @description It may sign in again with its passkeys, as the enterprise's policy
+         *     allows; the sessions and tokens disabling it ended stay ended.
+         *     Enabling one that isn't disabled changes nothing.
+         */
+        post: operations["enableLocalAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/local-invitations/{invitation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                invitation_id: components["parameters"]["LocalInvitationIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke an open invitation
+         * @description Its link stops working at once. For a reset's invitation, the account
+         *     keeps the passkeys it has. 404 when it was used or replaced already.
+         */
+        delete: operations["revokeLocalInvitation"];
         options?: never;
         head?: never;
         patch?: never;
@@ -26078,6 +26209,79 @@ export interface components {
             /** @description A code from the authenticator app being set up: it replaces the one you had. */
             totp_code: string;
         };
+        /**
+         * @description Whether it may sign in (as the policy allows), or an owner disabled it.
+         * @enum {string}
+         */
+        LocalAccountStatus: "active" | "disabled";
+        LocalAccount: {
+            login: string;
+            name: string;
+            /** @description Where their mail goes; "" for none. */
+            email: string;
+            /** @description An enterprise owner. */
+            owner: boolean;
+            status: components["schemas"]["LocalAccountStatus"];
+            /**
+             * Format: date-time
+             * @description When it was disabled; absent unless it is.
+             */
+            disabled_at?: string;
+            /** @description The kinds of credential it signs in with: passkey, and LA2's password with its authenticator app (totp). */
+            credentials: ("passkey" | "password" | "totp")[];
+            passkeys: number;
+            /**
+             * Format: date-time
+             * @description When it enrolled.
+             */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description Its latest sign-in; absent if it never signed in.
+             */
+            last_sign_in_at?: string;
+            /**
+             * Format: date-time
+             * @description When it was last seen: its latest sign-in or use of a session or token, or its enrolment.
+             */
+            last_used_at: string;
+            /** @description Unused for the page's inactive_days, and not disabled: its owners are told. */
+            inactive: boolean;
+        };
+        OpenLocalInvitation: {
+            /** Format: uuid */
+            id: string;
+            login: string;
+            name: string;
+            email: string;
+            /** @description Enrolling makes them an enterprise owner. */
+            owner: boolean;
+            /** @description A reset of the account login: using it replaces its passkeys. */
+            reset: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            expired: boolean;
+            /** @description The owner who made it, or hagane for the operator. */
+            created_by: string;
+        };
+        LocalAccountsPage: {
+            accounts: components["schemas"]["LocalAccount"][];
+            invitations: components["schemas"]["OpenLocalInvitation"][];
+            /** @description How long unused makes an account inactive. */
+            inactive_days: number;
+        };
+        LocalAccountState: {
+            login: string;
+            /**
+             * @description Invited (no account yet), enrolled, or disabled by an owner.
+             * @enum {string}
+             */
+            state: "invited" | "enrolled" | "disabled";
+            account?: components["schemas"]["LocalAccount"];
+            invitation?: components["schemas"]["OpenLocalInvitation"];
+        };
         SecurityNotice: {
             /** Format: uuid */
             id: string;
@@ -26105,10 +26309,10 @@ export interface components {
                 ends_at: string;
             };
             /**
-             * @description For reason passkey: a passkey of yours was added or removed, an owner reset yours, another admin's request waits on your approval, an owner reset your local account (local_reset), or one of the enterprise's (local_reset_owner); a recovery code of your local account was used to sign in (local_recovery_used), or one of a local account of the enterprise (local_recovery_used_owner); your local account's password sign-in failed 10 times in a row (local_failures); a break-glass owner signed in with their local account (local_break_glass, actor); or the enterprise's first identity provider was added while local accounts are on for anyone (local_idp_added, actor).
+             * @description For reason passkey: a passkey of yours was added or removed, an owner reset yours, another admin's request waits on your approval, an owner reset your local account (local_reset), or one of the enterprise's (local_reset_owner); a recovery code of your local account was used to sign in (local_recovery_used), or one of a local account of the enterprise (local_recovery_used_owner); your local account's password sign-in failed 10 times in a row (local_failures); a break-glass owner signed in with their local account (local_break_glass, actor); or the enterprise's first identity provider was added while local accounts are on for anyone (local_idp_added, actor); or one of its local accounts has gone unused for 90 days (local_inactive).
              * @enum {string}
              */
-            passkey_event: "" | "registered" | "removed" | "reset" | "approval" | "local_reset" | "local_reset_owner" | "local_recovery_used" | "local_recovery_used_owner" | "local_failures" | "local_break_glass" | "local_idp_added";
+            passkey_event: "" | "registered" | "removed" | "reset" | "approval" | "local_reset" | "local_reset_owner" | "local_recovery_used" | "local_recovery_used_owner" | "local_failures" | "local_break_glass" | "local_idp_added" | "local_inactive";
             /** @description Who did it: the owner who reset your passkeys or a local account, or who asks for approval. */
             actor: string;
             /** @description For approval: the request, a uuid. */
@@ -28153,6 +28357,7 @@ export interface components {
         StreamIDParam: string;
         SSFReceiverIDParam: string;
         SessionIDParam: string;
+        LocalInvitationIDParam: string;
         DeviceIDParam: string;
         /** @description The code the device shows, with or without its hyphen, in either case. */
         UserCodeParam: string;
@@ -36494,6 +36699,31 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    listLocalAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The accounts, by login, and the open invitations, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalAccountsPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     inviteLocalAccount: {
         parameters: {
             query?: never;
@@ -36525,6 +36755,59 @@ export interface operations {
             default: components["responses"]["ErrorResponse"];
         };
     };
+    getLocalAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where it stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalAccountState"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteLocalAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
     resetLocalAccount: {
         parameters: {
             query?: never;
@@ -36550,6 +36833,85 @@ export interface operations {
             };
             404: components["responses"]["NotFoundResponse"];
             409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    disableLocalAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account, as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalAccount"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    enableLocalAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description A user or bot login. */
+                login: components["parameters"]["LoginParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account, as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalAccount"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    revokeLocalInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                invitation_id: components["parameters"]["LocalInvitationIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

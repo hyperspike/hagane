@@ -363,7 +363,7 @@ func (s *Server) securityEmails(ctx context.Context, qs *db.Queries) error {
 		ids := make([]uuid.UUID, 0, len(rows))
 		for _, r := range rows {
 			if s.mail != nil && r.Address != "" {
-				err := s.mail.Send(ctx, s.securityMessage(r))
+				err := s.mail.Send(ctx, s.securityMessage(ctx, r))
 				if errors.Is(err, mail.ErrRejected) {
 					slog.Warn("email: a security notice was refused, and is dropped", "err", err)
 				} else if err != nil {
@@ -382,7 +382,7 @@ func (s *Server) securityEmails(ctx context.Context, qs *db.Queries) error {
 	return ctx.Err()
 }
 
-func (s *Server) securityMessage(r db.SecurityNoticesDueRow) mail.Message {
+func (s *Server) securityMessage(ctx context.Context, r db.SecurityNoticesDueRow) mail.Message {
 	loc := s.mailLocale
 	link := s.baseURL + "/settings/security"
 	key := "other"
@@ -391,9 +391,18 @@ func (s *Server) securityMessage(r db.SecurityNoticesDueRow) mail.Message {
 		key = r.Reason
 	case "passkey":
 		key = "passkey." + r.PasskeyEvent
-		if r.PasskeyEvent == "approval" {
+		switch r.PasskeyEvent {
+		case "approval":
 			link = s.baseURL + "/settings/passkeys#approvals"
-		} else {
+		case "local_inactive", "local_reset_owner":
+			// The enterprise's local accounts, where owners act on them.
+			slug, err := s.store.Queries().SecurityNoticeEnterprise(ctx, r.ID)
+			if err == nil && slug != "" {
+				link = s.baseURL + "/enterprises/" + url.PathEscape(slug) + "/settings/local-accounts"
+			} else {
+				link = s.baseURL + "/settings/passkeys"
+			}
+		default:
 			link = s.baseURL + "/settings/passkeys"
 		}
 	}

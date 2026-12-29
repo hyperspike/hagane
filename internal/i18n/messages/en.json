@@ -115,6 +115,8 @@
   "email.security.passkey.local_break_glass": "{actor}, a local account of one of the enterprise's owners, signed in to Hagane with its passkey, past the identity provider. Break-glass accounts are for when the identity provider is down or misconfigured; the session ends within 8 hours. If nobody should have needed it, find out who did, and reset the account.",
   "email.security.passkey.local_idp_added.subject": "[Hagane] Local accounts still let people past {login}",
   "email.security.passkey.local_idp_added": "{actor} added the identity provider {login} to the enterprise. Local accounts are on for anyone the owners invite, so the people who have one can still sign in without it. Choose under Enterprise settings › Local accounts: owners only (break-glass owners, at most 3), or off.",
+  "email.security.passkey.local_inactive.subject": "[Hagane] The local account {login} hasn't been used for 90 days",
+  "email.security.passkey.local_inactive": "Nobody has signed in to the local account {login}, or used its tokens, for 90 days. Nothing outside Hagane deprovisions a local account: if nobody needs it, disable or delete it.",
   "email.local.invitation.subject": "[Hagane] You're invited to Hagane",
   "email.local.invitation": "You have been invited to a Hagane account, {login}. Use this link within 7 days, and only once, to set it up with a passkey (or, where your enterprise allows it, a password and an authenticator app):\n\n{link}\n\nIf you didn't expect this, ignore it: nothing happens until the link is used.",
   "email.local.reset.subject": "[Hagane] Set up your Hagane account again",

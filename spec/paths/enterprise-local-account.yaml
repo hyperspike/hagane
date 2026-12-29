@@ -1,0 +1,47 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+  - $ref: '../openapi.yaml#/components/parameters/LoginParam'
+get:
+  operationId: getLocalAccount
+  summary: Get a local account, or its invitation
+  description: |
+    Where login stands, for one caller that tracks a person (forge-operator,
+    with an enterprise owner's bot token): `invited` (an open invitation,
+    maybe expired, and no account yet), `enrolled` (an account that may
+    sign in) or `disabled`, with the account and its open invitation (a
+    reset's, for an account) when there is one. 404 when there is neither:
+    never invited, deleted, or an invitation revoked or replaced unused.
+  tags: [local-accounts]
+  x-permission: enterprise.idps.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: Where it stands.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/LocalAccountState'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteLocalAccount
+  summary: Delete a local account
+  description: |
+    Deactivates the person as SCIM does (their agents, sessions and tokens
+    end, and the enterprise's retention purges them), removes their
+    passkeys and open invitations, and unlinks them from the local
+    provider: they are no longer a local account, can't sign in and can't
+    be reset. Their login stays taken until the purge. Not your own
+    (409 `yourself`), nor the enterprise's last owner who can act (409
+    `last_owner`).
+  tags: [local-accounts]
+  x-permission: enterprise.idps.write
+  x-surface: both
+  x-agent: deny
+  x-passkey: required
+  x-audit: {event: localaccount.deleted}
+  responses:
+    '204': {description: Deleted.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

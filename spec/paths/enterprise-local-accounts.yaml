@@ -1,5 +1,28 @@
 parameters:
   - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+get:
+  operationId: listLocalAccounts
+  summary: List local accounts and open invitations
+  description: |
+    The People list of local accounts (docs/design/local-accounts.md §7):
+    each account with its status, whether it is an enterprise owner, when
+    it last signed in and was last used, its credentials, and whether it
+    has gone unused for `inactive_days` (owners are told of those); and
+    the invitations neither used nor replaced, expired ones too. Nothing
+    outside Hagane deprovisions a local account, so this is where owners
+    find the ones to disable or delete. A deleted account isn't listed.
+  tags: [local-accounts]
+  x-permission: enterprise.idps.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The accounts, by login, and the open invitations, newest first.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/LocalAccountsPage'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
 post:
   operationId: inviteLocalAccount
   summary: Invite someone to a local account

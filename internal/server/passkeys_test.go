@@ -761,6 +761,7 @@ func TestPasskeyGatedOperations(t *testing.T) {
 		// Local accounts (docs/design/local-accounts.md).
 		"inviteLocalAccount": "two-person", "resetLocalAccount": "two-person", "updateLocalAccountPolicy": "two-person",
 		"setLocalPassword": "required", "confirmLocalTotp": "required", "createLocalRecoveryCodes": "required", "deleteLocalPassword": "required",
+		"disableLocalAccount": "required", "deleteLocalAccount": "required", "enableLocalAccount": "two-person",
 	}
 	got := map[string]string{}
 	for id, op := range specmeta.Operations {

@@ -1,11 +1,14 @@
 <script setup lang="ts">
 // Enterprise settings › Local accounts (docs/design/local-accounts.md):
-// who may have one and what they sign in with (the policy), inviting
-// someone, and resetting the account of someone who lost their passkeys
-// or authenticator app. Each change asks for your passkey through the
-// passkey dialog; with the two-person rule on, another owner's too. An
-// owner may invite an owner: beside an identity provider, a break-glass
-// one (at most 3). An invitation's link is shown
+// who may have one and what they sign in with (the policy); the People
+// list of accounts, with their last sign-in, to disable, enable or delete
+// them (nothing outside Hagane deprovisions one), and the open
+// invitations, to revoke; inviting someone, and resetting the account of
+// someone who lost their passkeys or authenticator app. Each change asks
+// for your passkey through the passkey dialog; with the two-person rule
+// on, another owner's too. An owner may invite an owner: beside an
+// identity provider, a break-glass one (at most 3). An invitation's link
+// is shown
 // once: Hagane keeps only its hash.
 import { ref, watch } from "vue";
 import { api } from "@/api/client";
@@ -21,12 +24,17 @@ import { failure } from "@/lib/mutate";
 type Mode = components["schemas"]["LocalAccountsMode"];
 type Credentials = components["schemas"]["LocalCredentialsMode"];
 type Invitation = components["schemas"]["LocalInvitation"];
+type Account = components["schemas"]["LocalAccount"];
 
 const { slug, can } = useEnterprise();
 const round = ref(0);
 const policy = useLoad(
   () => `${slug.value}#${round.value}`,
   () => call(api.GET("/enterprises/{enterprise}/local-account-policy", { params: { path: { enterprise: slug.value } } })),
+);
+const people = useLoad(
+  () => `${slug.value}#${round.value}`,
+  () => call(api.GET("/enterprises/{enterprise}/local-accounts", { params: { path: { enterprise: slug.value } } })),
 );
 const mode = ref<Mode>("on");
 const creds = ref<Credentials>("passkey_or_password");
@@ -97,6 +105,22 @@ const sendReset = () =>
       return `${inv.login}'s account was reset: they and the other owners were told.`;
     },
   );
+const account = (login: string) => ({ params: { path: { enterprise: slug.value, login } } });
+const disable = (a: Account) => {
+  if (!confirm(`Disable ${a.login}? Every session and token they have ends now, and they can't sign in until enabled.`)) return;
+  run(() => call(api.POST("/enterprises/{enterprise}/local-accounts/{login}/disable", account(a.login))), () => `${a.login} is disabled.`);
+};
+const enable = (a: Account) =>
+  run(() => call(api.POST("/enterprises/{enterprise}/local-accounts/{login}/enable", account(a.login))), () => `${a.login} may sign in again.`);
+const remove = (a: Account) => {
+  if (!confirm(`Delete ${a.login}? Their passkeys and password go, they are signed out everywhere, and their account can't be reset or enabled again.`)) return;
+  run(() => call(api.DELETE("/enterprises/{enterprise}/local-accounts/{login}", account(a.login))), () => `${a.login} was deleted.`);
+};
+const revoke = (id: string, login: string) =>
+  run(
+    () => call(api.DELETE("/enterprises/{enterprise}/local-invitations/{invitation_id}", { params: { path: { enterprise: slug.value, invitation_id: id } } })),
+    () => `${login}'s invitation was revoked.`,
+  );
 </script>
 
 <template>
@@ -158,6 +182,75 @@ const sendReset = () =>
           </button>
         </div>
       </form>
+    </section>
+
+    <section class="box" aria-labelledby="la-people-h">
+      <header class="box-header"><h3 id="la-people-h" class="h">People</h3></header>
+      <ErrorState v-if="people.error" :error="people.error" />
+      <Loading v-else-if="!people.data" />
+      <template v-else>
+        <p v-if="!people.data.accounts.length" class="box-row secondary">Nobody has a local account yet.</p>
+        <table v-else class="table">
+          <thead>
+            <tr>
+              <th scope="col">Account</th>
+              <th scope="col">Status</th>
+              <th scope="col">Last signed in</th>
+              <th scope="col">Signs in with</th>
+              <th v-if="can('enterprise.idps.write')" scope="col"><span class="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="a in people.data.accounts" :key="a.login">
+              <th scope="row">
+                {{ a.login }}<span v-if="a.name" class="secondary"> · {{ a.name }}</span>
+                <span v-if="a.owner" class="small secondary"> (owner)</span>
+              </th>
+              <td>
+                <span v-if="a.status === 'disabled'" class="text-danger">Disabled <RelTime v-if="a.disabled_at" :at="a.disabled_at" /></span>
+                <span v-else-if="a.inactive" class="text-attention">Unused for {{ people.data.inactive_days }} days</span>
+                <span v-else>Active</span>
+              </td>
+              <td><RelTime v-if="a.last_sign_in_at" :at="a.last_sign_in_at" /><span v-else class="secondary">Never</span></td>
+              <td class="small">
+                {{ a.passkeys }} passkey{{ a.passkeys === 1 ? "" : "s" }}<template v-if="a.credentials.includes('password')">
+                  · password{{ a.credentials.includes("totp") ? " and app" : "" }}</template
+                >
+              </td>
+              <td v-if="can('enterprise.idps.write')" class="actions">
+                <button v-if="a.status === 'disabled'" type="button" class="btn btn-small" :disabled="busy" @click="enable(a)">Enable</button>
+                <button v-else type="button" class="btn btn-small" :disabled="busy" @click="disable(a)">Disable</button>
+                <button type="button" class="btn btn-small btn-danger" :disabled="busy" @click="remove(a)">Delete</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="box-row small secondary">
+          Owners are told of an account nobody has used for {{ people.data.inactive_days }} days. A disabled account keeps its data and
+          seat; a deleted one is gone, as a person deactivated at an identity provider is.
+        </p>
+      </template>
+    </section>
+
+    <section v-if="people.data?.invitations.length" class="box" aria-labelledby="la-open-h">
+      <header class="box-header"><h3 id="la-open-h" class="h">Open invitations</h3></header>
+      <table class="table">
+        <tbody>
+          <tr v-for="i in people.data.invitations" :key="i.id">
+            <th scope="row">
+              {{ i.login }}<span v-if="i.reset" class="small secondary"> (reset)</span><span v-if="i.owner" class="small secondary"> (owner)</span>
+            </th>
+            <td class="small">
+              <span v-if="i.expired" class="text-danger">Expired <RelTime :at="i.expires_at" /></span>
+              <span v-else>Expires <RelTime :at="i.expires_at" /></span>
+            </td>
+            <td class="small secondary">by {{ i.created_by }}<template v-if="i.email"> · {{ i.email }}</template></td>
+            <td v-if="can('enterprise.idps.write')" class="actions">
+              <button type="button" class="btn btn-small" :disabled="busy" @click="revoke(i.id, i.login)">Revoke</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </section>
 
     <section v-if="can('enterprise.idps.write')" class="box" aria-labelledby="la-invite-h">
@@ -222,6 +315,12 @@ const sendReset = () =>
   flex-direction: column;
   gap: var(--space-1);
   max-width: 28rem;
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: flex-end;
 }
 
 fieldset {

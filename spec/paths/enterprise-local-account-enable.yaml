@@ -1,0 +1,24 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+  - $ref: '../openapi.yaml#/components/parameters/LoginParam'
+post:
+  operationId: enableLocalAccount
+  summary: Enable a disabled local account
+  description: |
+    It may sign in again with its passkeys, as the enterprise's policy
+    allows; the sessions and tokens disabling it ended stay ended.
+    Enabling one that isn't disabled changes nothing.
+  tags: [local-accounts]
+  x-permission: enterprise.idps.write
+  x-surface: both
+  x-agent: deny
+  x-passkey: two-person
+  x-audit: {event: localaccount.enabled}
+  responses:
+    '200':
+      description: The account, as it is now.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/LocalAccount'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

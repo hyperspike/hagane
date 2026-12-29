@@ -1,6 +1,6 @@
 # Local accounts (design, 2026-12-29)
 
-Status: LA1 built (00628, 2026-12-29); LA2 built (00629, 2026-12-29); LA3 built (00630, 2026-12-29); LA4 and LA5 not started. Roadmap, Enterprise and identity: "Local accounts with
+Status: LA1 built (00628, 2026-12-29); LA2 built (00629, 2026-12-29); LA3 built (00630, 2026-12-29); LA5 built (00631, 2026-12-29); LA4 (forge-operator) not started here. Roadmap, Enterprise and identity: "Local accounts with
 passkeys, for installs without an IdP". Dan, 2026-12-29: local accounts are
 for **installs without an IdP** and for **break-glass owners**, and sign in
 with **a passkey, or a password with TOTP**; owners always with a
@@ -412,6 +412,82 @@ Break-glass owners, in migration 00630. Where it settles what is above:
   rule and an audit stream class for `auth.break_glass`; the step-up of
   a break-glass session is LA1's (a fresh passkey) and isn't capped
   further.
+
+## LA5 as built (2026-12-29)
+
+The People list, disabling, enabling and deleting local accounts,
+revoking invitations, and the inactivity notice, in migration 00631.
+Where it differs from, or settles, §7:
+
+- **The API** (`enterprise.idps.read` to read, `.write` to change, as
+  LA1; tokens work, so forge-operator's enterprise-owner bot can use them):
+  - `GET /enterprises/{e}/local-accounts` (`listLocalAccounts`): the
+    accounts by login (`login, name, email, owner, status`
+    `active|disabled`, `disabled_at, credentials` (`passkey`, and LA2's
+    `password` and `totp`), `passkeys, created_at, last_sign_in_at, last_used_at,
+    inactive`) and the open invitations, newest first (`id, login, name,
+    email, owner, reset, created_at, expires_at, expired, created_by`),
+    with `inactive_days` (90). Open means neither used nor replaced:
+    expired ones are listed, marked, until replaced or revoked.
+  - `GET /enterprises/{e}/local-accounts/{login}` (`getLocalAccount`):
+    one login's `state`, `invited` (an open invitation, no account yet),
+    `enrolled` or `disabled`, with its `account` and open `invitation`
+    when it has them; 404 for neither. For forge-operator (LA4), which
+    follows one person.
+  - `POST .../local-accounts/{login}/disable` (`disableLocalAccount`,
+    `x-passkey: required`) and `.../enable` (`enableLocalAccount`,
+    `two-person`, since it gives sign-in back, as a reset does): 200 with
+    the account. `DELETE .../local-accounts/{login}` (`deleteLocalAccount`,
+    `required`): 204. Not your own (409 `yourself`), nor the enterprise's
+    last owner who can act (409 `last_owner`).
+  - `DELETE /enterprises/{e}/local-invitations/{invitation_id}`
+    (`revokeLocalInvitation`, not passkey-gated: it only takes a link
+    away): 204, 404 when it was used or replaced.
+  - Audited `localaccount.disabled`, `.enabled`, `.deleted` (resource
+    `principal:<id>`, detail `login, owner, changed`) and
+    `localaccount.invitation.revoked` (resource `local_invitation:<id>`).
+- **Disabled is `principals.disabled_at`**, not a deactivation: every
+  session and token the account and its agents hold is revoked, its open
+  invitations too, its sign-in answers `disabled`, and
+  `hagane_authenticate` refuses a disabled person's credentials and their
+  agents'. It keeps its data and its seat and isn't purged. Enabling
+  clears it; what disabling ended stays ended. A reset of a disabled
+  account may be made and used, but the account still can't sign in until
+  enabled.
+- **Deleted is a deactivation**, as SCIM's (`hagane_scim_set_active`, so
+  its agents go too, and the enterprise's retention purges it, legal holds
+  and all), plus its passkeys, password, TOTP, recovery codes and open invitations
+  removed and its link to
+  the local provider removed: it isn't a local account any more, isn't
+  listed, can't sign in and can't be reset. Its login stays taken until
+  the purge.
+- **Last sign-in** is the newest session the local provider made for it;
+  **last used** the newest making or use of any of its credentials, or its
+  enrolment. Inactive is last used more than 90 days ago, and not
+  disabled.
+- **The inactivity notice** is a security notice, `passkey_event`
+  `local_inactive`, naming the account (`subject_login`), to each owner of
+  the enterprise who can act (not deleted or disabled, and not the account
+  itself), mailed by the security emails with a link to Enterprise
+  settings › Local accounts (as `local_reset_owner`'s now is too). The
+  sweep (`RunLocalAccounts`, hourly, `hagane_local_inactive_notices`) tells
+  each owner once for each stretch unused: not again until the account has
+  been used since. Not while local accounts are `off`. One notice per
+  account, not one naming several.
+- **A restore** replays `localaccount.disabled`, `.deleted` and
+  `.invitation.revoked` (`hagane_restore_replay`, wrapping
+  `hagane_restore_replay_00622`). Enabling isn't replayed: losing it
+  leaves the account disabled, the safe side.
+- **Org export** has nothing to add: local accounts, like IdP identities
+  and passkeys, are the enterprise's, not an org's. No new table.
+- **Seams:** `hagane_local_account` now wraps LA3's
+  (`hagane_local_account_00630`, which says `break_glass`) to add
+  `disabled`; LA2's `hagane_local_password_account` reads it, so a
+  disabled account's password sign-in is refused too (after its password
+  and code, as any other refusal). The constraint on
+  `security_notices.passkey_event` allows every slice's events. The list's
+  `credentials` has LA2's kinds (`hagane_local_accounts` says whether a
+  password and an authenticator app are set up).
 
 ## Decided (Dan, 2026-12-29)
 

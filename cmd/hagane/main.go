@@ -1474,6 +1474,7 @@ func serve(ctx context.Context, args []string) error {
 	go srv.RunAttestations(ctx, time.Minute)
 	go srv.RunPackageRetention(ctx, time.Hour)
 	go srv.RunLicence(ctx, time.Hour)
+	go srv.RunLocalAccounts(ctx, time.Hour)
 	go srv.RunPackageCollect(ctx, 6*time.Hour)
 	go srv.RunProjectArchives(ctx, time.Hour)
 	go srv.RunMirrors(ctx, time.Minute)

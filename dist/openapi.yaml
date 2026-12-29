@@ -9094,6 +9094,33 @@ paths:
   /enterprises/{enterprise}/local-accounts:
     parameters:
       - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: listLocalAccounts
+      summary: List local accounts and open invitations
+      description: |
+        The People list of local accounts (docs/design/local-accounts.md §7):
+        each account with its status, whether it is an enterprise owner, when
+        it last signed in and was last used, its credentials, and whether it
+        has gone unused for `inactive_days` (owners are told of those); and
+        the invitations neither used nor replaced, expired ones too. Nothing
+        outside Hagane deprovisions a local account, so this is where owners
+        find the ones to disable or delete. A deleted account isn't listed.
+      tags:
+        - local-accounts
+      x-permission: enterprise.idps.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The accounts, by login, and the open invitations, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalAccountsPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
     post:
       operationId: inviteLocalAccount
       summary: Invite someone to a local account
@@ -9142,6 +9169,64 @@ paths:
           $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/local-accounts/{login}:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/LoginParam'
+    get:
+      operationId: getLocalAccount
+      summary: Get a local account, or its invitation
+      description: |
+        Where login stands, for one caller that tracks a person (forge-operator,
+        with an enterprise owner's bot token): `invited` (an open invitation,
+        maybe expired, and no account yet), `enrolled` (an account that may
+        sign in) or `disabled`, with the account and its open invitation (a
+        reset's, for an account) when there is one. 404 when there is neither:
+        never invited, deleted, or an invitation revoked or replaced unused.
+      tags:
+        - local-accounts
+      x-permission: enterprise.idps.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: Where it stands.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalAccountState'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteLocalAccount
+      summary: Delete a local account
+      description: |
+        Deactivates the person as SCIM does (their agents, sessions and tokens
+        end, and the enterprise's retention purges them), removes their
+        passkeys and open invitations, and unlinks them from the local
+        provider: they are no longer a local account, can't sign in and can't
+        be reset. Their login stays taken until the purge. Not your own
+        (409 `yourself`), nor the enterprise's last owner who can act (409
+        `last_owner`).
+      tags:
+        - local-accounts
+      x-permission: enterprise.idps.write
+      x-surface: both
+      x-agent: deny
+      x-passkey: required
+      x-audit:
+        event: localaccount.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/local-accounts/{login}/reset:
     parameters:
       - $ref: '#/components/parameters/EnterpriseParam'
@@ -9174,6 +9259,94 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         '409':
           $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/local-accounts/{login}/disable:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/LoginParam'
+    post:
+      operationId: disableLocalAccount
+      summary: Disable a local account
+      description: |
+        It can't sign in, and every session and token it and its agents hold
+        ends at once, as do its open invitations. It keeps its data and its
+        seat, and isn't purged: enabling it lets it sign in again. Not your
+        own (409 `yourself`), nor the enterprise's last owner who can act
+        (409 `last_owner`). Disabling one that is disabled changes nothing.
+      tags:
+        - local-accounts
+      x-permission: enterprise.idps.write
+      x-surface: both
+      x-agent: deny
+      x-passkey: required
+      x-audit:
+        event: localaccount.disabled
+      responses:
+        '200':
+          description: The account, as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalAccount'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/local-accounts/{login}/enable:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/LoginParam'
+    post:
+      operationId: enableLocalAccount
+      summary: Enable a disabled local account
+      description: |
+        It may sign in again with its passkeys, as the enterprise's policy
+        allows; the sessions and tokens disabling it ended stay ended.
+        Enabling one that isn't disabled changes nothing.
+      tags:
+        - local-accounts
+      x-permission: enterprise.idps.write
+      x-surface: both
+      x-agent: deny
+      x-passkey: two-person
+      x-audit:
+        event: localaccount.enabled
+      responses:
+        '200':
+          description: The account, as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalAccount'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/local-invitations/{invitation_id}:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/LocalInvitationIDParam'
+    delete:
+      operationId: revokeLocalInvitation
+      summary: Revoke an open invitation
+      description: |
+        Its link stops working at once. For a reset's invitation, the account
+        keeps the passkeys it has. 404 when it was used or replaced already.
+      tags:
+        - local-accounts
+      x-permission: enterprise.idps.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: localaccount.invitation.revoked
+      responses:
+        '204':
+          description: Revoked.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /enterprises/{enterprise}/local-account-policy:
@@ -29878,6 +30051,13 @@ components:
         format: uuid
     SessionIDParam:
       name: session_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    LocalInvitationIDParam:
+      name: invitation_id
       in: path
       required: true
       schema:
@@ -50970,6 +51150,152 @@ components:
           type: string
           maxLength: 16
           description: 'A code from the authenticator app being set up: it replaces the one you had.'
+    LocalAccountStatus:
+      type: string
+      enum:
+        - active
+        - disabled
+      x-enum-varnames:
+        - LocalAccountActive
+        - LocalAccountDisabled
+      description: Whether it may sign in (as the policy allows), or an owner disabled it.
+    LocalAccount:
+      type: object
+      required:
+        - login
+        - name
+        - email
+        - owner
+        - status
+        - credentials
+        - passkeys
+        - created_at
+        - last_used_at
+        - inactive
+      properties:
+        login:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+          description: Where their mail goes; "" for none.
+        owner:
+          type: boolean
+          description: An enterprise owner.
+        status:
+          $ref: '#/components/schemas/LocalAccountStatus'
+        disabled_at:
+          type: string
+          format: date-time
+          description: When it was disabled; absent unless it is.
+        credentials:
+          type: array
+          items:
+            type: string
+            enum:
+              - passkey
+              - password
+              - totp
+          description: 'The kinds of credential it signs in with: passkey, and LA2''s password with its authenticator app (totp).'
+        passkeys:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+          description: When it enrolled.
+        last_sign_in_at:
+          type: string
+          format: date-time
+          description: Its latest sign-in; absent if it never signed in.
+        last_used_at:
+          type: string
+          format: date-time
+          description: 'When it was last seen: its latest sign-in or use of a session or token, or its enrolment.'
+        inactive:
+          type: boolean
+          description: 'Unused for the page''s inactive_days, and not disabled: its owners are told.'
+    OpenLocalInvitation:
+      type: object
+      required:
+        - id
+        - login
+        - name
+        - email
+        - owner
+        - reset
+        - created_at
+        - expires_at
+        - expired
+        - created_by
+      properties:
+        id:
+          type: string
+          format: uuid
+        login:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+        owner:
+          type: boolean
+          description: Enrolling makes them an enterprise owner.
+        reset:
+          type: boolean
+          description: 'A reset of the account login: using it replaces its passkeys.'
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        expired:
+          type: boolean
+        created_by:
+          type: string
+          description: The owner who made it, or hagane for the operator.
+    LocalAccountsPage:
+      type: object
+      required:
+        - accounts
+        - invitations
+        - inactive_days
+      properties:
+        accounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/LocalAccount'
+        invitations:
+          type: array
+          items:
+            $ref: '#/components/schemas/OpenLocalInvitation'
+        inactive_days:
+          type: integer
+          description: How long unused makes an account inactive.
+    LocalAccountState:
+      type: object
+      required:
+        - login
+        - state
+      properties:
+        login:
+          type: string
+        state:
+          type: string
+          enum:
+            - invited
+            - enrolled
+            - disabled
+          x-enum-varnames:
+            - LocalAccountInvited
+            - LocalAccountEnrolled
+            - LocalAccountStateDisabled
+          description: Invited (no account yet), enrolled, or disabled by an owner.
+        account:
+          $ref: '#/components/schemas/LocalAccount'
+        invitation:
+          $ref: '#/components/schemas/OpenLocalInvitation'
     SecurityNotice:
       type: object
       required:
@@ -51050,7 +51376,8 @@ components:
             - local_failures
             - local_break_glass
             - local_idp_added
-          description: 'For reason passkey: a passkey of yours was added or removed, an owner reset yours, another admin''s request waits on your approval, an owner reset your local account (local_reset), or one of the enterprise''s (local_reset_owner); a recovery code of your local account was used to sign in (local_recovery_used), or one of a local account of the enterprise (local_recovery_used_owner); your local account''s password sign-in failed 10 times in a row (local_failures); a break-glass owner signed in with their local account (local_break_glass, actor); or the enterprise''s first identity provider was added while local accounts are on for anyone (local_idp_added, actor).'
+            - local_inactive
+          description: 'For reason passkey: a passkey of yours was added or removed, an owner reset yours, another admin''s request waits on your approval, an owner reset your local account (local_reset), or one of the enterprise''s (local_reset_owner); a recovery code of your local account was used to sign in (local_recovery_used), or one of a local account of the enterprise (local_recovery_used_owner); your local account''s password sign-in failed 10 times in a row (local_failures); a break-glass owner signed in with their local account (local_break_glass, actor); or the enterprise''s first identity provider was added while local accounts are on for anyone (local_idp_added, actor); or one of its local accounts has gone unused for 90 days (local_inactive).'
         actor:
           type: string
           description: 'Who did it: the owner who reset your passkeys or a local account, or who asks for approval.'

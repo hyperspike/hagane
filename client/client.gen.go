@@ -2676,6 +2676,66 @@ func (e LicencePolicyRefLevel) Valid() bool {
 	}
 }
 
+// Defines values for LocalAccountCredentials.
+const (
+	LocalAccountCredentialsPasskey  LocalAccountCredentials = "passkey"
+	LocalAccountCredentialsPassword LocalAccountCredentials = "password"
+	LocalAccountCredentialsTotp     LocalAccountCredentials = "totp"
+)
+
+// Valid indicates whether the value is a known member of the LocalAccountCredentials enum.
+func (e LocalAccountCredentials) Valid() bool {
+	switch e {
+	case LocalAccountCredentialsPasskey:
+		return true
+	case LocalAccountCredentialsPassword:
+		return true
+	case LocalAccountCredentialsTotp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LocalAccountStateState.
+const (
+	LocalAccountEnrolled      LocalAccountStateState = "enrolled"
+	LocalAccountInvited       LocalAccountStateState = "invited"
+	LocalAccountStateDisabled LocalAccountStateState = "disabled"
+)
+
+// Valid indicates whether the value is a known member of the LocalAccountStateState enum.
+func (e LocalAccountStateState) Valid() bool {
+	switch e {
+	case LocalAccountEnrolled:
+		return true
+	case LocalAccountInvited:
+		return true
+	case LocalAccountStateDisabled:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LocalAccountStatus.
+const (
+	LocalAccountActive   LocalAccountStatus = "active"
+	LocalAccountDisabled LocalAccountStatus = "disabled"
+)
+
+// Valid indicates whether the value is a known member of the LocalAccountStatus enum.
+func (e LocalAccountStatus) Valid() bool {
+	switch e {
+	case LocalAccountActive:
+		return true
+	case LocalAccountDisabled:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LocalAccountsMode.
 const (
 	LocalAccountsOff    LocalAccountsMode = "off"
@@ -4558,6 +4618,7 @@ const (
 	SecurityNoticePasskeyEventLocalBreakGlass        SecurityNoticePasskeyEvent = "local_break_glass"
 	SecurityNoticePasskeyEventLocalFailures          SecurityNoticePasskeyEvent = "local_failures"
 	SecurityNoticePasskeyEventLocalIdpAdded          SecurityNoticePasskeyEvent = "local_idp_added"
+	SecurityNoticePasskeyEventLocalInactive          SecurityNoticePasskeyEvent = "local_inactive"
 	SecurityNoticePasskeyEventLocalRecoveryUsed      SecurityNoticePasskeyEvent = "local_recovery_used"
 	SecurityNoticePasskeyEventLocalRecoveryUsedOwner SecurityNoticePasskeyEvent = "local_recovery_used_owner"
 	SecurityNoticePasskeyEventLocalReset             SecurityNoticePasskeyEvent = "local_reset"
@@ -4579,6 +4640,8 @@ func (e SecurityNoticePasskeyEvent) Valid() bool {
 	case SecurityNoticePasskeyEventLocalFailures:
 		return true
 	case SecurityNoticePasskeyEventLocalIdpAdded:
+		return true
+	case SecurityNoticePasskeyEventLocalInactive:
 		return true
 	case SecurityNoticePasskeyEventLocalRecoveryUsed:
 		return true
@@ -15023,6 +15086,42 @@ type LintWorkflowFile struct {
 	Path    string `json:"path"`
 }
 
+// LocalAccount defines model for LocalAccount.
+type LocalAccount struct {
+	// CreatedAt When it enrolled.
+	CreatedAt time.Time `json:"created_at"`
+
+	// Credentials The kinds of credential it signs in with: passkey, and LA2's password with its authenticator app (totp).
+	Credentials []LocalAccountCredentials `json:"credentials"`
+
+	// DisabledAt When it was disabled; absent unless it is.
+	DisabledAt *time.Time `json:"disabled_at,omitempty"`
+
+	// Email Where their mail goes; "" for none.
+	Email string `json:"email"`
+
+	// Inactive Unused for the page's inactive_days, and not disabled: its owners are told.
+	Inactive bool `json:"inactive"`
+
+	// LastSignInAt Its latest sign-in; absent if it never signed in.
+	LastSignInAt *time.Time `json:"last_sign_in_at,omitempty"`
+
+	// LastUsedAt When it was last seen: its latest sign-in or use of a session or token, or its enrolment.
+	LastUsedAt time.Time `json:"last_used_at"`
+	Login      string    `json:"login"`
+	Name       string    `json:"name"`
+
+	// Owner An enterprise owner.
+	Owner    bool `json:"owner"`
+	Passkeys int  `json:"passkeys"`
+
+	// Status Whether it may sign in (as the policy allows), or an owner disabled it.
+	Status LocalAccountStatus `json:"status"`
+}
+
+// LocalAccountCredentials defines model for LocalAccount.Credentials.
+type LocalAccountCredentials string
+
 // LocalAccountPolicy defines model for LocalAccountPolicy.
 type LocalAccountPolicy struct {
 	// BreakGlass The enterprise has an identity provider, so its owners' local accounts are break-glass: at most max_owner_accounts of them, each sign-in told to every owner, sessions of 8 hours at most.
@@ -15044,8 +15143,33 @@ type LocalAccountPolicy struct {
 	Provider string `json:"provider"`
 }
 
+// LocalAccountState defines model for LocalAccountState.
+type LocalAccountState struct {
+	Account    *LocalAccount        `json:"account,omitempty"`
+	Invitation *OpenLocalInvitation `json:"invitation,omitempty"`
+	Login      string               `json:"login"`
+
+	// State Invited (no account yet), enrolled, or disabled by an owner.
+	State LocalAccountStateState `json:"state"`
+}
+
+// LocalAccountStateState Invited (no account yet), enrolled, or disabled by an owner.
+type LocalAccountStateState string
+
+// LocalAccountStatus Whether it may sign in (as the policy allows), or an owner disabled it.
+type LocalAccountStatus string
+
 // LocalAccountsMode Who may have a local account: anyone the owners invite, enterprise owners only, or nobody.
 type LocalAccountsMode string
+
+// LocalAccountsPage defines model for LocalAccountsPage.
+type LocalAccountsPage struct {
+	Accounts []LocalAccount `json:"accounts"`
+
+	// InactiveDays How long unused makes an account inactive.
+	InactiveDays int                   `json:"inactive_days"`
+	Invitations  []OpenLocalInvitation `json:"invitations"`
+}
 
 // LocalCredentials defines model for LocalCredentials.
 type LocalCredentials struct {
@@ -15569,6 +15693,26 @@ type OauthFinish struct {
 type OauthStart struct {
 	AuthorizeUrl string `json:"authorize_url"`
 	RedirectUri  string `json:"redirect_uri"`
+}
+
+// OpenLocalInvitation defines model for OpenLocalInvitation.
+type OpenLocalInvitation struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// CreatedBy The owner who made it, or hagane for the operator.
+	CreatedBy string             `json:"created_by"`
+	Email     string             `json:"email"`
+	Expired   bool               `json:"expired"`
+	ExpiresAt time.Time          `json:"expires_at"`
+	Id        openapi_types.UUID `json:"id"`
+	Login     string             `json:"login"`
+	Name      string             `json:"name"`
+
+	// Owner Enrolling makes them an enterprise owner.
+	Owner bool `json:"owner"`
+
+	// Reset A reset of the account login: using it replaces its passkeys.
+	Reset bool `json:"reset"`
 }
 
 // OrgBlock defines model for OrgBlock.
@@ -18697,7 +18841,7 @@ type SecurityNotice struct {
 	// PasskeyCheckId For approval: the request, a uuid.
 	PasskeyCheckId *string `json:"passkey_check_id,omitempty"`
 
-	// PasskeyEvent For reason passkey: a passkey of yours was added or removed, an owner reset yours, another admin's request waits on your approval, an owner reset your local account (local_reset), or one of the enterprise's (local_reset_owner); a recovery code of your local account was used to sign in (local_recovery_used), or one of a local account of the enterprise (local_recovery_used_owner); your local account's password sign-in failed 10 times in a row (local_failures); a break-glass owner signed in with their local account (local_break_glass, actor); or the enterprise's first identity provider was added while local accounts are on for anyone (local_idp_added, actor).
+	// PasskeyEvent For reason passkey: a passkey of yours was added or removed, an owner reset yours, another admin's request waits on your approval, an owner reset your local account (local_reset), or one of the enterprise's (local_reset_owner); a recovery code of your local account was used to sign in (local_recovery_used), or one of a local account of the enterprise (local_recovery_used_owner); your local account's password sign-in failed 10 times in a row (local_failures); a break-glass owner signed in with their local account (local_break_glass, actor); or the enterprise's first identity provider was added while local accounts are on for anyone (local_idp_added, actor); or one of its local accounts has gone unused for 90 days (local_inactive).
 	PasskeyEvent SecurityNoticePasskeyEvent `json:"passkey_event"`
 	Read         bool                       `json:"read"`
 
@@ -18707,7 +18851,7 @@ type SecurityNotice struct {
 	Severity string               `json:"severity"`
 }
 
-// SecurityNoticePasskeyEvent For reason passkey: a passkey of yours was added or removed, an owner reset yours, another admin's request waits on your approval, an owner reset your local account (local_reset), or one of the enterprise's (local_reset_owner); a recovery code of your local account was used to sign in (local_recovery_used), or one of a local account of the enterprise (local_recovery_used_owner); your local account's password sign-in failed 10 times in a row (local_failures); a break-glass owner signed in with their local account (local_break_glass, actor); or the enterprise's first identity provider was added while local accounts are on for anyone (local_idp_added, actor).
+// SecurityNoticePasskeyEvent For reason passkey: a passkey of yours was added or removed, an owner reset yours, another admin's request waits on your approval, an owner reset your local account (local_reset), or one of the enterprise's (local_reset_owner); a recovery code of your local account was used to sign in (local_recovery_used), or one of a local account of the enterprise (local_recovery_used_owner); your local account's password sign-in failed 10 times in a row (local_failures); a break-glass owner signed in with their local account (local_break_glass, actor); or the enterprise's first identity provider was added while local accounts are on for anyone (local_idp_added, actor); or one of its local accounts has gone unused for 90 days (local_inactive).
 type SecurityNoticePasskeyEvent string
 
 // SecurityNoticeReason Why you were told: you own the scope, it's about you, about your agent, an appeal to you, an admin saw Hagane as you, or your passkeys (or a request waiting on your passkey).
@@ -21663,6 +21807,9 @@ type LimitParam = int
 
 // LinkedIssueIDParam defines model for LinkedIssueIDParam.
 type LinkedIssueIDParam = openapi_types.UUID
+
+// LocalInvitationIDParam defines model for LocalInvitationIDParam.
+type LocalInvitationIDParam = openapi_types.UUID
 
 // LoginParam defines model for LoginParam.
 type LoginParam = string
@@ -27246,6 +27393,19 @@ type ClientInterface interface {
 	// Corresponds with PATCH /enterprises/{enterprise}/local-account-policy (the `UpdateLocalAccountPolicy` operationId).
 	UpdateLocalAccountPolicy(ctx context.Context, enterprise EnterpriseParam, body UpdateLocalAccountPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListLocalAccounts List local accounts and open invitations
+	//
+	// The People list of local accounts (docs/design/local-accounts.md §7):
+	// each account with its status, whether it is an enterprise owner, when
+	// it last signed in and was last used, its credentials, and whether it
+	// has gone unused for `inactive_days` (owners are told of those); and
+	// the invitations neither used nor replaced, expired ones too. Nothing
+	// outside Hagane deprovisions a local account, so this is where owners
+	// find the ones to disable or delete. A deleted account isn't listed.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/local-accounts (the `ListLocalAccounts` operationId).
+	ListLocalAccounts(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// InviteLocalAccountWithBody Invite someone to a local account
 	//
 	// A local account signs in to Hagane itself, with a passkey, rather than
@@ -27292,6 +27452,51 @@ type ClientInterface interface {
 	// Corresponds with POST /enterprises/{enterprise}/local-accounts (the `InviteLocalAccount` operationId).
 	InviteLocalAccount(ctx context.Context, enterprise EnterpriseParam, body InviteLocalAccountJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DeleteLocalAccount Delete a local account
+	//
+	// Deactivates the person as SCIM does (their agents, sessions and tokens
+	// end, and the enterprise's retention purges them), removes their
+	// passkeys and open invitations, and unlinks them from the local
+	// provider: they are no longer a local account, can't sign in and can't
+	// be reset. Their login stays taken until the purge. Not your own
+	// (409 `yourself`), nor the enterprise's last owner who can act (409
+	// `last_owner`).
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/local-accounts/{login} (the `DeleteLocalAccount` operationId).
+	DeleteLocalAccount(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetLocalAccount Get a local account, or its invitation
+	//
+	// Where login stands, for one caller that tracks a person (forge-operator,
+	// with an enterprise owner's bot token): `invited` (an open invitation,
+	// maybe expired, and no account yet), `enrolled` (an account that may
+	// sign in) or `disabled`, with the account and its open invitation (a
+	// reset's, for an account) when there is one. 404 when there is neither:
+	// never invited, deleted, or an invitation revoked or replaced unused.
+	//
+	// Corresponds with GET /enterprises/{enterprise}/local-accounts/{login} (the `GetLocalAccount` operationId).
+	GetLocalAccount(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DisableLocalAccount Disable a local account
+	//
+	// It can't sign in, and every session and token it and its agents hold
+	// ends at once, as do its open invitations. It keeps its data and its
+	// seat, and isn't purged: enabling it lets it sign in again. Not your
+	// own (409 `yourself`), nor the enterprise's last owner who can act
+	// (409 `last_owner`). Disabling one that is disabled changes nothing.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/local-accounts/{login}/disable (the `DisableLocalAccount` operationId).
+	DisableLocalAccount(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EnableLocalAccount Enable a disabled local account
+	//
+	// It may sign in again with its passkeys, as the enterprise's policy
+	// allows; the sessions and tokens disabling it ended stay ended.
+	// Enabling one that isn't disabled changes nothing.
+	//
+	// Corresponds with POST /enterprises/{enterprise}/local-accounts/{login}/enable (the `EnableLocalAccount` operationId).
+	EnableLocalAccount(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ResetLocalAccount Reset a local account
 	//
 	// Recovery for someone who lost their passkeys: a new invitation for
@@ -27302,6 +27507,14 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /enterprises/{enterprise}/local-accounts/{login}/reset (the `ResetLocalAccount` operationId).
 	ResetLocalAccount(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeLocalInvitation Revoke an open invitation
+	//
+	// Its link stops working at once. For a reset's invitation, the account
+	// keeps the passkeys it has. 404 when it was used or replaced already.
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/local-invitations/{invitation_id} (the `RevokeLocalInvitation` operationId).
+	RevokeLocalInvitation(ctx context.Context, enterprise EnterpriseParam, invitationId LocalInvitationIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListEnterpriseMemberCredentials List a member's credentials
 	//
@@ -39866,6 +40079,29 @@ func (c *Client) UpdateLocalAccountPolicy(ctx context.Context, enterprise Enterp
 	return c.Client.Do(req)
 }
 
+// ListLocalAccounts List local accounts and open invitations
+//
+// The People list of local accounts (docs/design/local-accounts.md §7):
+// each account with its status, whether it is an enterprise owner, when
+// it last signed in and was last used, its credentials, and whether it
+// has gone unused for `inactive_days` (owners are told of those); and
+// the invitations neither used nor replaced, expired ones too. Nothing
+// outside Hagane deprovisions a local account, so this is where owners
+// find the ones to disable or delete. A deleted account isn't listed.
+//
+// Corresponds with GET /enterprises/{enterprise}/local-accounts (the `ListLocalAccounts` operationId).
+func (c *Client) ListLocalAccounts(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListLocalAccountsRequest(c.Server, enterprise)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // InviteLocalAccountWithBody Invite someone to a local account
 //
 // A local account signs in to Hagane itself, with a passkey, rather than
@@ -39932,6 +40168,91 @@ func (c *Client) InviteLocalAccount(ctx context.Context, enterprise EnterprisePa
 	return c.Client.Do(req)
 }
 
+// DeleteLocalAccount Delete a local account
+//
+// Deactivates the person as SCIM does (their agents, sessions and tokens
+// end, and the enterprise's retention purges them), removes their
+// passkeys and open invitations, and unlinks them from the local
+// provider: they are no longer a local account, can't sign in and can't
+// be reset. Their login stays taken until the purge. Not your own
+// (409 `yourself`), nor the enterprise's last owner who can act (409
+// `last_owner`).
+//
+// Corresponds with DELETE /enterprises/{enterprise}/local-accounts/{login} (the `DeleteLocalAccount` operationId).
+func (c *Client) DeleteLocalAccount(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteLocalAccountRequest(c.Server, enterprise, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetLocalAccount Get a local account, or its invitation
+//
+// Where login stands, for one caller that tracks a person (forge-operator,
+// with an enterprise owner's bot token): `invited` (an open invitation,
+// maybe expired, and no account yet), `enrolled` (an account that may
+// sign in) or `disabled`, with the account and its open invitation (a
+// reset's, for an account) when there is one. 404 when there is neither:
+// never invited, deleted, or an invitation revoked or replaced unused.
+//
+// Corresponds with GET /enterprises/{enterprise}/local-accounts/{login} (the `GetLocalAccount` operationId).
+func (c *Client) GetLocalAccount(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetLocalAccountRequest(c.Server, enterprise, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DisableLocalAccount Disable a local account
+//
+// It can't sign in, and every session and token it and its agents hold
+// ends at once, as do its open invitations. It keeps its data and its
+// seat, and isn't purged: enabling it lets it sign in again. Not your
+// own (409 `yourself`), nor the enterprise's last owner who can act
+// (409 `last_owner`). Disabling one that is disabled changes nothing.
+//
+// Corresponds with POST /enterprises/{enterprise}/local-accounts/{login}/disable (the `DisableLocalAccount` operationId).
+func (c *Client) DisableLocalAccount(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDisableLocalAccountRequest(c.Server, enterprise, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// EnableLocalAccount Enable a disabled local account
+//
+// It may sign in again with its passkeys, as the enterprise's policy
+// allows; the sessions and tokens disabling it ended stay ended.
+// Enabling one that isn't disabled changes nothing.
+//
+// Corresponds with POST /enterprises/{enterprise}/local-accounts/{login}/enable (the `EnableLocalAccount` operationId).
+func (c *Client) EnableLocalAccount(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEnableLocalAccountRequest(c.Server, enterprise, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ResetLocalAccount Reset a local account
 //
 // Recovery for someone who lost their passkeys: a new invitation for
@@ -39943,6 +40264,24 @@ func (c *Client) InviteLocalAccount(ctx context.Context, enterprise EnterprisePa
 // Corresponds with POST /enterprises/{enterprise}/local-accounts/{login}/reset (the `ResetLocalAccount` operationId).
 func (c *Client) ResetLocalAccount(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewResetLocalAccountRequest(c.Server, enterprise, login)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RevokeLocalInvitation Revoke an open invitation
+//
+// Its link stops working at once. For a reset's invitation, the account
+// keeps the passkeys it has. 404 when it was used or replaced already.
+//
+// Corresponds with DELETE /enterprises/{enterprise}/local-invitations/{invitation_id} (the `RevokeLocalInvitation` operationId).
+func (c *Client) RevokeLocalInvitation(ctx context.Context, enterprise EnterpriseParam, invitationId LocalInvitationIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeLocalInvitationRequest(c.Server, enterprise, invitationId)
 	if err != nil {
 		return nil, err
 	}
@@ -65424,6 +65763,40 @@ func NewUpdateLocalAccountPolicyRequestWithBody(server string, enterprise Enterp
 	return req, nil
 }
 
+// NewListLocalAccountsRequest constructs an http.Request for the ListLocalAccounts method
+func NewListLocalAccountsRequest(server string, enterprise EnterpriseParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/local-accounts"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewInviteLocalAccountRequest calls the generic InviteLocalAccount builder with application/json body
 func NewInviteLocalAccountRequest(server string, enterprise EnterpriseParam, body InviteLocalAccountJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -65471,6 +65844,170 @@ func NewInviteLocalAccountRequestWithBody(server string, enterprise EnterprisePa
 	return req, nil
 }
 
+// NewDeleteLocalAccountRequest constructs an http.Request for the DeleteLocalAccount method
+func NewDeleteLocalAccountRequest(server string, enterprise EnterpriseParam, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/local-accounts/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetLocalAccountRequest constructs an http.Request for the GetLocalAccount method
+func NewGetLocalAccountRequest(server string, enterprise EnterpriseParam, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/local-accounts/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDisableLocalAccountRequest constructs an http.Request for the DisableLocalAccount method
+func NewDisableLocalAccountRequest(server string, enterprise EnterpriseParam, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/local-accounts/" + pathParam1 + "/disable"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewEnableLocalAccountRequest constructs an http.Request for the EnableLocalAccount method
+func NewEnableLocalAccountRequest(server string, enterprise EnterpriseParam, login LoginParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "login", login, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/local-accounts/" + pathParam1 + "/enable"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewResetLocalAccountRequest constructs an http.Request for the ResetLocalAccount method
 func NewResetLocalAccountRequest(server string, enterprise EnterpriseParam, login LoginParam) (*http.Request, error) {
 	var err error
@@ -65505,6 +66042,47 @@ func NewResetLocalAccountRequest(server string, enterprise EnterpriseParam, logi
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRevokeLocalInvitationRequest constructs an http.Request for the RevokeLocalInvitation method
+func NewRevokeLocalInvitationRequest(server string, enterprise EnterpriseParam, invitationId LocalInvitationIDParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "enterprise", enterprise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "invitation_id", invitationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/enterprises/" + pathParam0 + "/local-invitations/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -113584,6 +114162,21 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /enterprises/{enterprise}/local-account-policy (the `UpdateLocalAccountPolicy` operationId).
 	UpdateLocalAccountPolicyWithResponse(ctx context.Context, enterprise EnterpriseParam, body UpdateLocalAccountPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateLocalAccountPolicyResponse, error)
 
+	// ListLocalAccountsWithResponse List local accounts and open invitations
+	//
+	// The People list of local accounts (docs/design/local-accounts.md §7):
+	// each account with its status, whether it is an enterprise owner, when
+	// it last signed in and was last used, its credentials, and whether it
+	// has gone unused for `inactive_days` (owners are told of those); and
+	// the invitations neither used nor replaced, expired ones too. Nothing
+	// outside Hagane deprovisions a local account, so this is where owners
+	// find the ones to disable or delete. A deleted account isn't listed.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/local-accounts (the `ListLocalAccounts` operationId).
+	ListLocalAccountsWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListLocalAccountsResponse, error)
+
 	// InviteLocalAccountWithBodyWithResponse Invite someone to a local account
 	//
 	// A local account signs in to Hagane itself, with a passkey, rather than
@@ -113630,6 +114223,59 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /enterprises/{enterprise}/local-accounts (the `InviteLocalAccount` operationId).
 	InviteLocalAccountWithResponse(ctx context.Context, enterprise EnterpriseParam, body InviteLocalAccountJSONRequestBody, reqEditors ...RequestEditorFn) (*InviteLocalAccountResponse, error)
 
+	// DeleteLocalAccountWithResponse Delete a local account
+	//
+	// Deactivates the person as SCIM does (their agents, sessions and tokens
+	// end, and the enterprise's retention purges them), removes their
+	// passkeys and open invitations, and unlinks them from the local
+	// provider: they are no longer a local account, can't sign in and can't
+	// be reset. Their login stays taken until the purge. Not your own
+	// (409 `yourself`), nor the enterprise's last owner who can act (409
+	// `last_owner`).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/local-accounts/{login} (the `DeleteLocalAccount` operationId).
+	DeleteLocalAccountWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*DeleteLocalAccountResponse, error)
+
+	// GetLocalAccountWithResponse Get a local account, or its invitation
+	//
+	// Where login stands, for one caller that tracks a person (forge-operator,
+	// with an enterprise owner's bot token): `invited` (an open invitation,
+	// maybe expired, and no account yet), `enrolled` (an account that may
+	// sign in) or `disabled`, with the account and its open invitation (a
+	// reset's, for an account) when there is one. 404 when there is neither:
+	// never invited, deleted, or an invitation revoked or replaced unused.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /enterprises/{enterprise}/local-accounts/{login} (the `GetLocalAccount` operationId).
+	GetLocalAccountWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*GetLocalAccountResponse, error)
+
+	// DisableLocalAccountWithResponse Disable a local account
+	//
+	// It can't sign in, and every session and token it and its agents hold
+	// ends at once, as do its open invitations. It keeps its data and its
+	// seat, and isn't purged: enabling it lets it sign in again. Not your
+	// own (409 `yourself`), nor the enterprise's last owner who can act
+	// (409 `last_owner`). Disabling one that is disabled changes nothing.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/local-accounts/{login}/disable (the `DisableLocalAccount` operationId).
+	DisableLocalAccountWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*DisableLocalAccountResponse, error)
+
+	// EnableLocalAccountWithResponse Enable a disabled local account
+	//
+	// It may sign in again with its passkeys, as the enterprise's policy
+	// allows; the sessions and tokens disabling it ended stay ended.
+	// Enabling one that isn't disabled changes nothing.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /enterprises/{enterprise}/local-accounts/{login}/enable (the `EnableLocalAccount` operationId).
+	EnableLocalAccountWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*EnableLocalAccountResponse, error)
+
 	// ResetLocalAccountWithResponse Reset a local account
 	//
 	// Recovery for someone who lost their passkeys: a new invitation for
@@ -113642,6 +114288,16 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /enterprises/{enterprise}/local-accounts/{login}/reset (the `ResetLocalAccount` operationId).
 	ResetLocalAccountWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*ResetLocalAccountResponse, error)
+
+	// RevokeLocalInvitationWithResponse Revoke an open invitation
+	//
+	// Its link stops working at once. For a reset's invitation, the account
+	// keeps the passkeys it has. 404 when it was used or replaced already.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /enterprises/{enterprise}/local-invitations/{invitation_id} (the `RevokeLocalInvitation` operationId).
+	RevokeLocalInvitationWithResponse(ctx context.Context, enterprise EnterpriseParam, invitationId LocalInvitationIDParam, reqEditors ...RequestEditorFn) (*RevokeLocalInvitationResponse, error)
 
 	// ListEnterpriseMemberCredentialsWithResponse List a member's credentials
 	//
@@ -130898,6 +131554,61 @@ func (r UpdateLocalAccountPolicyResponse) ContentType() string {
 	return ""
 }
 
+type ListLocalAccountsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LocalAccountsPage
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListLocalAccountsResponse) GetJSON200() *LocalAccountsPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListLocalAccountsResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListLocalAccountsResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListLocalAccountsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListLocalAccountsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListLocalAccountsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListLocalAccountsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type InviteLocalAccountResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -130967,6 +131678,233 @@ func (r InviteLocalAccountResponse) ContentType() string {
 	return ""
 }
 
+type DeleteLocalAccountResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteLocalAccountResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeleteLocalAccountResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteLocalAccountResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteLocalAccountResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteLocalAccountResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteLocalAccountResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteLocalAccountResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetLocalAccountResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LocalAccountState
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetLocalAccountResponse) GetJSON200() *LocalAccountState {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetLocalAccountResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetLocalAccountResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetLocalAccountResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetLocalAccountResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetLocalAccountResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetLocalAccountResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DisableLocalAccountResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LocalAccount
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DisableLocalAccountResponse) GetJSON200() *LocalAccount {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DisableLocalAccountResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DisableLocalAccountResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DisableLocalAccountResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DisableLocalAccountResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DisableLocalAccountResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DisableLocalAccountResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DisableLocalAccountResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type EnableLocalAccountResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LocalAccount
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r EnableLocalAccountResponse) GetJSON200() *LocalAccount {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r EnableLocalAccountResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r EnableLocalAccountResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r EnableLocalAccountResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r EnableLocalAccountResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r EnableLocalAccountResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r EnableLocalAccountResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ResetLocalAccountResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -131023,6 +131961,54 @@ func (r ResetLocalAccountResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ResetLocalAccountResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RevokeLocalInvitationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RevokeLocalInvitationResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RevokeLocalInvitationResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RevokeLocalInvitationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RevokeLocalInvitationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevokeLocalInvitationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RevokeLocalInvitationResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -182079,6 +183065,27 @@ func (c *ClientWithResponses) UpdateLocalAccountPolicyWithResponse(ctx context.C
 	return ParseUpdateLocalAccountPolicyResponse(rsp)
 }
 
+// ListLocalAccountsWithResponse List local accounts and open invitations
+//
+// The People list of local accounts (docs/design/local-accounts.md §7):
+// each account with its status, whether it is an enterprise owner, when
+// it last signed in and was last used, its credentials, and whether it
+// has gone unused for `inactive_days` (owners are told of those); and
+// the invitations neither used nor replaced, expired ones too. Nothing
+// outside Hagane deprovisions a local account, so this is where owners
+// find the ones to disable or delete. A deleted account isn't listed.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/local-accounts (the `ListLocalAccounts` operationId).
+func (c *ClientWithResponses) ListLocalAccountsWithResponse(ctx context.Context, enterprise EnterpriseParam, reqEditors ...RequestEditorFn) (*ListLocalAccountsResponse, error) {
+	rsp, err := c.ListLocalAccounts(ctx, enterprise, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListLocalAccountsResponse(rsp)
+}
+
 // InviteLocalAccountWithBodyWithResponse Invite someone to a local account
 //
 // A local account signs in to Hagane itself, with a passkey, rather than
@@ -182137,6 +183144,83 @@ func (c *ClientWithResponses) InviteLocalAccountWithResponse(ctx context.Context
 	return ParseInviteLocalAccountResponse(rsp)
 }
 
+// DeleteLocalAccountWithResponse Delete a local account
+//
+// Deactivates the person as SCIM does (their agents, sessions and tokens
+// end, and the enterprise's retention purges them), removes their
+// passkeys and open invitations, and unlinks them from the local
+// provider: they are no longer a local account, can't sign in and can't
+// be reset. Their login stays taken until the purge. Not your own
+// (409 `yourself`), nor the enterprise's last owner who can act (409
+// `last_owner`).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /enterprises/{enterprise}/local-accounts/{login} (the `DeleteLocalAccount` operationId).
+func (c *ClientWithResponses) DeleteLocalAccountWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*DeleteLocalAccountResponse, error) {
+	rsp, err := c.DeleteLocalAccount(ctx, enterprise, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteLocalAccountResponse(rsp)
+}
+
+// GetLocalAccountWithResponse Get a local account, or its invitation
+//
+// Where login stands, for one caller that tracks a person (forge-operator,
+// with an enterprise owner's bot token): `invited` (an open invitation,
+// maybe expired, and no account yet), `enrolled` (an account that may
+// sign in) or `disabled`, with the account and its open invitation (a
+// reset's, for an account) when there is one. 404 when there is neither:
+// never invited, deleted, or an invitation revoked or replaced unused.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /enterprises/{enterprise}/local-accounts/{login} (the `GetLocalAccount` operationId).
+func (c *ClientWithResponses) GetLocalAccountWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*GetLocalAccountResponse, error) {
+	rsp, err := c.GetLocalAccount(ctx, enterprise, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetLocalAccountResponse(rsp)
+}
+
+// DisableLocalAccountWithResponse Disable a local account
+//
+// It can't sign in, and every session and token it and its agents hold
+// ends at once, as do its open invitations. It keeps its data and its
+// seat, and isn't purged: enabling it lets it sign in again. Not your
+// own (409 `yourself`), nor the enterprise's last owner who can act
+// (409 `last_owner`). Disabling one that is disabled changes nothing.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/local-accounts/{login}/disable (the `DisableLocalAccount` operationId).
+func (c *ClientWithResponses) DisableLocalAccountWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*DisableLocalAccountResponse, error) {
+	rsp, err := c.DisableLocalAccount(ctx, enterprise, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDisableLocalAccountResponse(rsp)
+}
+
+// EnableLocalAccountWithResponse Enable a disabled local account
+//
+// It may sign in again with its passkeys, as the enterprise's policy
+// allows; the sessions and tokens disabling it ended stay ended.
+// Enabling one that isn't disabled changes nothing.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /enterprises/{enterprise}/local-accounts/{login}/enable (the `EnableLocalAccount` operationId).
+func (c *ClientWithResponses) EnableLocalAccountWithResponse(ctx context.Context, enterprise EnterpriseParam, login LoginParam, reqEditors ...RequestEditorFn) (*EnableLocalAccountResponse, error) {
+	rsp, err := c.EnableLocalAccount(ctx, enterprise, login, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEnableLocalAccountResponse(rsp)
+}
+
 // ResetLocalAccountWithResponse Reset a local account
 //
 // Recovery for someone who lost their passkeys: a new invitation for
@@ -182154,6 +183238,22 @@ func (c *ClientWithResponses) ResetLocalAccountWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseResetLocalAccountResponse(rsp)
+}
+
+// RevokeLocalInvitationWithResponse Revoke an open invitation
+//
+// Its link stops working at once. For a reset's invitation, the account
+// keeps the passkeys it has. 404 when it was used or replaced already.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /enterprises/{enterprise}/local-invitations/{invitation_id} (the `RevokeLocalInvitation` operationId).
+func (c *ClientWithResponses) RevokeLocalInvitationWithResponse(ctx context.Context, enterprise EnterpriseParam, invitationId LocalInvitationIDParam, reqEditors ...RequestEditorFn) (*RevokeLocalInvitationResponse, error) {
+	rsp, err := c.RevokeLocalInvitation(ctx, enterprise, invitationId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeLocalInvitationResponse(rsp)
 }
 
 // ListEnterpriseMemberCredentialsWithResponse List a member's credentials
@@ -204243,6 +205343,46 @@ func ParseUpdateLocalAccountPolicyResponse(rsp *http.Response) (*UpdateLocalAcco
 	return response, nil
 }
 
+// ParseListLocalAccountsResponse parses an HTTP response from a ListLocalAccountsWithResponse call
+func ParseListLocalAccountsResponse(rsp *http.Response) (*ListLocalAccountsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListLocalAccountsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LocalAccountsPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseInviteLocalAccountResponse parses an HTTP response from a InviteLocalAccountWithResponse call
 func ParseInviteLocalAccountResponse(rsp *http.Response) (*InviteLocalAccountResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -204297,6 +205437,176 @@ func ParseInviteLocalAccountResponse(rsp *http.Response) (*InviteLocalAccountRes
 	return response, nil
 }
 
+// ParseDeleteLocalAccountResponse parses an HTTP response from a DeleteLocalAccountWithResponse call
+func ParseDeleteLocalAccountResponse(rsp *http.Response) (*DeleteLocalAccountResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteLocalAccountResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetLocalAccountResponse parses an HTTP response from a GetLocalAccountWithResponse call
+func ParseGetLocalAccountResponse(rsp *http.Response) (*GetLocalAccountResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetLocalAccountResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LocalAccountState
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDisableLocalAccountResponse parses an HTTP response from a DisableLocalAccountWithResponse call
+func ParseDisableLocalAccountResponse(rsp *http.Response) (*DisableLocalAccountResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DisableLocalAccountResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LocalAccount
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseEnableLocalAccountResponse parses an HTTP response from a EnableLocalAccountWithResponse call
+func ParseEnableLocalAccountResponse(rsp *http.Response) (*EnableLocalAccountResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &EnableLocalAccountResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LocalAccount
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseResetLocalAccountResponse parses an HTTP response from a ResetLocalAccountWithResponse call
 func ParseResetLocalAccountResponse(rsp *http.Response) (*ResetLocalAccountResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -204331,6 +205641,42 @@ func ParseResetLocalAccountResponse(rsp *http.Response) (*ResetLocalAccountRespo
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRevokeLocalInvitationResponse parses an HTTP response from a RevokeLocalInvitationWithResponse call
+func ParseRevokeLocalInvitationResponse(rsp *http.Response) (*RevokeLocalInvitationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevokeLocalInvitationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

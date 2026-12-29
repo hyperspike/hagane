@@ -1,0 +1,27 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+  - $ref: '../openapi.yaml#/components/parameters/LoginParam'
+post:
+  operationId: disableLocalAccount
+  summary: Disable a local account
+  description: |
+    It can't sign in, and every session and token it and its agents hold
+    ends at once, as do its open invitations. It keeps its data and its
+    seat, and isn't purged: enabling it lets it sign in again. Not your
+    own (409 `yourself`), nor the enterprise's last owner who can act
+    (409 `last_owner`). Disabling one that is disabled changes nothing.
+  tags: [local-accounts]
+  x-permission: enterprise.idps.write
+  x-surface: both
+  x-agent: deny
+  x-passkey: required
+  x-audit: {event: localaccount.disabled}
+  responses:
+    '200':
+      description: The account, as it is now.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/LocalAccount'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

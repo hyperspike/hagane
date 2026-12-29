@@ -2344,6 +2344,7 @@ type Principal struct {
 	FrozenReason   string
 	StepUpAfter    *time.Time
 	SteppedUpAt    *time.Time
+	DisabledAt     *time.Time
 }
 
 type Process struct {

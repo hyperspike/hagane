@@ -1,0 +1,18 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+  - $ref: '../openapi.yaml#/components/parameters/LocalInvitationIDParam'
+delete:
+  operationId: revokeLocalInvitation
+  summary: Revoke an open invitation
+  description: |
+    Its link stops working at once. For a reset's invitation, the account
+    keeps the passkeys it has. 404 when it was used or replaced already.
+  tags: [local-accounts]
+  x-permission: enterprise.idps.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: localaccount.invitation.revoked}
+  responses:
+    '204': {description: Revoked.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -58,6 +58,6 @@ func TestMailPseudo(t *testing.T) {
 		check("chat "+r.Reason, s.chatEmailMessage([]db.EmailTakeChatRow{r}))
 	}
 	for _, reason := range []string{"appeal", "subject", "human", "responsible"} {
-		check("security "+reason, s.securityMessage(db.SecurityNoticesDueRow{ID: id, Reason: reason, Severity: "high", RuleID: "R1", AppealLogin: "u1"}))
+		check("security "+reason, s.securityMessage(t.Context(), db.SecurityNoticesDueRow{ID: id, Reason: reason, Severity: "high", RuleID: "R1", AppealLogin: "u1"}))
 	}
 }
