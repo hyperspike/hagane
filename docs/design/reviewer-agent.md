@@ -98,6 +98,7 @@ Commands:
 | `REVIEWER_GATEWAY_AUDIENCE` | | With a gateway: send the job's ID token for this audience to it; see [Through a gateway](#through-a-gateway) |
 | `HAGANE_ALLOWED_MODELS` | | Allowed `provider/model` globs |
 | `REVIEWER_OIDC_AUDIENCE`, `REVIEWER_OIDC_TOKEN_FILE` | | Federation; see [Credentials](#credentials) |
+| `REVIEWER_EVIDENCE` | `Agent review` | The evidence the findings are published as; `none` publishes none. See [Posting and reporting](#posting-and-reporting) |
 
 ### Model calls
 
@@ -180,6 +181,7 @@ Without a gateway, in order of preference:
 ### Posting and reporting
 
 - The review is `event: comment` at the head commit compared. If the head moved meanwhile (409 `head_moved`), it is posted without line comments, with them listed in the text.
+- **The findings are evidence too** ([evidence](evidence.md) A4, 2026-12-29). After the review, the reviewer publishes them on the pull request as **`Agent review`** (`PUT …/pulls/{n}/artifacts/Agent review`): a new version each review, Markdown, about the head it compared, with the review's text and all its line comments listed, mentions defused. It is written with the task's token, so the version is the agent's, with the task's number, and is signed, as every agent's is. A ruleset's `required_evidence` can then require it: `{"name": "Agent review", "writers": [{"kind": "agent", "name": "reviewer"}], "signed": true}`, and a pull request merges only once the reviewer has reviewed its head. The name is stable; `REVIEWER_EVIDENCE` changes it, or `none` turns it off. If the publish is refused (someone else's evidence has the name, and the agent may not add a version to it), the task fails, and the review stays posted.
 - Usage is reported once per model call as `provider/model`, with input (uncached), output and cached tokens. Cost is in millionths of a dollar, from a small price table: Anthropic's first-party prices for Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.2, keyed with Bedrock's prefix dropped. `REVIEWER_PRICE_*` overrides it. A model with no price is reported at no cost, and the log says so.
 - If the report ends the task (its budget is spent), nothing is posted.
 - The task completes `succeeded` with a one-line summary, or `failed` with why: a refusal, a reply that wasn't JSON, a model not allowed, a task not about a pull request.
@@ -196,6 +198,7 @@ Without a gateway, in order of preference:
 - **00470:** `review_agent` and `review_by`; `review` as a task source; `hagane_agent_task_reviewer`, the settings functions with the review agent, and `hagane_agent_task_review` for the worker.
 - **Server:** `AgentTaskSettings.review_agent` and the `review` source in the spec, and the worker reads `pull.opened` and `pull.ready_for_review`. No new operations.
 - **00543:** `review_on_push` (with a check that it needs a review agent, and a trigger that clears it when the agent goes); the settings functions with it; `hagane_agent_task_review` replaced, one open review task per pull request and a requester who reads pull requests; `hagane_agent_task_rereview` for `pull.synchronize`. `AgentTaskSettings.review_on_push` in the spec; still no new operations (815).
+- **A4 (evidence):** `REVIEWER_EVIDENCE` and `DefaultEvidence`; `Findings`; the publish after the review. No migration of the reviewer's own; the rule is [evidence](evidence.md)'s (00713).
 - **Notices:** `scripts/notices.sh` and `scripts/notices.mjs` do both binaries; `docs/licences-reviewer.csv`; `cmd/hagane-reviewer/THIRD_PARTY_NOTICES.txt`, embedded; `hagane-reviewer notices`; the Dockerfile copies them.
 - **SPA:** the review agent in Settings › Agent tasks, and the `review` source's words.
 - **`internal/reviewer`** and **`cmd/hagane-reviewer`** as above.
