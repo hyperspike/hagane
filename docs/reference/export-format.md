@@ -538,7 +538,24 @@ Files in issues' and pull requests' texts.
 | `sha256` | its file in `blobs/` |
 | `uploader` | |
 | `created_at` | |
-| `links` | the texts it is in: `{issue, comment, review, review_comment}` |
+| `links` | the texts it is in: `{issue, comment, review, review_comment}`; evidence's are in `evidence.jsonl` |
+
+## `repos/<name>/evidence.jsonl`
+
+Evidence on issues and pull requests ([design](../design/evidence.md)), live pieces only, by issue, then number. Its versions are those inside the audit window, the latest always among them. On import a version's provenance (`run`, `job`, `agent_task`, `by_agent`) and signature come in as they were: they say who wrote it then, and the runs and tasks themselves are not imported.
+
+| Field | |
+|---|---|
+| `issue` | its issue's or pull request's number |
+| `number` | scoped to the issue |
+| `name` | |
+| `type` | `generic`, `plan`, `link` or `embedded_html` |
+| `description` | |
+| `creator` | |
+| `on_behalf_of` | the person an agent creator acted for |
+| `created_at`, `updated_at` | |
+| `latest_version` | |
+| `versions` | `{version, body, url, commit_sha, restored_from, writer, on_behalf_of, run, job, agent_task, by_agent, signature, created_at, attachments}`: `body` the text (a link has `url` instead), `run` and `agent_task` numbers, `job` a name, `signature` base64, `attachments` the `id`s in `attachments.jsonl` its Markdown links to |
 
 ## `repos/<name>/lfs.jsonl`
 

@@ -463,7 +463,7 @@ func (j *job) settings(ctx context.Context, tx pgx.Tx, dir string, rid *uuid.UUI
 // kinds are a repo's records, file by file, each from its reader.
 var kinds = []string{"labels", "milestones", "issues", "comments", "edits", "events", "refs", "reactions", "reviews", "review_comments", "releases",
 	"pins", "forwards", "estimates", "time_entries", "environments", "deploy_keys", "statuses", "checks", "workflows", "trusted", "agent_tasks",
-	"mirrors"}
+	"mirrors", "evidence"}
 
 func (j *job) repoUnit(ctx context.Context, tx pgx.Tx, rid uuid.UUID) error {
 	var repo []byte

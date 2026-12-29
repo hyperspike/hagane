@@ -1090,6 +1090,23 @@ func roundTripSeed(t *testing.T, h exportHarness, issue int64) {
 			RETURNING id)
 		INSERT INTO org_freezes (enterprise_id, org_id, principal_id, frozen_at, frozen_by, finding_id, reason) SELECT $1, $2, $6, $4, $5, id, 'travel' FROM f`,
 		`INSERT INTO avatars (org_id, enterprise_id, hash, image) VALUES ($2, $1, encode(sha256('\x89504e47'::bytea), 'hex'), '\x89504e47'::bytea)`,
+		// Evidence: a plan in two versions, the second from a run's job, and
+		// a link.
+		`WITH i AS (SELECT id FROM issues WHERE repo_id = $3 AND number = $7),
+		e AS (INSERT INTO evidence (repo_id, issue_id, number, name, type, description, creator_id, created_at, updated_at, latest_version)
+			SELECT $3, id, 1, 'Rollout plan', 'plan', 'how it ships', $6, $4, $4 + interval '1 minute', 2 FROM i RETURNING id, issue_id),
+		b AS (INSERT INTO evidence_bodies (artifact_id, repo_id, issue_id, sha256, size, content)
+			SELECT e.id, $3, e.issue_id, encode(sha256(convert_to(t, 'UTF8')), 'hex'), octet_length(t), t FROM e, (VALUES ('- [ ] one'), ('- [x] one')) v(t)
+			RETURNING id, artifact_id, issue_id, content)
+		INSERT INTO evidence_versions (artifact_id, repo_id, issue_id, version, body_id, commit_sha, writer_id, run_number, job_name, by_agent, created_at)
+		SELECT artifact_id, $3, issue_id, CASE content WHEN '- [ ] one' THEN 1 ELSE 2 END, id, repeat('a', 40), $6,
+			CASE content WHEN '- [x] one' THEN 7 END, CASE content WHEN '- [x] one' THEN 'test' END, false,
+			$4 + CASE content WHEN '- [x] one' THEN interval '1 minute' ELSE interval '0' END FROM b`,
+		`WITH i AS (SELECT id FROM issues WHERE repo_id = $3 AND number = $7),
+		e AS (INSERT INTO evidence (repo_id, issue_id, number, name, type, creator_id, created_at, updated_at, latest_version)
+			SELECT $3, id, 2, 'Dashboard', 'link', $5, $4, $4, 1 FROM i RETURNING id, issue_id)
+		INSERT INTO evidence_versions (artifact_id, repo_id, issue_id, version, url, writer_id, created_at)
+		SELECT id, $3, issue_id, 1, 'https://example.com/d', $5, $4 FROM e`,
 	} {
 		// Every statement is given every parameter, typed once here.
 		params := `params AS (SELECT $1::uuid, $2::uuid, $3::uuid, $4::timestamptz, $5::uuid, $6::uuid, $7::bigint, $8::uuid, $9::text, $10::int)`
@@ -1194,7 +1211,7 @@ func roundTrips(p string) bool {
 		"reactions.jsonl", "reviews.jsonl", "review_comments.jsonl", "releases.jsonl", "assets.jsonl", "attachments.jsonl", "lfs.jsonl",
 		"variables.jsonl", "rulesets.jsonl", "environments.jsonl", "statuses.jsonl", "checks.jsonl", "workflows.jsonl", "trusted.jsonl",
 		"wiki.bundle", "autolinks.jsonl", "edits.jsonl", "pins.jsonl", "forwards.jsonl", "estimates.jsonl", "time_entries.jsonl", "mirrors.jsonl",
-		"agent_hidden_paths.jsonl":
+		"agent_hidden_paths.jsonl", "evidence.jsonl":
 		return true
 	}
 	return false

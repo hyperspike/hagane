@@ -697,6 +697,10 @@ func (j *imp) repoUnit(ctx context.Context, tx pgx.Tx, r *repoState) error {
 	if err := j.files(ctx, tx, dir, r.id); err != nil {
 		return err
 	}
+	// Evidence links to the attachments its Markdown names, so after them.
+	if err := j.call(ctx, tx, dir+"evidence.jsonl", "evidence", &r.id); err != nil {
+		return err
+	}
 	if err := j.settings(ctx, tx, dir, &r.id); err != nil {
 		return err
 	}
