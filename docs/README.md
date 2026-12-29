@@ -1,6 +1,6 @@
 # Hyperspike SDLC Platform: architecture draft
 
-Status: **draft 8, for discussion**. Revised 2026-12-20. The research is in [`research/`](research/).
+Status: **draft 8, for discussion**. Revised 2026-12-20; marked up 2026-12-29 where what was planned here has since been built, at `main` 1ca913bf (migrations up to 00621). What is left is in the [roadmap](roadmap.md), and how Hagane compares with other forges is in [forge gaps](research/forge-gaps.md). The research is in [`research/`](research/).
 
 Changes since draft 0:
 - The software factory is a first-class layer (§5).
@@ -251,18 +251,18 @@ Details: [research/ui-security.md](research/ui-security.md).
 
 ### 4.8 After v1: deferred features, and the OCI registry as its own service
 
-Everything cut from v1 in §4.2 is on the roadmap. Each is built API-first in the same spec, except where noted.
+Everything cut from v1 in §4.2 is on the roadmap. Each is built API-first in the same spec, except where noted. The last column says where each stood on 2026-12-29.
 
-| Feature | Plan |
-|---|---|
-| **Packages / OCI registry** | **A separate, independently scalable service, built the way gitdb is** (below). |
-| Projects (boards) | Hagane domain, in the spec. Agents can use them as work queues. |
-| Wiki | Starts as a repo plus markdown, which needs no special storage. A richer UI comes later, still backed by gitdb. |
-| Push mirrors | A Hagane worker driven by `StreamRefUpdates`, pushing through gitdb. |
-| Pages | Static sites from a repo or a CI artifact, served from the user-content origin (§4.7). |
-| Federation (ForgeFed) | Deferred until the protocol settles. |
-| Local passwords | Optional, for installs without an IdP. Comes with WebAuthn and TOTP. |
-| More locales | i18n plumbing from day one, so this only needs translations. |
+| Feature | Plan | State (2026-12-29) |
+|---|---|---|
+| **Packages / OCI registry** | **A separate, independently scalable service, built the way gitdb is** (below). | Built: Hagane's front end over CNCF distribution (00122, 00126, 00228–00229), npm, PyPI and Maven (00334–00335), a dependency proxy (00332–00336), signed attestations (00331) |
+| Projects (boards) | Hagane domain, in the spec. Agents can use them as work queues. | Built: table, board and roadmap views, linked to repos (00156, 00173), updated live (00238) ([planning](design/planning.md)) |
+| Wiki | Starts as a repo plus markdown, which needs no special storage. A richer UI comes later, still backed by gitdb. | Built: `<repo>.wiki` in gitdb, edited in the browser as commits (00270) |
+| Push mirrors | A Hagane worker driven by `StreamRefUpdates`, pushing through gitdb. | Built, with pull mirrors (00271); remotes tried only as fakes |
+| Pages | Static sites from a repo or a CI artifact, served from the user-content origin (§4.7). | Not started |
+| Federation (ForgeFed) | Deferred until the protocol settles. | Not started |
+| Local passwords | Optional, for installs without an IdP. Comes with WebAuthn and TOTP. | Not started. Passkeys exist only as admins' second factor (00540) |
+| More locales | i18n plumbing from day one, so this only needs translations. | Plumbing built (D14): one catalogue for Go and the SPA; no languages yet |
 
 **OCI registry: its own service, like gitdb**
 
@@ -468,11 +468,11 @@ S0 and S1 run in parallel. gitdb's hardware validation must finish before S2 is 
 **Still open:**
 1. ~~**Forge licence**~~ *Decided 2026-12-27:* proprietary for now, with enforced, offline licence keys ([shipping](design/shipping.md)).
 2. ~~**Token issuer**~~ *Decided 2026-12-20:* Hagane issues the tokens that gitdb, the registry and Codeboard verify (§4.4). gitdb's side is built (M5.A2).
-3. **Gitea API compat shim:** build one for third-party tools, or only the native API.
+3. ~~**Gitea API compat shim**~~ *Built 2026-12-23* (00123, [tool compat](design/tool-compat.md)): the part of Gitea's API that Renovate, Argo CD, Flux and forgejo-release call, under `/compat/gitea`.
 4. **ForgeAgent layout:** forks stay (decided). Still open: keep the separate home repo for jobs, or run jobs in the fork's main-repo PR under the trusted-workflow policy (spike).
 5. **User-content domain** and how it is provisioned (§4.7).
 6. **Product framing:** self-hosted first or SaaS first.
-7. **Event transport:** Postgres outbox (recommended), or NATS.
+7. ~~**Event transport**~~ *Built as the Postgres outbox* (00035): written in the same transaction as the change, gapless per enterprise, read by cursor.
 8. ~~**gitdb and registry licences**~~ *Decided 2026-12-27:* gitdb's server proprietary, its `api` module Apache-2.0. The registry is CNCF distribution (Apache-2.0), run unmodified.
 9. **Multi-enterprise users:** can a non-managed user belong to more than one enterprise? Managed (EMU-style) users belong to exactly one.
 10. **Cell topology for SaaS:** regions at launch, plus whether there's a Dedicated (single-tenant) offering.
@@ -487,7 +487,7 @@ S0 and S1 run in parallel. gitdb's hardware validation must finish before S2 is 
 5. **Runner protocol** (*proto diff done 2026-12-21*, [design/s4-actions.md](design/s4-actions.md) §1.2): Forgejo's actions-proto v0.8.0 is a superset of Gitea's v0.6.0 apart from Gitea's `capabilities` fields, and no field numbers clash, so one service serves both. S4's milestone A1 built the connect-rpc runner service; stock gitea-runner and forgejo-runner register with it and run jobs (`TestRealRunners`).
 6. **Look rewrite** (*recon done 2026-12-21*, [spikes/ui-look](spikes/ui-look/README.md)): Forgejo 17.0.4's rendered UI is measured into [tokens.json](spikes/ui-look/tokens.json) under Hagane's own names: 34 colour roles per theme, type, spacing, layout and breakpoints. The colour-blind themes turn out to be diff-only overrides, and the icons are MIT Octicons. WCAG 2.2 AA fails on both syntax palettes and five UI colours, so Hagane writes its own syntax palette. The S2 pages' spec additions are in: `GET /user`, viewer permissions, `listCommits`, `listTags`, `getOrganization`, an IdP list, rendered Markdown (`getRenderedFile`) and highlight tokens (`getBlob?highlight`), with Hagane's own AA syntax palette in `web/tokens.json`. Highlighting covers blame and diffs too (`highlight` on getBlame, getCommit and listCompareFiles). User profiles are in (`getUser`, for those signed in to the same enterprise). Avatars are uploaded (`setAuthenticatedUserAvatar`, `setOrganizationAvatar`): the server re-encodes each as a 256x256 PNG, keeping nothing else of the file, and serves it from Hagane under a hashed URL. Copy no CSS.
 7. **S0 ingest worker:** webhook, clone and Codeboard Ingest against stock Forgejo.
-8. **Iceberg audit export:**
+8. **Iceberg audit export** (*built 2026-12-28*, 00521, [design](design/audit-iceberg-and-shred.md): the customer-owned bucket, static keys or web identity; the hosted catalog is still to come):
    - an append-only Iceberg writer (iceberg-go, or arrow-go Parquet plus a REST catalog commit) into a bucket in another account via OIDC web identity, with SSE-KMS;
    - the minimal grants and exactly-once resume from the snapshot summary;
    - then Lakekeeper or Polaris for the hosted mode.

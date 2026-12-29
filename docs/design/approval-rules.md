@@ -104,7 +104,7 @@ Anyone who reads pull requests can read the rules, the repo's and those it inher
 
 - **Settings › Approval rules**, beside Rulesets: the list, and a form to add or change a rule (name, approvals needed, people, teams, branches, paths). Those who may read the repo's rulesets see it, and those with `repo.rulesets.write` can change it.
 - **Org settings › Approval rules**, beside Rulesets: the org's rules, with the repositories they name. Property targets are set over the API and shown in the list.
-- The form has the pusher setting. A repository's list marks inherited rules "From <org>", without Edit or Delete.
+- The form has the pusher setting. A repository's list marks inherited rules "From &lt;org&gt;", without Edit or Delete.
 - **The merge box** lists the rules that apply, each with its count, who approved and who may, whether it is the org's, and whose approval it leaves out because they pushed. Their blockers show there instead of in the rulesets' list.
 
 ## Not doing, for now

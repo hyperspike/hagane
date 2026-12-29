@@ -1,11 +1,11 @@
-# Gaps and roadmap (2026-12-25)
+# Gaps and roadmap (2026-12-25, brought up to date 2026-12-29)
 
 What Hagane still lacks, and a proposed order for building it. It draws on three sources:
 - what Gitea, Forgejo, GitLab and GitHub have ([gaps](research/forge-gaps.md));
 - what enterprises ask for ([gap analysis](research/enterprise.md));
 - what our own designs left for later.
 
-**Method.** Each item was looked for in the spec, migrations, server and SPA of `main` at 95a1a3ed (migrations up to 00127); the states were brought up to date at c713a48c (00186) on 2026-12-25. "Missing" means nothing was found there. The code was read, not run. The order and sizes are proposals, not decisions.
+**Method.** Each item was looked for in the spec, migrations, server and SPA of `main` at 95a1a3ed (migrations up to 00127); the states were brought up to date at c713a48c (00186) on 2026-12-25, and again at 1ca913bf (00621) on 2026-12-29. "Missing" means nothing was found there. The code was read, not run. The order and sizes are proposals, not decisions.
 
 **Size** compares the items with work already done:
 - **S** is one slice, like LFS over SSH;
@@ -19,7 +19,7 @@ What Hagane still lacks, and a proposed order for building it. It draws on three
 | **Now** | | | | |
 | 1 | Try what only tests have covered ([below](#built-but-not-tried-for-real)) | Faults here would hit the first users, and it's cheap | S | Not started |
 | 2 | Importers M5: GitLab | The second source, agreed 2026-12-23. Internal notes need confidential comments (P3) | M | Done (00131, 00194): token connections, plan, fetch with merge request heads, issues, merge requests, internal notes as confidential comments, LFS, and the SPA. OAuth applications (00202) and a group's epics in a chosen repo (00203). Tested only against a fake GitLab. Left: epics' comments, `&N` references |
-| 3 | forge-operator driver for Hagane | Until it exists, runners, the cache's settings and agents' sandboxes are set up by hand, and runners don't scale | M | Runners started: Hagane's side of autoscaling built (00292, [design](design/runner-autoscaling.md)), and forge-operator's `HaganeRunnerScaleSet` on its branch `feat/hagane-runner-autoscaling`, unmerged: one-job runner pods made just in time, with the cache pointed at Hagane, the bot token rotating itself daily, and overlapping scale sets splitting the demand, registered with Hagane with a lease so scale sets of other operators and clusters are split too (00472, 00473, 00550). Left: deploying Hagane itself, agents' sandboxes, SPIFFE in place of the bot token's Secret, and the upgrade check (U3) |
+| 3 | forge-operator driver for Hagane | Until it exists, runners, the cache's settings and agents' sandboxes are set up by hand, and runners don't scale | M | Deploying Hagane built (2026-12-28/29): forge-operator's `Hagane` kind (phases H1–H4, on forge-operator's local `main` 1c5f3002, not pushed) deploys Hagane, gitdb through a per-install gitdb-operator, and CloudNativePG databases; it upgrades as `hagane upgrade check` says and refuses a blocked upgrade (U3). Proven on minikube: an online upgrade that ran a migration, a first sign-in that makes the person's gitdb account (00621), push and clone over HTTPS, gitdb fetching Hagane's keys inside the cluster. Runners: Hagane's side of autoscaling built (00292, 00472, 00473, 00550, [design](design/runner-autoscaling.md)); forge-operator's `HaganeRunnerScaleSet` is still on its branch `feat/hagane-runner-autoscaling`, unmerged. Left: merging the scale set, agents' sandboxes, SPIFFE in place of the bot token's Secret, a real cluster beyond minikube |
 | 4 | First-hour gaps: repo templates, stars, Mermaid, maths and CSV, language stats, live logs | Every other forge has each of these, and each is small. Templates are half built: the API takes `template` and ignores it | M in all, S each | Done |
 | **Next** | | | | |
 | 5 | Token policy per org, and rate limits per principal | Listed for v1. Agents make both matter sooner | M | Done: rate limits (00137), token policy (00145) and token approvals (00146); and notifying a token's owner of a decision in their inbox (00246) ([design](design/token-policy.md)) |
@@ -35,7 +35,7 @@ What Hagane still lacks, and a proposed order for building it. It draws on three
 | 13 | Clone and fetch auditing | Listed as a design-up-front item | M | Done (00139, gitdb 0044): gitdb's git access stream, LFS, registry and archive downloads, in a signals database anchored hourly, and to SIEMs as OCSF through the audit streams (00144). Security signals built on it: sightings and refusals (00151), findings and freezes with built-in rules (00159), your own security page, org and enterprise security pages with works-council mode (00174), refusals, sign-ins and findings in the audit streams (00181), custom detection rules with Sigma (00182), agents' trust boundary and fan-out limit (00183), and city geo with impossible travel. Step-up at the IdP, receiving OpenID SSF (CAEP, RISC) and opt-in DBSC done (00364–00366, [design](design/step-up-ssf-dbsc.md)); an SSF transmitter left out |
 | 14 | SBOM export | Dependencies and advisories are there already | S | Done ([design](design/sbom.md)): CycloneDX 1.6 and SPDX 2.3 of a branch's dependencies, no migration. VEX (`getGraphVEX`, CycloneDX or OpenVEX, only reachable is exploitable) and declared licences (codeboard 00072) done too; licence policy built as licence compliance ([design](design/licence-compliance.md)) |
 | 15 | The rest of SAML, and SSH certificates | Encrypted assertions, IdP-initiated sign-in and single logout are what IdP admins try first | S | Done (00178, 00179): encrypted assertions, signed requests, IdP-initiated sign-in (opt-in), single logout; enterprise-trusted SSH CAs, through gitdb's AddSSHCA ([design](design/saml-and-ssh-certificates.md)) |
-| 16 | Licence, trademark search, support bundle, air-gapped install | Needed to ship at all | M | Decided 2026-12-27 ([shipping](design/shipping.md)): proprietary, with enforced offline licence keys. Built: `LICENSE` in both repos and checked third-party notices (K0); licence keys with a 30-day trial, 30 days' grace and seats enforced on every provisioning path (K1, 00239); `hagane support bundle` (K3); `HAGANE_AIRGAPPED`, advisories from files, `airgap check` and `make airgap-bundle` (K4). Left: read-only on expiry through maintenance M1 (K2); counsel's trademark clearance search; the Kubernetes install (#3) |
+| 16 | Licence, trademark search, support bundle, air-gapped install | Needed to ship at all | M | Decided 2026-12-27 ([shipping](design/shipping.md)): proprietary, with enforced offline licence keys. Built: `LICENSE` in both repos and checked third-party notices (K0); licence keys with a 30-day trial, 30 days' grace and seats enforced on every provisioning path (K1, 00239); `hagane support bundle` (K3); `HAGANE_AIRGAPPED`, advisories from files, `airgap check` and `make airgap-bundle` (K4). Left: read-only on expiry (K2): M1 has landed and its `AddSource(maintenance.FromLicence, …)` is ready, but nothing in the server calls it yet (checked 2026-12-29), so an expired licence is reported and not enforced; counsel's trademark clearance search; the Kubernetes install (#3) |
 | 17 | Several replicas, and caching in Valkey | Two background workers write duplicates when Hagane runs more than one replica, one of them into the audit chain. Git reads by commit are repeated by every worker and every replica | M | C1–C8 done ([caching](design/caching.md)): the replica fixes, a shared cache keyed by commit and blob ids, compare views and highlighting, trees, blame and languages, settings seen at once (00163), graph reads, Markdown and verifications, pollers woken by `NOTIFY` (00180), and credentials and repo metadata kept in each process and dropped by `NOTIFY` (C8, 00190) |
 | 20 | Read-only maintenance mode, and a pre-flight upgrade check | A cell grows from one pod to many API, gitdb, registry and search pods, and today an upgrade means stopping, with nothing checked first | M | Design proposed 2026-12-27 ([maintenance and upgrades](design/maintenance-and-upgrades.md)); decided 2026-12-27; U1, M1, M2, U2 and M3 (gitdb's own read-only and GetVersion) built ([maintenance](guides/maintenance.md), [upgrading](guides/upgrades.md)); U3 (forge-operator) is phase H3 of forge-operator's Hagane driver, which deploys Hagane first; its Hagane part (H0: the release and CloudNativePG images, `HAGANE_GITDB_CA_FILE`, `setup-roles`, `maintenance status --json`) built |
 | **Later, or when a customer asks** | | | | |
@@ -68,7 +68,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | OAuth apps, for Woodpecker (T3) | M | When someone asks |
 | A CLI for users | M | Done (D13): `hags`, with `hagsd` the Codeboard client daemon renamed (Dan, 2026-12-27) [guide](guides/hags.md) |
 | GraphQL | – | Never: REST and MCP are enough (decided 2026-12-24) |
-| In-app chat, with attachments | L | Threads, channels, direct messages and retention done (#19); attachments everywhere (00201) done; agents in chat (CH5) and the inbox for chat (CH4) left |
+| In-app chat, with attachments | L | Threads, channels, direct messages and retention done (#19); attachments everywhere (00201), agents in chat (CH5: 00215, 00219, 00220) and the inbox for chat (CH4: 00212, 00230, 00231) done |
 | Planning updated live: boards, tables and roadmaps, with no CRDT (LD1) | S | Done (00238): a project's views reload when it, or an issue on it, changes, over the sync hub; not while you type in the page ([live documents](design/live-documents.md)) |
 | Editing together (CRDTs): descriptions first, then repo files and the wiki | L | On hold (Dan, 2026-12-25). Yjs in the browser; on the server, our own Go code weighed against Yrs in wazero ([live documents](design/live-documents.md)) |
 | Slack and chat notifications; Jira links | S each | Done (D11, D12: 00274–00276): autolinks, Slack incoming webhooks, a Slack app (unfurls, `/hagane`), Jira's development panel; Slack and Jira tried only against fakes ([everyday](design/everyday.md)) |
@@ -86,6 +86,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Environments: wait timers, custom protection rules | S | Built (DP1, 00284): timers up to 30 days; rules are the org's bots, asked by webhook, with timeouts; admins can't bypass them yet ([deployments](design/deployments.md)) |
 | Runner autoscaling | M | Built (00292, [design](design/runner-autoscaling.md), [guide](guides/runner-autoscaling.md)): demand by label set (API and metrics), split between overlapping scale sets, registered with Hagane with a lease (00473, 00550), just-in-time one-job runners, removal only if idle, and the scaler's token rotating itself (00472); forge-operator's scale set is on its branch (#3). Tried only with both stock runners in tests, not on a cluster |
 | Review apps, feature flags | M | When a customer asks |
+| Artifacts on issues and pull requests: evidence attached by people, apps or agents, optionally to a commit, as GitHub's (GA on issues 2026-12-10, preview on PRs 2026-12-15) | M | Wanted (Dan, 2026-12-29), as a new artifact type rather than a view over check runs, reports and attestations. Needs a design |
 
 ### Moving to Hagane
 
@@ -93,8 +94,8 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 |---|---|---|
 | M5: GitLab | M | Done (#2) |
 | M6: Gitea and Forgejo | S | Built (00205): token connections, numbers kept, reviews and threads, timelines, reactions, dependencies, LFS; a fake server only |
-| Bitbucket | M | When a customer asks |
-| Releases and wikis in imports | S each | Later; wikis need the wiki first |
+| Bitbucket | M | Not planned (Dan, 2026-12-29), though Gitea 29 and Forgejo 17 both have one |
+| Releases and wikis in imports | S each | Later. The wiki exists now (00270), but imports still skip wikis and releases |
 
 ### Artifacts
 
@@ -114,6 +115,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Licence compliance | M | Done ([design](design/licence-compliance.md)): enterprise and org licence policies over SPDX expressions, a branch's report with CSV and JSON export, a pull request's licence changes in the merge box, and a `licence_compliance` ruleset rule that blocks merging a denied licence (00348). Left: the org export, webhooks, concluded licences |
 | A security overview across an org | M | Done (00356, docs/design/security-overview.md): dependency, code scanning and secret alerts per org and enterprise, with trends; dismissing dependency and code alerts isn't built |
 | Scanners of our own | L | Not planned; SARIF upload takes other tools' results |
+| Compliance frameworks: rules bundled with a report of who meets them, as GitLab's (P; PCI DSS template U) | M | Wanted (Dan, 2026-12-29); the rulesets already carry most of the rules. Needs a design |
 | Step-up at the IdP for risky actions; OpenID Shared Signals (SSF); device-bound sessions (DBSC) | S each | Done (00364–00366, [design](design/step-up-ssf-dbsc.md)); SSF transmitting left out |
 | Dependency-update pull requests | – | Never: Renovate, through `/compat/gitea` (decided 2026-12-24) |
 
@@ -124,7 +126,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Org policy on API tokens: scopes, lifetime, approval | S | Done (00145, 00146) |
 | Rate limits per principal | S | Done (00137) |
 | Emergency override | S | Done (00167, #10) |
-| Backup and restore, full export | M | Before a first customer (#11–12) |
+| Backup and restore, full export | M | Done (#11, #12) |
 | Clone and fetch auditing | M | Done (00139); security signals slice 1 |
 | SAML's other parts; SSH certificates | S | Done (00178, 00179) |
 | Admin impersonation, audited | S | Done (00500): read-only by default, acting behind `enterprise.impersonation.act`; the person is told; starting one needs a passkey and a step-up ([design](design/impersonation-and-abuse.md)) |
@@ -144,12 +146,13 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 
 | Gap | Size | When |
 |---|---|---|
+| Agent tasks on a schedule, as Copilot Automations have | S | Decided (Dan, 2026-12-29): no new trigger; an `on: schedule` workflow that makes tasks covers it. Worth a guide that shows how |
 | Agent tasks | L | Done (#7) |
 | Concurrency and budget limits per agent and org | M | Done (00162) |
 | A built-in reviewer agent | M | Built (00470, 00543, [reviewer agent](design/reviewer-agent.md)): a repo's review agent gets a task for each pull request when it's ready, and after new commits if the repo asks; `hagane-reviewer` runs it from a shipped `on: agent_task` workflow, on Claude (API, Bedrock, Vertex, Foundry) or OpenAI (and Azure OpenAI), through the runner's model gateway when it has one, and posts a comment review. Its image builds and carries its notices. Tested only against fakes. Its model key can now be a granted Actions secret (00600) |
 | Outside agents with their own identity (workload authorization grants) | L | All four slices built (00187, 00188, 00191, 00192), with the SPA. Left: trying it against a real Managed Agents organization, which needs Anthropic's beta access ([WAG](design/wag.md#trying-it-with-claude-managed-agents)) |
 | Hiding chosen files from agents, in the API and MCP | M | Built (00460, gaps closed in 00541 and 00542): [agent-hidden-files](design/agent-hidden-files.md) |
-| Allowlists of models and providers | S | Built (00450): an org's list of `provider/model` entries, narrowed per agent; a usage report naming another model ends the task; jobs get the list in `HAGANE_ALLOWED_MODELS` and their OIDC token, for agentgateway to enforce ([agent models](design/agent-models.md)). The agentgateway recipe is untried |
+| Allowlists of models and providers | S | Built (00450): an org's list of `provider/model` entries, narrowed per agent; a usage report naming another model ends the task; jobs get the list in `HAGANE_ALLOWED_MODELS` and their OIDC token, for agentgateway to enforce ([agent models](design/agent-models.md)). The agentgateway recipe was tried against agentgateway 1.8.1 with fake providers (2026-12-28); never on a cluster's gateway or a real provider |
 | Chosen Actions secrets and variables for agent runs | S | Built (00600, [agent secrets](design/agent-secrets.md)): none by default; the org's Actions policy file grants them by name (`agent_secrets`, `agent_variables`), narrowed to agents, workflows and environments; enforced in `hagane_task_inputs`; each job's names recorded. Tested with the Actions rig and a fake runner only |
 
 ## Built, but not tried for real
@@ -221,12 +224,16 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Deployments from outside tools, with statuses, GitHub's shape; environments' wait timers and protection rules (bots, by webhook) | 00284 |
 | Workflows on `create`, `delete`, `label`, `fork`, `check_run` and `check_suite`; rerequesting a check run; `check_run.*` and `check_suite.completed` events | 00288 |
 | Chosen Actions secrets and variables for agent runs, granted by the org's Actions policy file | 00600 |
+| Pull request permissions cover a pull request's issue side (comments, labels, assignees, reactions), with `repo.pulls.triage`, as on GitHub | 00570, 00620 |
+| A person's gitdb account made at sign-in or at their first git token, not only by SCIM | 00621 |
 
 Earlier closures are in the git history of this file.
 
 ## To decide
 
 1. **The first customer:** a prospect who needs a registry or a particular import source changes this order.
+
+Decided 2026-12-29, from the [forge gaps](research/forge-gaps.md): evidence on work is a new artifact type; agent tasks on a schedule reuse scheduled workflows, not a new trigger; compliance frameworks are wanted; Bitbucket imports aren't planned.
 
 Decided 2026-12-27: workflow lockfiles are GitHub's format (`.github/workflows/actions.lock`, as `gh actions-lock` writes it), not pinning through the trusted-workflow policy, so repos from GitHub and the tools that write GitHub's lockfiles work here too.
 
