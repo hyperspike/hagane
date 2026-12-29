@@ -47,6 +47,7 @@ require (
 	github.com/hashicorp/hcl/v2 v2.25.0
 	github.com/hyperspike/gitdb v0.0.0-00010101000000-000000000000
 	github.com/hyperspike/gitdb/api v0.0.0
+	github.com/hyperspike/hagane/client v0.0.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/jinzhu/inflection v1.0.0
 	github.com/maxmind/mmdbwriter v1.2.0
@@ -381,3 +382,5 @@ replace github.com/hyperspike/gitdb/api => ../gitdb/api
 replace github.com/hyperspike/gitdb => ../gitdb
 
 replace github.com/rhysd/actionlint => ./third_party/actionlint
+
+replace github.com/hyperspike/hagane/client => ./client
