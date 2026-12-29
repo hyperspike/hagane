@@ -1,5 +1,5 @@
 -- name: ListMySSHKeys :many
-SELECT id, title, public_key, fingerprint, created_at FROM user_ssh_keys
+SELECT id, title, public_key, fingerprint, created_at, last_used_at FROM user_ssh_keys
 WHERE principal_id = hagane_current_principal() AND deleted_at IS NULL
 ORDER BY created_at, id;
 

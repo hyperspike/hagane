@@ -356,6 +356,58 @@ func (q *Queries) SignalRepos(ctx context.Context, ids []uuid.UUID) ([]SignalRep
 	return items, nil
 }
 
+const signalSSHKey = `-- name: SignalSSHKey :many
+SELECT k.id::uuid AS id, k.principal_id::uuid AS principal_id, k.enterprise_id::uuid AS enterprise_id, k.kind::text AS kind,
+  coalesce(k.on_behalf_of, '00000000-0000-0000-0000-000000000000')::uuid AS on_behalf_of, k.created_at::timestamptz AS created_at,
+  coalesce(k.last_used_at, 'epoch')::timestamptz AS last_used_at
+FROM hagane_signal_ssh_key($1::bigint, $2::timestamptz) AS k
+`
+
+type SignalSSHKeyParams struct {
+	GitdbID int64
+	At      time.Time
+}
+
+type SignalSSHKeyRow struct {
+	ID           uuid.UUID
+	PrincipalID  uuid.UUID
+	EnterpriseID uuid.UUID
+	Kind         string
+	OnBehalfOf   uuid.UUID
+	CreatedAt    time.Time
+	LastUsedAt   time.Time
+}
+
+// The user SSH key gitdb knows as credential gitdb_id, with when it was
+// last used before at; and the use at at recorded (00740).
+func (q *Queries) SignalSSHKey(ctx context.Context, arg SignalSSHKeyParams) ([]SignalSSHKeyRow, error) {
+	rows, err := q.db.Query(ctx, signalSSHKey, arg.GitdbID, arg.At)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SignalSSHKeyRow{}
+	for rows.Next() {
+		var i SignalSSHKeyRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PrincipalID,
+			&i.EnterpriseID,
+			&i.Kind,
+			&i.OnBehalfOf,
+			&i.CreatedAt,
+			&i.LastUsedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const signalSettings = `-- name: SignalSettings :many
 SELECT s.enterprise_id::uuid AS enterprise_id, s.geo::text AS geo, s.org_addresses::boolean AS org_addresses,
   s.retention_days::int AS retention_days

@@ -14,7 +14,8 @@ import { plural } from "@/lib/format";
 import { ApiError, useLoad } from "@/lib/load";
 import { failure } from "@/lib/mutate";
 import { usePaged } from "@/lib/paged";
-import { activity, cities, describeSignal, places, signalIcon } from "@/lib/security";
+import { activity, cities, describeSignal, places, signalIcon, sparkPath } from "@/lib/security";
+import { plural } from "@/lib/format";
 import WorldMap from "@/components/security/WorldMap.vue";
 import { memberCredentials, memberSightings, memberSignals, revokeCredential, scopeKey, setFrozen, type SecurityScope } from "@/lib/securityCalls";
 
@@ -47,6 +48,19 @@ const councilMode = computed(
 const lines = computed(() => activity(signals.items));
 const placeList = computed(() => places(sightings.data?.items ?? []));
 const cityList = computed(() => cities(sightings.data?.items ?? []));
+// Each credential's places, by provider (the enterprise's owners only:
+// sightings carry no org).
+const placesOf = computed(() => {
+  const by = new Map<string, string[]>();
+  for (const s of sightings.data?.items ?? []) {
+    const name = s.asn_name || (s.asn ? `AS${s.asn}` : s.network);
+    const list = by.get(s.credential_id) ?? [];
+    if (!list.includes(name)) list.push(name);
+    by.set(s.credential_id, list);
+  }
+  return by;
+});
+const total = (hours: readonly number[]) => hours.reduce((a, b) => a + b, 0);
 
 function look() {
   emit("update:person", typed.value.trim());
@@ -121,9 +135,21 @@ const kinds: Record<string, string> = { session: "Session", token: "Token", ssh_
             <div class="grow">
               <p>{{ kinds[c.kind] ?? c.kind }}<template v-if="c.name"> · {{ c.name }}</template><span v-if="frozenHere(c)" class="tag tag-outline small here text-danger">frozen</span></p>
               <p class="small secondary">
-                Made <RelTime :at="c.created_at" /><template v-if="c.last_used_at"> · last used <RelTime :at="c.last_used_at" /></template><template v-if="c.expires_at"> · expires <RelTime :at="c.expires_at" /></template><template v-if="c.frozen_reason"> · {{ c.frozen_reason }}</template>
+                Made <RelTime :at="c.created_at" /><template v-if="c.last_used_at"> · last used <RelTime :at="c.last_used_at" /></template><template v-if="c.expires_at"> · expires <RelTime :at="c.expires_at" /></template><template v-if="placesOf.get(c.id)?.length"> · from {{ placesOf.get(c.id)!.join(", ") }}</template><template v-if="c.frozen_reason"> · {{ c.frozen_reason }}</template>
               </p>
             </div>
+            <svg
+              v-if="c.hours"
+              class="spark"
+              width="90"
+              height="22"
+              viewBox="0 0 90 22"
+              role="img"
+              :aria-label="`Used in ${plural(total(c.hours), 'hour')} over the last ${c.hours.length} days`"
+            >
+              <title>{{ plural(total(c.hours), "hour") }} in {{ c.hours.length }} days</title>
+              <path :d="sparkPath(c.hours, 90, 22)" fill="none" stroke="currentColor" stroke-width="1.5" />
+            </svg>
             <div v-if="canWrite" class="field-row">
               <template v-if="asking !== c.id">
                 <button v-if="frozenHere(c)" type="button" class="btn btn-small" :disabled="busy" @click="freeze(c.id, false)">Thaw</button>
@@ -250,5 +276,11 @@ const kinds: Record<string, string> = { session: "Session", token: "Token", ssh_
 
 .here {
   margin-left: var(--space-2);
+}
+
+.spark {
+  flex: none;
+  color: var(--color-text-muted);
+  align-self: center;
 }
 </style>

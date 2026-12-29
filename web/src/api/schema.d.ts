@@ -22201,6 +22201,11 @@ export interface components {
             fingerprint: string;
             /** Format: date-time */
             created_at: string;
+            /**
+             * Format: date-time
+             * @description When git last saw the key used, to fetch or push; absent if never. It lags the use by as long as the git access stream does.
+             */
+            last_used_at?: string;
         };
         SSHCertificateAuthority: {
             /** Format: uuid */
@@ -25337,6 +25342,8 @@ export interface components {
             frozen_reason: string;
             /** @description Frozen in this org (org endpoints only). */
             org_frozen: boolean;
+            /** @description The hours it was used in, each of the last 30 days, oldest first (as getMySecuritySummary's). The enterprise endpoint only, and only with per-person views on and the signals database there. */
+            hours?: number[];
         };
         MemberCredentialList: {
             login: string;

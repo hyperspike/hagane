@@ -401,11 +401,25 @@ func Network(ip string) string {
 
 // UAFamily is a user agent's family for sightings: its product and major
 // version (git/2, Go-http-client/1, curl/8), or a browser's name and major
-// version (Firefox/133, Chrome/131, Safari/18). "" for none.
+// version (Firefox/133, Chrome/131, Safari/18), or an SSH client's
+// software and major version from its version string (OpenSSH/9 for
+// "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3", Go for "SSH-2.0-Go"). "" for none.
 func UAFamily(ua string) string {
 	ua = strings.TrimSpace(ua)
 	if ua == "" {
 		return ""
+	}
+	if rest, ok := strings.CutPrefix(ua, "SSH-"); ok {
+		// RFC 4253 §4.2: SSH-protoversion-softwareversion SP comments.
+		_, sw, _ := strings.Cut(rest, "-")
+		sw, _, _ = strings.Cut(sw, " ")
+		if i := strings.LastIndexByte(sw, '_'); i > 0 {
+			return truncate(sw[:i], 40) + "/" + major(sw[i+1:])
+		}
+		if sw == "" {
+			return "ssh"
+		}
+		return truncate(sw, 40)
 	}
 	if strings.HasPrefix(ua, "Mozilla/") {
 		for _, b := range []string{"Edg/", "OPR/", "Firefox/", "Chrome/", "Version/"} {

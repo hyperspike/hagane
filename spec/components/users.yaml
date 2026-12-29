@@ -146,6 +146,7 @@ SSHKey:
     public_key: {type: string, description: 'The key as authorized_keys has it, without its comment.'}
     fingerprint: {type: string, description: 'OpenSSH''s, "SHA256:...".'}
     created_at: {type: string, format: date-time}
+    last_used_at: {type: string, format: date-time, description: 'When git last saw the key used, to fetch or push; absent if never. It lags the use by as long as the git access stream does.'}
 SSHKeyList:
   type: object
   required: [items]

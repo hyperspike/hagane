@@ -70,6 +70,9 @@ func (n findingNamer) toAPI(f db.SecurityFinding) api.SecurityFinding {
 	}
 	if f.CredentialID != nil {
 		out.CredentialId = f.CredentialID.String()
+	} else if id, ok := strings.CutPrefix(f.GroupKey, "credential:"); ok {
+		// An SSH key's: credential_id references credentials only.
+		out.CredentialId = id
 	}
 	if f.OrgID != nil {
 		out.Org = n.orgs[*f.OrgID]
@@ -366,16 +369,24 @@ func (s *Server) ResolveOrgSecurityFinding(ctx context.Context, req api.ResolveO
 // --- members' credentials ---
 
 func (s *Server) memberCredentials(ctx context.Context, oid *uuid.UUID, login string) (api.MemberCredentialList, error) {
+	l, _, err := s.memberCredentialsOf(ctx, oid, login)
+	return l, err
+}
+
+// memberCredentialsOf is memberCredentials, with the member's id.
+func (s *Server) memberCredentialsOf(ctx context.Context, oid *uuid.UUID, login string) (api.MemberCredentialList, uuid.UUID, error) {
 	rows, err := q(ctx).MemberCredentials(ctx, db.MemberCredentialsParams{OrgID: oid, Login: login})
 	if err != nil {
-		return api.MemberCredentialList{}, internalError(err)
+		return api.MemberCredentialList{}, uuid.Nil, internalError(err)
 	}
 	if len(rows) == 0 || !rows[0].Found {
-		return api.MemberCredentialList{}, problem(http.StatusNotFound, "not_found", "No such member.")
+		return api.MemberCredentialList{}, uuid.Nil, problem(http.StatusNotFound, "not_found", "No such member.")
 	}
 	out := api.MemberCredentialList{Items: []api.MemberCredential{}}
+	var pid uuid.UUID
 	for _, r := range rows {
 		if r.Kind == "member" {
+			pid = r.ID
 			out.Login, out.Frozen, out.FrozenReason, out.OrgFrozen = r.Name, isSet(r.FrozenAt), r.FrozenReason, r.OrgFrozen
 			out.FrozenAt = when(r.FrozenAt)
 			continue
@@ -384,7 +395,36 @@ func (s *Server) memberCredentials(ctx context.Context, oid *uuid.UUID, login st
 			CreatedAt: r.CreatedAt.UTC(), LastUsedAt: when(r.LastUsedAt), ExpiresAt: when(r.ExpiresAt), Frozen: isSet(r.FrozenAt),
 			FrozenAt: when(r.FrozenAt), FrozenReason: r.FrozenReason, OrgFrozen: r.OrgFrozen})
 	}
-	return out, nil
+	return out, pid, nil
+}
+
+// withUses adds each credential's last 30 days of use to l, as your own
+// security page has them (getMySecuritySummary), when the enterprise's
+// owners may see people's signals.
+func (s *Server) withUses(ctx context.Context, eid, pid uuid.UUID, l *api.MemberCredentialList) error {
+	if s.sigStore == nil || pid == uuid.Nil {
+		return nil
+	}
+	if on, err := perPerson(ctx, eid); err != nil || !on {
+		return err
+	}
+	since := s.now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -(summaryDays - 1))
+	uses, err := s.sigStore.Uses(ctx, eid, pid, since, summaryDays)
+	if err != nil {
+		return internalError(err)
+	}
+	by := make(map[uuid.UUID][]int, len(uses))
+	for _, u := range uses {
+		by[u.CredentialID] = u.Hours
+	}
+	for i := range l.Items {
+		h, ok := by[l.Items[i].Id]
+		if !ok {
+			h = make([]int, summaryDays)
+		}
+		l.Items[i].Hours = h
+	}
+	return nil
 }
 
 // isSet says whether a coalesced time is one.
@@ -465,11 +505,15 @@ func unfreezeState(b *api.UnfreezeRequest) string {
 }
 
 func (s *Server) ListEnterpriseMemberCredentials(ctx context.Context, req api.ListEnterpriseMemberCredentialsRequestObject) (api.ListEnterpriseMemberCredentialsResponseObject, error) {
-	if _, err := enterpriseID(ctx, req.Enterprise); err != nil {
+	eid, err := enterpriseID(ctx, req.Enterprise)
+	if err != nil {
 		return nil, err
 	}
-	l, err := s.memberCredentials(ctx, nil, req.Login)
+	l, pid, err := s.memberCredentialsOf(ctx, nil, req.Login)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.withUses(ctx, eid, pid, &l); err != nil {
 		return nil, err
 	}
 	return api.ListEnterpriseMemberCredentials200JSONResponse(l), nil

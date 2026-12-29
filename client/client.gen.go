@@ -14932,12 +14932,15 @@ type MemberCredential struct {
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 
 	// Frozen Frozen in the whole enterprise.
-	Frozen       bool                 `json:"frozen"`
-	FrozenAt     *time.Time           `json:"frozen_at,omitempty"`
-	FrozenReason string               `json:"frozen_reason"`
-	Id           openapi_types.UUID   `json:"id"`
-	Kind         MemberCredentialKind `json:"kind"`
-	LastUsedAt   *time.Time           `json:"last_used_at,omitempty"`
+	Frozen       bool       `json:"frozen"`
+	FrozenAt     *time.Time `json:"frozen_at,omitempty"`
+	FrozenReason string     `json:"frozen_reason"`
+
+	// Hours The hours it was used in, each of the last 30 days, oldest first (as getMySecuritySummary's). The enterprise endpoint only, and only with per-person views on and the signals database there.
+	Hours      *[]int               `json:"hours,omitempty"`
+	Id         openapi_types.UUID   `json:"id"`
+	Kind       MemberCredentialKind `json:"kind"`
+	LastUsedAt *time.Time           `json:"last_used_at,omitempty"`
 
 	// Name A token's name, an SSH key's title.
 	Name string `json:"name"`
@@ -18090,6 +18093,9 @@ type SSHKey struct {
 	// Fingerprint OpenSSH's, "SHA256:...".
 	Fingerprint string             `json:"fingerprint"`
 	Id          openapi_types.UUID `json:"id"`
+
+	// LastUsedAt When git last saw the key used, to fetch or push; absent if never. It lags the use by as long as the git access stream does.
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
 
 	// PublicKey The key as authorized_keys has it, without its comment.
 	PublicKey string `json:"public_key"`

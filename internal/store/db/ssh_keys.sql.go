@@ -179,7 +179,7 @@ func (q *Queries) ListDeployKeys(ctx context.Context, repo uuid.UUID) ([]ListDep
 }
 
 const listMySSHKeys = `-- name: ListMySSHKeys :many
-SELECT id, title, public_key, fingerprint, created_at FROM user_ssh_keys
+SELECT id, title, public_key, fingerprint, created_at, last_used_at FROM user_ssh_keys
 WHERE principal_id = hagane_current_principal() AND deleted_at IS NULL
 ORDER BY created_at, id
 `
@@ -190,6 +190,7 @@ type ListMySSHKeysRow struct {
 	PublicKey   string
 	Fingerprint string
 	CreatedAt   time.Time
+	LastUsedAt  *time.Time
 }
 
 func (q *Queries) ListMySSHKeys(ctx context.Context) ([]ListMySSHKeysRow, error) {
@@ -207,6 +208,7 @@ func (q *Queries) ListMySSHKeys(ctx context.Context) ([]ListMySSHKeysRow, error)
 			&i.PublicKey,
 			&i.Fingerprint,
 			&i.CreatedAt,
+			&i.LastUsedAt,
 		); err != nil {
 			return nil, err
 		}

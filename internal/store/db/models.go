@@ -3298,6 +3298,8 @@ type UserSshKey struct {
 	FrozenBy      *uuid.UUID
 	FrozenFinding *uuid.UUID
 	FrozenReason  string
+	LastUsedAt    *time.Time
+	SightedSince  *time.Time
 }
 
 type WagJti struct {

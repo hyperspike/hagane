@@ -9,6 +9,14 @@ FROM hagane_signal_repo(sqlc.arg(gitdb_id)::bigint) AS r;
 SELECT p.id::uuid AS id, p.kind::text AS kind, p.on_behalf_of::uuid AS on_behalf_of, p.enterprise_id::uuid AS enterprise_id
 FROM hagane_signal_principal(sqlc.arg(principal)::bigint, sqlc.arg(acting_for)::bigint) AS p;
 
+-- name: SignalSSHKey :many
+-- The user SSH key gitdb knows as credential gitdb_id, with when it was
+-- last used before at; and the use at at recorded (00740).
+SELECT k.id::uuid AS id, k.principal_id::uuid AS principal_id, k.enterprise_id::uuid AS enterprise_id, k.kind::text AS kind,
+  coalesce(k.on_behalf_of, '00000000-0000-0000-0000-000000000000')::uuid AS on_behalf_of, k.created_at::timestamptz AS created_at,
+  coalesce(k.last_used_at, 'epoch')::timestamptz AS last_used_at
+FROM hagane_signal_ssh_key(sqlc.arg(gitdb_id)::bigint, sqlc.arg(at)::timestamptz) AS k;
+
 -- name: SignalsRetention :many
 SELECT r.enterprise_id::uuid AS enterprise_id, r.days::int AS days, r.held::boolean AS held
 FROM hagane_signals_retention() AS r;

@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/hyperspike/hagane/internal/geoip"
 	"github.com/hyperspike/hagane/internal/signals"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
@@ -28,17 +29,21 @@ type GitAccessRecord struct {
 	Repo                 int64 // gitdb's id; 0 when the path named none
 	RepoPath             string
 	Principal, ActingFor int64 // gitdb's ids; 0 for anonymous, none
-	AuthMethod           string
-	Transport, Service   string
-	Kind                 string // clone, fetch, ls-refs, advertise, push, auth
-	Wants, Haves         int32
-	Shallow, Filter      bool
-	BytesIn, BytesOut    int64
-	Duration             time.Duration
-	Outcome              string // ok, refused, unavailable, error
-	Reason, Detail, Ref  string
-	ClientIP, UserAgent  string
-	GitProtocol          string
+	// Credential is gitdb's id of the credential used: for AuthMethod
+	// ssh_key, a user's SSH key (user_ssh_keys.gitdb_id) or a deploy key.
+	// 0 for certificates and federated or issuer tokens.
+	Credential          int64
+	AuthMethod          string
+	Transport, Service  string
+	Kind                string // clone, fetch, ls-refs, advertise, push, auth
+	Wants, Haves        int32
+	Shallow, Filter     bool
+	BytesIn, BytesOut   int64
+	Duration            time.Duration
+	Outcome             string // ok, refused, unavailable, error
+	Reason, Detail, Ref string
+	ClientIP, UserAgent string
+	GitProtocol         string
 }
 
 // GitAccessStream is the part of gitdb that streams git access. A Git
@@ -190,17 +195,37 @@ func (s *Server) ConsumeGitAccess(ctx context.Context, gs GitAccessStream) error
 	if err != nil {
 		return err
 	}
+	// A key's place is written once an hour, by the record's time: this
+	// worker is the only one reading the stream.
+	sights := &gate{window: time.Hour}
 	err = gs.StreamGitAccess(AsService(ctx), cur, func(recs []GitAccessRecord, next string) error {
 		batch := make([]signals.Signal, 0, len(recs))
-		m := signalMapper{qs: qs, repos: map[int64]*db.SignalRepoRow{}, principals: map[[2]int64]*db.SignalPrincipalRow{}}
+		m := signalMapper{qs: qs, repos: map[int64]*db.SignalRepoRow{}, principals: map[[2]int64]*db.SignalPrincipalRow{},
+			keys: map[int64]*db.SignalSSHKeyRow{}}
 		for _, rec := range recs {
 			g, ok, err := m.gitAccess(ctx, rec)
 			if err != nil {
 				return err
 			}
-			if ok {
+			key, err := m.sshKey(ctx, rec)
+			if err != nil {
+				return err
+			}
+			if key != nil {
+				g.CredentialID = &key.ID
+			}
+			// A push that went through is in the audit log, from the ref
+			// stream; its record here is for the sighting only.
+			if ok && (rec.Kind != "push" || rec.Outcome != "ok") {
 				s.enrich(ctx, &g)
 				batch = append(batch, g)
+			}
+			if u, sighted := s.sshSighting(rec, key, sights); sighted {
+				if ok && g.EnterpriseID == u.EnterpriseID {
+					u.OrgID, u.RepoID = g.OrgID, g.RepoID
+				}
+				s.enrich(ctx, &u)
+				batch = append(batch, u)
 			}
 		}
 		if err := s.sigStore.Insert(ctx, batch); err != nil {
@@ -220,6 +245,30 @@ type signalMapper struct {
 	qs         *db.Queries
 	repos      map[int64]*db.SignalRepoRow
 	principals map[[2]int64]*db.SignalPrincipalRow
+	keys       map[int64]*db.SignalSSHKeyRow
+}
+
+// sshKey is the user SSH key rec authenticated with, nil for none (another
+// kind of credential, a deploy key, a key since removed, or a refusal of
+// the key itself). Its first record in a batch records the use, moving
+// the key's last_used_at on; the row keeps the use before it.
+func (m *signalMapper) sshKey(ctx context.Context, rec GitAccessRecord) (*db.SignalSSHKeyRow, error) {
+	if rec.AuthMethod != "ssh_key" || rec.Credential == 0 || rec.Principal == 0 || rec.Reason == "unauthenticated" {
+		return nil, nil
+	}
+	if k, ok := m.keys[rec.Credential]; ok {
+		return k, nil
+	}
+	rows, err := m.qs.SignalSSHKey(ctx, db.SignalSSHKeyParams{GitdbID: rec.Credential, At: rec.At})
+	if err != nil {
+		return nil, err
+	}
+	var k *db.SignalSSHKeyRow
+	if len(rows) > 0 {
+		k = &rows[0]
+	}
+	m.keys[rec.Credential] = k
+	return k, nil
 }
 
 func (m *signalMapper) repo(ctx context.Context, gid int64) (*db.SignalRepoRow, error) {
@@ -362,3 +411,46 @@ func (s *Server) signalOf(ctx context.Context, r *http.Request, class string, re
 // FlushSignals writes the signals recorded so far, for tests (RunSignals
 // writes them in the background).
 func (s *Server) FlushSignals(ctx context.Context) error { return s.signals.Drain(ctx) }
+
+// sshSighting is the credential.use signal for an SSH key's use in rec,
+// when its place (network, ASN, SSH client) is new for the key this hour,
+// or the use wakes a dormant key (§3.1). Its enterprise is the key's
+// owner's; its org and repo are the repo's, as for git.access.
+func (s *Server) sshSighting(rec GitAccessRecord, k *db.SignalSSHKeyRow, sights *gate) (signals.Signal, bool) {
+	if k == nil {
+		return signals.Signal{}, false
+	}
+	network := geoip.Network(rec.ClientIP)
+	if network == "" {
+		return signals.Signal{}, false
+	}
+	ua := geoip.UAFamily(rec.UserAgent)
+	dormant := 0
+	if last := k.LastUsedAt; !last.Equal(time.Unix(0, 0)) && rec.At.Sub(last) >= dormantAfter {
+		dormant = int(rec.At.Sub(last) / (24 * time.Hour))
+	}
+	// Later records in the batch are no longer the wake-up.
+	if rec.At.After(k.LastUsedAt) {
+		k.LastUsedAt = rec.At
+	}
+	key := k.ID.String() + "|" + network + "|" + ua
+	if asn := s.geo.Lookup(rec.ClientIP, geoip.GeoOff).ASN; asn != 0 {
+		key += "|" + itoa64(asn)
+	}
+	if first, _ := sights.first(key, rec.At); !first && dormant == 0 {
+		return signals.Signal{}, false
+	}
+	id, pid := k.ID, k.PrincipalID
+	g := signals.Signal{At: rec.At, EnterpriseID: k.EnterpriseID, Class: signals.CredentialUse, Outcome: signals.Allowed,
+		PrincipalID: &pid, PrincipalKind: k.Kind, CredentialID: &id, SourceIP: rec.ClientIP, UserAgent: rec.UserAgent,
+		Detail: map[string]any{"network": network, "ua_family": ua, "credential_kind": "ssh_key", "transport": rec.Transport,
+			"gitdb_id": rec.ID}}
+	if dormant > 0 {
+		g.Detail["dormant_days"] = dormant
+	}
+	if k.OnBehalfOf != uuid.Nil {
+		b := k.OnBehalfOf
+		g.OnBehalfOf = &b
+	}
+	return g, true
+}

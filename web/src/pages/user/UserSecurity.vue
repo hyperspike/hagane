@@ -20,6 +20,7 @@ import { activity, alone, cities, countOf, describeSignal, placeKey, places, sig
 import WorldMap from "@/components/security/WorldMap.vue";
 import { session } from "@/lib/session";
 import { describeUserAgent } from "@/lib/useragent";
+import type { IconName } from "@/icons.gen";
 
 type Finding = components["schemas"]["SecurityFinding"];
 
@@ -30,6 +31,8 @@ const summary = useLoad(() => key("summary"), () => call(api.GET("/user/security
 const sightings = useLoad(() => key("sightings"), () => call(api.GET("/user/sightings", { params: { query: { limit: 100 } } })));
 const tokens = useLoad(() => key("tokens"), () => call(api.GET("/user/tokens")));
 const sessions = useLoad(() => key("sessions"), () => call(api.GET("/user/sessions")));
+const sshKeys = useLoad(() => key("ssh-keys"), () => call(api.GET("/user/ssh-keys")));
+const signingKeys = useLoad(() => key("signing-keys"), () => call(api.GET("/user/signing-keys")));
 const findings = usePaged(
   () => key("findings"),
   (cursor) => call(api.GET("/user/security/findings", { params: { query: { limit: 20, ...(cursor ? { cursor } : {}) } } })),
@@ -79,7 +82,7 @@ const lonelyPlaces = computed(() => new Set([...lonely.value.values()].flat()));
 
 interface Row {
   id: string;
-  kind: "token" | "session";
+  kind: "token" | "session" | "ssh_key" | "signing_key";
   name: string;
   detail: string;
   lastUsed?: string | null | undefined;
@@ -126,8 +129,37 @@ const rows = computed<Row[]>(() => {
       places: placesOf.value.get(t.id) ?? [],
     });
   }
+  // An SSH key is sighted where git saw it fetch or push from.
+  for (const k of sshKeys.data?.items ?? []) {
+    out.push({
+      id: k.id,
+      kind: "ssh_key",
+      name: k.title || k.fingerprint,
+      detail: `SSH key ${k.fingerprint}`,
+      lastUsed: k.last_used_at,
+      current: false,
+      hours: hoursOf.value.get(k.id) ?? empty.value,
+      places: placesOf.value.get(k.id) ?? [],
+    });
+  }
+  // A signing key signs on your own machine; the forge only sees the
+  // commits, pushed with some other credential of yours, so it has no
+  // places of its own.
+  for (const k of signingKeys.data?.items ?? []) {
+    out.push({
+      id: k.id,
+      kind: "signing_key",
+      name: k.title || k.fingerprint,
+      detail: `${k.kind === "gpg" ? "OpenPGP" : "SSH"} signing key · signs on your machine, so it has no places of its own`,
+      lastUsed: null,
+      current: false,
+      hours: [],
+      places: [],
+    });
+  }
   return out;
 });
+const icons: Record<Row["kind"], IconName> = { token: "key", session: "globe", ssh_key: "shield-lock", signing_key: "git-commit" };
 const total = (hours: number[]) => hours.reduce((a, b) => a + b, 0);
 
 const confirming = ref("");
@@ -138,6 +170,8 @@ async function revoke(r: Row) {
   error.value = "";
   try {
     if (r.kind === "token") await done(api.DELETE("/user/tokens/{token_id}", { params: { path: { token_id: r.id } } }));
+    else if (r.kind === "ssh_key") await done(api.DELETE("/user/ssh-keys/{key_id}", { params: { path: { key_id: r.id } } }));
+    else if (r.kind === "signing_key") await done(api.DELETE("/user/signing-keys/{key_id}", { params: { path: { key_id: r.id } } }));
     else await done(api.DELETE("/user/sessions/{session_id}", { params: { path: { session_id: r.id } } }));
     confirming.value = "";
     round.value++;
@@ -301,14 +335,17 @@ const impersonations = computed(() => (me.data?.notices ?? []).filter((n) => n.r
 
     <!-- Credentials. -->
     <section class="box" aria-labelledby="sec-creds">
-      <header class="box-header"><h3 id="sec-creds" class="h">Your sessions and tokens</h3></header>
+      <header class="box-header"><h3 id="sec-creds" class="h">Your sessions, tokens and keys</h3></header>
       <p v-if="error" class="text-danger pad" role="alert">{{ error }}</p>
-      <ErrorState v-if="tokens.error || sessions.error" :error="(tokens.error || sessions.error)!" />
-      <Loading v-else-if="!tokens.data || !sessions.data" />
+      <ErrorState
+        v-if="tokens.error || sessions.error || sshKeys.error || signingKeys.error"
+        :error="(tokens.error || sessions.error || sshKeys.error || signingKeys.error)!"
+      />
+      <Loading v-else-if="!tokens.data || !sessions.data || !sshKeys.data || !signingKeys.data" />
       <p v-else-if="!rows.length" class="box-empty">None.</p>
       <ul v-else class="list">
         <li v-for="r in rows" :key="r.id" class="box-row cred" :class="{ alone: lonely.has(r.id) }">
-          <Icon :name="r.kind === 'token' ? 'key' : 'globe'" class="muted" />
+          <Icon :name="icons[r.kind]" class="muted" />
           <div class="grow">
             <p>
               <strong>{{ r.name }}</strong>
@@ -323,7 +360,7 @@ const impersonations = computed(() => (me.data?.notices ?? []).filter((n) => n.r
             </p>
           </div>
           <svg
-            v-if="summary.data"
+            v-if="summary.data && r.kind !== 'signing_key'"
             class="spark"
             width="90"
             height="22"
@@ -337,7 +374,7 @@ const impersonations = computed(() => (me.data?.notices ?? []).filter((n) => n.r
           <template v-if="!r.current">
             <button v-if="confirming !== r.id" type="button" class="btn btn-small" :aria-label="`Revoke ${r.name}`" @click="confirming = r.id">Revoke</button>
             <span v-else class="field-row">
-              <button type="button" class="btn btn-small btn-danger" :disabled="busy" @click="revoke(r)">{{ r.kind === "token" ? "Revoke it" : "Sign it out" }}</button>
+              <button type="button" class="btn btn-small btn-danger" :disabled="busy" @click="revoke(r)">{{ r.kind === "session" ? "Sign it out" : r.kind === "token" ? "Revoke it" : "Remove it" }}</button>
               <button type="button" class="btn btn-small" @click="confirming = ''">Cancel</button>
             </span>
           </template>

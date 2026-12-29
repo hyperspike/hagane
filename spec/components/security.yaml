@@ -277,6 +277,10 @@ MemberCredential:
     frozen_at: {type: string, format: date-time}
     frozen_reason: {type: string}
     org_frozen: {type: boolean, description: 'Frozen in this org (org endpoints only).'}
+    hours:
+      type: array
+      items: {type: integer}
+      description: 'The hours it was used in, each of the last 30 days, oldest first (as getMySecuritySummary''s). The enterprise endpoint only, and only with per-person views on and the signals database there.'
 MemberCredentialList:
   type: object
   required: [login, frozen, frozen_reason, org_frozen, items]

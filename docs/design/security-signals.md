@@ -89,6 +89,8 @@ Hagane consumes the stream as it consumes the ref stream (`pushes.go`):
 - it adds ASN and geo (§3.2);
 - it writes `git.access` and `git.refused` signals.
 
+*As built (SSH keys, 2026-12-29, gitdb on branch ssh-sightings):* gitdb now records a push that committed too, as kind `push`, outcome `ok`, naming its first ref and the credential that pushed. What the push changed is still in the ref stream; the record is there so a credential that only pushes is seen where it is used from (§3.1). Hagane writes no `git.access` for these, since the audit log has the push already.
+
 The stream also answers roadmap #13 by itself. Clone and fetch records go to the audit streams as their own class (below) and to the Iceberg export's `git_access` table.
 
 ### 2.3 Refusals, in Hagane
@@ -178,6 +180,18 @@ A principal's profile is the union of its credentials' sightings. Profiles are k
   - `bearerAuth` and `sessionAuth` write a `credential.use` signal when (credential, network, ASN, UA family) is new to the process this hour, and then new to every replica this hour, through the rate limiter's Valkey (one round trip, only on the process's first sight of the key in the hour).
   - `signals_insert` keeps `sightings` from those rows. So `seen` counts hours seen in, not uses, and slice 3's "first 50 uses" becomes 50 hours seen.
   - Retention clears `last_ip` from sightings last seen before the enterprise's signal retention; a legal hold keeps it. The network stays.
+- **As built (SSH keys, 2026-12-29, Hagane 00740).** SSH keys are sighted from gitdb's git access stream, which names the credential each record authenticated with (a user key's `gitdb_id`).
+  - The consumer writes `credential.use` for a user's key (`credential_kind: ssh_key`) when its place is new for the key in the record's hour, or when the use wakes a key unused for 30 days (`dormant_days`). So `signals_insert` keeps its sightings as for tokens, and the summary's sparkline counts it.
+  - The place is the client's network, the ASN, and the SSH client's software and major version as the user-agent family (`OpenSSH/9` from `SSH-2.0-OpenSSH_9.6p1`).
+  - Its org and repo are the repo's, so an org's signals show its members' keys used on its repos.
+  - The key's `git.access` and `git.refused` signals carry its id as `credential_id`, so repo-fan-out and refusal-burst count, and freeze, the key.
+  - Fetches, clones and pushes that committed all count. A refusal of the key itself (`unauthenticated`) doesn't; a refusal after it authenticated (`forbidden`) does, as an API 403 does for a token.
+  - `user_ssh_keys.last_used_at` is the stream's last sight of the key. It lags the use by as long as the stream does, and it's shown on your keys and to owners.
+  - New-network, dormant-credential and impossible-travel read the key's uses as any credential's. A key added before 00740 learns from when sighting began (`sighted_since`), not from when it was added, or every old key's first place would look new. Its wake-up shows only once it has been seen once: older keys have no last use.
+  - Hosting-asn still matches tokens and sessions only: a key used from a cloud is often a CI runner's, which is no surprise.
+  - Findings about a key name it in `credential_id`, read from the finding's group, because `security_findings.credential_id` references `credentials` only.
+  - Not sighted: deploy keys (a repo's, with no person to show them to), SSH certificates and git tokens over HTTPS (no credential id in the record; their user's other credentials are sighted).
+- **Signing keys aren't sighted.** A commit is signed on the signer's own machine, and the forge sees only the push, made with some other credential, perhaps by someone else (a merge carries others' signed commits). The push's place is the pushing credential's, which is sighted. Your security page lists signing keys among your credentials, with no places or sparkline, so you can remove one from there.
 
 ### 3.2 ASN and geolocation
 
@@ -432,8 +446,8 @@ API: `GET /user/security/sightings`, `/user/security/signals` (cursor, class, si
 - Signals migration 0003 indexes `on_behalf_of`.
 - Not built yet:
   - the world map, which waits for city geo;
-  - SSH and signing keys in the credentials list, because their use over git isn't sighted;
   - agents' trust-boundary refusals, which come with slice 5.
+- *As built (SSH keys, 2026-12-29):* the credentials list is "Your sessions, tokens and keys". SSH keys are in it with their places, last use and sparkline, as tokens are (§3.1), and signing keys with neither, since they aren't sighted. Both can be removed from the same row. `GET /user/ssh-keys` returns `last_used_at`.
 
 ### 7.2 Org and enterprise pages
 
@@ -461,6 +475,7 @@ API: `GET /user/security/sightings`, `/user/security/signals` (cursor, class, si
   - lists and decisions return findings with their evidence withheld (`summary.withheld`);
   - `getEnterpriseSecurityFinding` and `getOrgSecurityFinding` return the evidence, audited as `security.evidence.viewed`;
   - your own page is unchanged.
+- *As built (SSH keys, 2026-12-29):* People's credentials have each one's places (the enterprise page) and, from `listEnterpriseMemberCredentials`'s new `hours`, its 30-day sparkline. `hours` is there only with per-person views on. An SSH key's `last_used_at` is filled in.
 - Not built yet:
   - custom rules, the rule test runner and the Sigma export (§4.4), which have no API yet;
   - stream classes.

@@ -179,6 +179,9 @@ func (s *Server) ListSSHKeys(ctx context.Context, _ api.ListSSHKeysRequestObject
 	out := api.SSHKeyList{Items: make([]api.SSHKey, len(rows))}
 	for i, r := range rows {
 		out.Items[i] = api.SSHKey{Id: r.ID, Title: r.Title, PublicKey: r.PublicKey, Fingerprint: r.Fingerprint, CreatedAt: r.CreatedAt}
+		if r.LastUsedAt != nil {
+			out.Items[i].LastUsedAt = r.LastUsedAt.UTC()
+		}
 	}
 	return api.ListSSHKeys200JSONResponse(out), nil
 }

@@ -1242,6 +1242,7 @@ func (g *Git) StreamGitAccess(ctx context.Context, cursor string, fn func([]serv
 		for _, a := range r.GetRecords() {
 			recs = append(recs, server.GitAccessRecord{ID: a.GetId(), At: a.GetAt().AsTime(), Repo: a.GetRepositoryId(),
 				RepoPath: a.GetRepositoryPath(), Principal: a.GetPrincipalId(), ActingFor: a.GetActingForPrincipalId(),
+				Credential: a.GetCredentialId(),
 				AuthMethod: a.GetAuthMethod(), Transport: a.GetTransport(), Service: a.GetService(), Kind: a.GetKind(),
 				Wants: a.GetWants(), Haves: a.GetHaves(), Shallow: a.GetShallow(), Filter: a.GetFilter(),
 				BytesIn: a.GetBytesIn(), BytesOut: a.GetBytesOut(), Duration: a.GetDuration().AsDuration(),
