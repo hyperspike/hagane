@@ -1,4 +1,4 @@
--- Hagane as an OpenID Shared Signals transmitter (00760,
+-- Hagane as an OpenID Shared Signals transmitter (00624,
 -- docs/design/step-up-ssf-dbsc.md §2, Transmitting). The owner's queries run with a
 -- principal (the enterprise.ssf.* policies); the stream management API's
 -- and the worker's without one (the _service policies), always naming the

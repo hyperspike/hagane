@@ -2,7 +2,7 @@
 
 The last open items of [security signals](security-signals.md) (§7, slice 7, and §5.2's `step_up` response): roadmap "Step-up at the IdP for risky actions; OpenID Shared Signals (SSF); device-bound sessions (DBSC)". Three slices, in this order.
 
-Status: landed 2026-12-28, migrations 00364–00366; the SSF transmitter (§2, Transmitting) 2026-12-29, migration 00760. DBSC tried in Chrome 159 on 2026-12-29 (§3). Not tried against a real IdP or another vendor's SSF transmitter or receiver: the tests use the in-test OIDC provider (`login/idptest`), crewjam's IdP, a fake SSF transmitter, Hagane's own receiver and a software DBSC key.
+Status: landed 2026-12-28, migrations 00364–00366; the SSF transmitter (§2, Transmitting) 2026-12-29, migration 00624. DBSC tried in Chrome 159 on 2026-12-29 (§3). Not tried against a real IdP or another vendor's SSF transmitter or receiver: the tests use the in-test OIDC provider (`login/idptest`), crewjam's IdP, a fake SSF transmitter, Hagane's own receiver and a software DBSC key.
 
 ## 1. Step-up at the IdP
 
@@ -75,9 +75,9 @@ What each event does to the person (a principal linked to the provider):
 
 Every event that names a known person is audited as `ssf.event.received` (actor `hagane`, resource `idp:<id>`) with the event type, `jti`, subject format and what was done. Unknown subjects and ignored events are counted (`hagane_ssf_events_total{event,outcome}`), not audited.
 
-### Transmitting (2026-12-29, 00760)
+### Transmitting (2026-12-29, 00624)
 
-Hagane is also a transmitter of its own CAEP and RISC events, to receivers an enterprise's owner lets have them (a SIEM, another IdP, another app that wants to end a session when Hagane freezes someone). Built in `internal/ssf` (`transmit.go`, `events.go`, `deliver.go`); migration 00760.
+Hagane is also a transmitter of its own CAEP and RISC events, to receivers an enterprise's owner lets have them (a SIEM, another IdP, another app that wants to end a session when Hagane freezes someone). Built in `internal/ssf` (`transmit.go`, `events.go`, `deliver.go`); migration 00624.
 
 **Receivers and owners.** An owner (new permissions `enterprise.ssf.read` and `enterprise.ssf.write`, in the owner role and the `enterprise:security` scope) makes a *receiver*: a name, an optional `audience`, and a bearer token (`hgssf_` and 43 base64url characters), shown once and kept as a SHA-256. Owners' API (the SPA's "Shared Signals receivers" box on the enterprise security page, behaviour tab, next to the findings):
 - `GET/POST /enterprises/{e}/ssf/receivers`, `DELETE …/ssf/receivers/{receiver_id}` (its streams and queues go with it);

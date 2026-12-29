@@ -379,7 +379,7 @@ type SignalSSHKeyRow struct {
 }
 
 // The user SSH key gitdb knows as credential gitdb_id, with when it was
-// last used before at; and the use at at recorded (00740).
+// last used before at; and the use at at recorded (00623).
 func (q *Queries) SignalSSHKey(ctx context.Context, arg SignalSSHKeyParams) ([]SignalSSHKeyRow, error) {
 	rows, err := q.db.Query(ctx, signalSSHKey, arg.GitdbID, arg.At)
 	if err != nil {
