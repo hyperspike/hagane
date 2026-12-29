@@ -220,6 +220,14 @@ func (s *Server) ConsumeGitAccess(ctx context.Context, gs GitAccessStream) error
 				s.enrich(ctx, &g)
 				batch = append(batch, g)
 			}
+			// The key used on the org's repo: the org's owners see from
+			// where (§7.2).
+			if ok && g.OrgID != nil && key != nil && g.EnterpriseID == key.EnterpriseID {
+				if o, sighted := s.sshOrgSighting(rec, key, *g.OrgID, sights); sighted {
+					s.enrich(ctx, &o)
+					batch = append(batch, o)
+				}
+			}
 			if u, sighted := s.sshSighting(rec, key, sights); sighted {
 				if ok && g.EnterpriseID == u.EnterpriseID {
 					u.OrgID, u.RepoID = g.OrgID, g.RepoID
@@ -374,7 +382,9 @@ func (s *Server) signal(ctx context.Context, r *http.Request, class string, repo
 	if s.signals == nil {
 		return
 	}
-	s.recordSignal(ctx, s.signalOf(ctx, r, class, repo, detail))
+	g := s.signalOf(ctx, r, class, repo, detail)
+	s.recordSignal(ctx, g)
+	s.sightDownload(ctx, class, repo, g)
 }
 
 // signalOf is the signal signal records.
@@ -390,7 +400,9 @@ func (s *Server) signalOf(ctx context.Context, r *http.Request, class string, re
 		org, rid := uuid.MustParse(repo.OrgID), uuid.MustParse(repo.ID)
 		g.OrgID, g.RepoID = &org, &rid
 	}
-	if p := principalFrom(ctx); p != nil {
+	p := principalFrom(ctx)
+	c := credentialFrom(ctx)
+	if p != nil {
 		id := uuid.MustParse(p.ID)
 		g.PrincipalID, g.PrincipalKind = &id, p.Kind
 		if repo == nil {
@@ -400,12 +412,33 @@ func (s *Server) signalOf(ctx context.Context, r *http.Request, class string, re
 			b := uuid.MustParse(p.OnBehalfOf)
 			g.OnBehalfOf = &b
 		}
-		if c := credentialFrom(ctx); c != nil {
+		if c != nil {
 			cid := uuid.MustParse(c.ID)
 			g.CredentialID = &cid
 		}
 	}
 	return g
+}
+
+// sightDownload sights a download's credential. LFS and the registries
+// authenticate on their own, not through bearerAuth and authorize: a
+// download there is the credential's use, sighted for the enterprise and,
+// on the org's repo, for the org's owners (§3.1, §7.2). The API's downloads
+// have been already.
+func (s *Server) sightDownload(ctx context.Context, class string, repo *repoRow, g signals.Signal) {
+	if !downloadClass(class) || authorized(ctx) {
+		return
+	}
+	p, c := principalFrom(ctx), credentialFrom(ctx)
+	s.sightFrom(ctx, g.SourceIP, g.UserAgent, p, c)
+	if repo != nil && repo.OrgID != "" {
+		s.sightOrgFrom(ctx, g.SourceIP, g.UserAgent, p, c, uuid.MustParse(repo.OrgID), g.EnterpriseID, "")
+	}
+}
+
+// downloadClass says whether class is a download Hagane serves itself.
+func downloadClass(class string) bool {
+	return class == signals.LFSDownload || class == signals.RegistryPull || class == signals.ArchiveDownload
 }
 
 // FlushSignals writes the signals recorded so far, for tests (RunSignals
@@ -453,4 +486,26 @@ func (s *Server) sshSighting(rec GitAccessRecord, k *db.SignalSSHKeyRow, sights 
 		g.OnBehalfOf = &b
 	}
 	return g, true
+}
+
+// sshOrgSighting is the org sighting (§7.2) of an SSH key's use in rec on
+// org's repo, once an hour a place and org, by the record's time. It isn't
+// a signal (signals.OrgSighting), so the use counts once.
+func (s *Server) sshOrgSighting(rec GitAccessRecord, k *db.SignalSSHKeyRow, org uuid.UUID, sights *gate) (signals.Signal, bool) {
+	network := geoip.Network(rec.ClientIP)
+	if network == "" {
+		return signals.Signal{}, false
+	}
+	ua := geoip.UAFamily(rec.UserAgent)
+	key := "org|" + org.String() + "|" + k.ID.String() + "|" + network + "|" + ua
+	if asn := s.geo.Lookup(rec.ClientIP, geoip.GeoOff).ASN; asn != 0 {
+		key += "|" + itoa64(asn)
+	}
+	if first, _ := sights.first(key, rec.At); !first {
+		return signals.Signal{}, false
+	}
+	id, pid := k.ID, k.PrincipalID
+	return signals.Signal{At: rec.At, EnterpriseID: k.EnterpriseID, OrgID: &org, Class: signals.OrgSighting, PrincipalID: &pid,
+		PrincipalKind: k.Kind, CredentialID: &id, SourceIP: rec.ClientIP,
+		Detail: map[string]any{"network": network, "ua_family": ua}}, true
 }

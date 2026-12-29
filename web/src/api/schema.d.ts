@@ -25342,7 +25342,7 @@ export interface components {
             frozen_reason: string;
             /** @description Frozen in this org (org endpoints only). */
             org_frozen: boolean;
-            /** @description The hours it was used in, each of the last 30 days, oldest first (as getMySecuritySummary's). The enterprise endpoint only, and only with per-person views on and the signals database there. */
+            /** @description The hours it was used in, each of the last 30 days, oldest first (as getMySecuritySummary's). Only with per-person views on and the signals database there. On an org's endpoint, an SSH key's only, and only its uses on the org's repos: a token's or session's use names no org. */
             hours?: number[];
         };
         MemberCredentialList: {

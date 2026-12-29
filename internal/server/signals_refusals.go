@@ -163,6 +163,14 @@ func passedAuthorize(ctx context.Context) {
 	}
 }
 
+// authorized says whether authorize let ctx's request through: the API's
+// requests, whose credential bearerAuth or sessionAuth has sighted, and
+// authorize the org's.
+func authorized(ctx context.Context) bool {
+	m, ok := ctx.Value(refusalKey).(*refusalMark)
+	return ok && m.passed
+}
+
 // refusals records the API's refusals as api.refused signals: 401s, 403s
 // and 429s from anywhere below it (authorize, agentPolicy, the handlers),
 // and authorize's 404s for what the caller can't see. It runs outside
@@ -373,6 +381,12 @@ func (h *gate) first(key string, now time.Time) (bool, int64) {
 // since it was last written (§3.1). The signals database keeps the
 // sightings from these.
 func (s *Server) sight(r *http.Request, p *Principal, c *Credential) {
+	s.sightFrom(r.Context(), sourceIP(r), r.UserAgent(), p, c)
+}
+
+// sightFrom is sight for a use from ip with user agent userAgent: also for
+// the downloads that authenticate on their own (LFS, the registries).
+func (s *Server) sightFrom(ctx context.Context, ip, userAgent string, p *Principal, c *Credential) {
 	// An outside agent's place is its issuer and workspace, which its
 	// auth.grant signals record (wag.md §4): its calls come from the
 	// platform's own addresses, so a network says nothing of it, and its
@@ -380,13 +394,12 @@ func (s *Server) sight(r *http.Request, p *Principal, c *Credential) {
 	if s.signals == nil || p == nil || c == nil || c.Kind == "wag" {
 		return
 	}
-	ip := sourceIP(r)
 	network := geoip.Network(ip)
 	if network == "" {
 		return
 	}
 	eid := uuid.MustParse(p.Enterprise)
-	ua := geoip.UAFamily(r.UserAgent())
+	ua := geoip.UAFamily(userAgent)
 	// The key needs the network's ASN, never the place: no settings read.
 	info := s.geo.Lookup(ip, geoip.GeoOff)
 	key := c.ID + "|" + network + "|" + ua
@@ -395,12 +408,12 @@ func (s *Server) sight(r *http.Request, p *Principal, c *Credential) {
 	}
 	// A dormant credential's first use is always written: it's what
 	// dormant-credential matches, and the use moves last_used_at on.
-	if first, _ := s.onceAnHour(r.Context(), "sight", key); !first && c.DormantDays == 0 {
+	if first, _ := s.onceAnHour(ctx, "sight", key); !first && c.DormantDays == 0 {
 		return
 	}
 	pid, cid := uuid.MustParse(p.ID), uuid.MustParse(c.ID)
 	g := signals.Signal{At: s.now(), EnterpriseID: eid, Class: signals.CredentialUse, Outcome: signals.Allowed, PrincipalID: &pid,
-		PrincipalKind: p.Kind, CredentialID: &cid, SourceIP: ip, UserAgent: r.UserAgent(),
+		PrincipalKind: p.Kind, CredentialID: &cid, SourceIP: ip, UserAgent: userAgent,
 		Detail: map[string]any{"network": network, "ua_family": ua, "credential_kind": c.Kind}}
 	if c.DormantDays > 0 {
 		g.Detail["dormant_days"] = c.DormantDays
@@ -409,7 +422,7 @@ func (s *Server) sight(r *http.Request, p *Principal, c *Credential) {
 		b := uuid.MustParse(p.OnBehalfOf)
 		g.OnBehalfOf = &b
 	}
-	s.recordSignal(r.Context(), g)
+	s.recordSignal(ctx, g)
 }
 
 // sightOrg records that c was used on org's resources from where r came
@@ -419,34 +432,42 @@ func (s *Server) sight(r *http.Request, p *Principal, c *Credential) {
 // the org's enterprise's: eid, or else the enterprise of the org named
 // login.
 func (s *Server) sightOrg(r *http.Request, p *Principal, c *Credential, org, eid uuid.UUID, login string) {
+	if r == nil {
+		return
+	}
+	s.sightOrgFrom(r.Context(), sourceIP(r), r.UserAgent(), p, c, org, eid, login)
+}
+
+// sightOrgFrom is sightOrg for a use from ip with user agent ua: also
+// for the downloads and git that don't pass through authorize.
+func (s *Server) sightOrgFrom(ctx context.Context, ip, userAgent string, p *Principal, c *Credential, org, eid uuid.UUID, login string) {
 	// An impersonating admin's session isn't the person's credential, and
 	// an outside agent has no place (see sight).
 	if s.signals == nil || p == nil || c == nil || c.Kind == "wag" || p.Impersonation != nil || org == uuid.Nil {
 		return
 	}
-	ip := sourceIP(r)
 	network := geoip.Network(ip)
 	if network == "" {
 		return
 	}
-	ua := geoip.UAFamily(r.UserAgent())
+	ua := geoip.UAFamily(userAgent)
 	info := s.geo.Lookup(ip, geoip.GeoOff)
 	key := org.String() + "|" + c.ID + "|" + network + "|" + ua
 	if info.ASN != 0 {
 		key += "|" + itoa64(info.ASN)
 	}
-	if first, _ := s.onceAnHour(r.Context(), "sight_org", key); !first {
+	if first, _ := s.onceAnHour(ctx, "sight_org", key); !first {
 		return
 	}
 	if eid == uuid.Nil {
-		e, o, ok := s.sigOrgs.get(r.Context(), s, login)
+		e, o, ok := s.sigOrgs.get(ctx, s, login)
 		if !ok || o != org {
 			return
 		}
 		eid = e
 	}
 	pid, cid := uuid.MustParse(p.ID), uuid.MustParse(c.ID)
-	s.recordSignal(r.Context(), signals.Signal{At: s.now(), EnterpriseID: eid, OrgID: &org,
+	s.recordSignal(ctx, signals.Signal{At: s.now(), EnterpriseID: eid, OrgID: &org,
 		Class: signals.OrgSighting, PrincipalID: &pid, PrincipalKind: p.Kind, CredentialID: &cid, SourceIP: ip,
 		Detail: map[string]any{"network": network, "ua_family": ua}})
 }

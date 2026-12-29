@@ -190,7 +190,12 @@ A principal's profile is the union of its credentials' sightings. Profiles are k
   - New-network, dormant-credential and impossible-travel read the key's uses as any credential's. A key added before 00740 learns from when sighting began (`sighted_since`), not from when it was added, or every old key's first place would look new. Its wake-up shows only once it has been seen once: older keys have no last use.
   - Hosting-asn still matches tokens and sessions only: a key used from a cloud is often a CI runner's, which is no surprise.
   - Findings about a key name it in `credential_id`, read from the finding's group, because `security_findings.credential_id` references `credentials` only.
-  - Not sighted: deploy keys (a repo's, with no person to show them to), SSH certificates and git tokens over HTTPS (no credential id in the record; their user's other credentials are sighted).
+  - Not sighted: deploy keys (a repo's, with no person to show them to), SSH certificates, and gitdb's own tokens (no credential id in the record; their user's other credentials are sighted).
+- **As built (other paths, 2026-12-29).** Three more ways a credential is used never passed through `bearerAuth`, so they wrote no `credential.use`:
+  - an API token used as git's password over HTTPS: the git proxy trades it for a git token, and now sights it as `bearerAuth` would (`exchangeAPIToken`);
+  - LFS, and the npm, PyPI, Maven and OCI registries, which authenticate on their own: a download there (`lfs.download`, `registry.pull`) sights its credential, from the signal's address and user agent, when the caller presented a Hagane credential (not a git token Hagane signed, nor a deploy key);
+  - a download that came through the API (archives, release files) was sighted already, and isn't again.
+  The gates are `bearerAuth`'s, so a place is written once an hour whichever path used it.
 - **Signing keys aren't sighted.** A commit is signed on the signer's own machine, and the forge sees only the push, made with some other credential, perhaps by someone else (a merge carries others' signed commits). The push's place is the pushing credential's, which is sighted. Your security page lists signing keys among your credentials, with no places or sparkline, so you can remove one from there.
 
 ### 3.2 ASN and geolocation
@@ -475,7 +480,9 @@ API: `GET /user/security/sightings`, `/user/security/signals` (cursor, class, si
   - lists and decisions return findings with their evidence withheld (`summary.withheld`);
   - `getEnterpriseSecurityFinding` and `getOrgSecurityFinding` return the evidence, audited as `security.evidence.viewed`;
   - your own page is unchanged.
-- *As built (SSH keys, 2026-12-29):* People's credentials have each one's places (the enterprise page) and, from `listEnterpriseMemberCredentials`'s new `hours`, its 30-day sparkline. `hours` is there only with per-person views on. An SSH key's `last_used_at` is filled in.
+- *As built (SSH keys, 2026-12-29):* People's credentials have each one's places and, from the member-credentials lists' new `hours`, a 30-day sparkline. An SSH key's `last_used_at` is filled in.
+  - `hours` is there only with per-person views on. It has no addresses, so `org_owners_see_addresses` doesn't touch it.
+  - On the org page the places are the org's sightings. `hours` is an SSH key's only, from its `credential.use` signals, which name the repo's org. A token's or session's use names no org, so the org page draws no line for it rather than an empty one.
 - Not built yet:
   - custom rules, the rule test runner and the Sigma export (§4.4), which have no API yet;
   - stream classes.
@@ -487,7 +494,11 @@ API: `GET /user/security/sightings`, `/user/security/signals` (cursor, class, si
 - Retention clears an org sighting's address and city as it does a sighting's (`signals_clear_org_sightings`); a legal hold keeps them.
 - `listOrgSightings` (`GET /orgs/{org}/sightings`: actor, limit) is `org.audit.read`, session-only (`x-surface: ui`) and `x-agent: deny`. It answers 403 `per_person_views_off` in works-council mode, and empties `last_ip` unless `org_owners_see_addresses` is on.
 - People shows places, as cards with a world map when there are cities, on both pages: on the org page, those of the org.
-- Not covered: git over SSH, LFS, registry and archive downloads, which don't pass through `authorize`. Their signals already name the org.
+- *Later the same day (SSH keys branch):* the paths that don't pass through `authorize` write them too, with `sightOrg`'s rules (once an hour a place and org, no impersonation or WAG):
+  - an SSH key's use over git, from the git access consumer, which knows the repo and so the org: once an hour a place and org by the record's time;
+  - LFS and registry downloads of the org's repos' files and packages (`sightOrgFrom`, from the signal);
+  - an API token over git's HTTPS, at the proxy.
+- Archives and release files are API operations, which `authorize` covers.
 ## 8. API, spec and metrics
 
 New operations, about 30 by count:

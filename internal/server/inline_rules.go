@@ -348,7 +348,11 @@ func (s *Server) checkedSignal(ctx context.Context, r *http.Request, class strin
 	if s.signals == nil {
 		return nil
 	}
-	if p := s.recordChecked(ctx, s.signalOf(ctx, r, class, repo, detail), false); p != nil {
+	g := s.signalOf(ctx, r, class, repo, detail)
+	p := s.recordChecked(ctx, g, false)
+	// A refused download was still its credential's use.
+	s.sightDownload(ctx, class, repo, g)
+	if p != nil {
 		return p
 	}
 	return nil

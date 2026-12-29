@@ -15,7 +15,6 @@ import { ApiError, useLoad } from "@/lib/load";
 import { failure } from "@/lib/mutate";
 import { usePaged } from "@/lib/paged";
 import { activity, cities, describeSignal, places, signalIcon, sparkPath } from "@/lib/security";
-import { plural } from "@/lib/format";
 import WorldMap from "@/components/security/WorldMap.vue";
 import { memberCredentials, memberSightings, memberSignals, revokeCredential, scopeKey, setFrozen, type SecurityScope } from "@/lib/securityCalls";
 
@@ -48,8 +47,7 @@ const councilMode = computed(
 const lines = computed(() => activity(signals.items));
 const placeList = computed(() => places(sightings.data?.items ?? []));
 const cityList = computed(() => cities(sightings.data?.items ?? []));
-// Each credential's places, by provider (the enterprise's owners only:
-// sightings carry no org).
+// Each credential's places, by provider: on the org page, the org's.
 const placesOf = computed(() => {
   const by = new Map<string, string[]>();
   for (const s of sightings.data?.items ?? []) {

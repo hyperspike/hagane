@@ -10,6 +10,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/store"
+	"github.com/hyperspike/hagane/internal/signals"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -368,12 +369,8 @@ func (s *Server) ResolveOrgSecurityFinding(ctx context.Context, req api.ResolveO
 
 // --- members' credentials ---
 
-func (s *Server) memberCredentials(ctx context.Context, oid *uuid.UUID, login string) (api.MemberCredentialList, error) {
-	l, _, err := s.memberCredentialsOf(ctx, oid, login)
-	return l, err
-}
-
-// memberCredentialsOf is memberCredentials, with the member's id.
+// memberCredentialsOf is a member's credentials, as the enterprise's
+// (oid nil) or an org's security readers see them, and the member's id.
 func (s *Server) memberCredentialsOf(ctx context.Context, oid *uuid.UUID, login string) (api.MemberCredentialList, uuid.UUID, error) {
 	rows, err := q(ctx).MemberCredentials(ctx, db.MemberCredentialsParams{OrgID: oid, Login: login})
 	if err != nil {
@@ -401,7 +398,8 @@ func (s *Server) memberCredentialsOf(ctx context.Context, oid *uuid.UUID, login 
 // withUses adds each credential's last 30 days of use to l, as your own
 // security page has them (getMySecuritySummary), when the enterprise's
 // owners may see people's signals.
-func (s *Server) withUses(ctx context.Context, eid, pid uuid.UUID, l *api.MemberCredentialList) error {
+// With oid, the uses on that org's resources, which only SSH keys' name.
+func (s *Server) withUses(ctx context.Context, eid, pid uuid.UUID, oid *uuid.UUID, l *api.MemberCredentialList) error {
 	if s.sigStore == nil || pid == uuid.Nil {
 		return nil
 	}
@@ -409,7 +407,13 @@ func (s *Server) withUses(ctx context.Context, eid, pid uuid.UUID, l *api.Member
 		return err
 	}
 	since := s.now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -(summaryDays - 1))
-	uses, err := s.sigStore.Uses(ctx, eid, pid, since, summaryDays)
+	var uses []signals.Use
+	var err error
+	if oid != nil {
+		uses, err = s.sigStore.OrgUses(ctx, eid, pid, *oid, since, summaryDays)
+	} else {
+		uses, err = s.sigStore.Uses(ctx, eid, pid, since, summaryDays)
+	}
 	if err != nil {
 		return internalError(err)
 	}
@@ -419,6 +423,11 @@ func (s *Server) withUses(ctx context.Context, eid, pid uuid.UUID, l *api.Member
 	}
 	for i := range l.Items {
 		h, ok := by[l.Items[i].Id]
+		// On an org's page only an SSH key's use names the org: a
+		// token's or session's line would say it was never used.
+		if oid != nil && l.Items[i].Kind != api.MemberCredentialKindSshKey {
+			continue
+		}
 		if !ok {
 			h = make([]int, summaryDays)
 		}
@@ -513,7 +522,7 @@ func (s *Server) ListEnterpriseMemberCredentials(ctx context.Context, req api.Li
 	if err != nil {
 		return nil, err
 	}
-	if err := s.withUses(ctx, eid, pid, &l); err != nil {
+	if err := s.withUses(ctx, eid, pid, nil, &l); err != nil {
 		return nil, err
 	}
 	return api.ListEnterpriseMemberCredentials200JSONResponse(l), nil
@@ -583,8 +592,15 @@ func (s *Server) ListOrgMemberCredentials(ctx context.Context, req api.ListOrgMe
 	if err != nil {
 		return nil, err
 	}
-	l, err := s.memberCredentials(ctx, &oid, req.Login)
+	l, pid, err := s.memberCredentialsOf(ctx, &oid, req.Login)
 	if err != nil {
+		return nil, err
+	}
+	eid, err := q(ctx).OrgEnterprise(ctx, oid)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	if err := s.withUses(ctx, eid, pid, &oid, &l); err != nil {
 		return nil, err
 	}
 	return api.ListOrgMemberCredentials200JSONResponse(l), nil

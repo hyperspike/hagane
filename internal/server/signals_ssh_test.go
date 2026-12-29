@@ -1,6 +1,9 @@
 package server_test
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 
@@ -8,6 +11,7 @@ import (
 
 	"github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/fixture"
+	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/server"
 	"github.com/hyperspike/hagane/internal/signals"
 )
@@ -159,6 +163,36 @@ func TestSSHKeySightings(t *testing.T) {
 		t.Fatalf("credentials %+v", c.JSON200.Items)
 	}
 
+	// The org's owners see the key on the org's repos: an org sighting,
+	// and the org's own sparkline of it (a token's use names no org, so
+	// the org page draws none for it).
+	ou := h.ui(fixture.SessionAlice)
+	orgSights, err := ou.ListOrgSightingsWithResponse(ctx, "acme", &client.ListOrgSightingsParams{Actor: ptr("bob")})
+	want(t, "acme's sightings", orgSights, err, 200)
+	found = false
+	for _, x := range orgSights.JSON200.Items {
+		if x.CredentialId == key {
+			found = x.Network == "127.0.0.0/24" && x.UaFamily == "OpenSSH/9" && x.Seen == 1 && x.Asn == 64500
+		}
+	}
+	if !found {
+		t.Fatalf("acme's sightings %+v", orgSights.JSON200.Items)
+	}
+	oc, err := alice.ListOrgMemberCredentialsWithResponse(ctx, "acme", "bob")
+	want(t, "bob's credentials in acme", oc, err, 200)
+	found = false
+	for _, x := range oc.JSON200.Items {
+		switch {
+		case x.Id == key:
+			found = x.Hours != nil && len(*x.Hours) == 30 && (*x.Hours)[29] == 1
+		case x.Kind != client.MemberCredentialKindSshKey && x.Hours != nil:
+			t.Fatalf("a %s's hours in the org %+v", x.Kind, x)
+		}
+	}
+	if !found {
+		t.Fatalf("org credentials %+v", oc.JSON200.Items)
+	}
+
 	// The rules that read credential.use read the key's: its wake-up is
 	// dormant-credential, and its first network, past its learning
 	// period, new-network.
@@ -201,4 +235,94 @@ func TestSSHKeySightings(t *testing.T) {
 func dormant(g signals.Signal) float64 {
 	d, _ := g.Detail["dormant_days"].(float64)
 	return d
+}
+
+// TestDownloadSightings: the downloads and git that don't pass through
+// authorize (LFS, the registries, git over HTTPS) sight the credential for
+// the enterprise and, on the org's repo, for the org's owners, once an
+// hour a place.
+func TestDownloadSightings(t *testing.T) {
+	t.Parallel()
+	h := newGeoHarness(t)
+	srv := h.srv.Server
+	is := issuer.New(h.srv.DB.App, issuer.Options{URL: "https://hagane.test"})
+	if err := is.Init(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	srv.SetIssuer(is)
+	for _, q := range []string{`UPDATE principals SET gitdb_id = 42 WHERE id = '` + fixture.Bob + `'`,
+		`UPDATE repos SET gitdb_id = 7 WHERE id = '` + fixture.RepoWidgets + `'`} {
+		if _, err := h.srv.DB.Super.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// LFS, with bob's token.
+	l := newLFS(t, h)
+	const w = "acme/widgets"
+	file := "a large file"
+	l.is("upload", l.batch(fixture.TokenBob, w, "upload", file, 200), "upload")
+	l.put(fixture.TokenBob, w, oidOf(file), file, 200)
+	for range 2 {
+		l.is("download", l.batch(fixture.TokenBob, w, "download", file, 200), "download")
+	}
+	// The npm registry, with alice's: bob publishes, alice installs.
+	n := newNpm(t, h)
+	n.publish(fixture.TokenBob, "@acme/widgets", "1.0.0", "latest", widgetsRepo, 201)
+	n.want("tarball", n.do(fixture.TokenAlice, "GET", "@acme/widgets/-/widgets-1.0.0.tgz", nil), 200)
+	// git over HTTPS, with bob's read-only token, through the proxy to a
+	// gitdb that answers anything.
+	gitdb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
+	t.Cleanup(gitdb.Close)
+	target, _ := url.Parse(gitdb.URL)
+	proxy := httptest.NewServer(srv.GitProxy(target, nil))
+	t.Cleanup(proxy.Close)
+	for range 2 {
+		r, _ := http.NewRequest("GET", proxy.URL+"/acme/widgets.git/info/refs?service=git-upload-pack", nil)
+		r.SetBasicAuth("x", fixture.TokenBobReadOnly)
+		r.Header.Set("User-Agent", "git/2.47.1")
+		res, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("git over HTTPS: %d", res.StatusCode)
+		}
+	}
+	if err := srv.FlushSignals(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	bobs, bobRead, alices := tokenID(t, h, fixture.TokenBob), tokenID(t, h, fixture.TokenBobReadOnly), tokenID(t, h, fixture.TokenAlice)
+	// The enterprise's: each credential's use once this hour.
+	uses := map[uuid.UUID][]signals.Signal{}
+	for _, g := range stored(t, h.srv, fixture.EnterpriseAcme, signals.CredentialUse) {
+		uses[*g.CredentialID] = append(uses[*g.CredentialID], g)
+	}
+	for _, c := range []struct {
+		name string
+		id   uuid.UUID
+		ua   string
+	}{{"bob's, over LFS", bobs, "Go-http-client/1"}, {"alice's, from npm", alices, "Go-http-client/1"}, {"bob's, over git", bobRead, "git/2"}} {
+		if u := uses[c.id]; len(u) != 1 || u[0].Detail["ua_family"] != c.ua || u[0].Detail["network"] != "127.0.0.0/24" {
+			t.Fatalf("%s uses %+v", c.name, u)
+		}
+	}
+	// The org's.
+	ui := h.ui(fixture.SessionAlice)
+	seen := map[uuid.UUID]int64{}
+	for _, actor := range []string{"bob", "alice"} {
+		l, err := ui.ListOrgSightingsWithResponse(ctx, "acme", &client.ListOrgSightingsParams{Actor: ptr(actor)})
+		want(t, actor+" in acme", l, err, 200)
+		for _, x := range l.JSON200.Items {
+			seen[x.CredentialId] += x.Seen
+		}
+	}
+	if seen[bobs] != 1 || seen[alices] != 1 || seen[bobRead] != 1 {
+		t.Fatalf("acme's sightings %v (bob %s, alice %s, bob read-only %s)", seen, bobs, alices, bobRead)
+	}
+	if rows := stored(t, h.srv, fixture.EnterpriseAcme, signals.OrgSighting); len(rows) != 0 {
+		t.Fatalf("org sightings as signals %+v", rows)
+	}
 }

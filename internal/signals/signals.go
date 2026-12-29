@@ -375,6 +375,17 @@ type Use struct {
 // Uses is principal's credentials' use for each of days days from since
 // (a day's start, UTC).
 func (s *Store) Uses(ctx context.Context, eid, principal uuid.UUID, since time.Time, days int) ([]Use, error) {
+	return s.uses(ctx, eid, principal, nil, since, days)
+}
+
+// OrgUses is Uses of the uses on org's resources: the credential.use
+// signals that name the org, which are SSH keys' over git (a token's or
+// session's names none: authenticate writes it before there is an org).
+func (s *Store) OrgUses(ctx context.Context, eid, principal, org uuid.UUID, since time.Time, days int) ([]Use, error) {
+	return s.uses(ctx, eid, principal, &org, since, days)
+}
+
+func (s *Store) uses(ctx context.Context, eid, principal uuid.UUID, org *uuid.UUID, since time.Time, days int) ([]Use, error) {
 	if s == nil {
 		return nil, nil
 	}
@@ -387,7 +398,8 @@ func (s *Store) Uses(ctx context.Context, eid, principal uuid.UUID, since time.T
 		}
 		rows, err := tx.Query(ctx, `SELECT credential_id, date_trunc('day', at AT TIME ZONE 'UTC') AS day, count(*)
 			FROM signals WHERE enterprise_id = $1 AND principal_id = $2 AND class = $3 AND at >= $4 AND credential_id IS NOT NULL
-			GROUP BY 1, 2 ORDER BY 1, 2`, eid, principal, CredentialUse, since)
+			  AND ($5::uuid IS NULL OR org_id = $5)
+			GROUP BY 1, 2 ORDER BY 1, 2`, eid, principal, CredentialUse, since, org)
 		if err != nil {
 			return err
 		}

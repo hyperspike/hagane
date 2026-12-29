@@ -283,7 +283,18 @@ func (s *Server) exchangeAPIToken(r *http.Request, secret, owner, name string, p
 	}
 	tok, _, err := s.issuer.Sign(ctx, issuer.Token{Subject: p.ID, Audience: GitdbAudience, TTL: gitExchangeTTL,
 		Claims: map[string]any{"preferred_username": strings.ToLower(p.Login), "gitdb_scope": scope}})
-	return tok, err
+	if err != nil {
+		return "", err
+	}
+	// The token was used, over git: where from is a sighting, as on the
+	// API (bearerAuth's), and the org's, as after authorize. gitdb sees
+	// only the git token it's exchanged for, which names no credential.
+	s.sight(r, p, c)
+	if org, err := uuid.Parse(row.OrgID); err == nil {
+		eid, _ := uuid.Parse(row.Enterprise)
+		s.sightOrg(r, p, c, org, eid, owner)
+	}
+	return tok, nil
 }
 
 // exchangeJobToken is the bot's git token for a job's token, used on
