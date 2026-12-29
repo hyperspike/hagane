@@ -88,7 +88,7 @@ Dan asked for the security to be looked into (2026-12-29). Findings:
 - **User namespaces** (`hostUsers: false`) map the container's root to an unprivileged host user, which limits an escape. But they open more of the kernel: one test reached 27 of 40 kernel operations with them, against 8 without. They don't change that the kernel is shared.
 - **A CSI driver** can keep the privileged part out of the pod. Its node plugin opens `/dev/fuse` and mounts, and hands the descriptor to an unprivileged FUSE server, as Google's Cloud Storage FUSE driver and `meta-fuse-csi-plugin` do. The agent's container sees only a volume. The FUSE server would run in a sidecar that the agent's code can't control.
 
-**Recommendation:** no `/dev/fuse` in agents' containers. Runners use partial clone (B), which needs nothing from the kernel. If measurements later show runners need a mount, it comes through a CSI driver and a sidecar, never the device in the agent's container. Runners in micro-VMs (Kata) would change this, and would be their own design.
+**Decided** (Dan, 2026-12-29): no `/dev/fuse` in agents' containers. Runners use partial clone (B), which needs nothing from the kernel. If measurements later show runners need a mount, it comes through a CSI driver and a sidecar, never the device in the agent's container. Runners in micro-VMs (Kata) would change this, and would be their own design.
 
 ## Slices
 
@@ -109,7 +109,7 @@ No slice needs a migration. The batch read is one new operation; gitdb's partial
 1. **Both** A and B.
 2. **macOS:** whichever performs best, measured (M4).
 3. **`git status` must work** in a mount (point 5).
-4. **Runners:** security looked into above. The recommendation, no FUSE in agents' containers and partial clone instead, is for Dan to confirm.
+4. **Runners: no FUSE in agents' containers.** They use partial clone (B2). Confirmed after the security findings above.
 
 ## Sources
 
