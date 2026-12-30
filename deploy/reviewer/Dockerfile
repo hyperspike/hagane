@@ -21,6 +21,7 @@ COPY --from=gitdb api /src/gitdb/api
 COPY --from=gitdb internal /src/gitdb/internal
 COPY go.mod go.sum ./
 COPY third_party third_party
+COPY client/go.mod client/go.sum client/
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY client client
 COPY internal internal

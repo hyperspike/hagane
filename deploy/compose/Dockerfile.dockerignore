@@ -12,6 +12,7 @@
 !internal
 !mcp
 !third_party
+!client
 !web
 !deploy/compose/setup.sh
 !deploy/compose/seed.sh

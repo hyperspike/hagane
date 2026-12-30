@@ -29,9 +29,13 @@ COPY --from=gitdb internal /src/gitdb/internal
 COPY --from=gitdb gitdbtest /src/gitdb/gitdbtest
 COPY go.mod go.sum ./
 COPY third_party third_party
+# The client module (go.mod replaces it with ./client): its go.mod for
+# the download, its code with the rest.
+COPY client/go.mod client/go.sum client/
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY cmd cmd
 COPY internal internal
+COPY client client
 COPY mcp mcp
 COPY web web
 COPY --from=web /src/web/dist web/dist

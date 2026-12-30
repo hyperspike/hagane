@@ -12,6 +12,7 @@
 !internal
 !mcp
 !third_party
+!client
 !web
 # Built in the image, never copied in.
 web/dist
