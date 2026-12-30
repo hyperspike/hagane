@@ -328,3 +328,47 @@ func TestRunnerScaleSetLeaseInMaintenance(t *testing.T) {
 		t.Fatalf("ns/a's demand once other/b is gone %+v", d)
 	}
 }
+
+// A scaler on SPIFFE sends a new JWT-SVID every few minutes, each a
+// credential of its own: the scale set its first SVID registered stays its
+// own, while another bot's SVID, or the bot's token, still can't take it.
+func TestRunnerScaleSetSVIDs(t *testing.T) {
+	t.Parallel()
+	h := newScaleSetHarness(t)
+	alice := h.as(fixture.TokenAlice)
+	k1 := newSigner(t, "k1")
+	trust(t, h.harness, "acme.example", k1)
+	bind := func(login, id string) {
+		r, err := alice.CreateBotWithResponse(ctx, "acme", client.CreateBot{Login: login, SpiffeId: ptr(id),
+			SpiffeScopes: &[]string{"org:runners"}})
+		want(t, "bot "+login, r, err, 201)
+		sm, err := alice.SetOrgMemberWithResponse(ctx, "acme", login, client.SetOrgMember{Role: ptr("owner")})
+		want(t, login+" owns the org", sm, err, 200)
+	}
+	const id, other = "spiffe://acme.example/scaleset/a", "spiffe://acme.example/scaleset/b"
+	bind("scaler-svid", id)
+	bind("scaler-other", other)
+	exp := fixture.Now.Add(5 * time.Minute)
+	first, second := k1.svid(t, id, servertest.SPIFFEAudience, exp), k1.svid(t, id, servertest.SPIFFEAudience, exp.Add(time.Minute))
+
+	r := h.register(first, "k8s/a", "linux")
+	want(t, "register with the first SVID", r, nil, 201)
+	sid := r.JSON201.Id
+	want(t, "the next SVID's heartbeat", h.heartbeat(second, sid), nil, 200)
+	want(t, "the next SVID registers it again", h.register(second, "k8s/a", "linux"), nil, 200)
+	if n := h.audited("runner.scaleset.registered", func(d map[string]any) bool { return d["outcome"] == "taken_over" }); n != 0 {
+		t.Fatalf("a new SVID took its own scale set over: %d records", n)
+	}
+	want(t, "the first SVID, still live", h.heartbeat(first, sid), nil, 200)
+
+	o := k1.svid(t, other, servertest.SPIFFEAudience, exp)
+	if r := h.register(o, "k8s/a", "linux"); r.StatusCode() != 409 || code(t, r.Body) != "taken" {
+		t.Fatalf("another bot's SVID takes it: %d %s", r.StatusCode(), r.Body)
+	}
+	if r := h.heartbeat(o, sid); r.StatusCode() != 409 || code(t, r.Body) != "not_manager" {
+		t.Fatalf("another bot's SVID heartbeats it: %d %s", r.StatusCode(), r.Body)
+	}
+	if r := h.heartbeat(h.one, sid); r.StatusCode() != 409 || code(t, r.Body) != "not_manager" {
+		t.Fatalf("a token heartbeats it: %d %s", r.StatusCode(), r.Body)
+	}
+}
