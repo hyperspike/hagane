@@ -1,0 +1,20 @@
+Hagane
+Copyright 2026 Hyperspike
+
+This product is licensed under the Apache License, Version 2.0. See LICENSE.
+
+Parts of this repository are third-party software under their own
+licences, which continue to apply to those parts:
+
+  internal/codeboard/            Apache License 2.0 (see its LICENSE and NOTICE)
+  internal/actions/LICENSE.gitea MIT, for the code derived from Gitea
+  proto/LICENSE.actions-proto    MIT, for the Actions runner protocol
+  third_party/actionlint/        MIT
+
+The licences and notices of the libraries Hagane is built with are in
+internal/notices/THIRD_PARTY_NOTICES.txt. A running Hagane serves them at
+/licences.txt, and `hagane notices` prints them.
+
+"Hagane" and "Hyperspike" are names of Hyperspike. The Apache License
+grants no permission to use them, except as needed to describe where the
+work comes from (section 6).

@@ -10,6 +10,8 @@ test("needsAttention", () => {
   assert.equal(needsAttention({ ...base, state: "trial" }), true);
   assert.equal(needsAttention({ ...base, state: "grace" }), true);
   assert.equal(needsAttention({ ...base, tampered: true }), true);
+  assert.equal(needsAttention({ ...base, state: "off", seats: 0 }), false);
+  assert.equal(needsAttention({ ...base, state: "off", tampered: true }), false);
 });
 
 test("seatsText", () => {

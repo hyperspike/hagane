@@ -1813,6 +1813,7 @@ type LicenceState struct {
 	One          bool
 	TrialStarted time.Time
 	SeenUntil    time.Time
+	Enforced     bool
 }
 
 type LocalInvitation struct {

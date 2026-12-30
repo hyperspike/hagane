@@ -31,7 +31,7 @@ class Hags < Formula
   def install
     # hags finds hagsd next to itself.
     bin.install "hags", "hagsd"
-    doc.install "LICENSE", "LICENSE.codeboard", "NOTICE.codeboard", "THIRD_PARTY_NOTICES.txt"
+    doc.install "LICENSE", "NOTICE", "LICENSE.codeboard", "NOTICE.codeboard", "THIRD_PARTY_NOTICES.txt"
     # hags completion bash|zsh|fish.
     generate_completions_from_executable(bin/"hags", "completion")
   end

@@ -1281,7 +1281,7 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	defer func() { _ = hosted.Close() }()
-	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{AuditLakeHosted: hosted, Breach: breach, Slack: slackApp, Licence: server.LicenceOptions{File: os.Getenv("HAGANE_LICENCE_FILE")}, Import: imports, Issuer: is, SPIFFE: sv, WAG: wv, Secrets: seal, Keys: keys, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
+	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{AuditLakeHosted: hosted, Breach: breach, Slack: slackApp, Licence: server.LicenceOptions{File: os.Getenv("HAGANE_LICENCE_FILE"), Enforce: os.Getenv("HAGANE_LICENCE_ENFORCE") == "1"}, Import: imports, Issuer: is, SPIFFE: sv, WAG: wv, Secrets: seal, Keys: keys, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
 		Blobs: blobs, AttachmentQuota: attachmentQuota, ChatAttachmentQuota: chatAttachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry, PackageProxy: pkgProxy, PackageQuota: packageQuota, MavenSnapshotBuilds: snapshotBuilds, Attest: attestKeys,
 		Limiter: limiter, State: valkeyState, Results: results, Signals: sigs, Geo: geo, Wake: wakes, Maintenance: maint, Window: win,
 		OrgStorageQuota: orgStorageQuota, Health: healthOptions(valkeyState, blobs)})

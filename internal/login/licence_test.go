@@ -33,6 +33,9 @@ func TestSignInNoSeat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := licence.Enforce(ctx, db.New(h.db.App), true, fixture.Now); err != nil {
+		t.Fatal(err)
+	}
 	if _, _, err := licence.Install(ctx, db.New(h.db.App), []byte(file), licence.Keyring{"t": pub}, "test", false, fixture.Now); err != nil {
 		t.Fatal(err)
 	}

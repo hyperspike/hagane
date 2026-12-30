@@ -31,6 +31,9 @@ func TestLicenceSeats(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := licence.Enforce(ctx, db.New(h.db.App), true, fixture.Now); err != nil {
+		t.Fatal(err)
+	}
 	if res, _, err := licence.Install(ctx, db.New(h.db.App), []byte(file), keys, "test", false, fixture.Now); err != nil || res != "installed" {
 		t.Fatalf("install: %q %v", res, err)
 	}
@@ -58,4 +61,9 @@ func TestLicenceSeats(t *testing.T) {
 	if _, err := h.db.Super.Exec(ctx, `INSERT INTO principals (id, enterprise_id, login, kind) SELECT gen_random_uuid(), enterprise_id, 'seatless-bot', 'bot' FROM principals WHERE id = $1`, fixture.Bob); err != nil {
 		t.Fatalf("a bot: %v", err)
 	}
+	// With enforcement off (the default), the licence's seats limit no one.
+	if _, err := licence.Enforce(ctx, db.New(h.db.App), false, fixture.Now); err != nil {
+		t.Fatal(err)
+	}
+	h.want(h.do(h.tok, "PATCH", "/Users/"+fixture.Bob, patch(map[string]any{"op": "Replace", "path": "active", "value": "True"})), 200, "bob back, not enforced")
 }

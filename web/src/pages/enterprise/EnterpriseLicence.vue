@@ -27,8 +27,9 @@ const day = (at?: string) => (at ? new Date(at).toLocaleDateString(undefined, { 
     <div>
       <h2 class="h">Licence</h2>
       <p class="secondary small intro">
-        Hagane checks its licence on this server, without calling out. A new server runs a 30-day trial. When a licence expires, everything keeps working for 30 days;
-        then Hagane is read-only until a new licence is installed. Reading, cloning, signing in and exporting an organization always work.
+        Hagane is open source, and doesn't enforce a licence unless its operators set HAGANE_LICENCE_ENFORCE=1. Enforced, Hagane checks its licence on this
+        server, without calling out: a server with none runs a 30-day trial, and when a licence expires everything keeps working for 30 days; then Hagane is
+        read-only until a new licence is installed. Reading, cloning, signing in and exporting an organization always work.
       </p>
     </div>
     <ErrorState v-if="lic.error" :error="lic.error" />

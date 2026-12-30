@@ -59,6 +59,6 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 FROM alpine:3.24
 RUN apk add --no-cache ca-certificates 'git>=2.45' postgresql17-client curl jq openssl
 COPY --from=build /out/ /usr/local/bin/
-COPY LICENSE internal/notices/THIRD_PARTY_NOTICES.txt /usr/share/doc/hagane/
+COPY LICENSE NOTICE internal/notices/THIRD_PARTY_NOTICES.txt /usr/share/doc/hagane/
 COPY deploy/compose/setup.sh deploy/compose/seed.sh /usr/local/bin/
 WORKDIR /state

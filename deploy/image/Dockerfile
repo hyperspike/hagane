@@ -60,9 +60,9 @@ ARG HAGANE_RELEASE=dev
 LABEL org.opencontainers.image.title="hagane" \
       org.opencontainers.image.version="${HAGANE_RELEASE}" \
       org.opencontainers.image.source="https://github.com/hyperspike/hagane" \
-      org.opencontainers.image.licenses="LicenseRef-Hyperspike-Proprietary"
+      org.opencontainers.image.licenses="Apache-2.0"
 COPY --from=build /out/hagane /usr/local/bin/hagane
-COPY LICENSE internal/notices/THIRD_PARTY_NOTICES.txt /usr/share/doc/hagane/
+COPY LICENSE NOTICE internal/notices/THIRD_PARTY_NOTICES.txt /usr/share/doc/hagane/
 # serve on HAGANE_ADDR, its operations listener on HAGANE_METRICS_LISTEN.
 ENV HAGANE_ADDR=:8080 HAGANE_METRICS_LISTEN=:9090
 EXPOSE 8080 9090

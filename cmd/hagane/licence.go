@@ -80,7 +80,7 @@ func licenceCmd(ctx context.Context, args []string, out io.Writer) error {
 		}
 		if len(args) > 1 && args[1] == "--json" {
 			v := map[string]any{"state": cur.State, "read_only": cur.ReadOnly, "reason": cur.Reason, "seats": cur.Seats,
-				"seats_used": cur.SeatsUsed, "tampered": cur.Tampered}
+				"seats_used": cur.SeatsUsed, "tampered": cur.Tampered, "enforced": cur.Enforced}
 			if !cur.Ends.IsZero() {
 				v["ends"] = cur.Ends
 			}
@@ -92,6 +92,9 @@ func licenceCmd(ctx context.Context, args []string, out io.Writer) error {
 			return e.Encode(v)
 		}
 		fmt.Fprintf(out, "state: %s\n", cur.State)
+		if !cur.Enforced {
+			fmt.Fprintln(out, "enforcement: off (set HAGANE_LICENCE_ENFORCE=1 to turn it on)")
+		}
 		if l := cur.Licence; l != nil {
 			fmt.Fprintf(out, "licence: %s (%s), %s to %s\n", l.Customer, l.ID, l.Starts.Format(time.DateOnly), l.Expires.Format(time.DateOnly))
 		}

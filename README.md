@@ -387,6 +387,11 @@ Not yet: body edit history, dependencies, pins and org-wide labels ([roadmap](do
 
 ## Still open
 
-- **Licence:** proprietary, Hyperspike (decided 2026-12-27, `LICENSE`); Apache-2.0 to be reconsidered later. Third-party notices are in `THIRD_PARTY_NOTICES.txt` ([shipping](docs/design/shipping.md)).
 - **Token issuer:** Hagane issues the tokens that gitdb, the registry and Codeboard verify (recommended), or they all trust the IdP.
 - **Name clearance:** a trademark search in software classes 9 and 42.
+
+## Licence
+
+Hagane is open source, under the [Apache License 2.0](LICENSE); `NOTICE` lists the parts under their own licences (Codeboard's Apache-2.0 code, Gitea's MIT code, the Actions protocol, actionlint). The licences of the libraries it is built with are in `internal/notices/THIRD_PARTY_NOTICES.txt`; `hagane notices` prints them and a running Hagane serves them at `/licences.txt`.
+
+A self-hosted Hagane needs no licence key. The licence-key machinery (a trial, seats, read-only past expiry) is still in the code, but it is off unless `HAGANE_LICENCE_ENFORCE=1` ([guide](docs/guides/licence.md)).

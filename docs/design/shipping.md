@@ -2,9 +2,13 @@
 
 Roadmap #16: what Hagane needs before it can be shipped to anyone at all. Dan decided the licence and the licence keys' rules on 2026-12-27. The rest are proposals, built in the slices at the end.
 
+> **Superseded in part, 2026-12-30 (Dan):** Hagane and gitdb are open source, under the Apache License 2.0. `LICENSE` is the Apache-2.0 text, and `NOTICE` names Hyperspike and the parts under their own licences. Licence keys stay in the code, but enforcement is **off by default**, behind `HAGANE_LICENCE_ENFORCE=1` (see §3, decision 15). Hyperspike's paid offering is a hosted SaaS, not licence keys for self-hosted installs. §1 and decision 8 below are kept as the record of what was decided before.
+
 ## 1. Hagane's licence
 
-**Decided:** Hagane is proprietary for now. Relicensing it under Apache-2.0 is to be reconsidered later. gitdb's server is proprietary too, from now.
+**Now (2026-12-30):** Apache-2.0, for Hagane and for gitdb's server. The table of parts under their own licences still applies, and is in `NOTICE`; the third-party notices below still ship, as Apache-2.0 requires of a binary that links MIT, BSD and Apache-2.0 code.
+
+**Decided on 2026-12-27, superseded:** Hagane is proprietary for now. Relicensing it under Apache-2.0 is to be reconsidered later. gitdb's server is proprietary too, from now.
 
 - `LICENSE` at the root: "Copyright Hyperspike. All rights reserved", and that use needs a written agreement with Hyperspike. The terms themselves are the agreement's, not the file's.
 - **What keeps its own licence**, with its notice kept beside it:
@@ -193,6 +197,13 @@ No phone-home is already a rule. These are the outbound connections Hagane makes
 | K2 | Read-only on expiry through M1's `AddSource`, once M1 lands | 00240 if needed |
 | K3 | `hagane support bundle` | none |
 | K4 | Air-gapped: `HAGANE_AIRGAPPED`, `HAGANE_ACTIONS_DEFAULT_URL`, advisories from files, `airgap check`, the image list and bundle, the guide | none |
+
+## As built (enforcement off by default, 00870)
+
+- Decision 15 (Dan, 2026-12-30): enforcement is off unless `HAGANE_LICENCE_ENFORCE=1`. This replaces decision 8 ("no development bypass"): the flag is the switch for every install, and it is off by default.
+- `licence_state.enforced` holds it for the cell. Every `hagane serve` process sets it from its environment on start and hourly (`hagane_licence_enforce`), so the seat trigger, which runs on every path, sees it too.
+- Off, the state is `off`: no trial, no seat limit, never read-only, no banner, no alert. An installed licence is reported, but it limits nothing.
+- Turning it on starts the trial then (`trial_started` is set to the later of now and the latest time seen), not at the first migration. Turning it off and on again restarts the trial. That's acceptable, because whoever sets the flag can leave it off.
 
 ## As built (K1, 00239)
 

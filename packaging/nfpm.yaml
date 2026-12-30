@@ -12,7 +12,7 @@ priority: optional
 maintainer: ${CLI_MAINTAINER}
 vendor: Hyperspike
 homepage: ${CLI_DIST_URL}
-license: LicenseRef-Hyperspike-Proprietary
+license: Apache-2.0
 description: |
   hags, Hagane's command line, and hagsd, its per-user daemon.
   hags starts hagsd when it isn't running.
@@ -27,6 +27,8 @@ contents:
       mode: 0755
   - src: ./LICENSE
     dst: /usr/share/doc/hags/LICENSE
+  - src: ./NOTICE
+    dst: /usr/share/doc/hags/NOTICE
   - src: ./LICENSE.codeboard
     dst: /usr/share/doc/hags/LICENSE.codeboard
   - src: ./NOTICE.codeboard

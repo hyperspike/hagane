@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Across every page, for those who may see the licence (an enterprise's
 // owners): the trial counting down, an expiry coming, the grace period,
-// or the cell read-only for its licence. A valid licence shows nothing.
+// or the cell read-only for its licence. A valid licence shows nothing,
+// and neither does a cell that doesn't enforce licences (the default).
 import { ref, watchEffect } from "vue";
 import Icon from "@/components/Icon.vue";
 import { needsAttention, type Licence } from "@/lib/licence";

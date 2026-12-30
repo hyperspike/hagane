@@ -27607,7 +27607,10 @@ export interface components {
         };
         /**
          * @description The cell's licence, as Hagane judges it now (docs/design/shipping.md,
-         *     §3). With no licence installed, the cell is in its 30-day trial;
+         *     §3). Hagane is open source, and enforcement is off unless the cell
+         *     sets HAGANE_LICENCE_ENFORCE=1: off, the state is `off`, with no trial,
+         *     no seat limit and never read-only, whatever licence is installed.
+         *     Enforced, with no licence installed, the cell is in its 30-day trial;
          *     owners are told from 30 days before the licence expires; for 30 days
          *     after it, everything still works; then the cell is read-only until a
          *     new licence is installed with `hagane licence install`. Reads, clones,
@@ -27615,7 +27618,7 @@ export interface components {
          */
         Licence: {
             /** @enum {string} */
-            state: "trial" | "valid" | "expiring" | "grace" | "expired";
+            state: "off" | "trial" | "valid" | "expiring" | "grace" | "expired";
             /** @description The cell refuses writes for its licence. */
             read_only: boolean;
             /** @description What owners should know, or empty when nothing is wrong. */
@@ -27625,7 +27628,7 @@ export interface components {
              * @description When this state ends (the trial's end, the expiry, or the grace's end). Absent once read-only.
              */
             ends?: string;
-            /** @description The licence's seats, 0 for no limit (a trial with no licence ever). */
+            /** @description The licence's seats, 0 for no limit (enforcement off, or a trial with no licence ever). */
             seats: number;
             /** @description Active people. Bots and agents take no seat. */
             seats_used: number;

@@ -117,5 +117,12 @@ func TestJudge(t *testing.T) {
 		if s.State != c.want || s.ReadOnly != c.readOnly || s.Seats != c.seats || (c.want != StateValid && s.Reason == "") {
 			t.Errorf("%s: %+v", c.name, s)
 		}
+	}	// Not enforced, every one of them is off: nothing limited, nothing said.
+	for _, l := range []*Licence{nil, l} {
+		for _, now := range []string{"2026-12-20", "2028-02-01"} {
+			if s := JudgeAt(false, l, trial, zero, day(now)); s.State != StateOff || s.ReadOnly || s.Seats != 0 || s.Reason != "" || s.Licence != l {
+				t.Errorf("not enforced, %s: %+v", now, s)
+			}
+		}
 	}
 }

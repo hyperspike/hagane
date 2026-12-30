@@ -1,12 +1,28 @@
 # The licence
 
-Hagane checks its licence on its own server, without calling out ([design](../design/shipping.md), §3).
+Hagane is open source, under the Apache License 2.0 (`LICENSE`). It doesn't need a licence key, and by default it doesn't enforce one: there's no trial, no seat limit, and it never turns read-only for its licence.
+
+## Turning enforcement on
+
+Enforcement is for a deployment that wants the licence-key machinery: a trial, seats and an expiry. Set this on every `hagane serve` process:
+
+```
+HAGANE_LICENCE_ENFORCE=1
+```
+
+- The setting is stored with the cell, so the seat limit holds on every path, the CLI's included. Each process sets it within an hour of starting, so give every replica the same value.
+- Turning it on starts the 30-day trial then, not at the first `hagane migrate`.
+- Turning it off (unset, or anything but `1`) puts the cell back in the `off` state at once. An installed licence is still shown, but it limits nothing.
+- `hagane licence status` says `enforcement: off` while it is off.
+
+The rest of this page is about a cell that enforces its licence. Hagane checks the licence on its own server, without calling out ([design](../design/shipping.md), §3).
 
 ## The states
 
 | State | When | What happens |
 |---|---|---|
-| Trial | no licence installed, for 30 days from the first `hagane migrate` | everything works; enterprise owners see a banner counting down |
+| Off | enforcement isn't on (the default) | nothing: no trial, no seat limit, never read-only, whatever licence is installed |
+| Trial | enforcement on, no licence installed, for 30 days from when enforcement was turned on | everything works; enterprise owners see a banner counting down |
 | Licensed | the licence has started and has more than 30 days left | nothing |
 | Expiring | the licence's last 30 days | owners see a banner |
 | Grace | the 30 days after it expires | everything still works; owners see a banner, and the `HaganeLicenceEnding` alerts fire |
@@ -60,7 +76,7 @@ When every seat is taken, Hagane refuses new people. It refuses on every path:
 - **First sign-in:** someone signing in for the first time is turned away with the same reason. It's audited as `auth.login.failed`, reason `no_seat`.
 - **The CLI:** `hagane enterprise-owner` fails.
 
-Everyone already active keeps working. Deactivating someone frees their seat at once. In a trial with no licence ever installed, there's no limit.
+Everyone already active keeps working. Deactivating someone frees their seat at once. With enforcement off, or in a trial with no licence ever installed, there's no limit.
 
 ## Clocks and tampering
 

@@ -6,7 +6,7 @@
 #
 # hagane-reviewer notices prints the licences and notices of the Go modules
 # it links (make notices); the image also carries them, with Hagane's
-# LICENSE, in /usr/share/doc/hagane-reviewer/. The image's Alpine packages
+# LICENSE and NOTICE, in /usr/share/doc/hagane-reviewer/. The image's Alpine packages
 # (ca-certificates, git and what they need) are Alpine's, under their own
 # licences (apk info --license <package> names them).
 #
@@ -32,6 +32,6 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 FROM alpine:3.23
 RUN apk add --no-cache ca-certificates git && adduser -D -u 10001 reviewer
 COPY --from=build /out/hagane-reviewer /usr/local/bin/hagane-reviewer
-COPY LICENSE cmd/hagane-reviewer/THIRD_PARTY_NOTICES.txt /usr/share/doc/hagane-reviewer/
+COPY LICENSE NOTICE cmd/hagane-reviewer/THIRD_PARTY_NOTICES.txt /usr/share/doc/hagane-reviewer/
 USER reviewer
 ENTRYPOINT []

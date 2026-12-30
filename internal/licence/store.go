@@ -34,6 +34,9 @@ type Installed struct {
 	// TrialStarted and SeenUntil are what it was judged from, with the
 	// licence, so it can be judged again at another time.
 	TrialStarted, SeenUntil time.Time
+	// Enforced says the cell enforces licences (HAGANE_LICENCE_ENFORCE);
+	// off, its state is StateOff.
+	Enforced bool
 	// Tampered says a licence is installed that doesn't verify here: its
 	// row was edited, or its key was retired. It counts as none.
 	Tampered bool
@@ -55,7 +58,17 @@ func Load(ctx context.Context, q *db.Queries, keys Keyring, now time.Time) (Inst
 			l, tampered = nil, true
 		}
 	}
-	return Installed{Status: Judge(l, row.TrialStarted, row.SeenUntil, now), InstalledAt: row.InstalledAt,
+	return Installed{Status: JudgeAt(row.Enforced, l, row.TrialStarted, row.SeenUntil, now), InstalledAt: row.InstalledAt,
 		InstalledBy: row.InstalledBy, SeatsUsed: int(row.SeatsUsed), Tampered: tampered,
-		TrialStarted: row.TrialStarted, SeenUntil: row.SeenUntil}, nil
+		TrialStarted: row.TrialStarted, SeenUntil: row.SeenUntil, Enforced: row.Enforced}, nil
+}
+
+// Enforce turns enforcement on or off for the cell; turning it on starts
+// the trial. It answers whether it was on before.
+func Enforce(ctx context.Context, q *db.Queries, on bool, now time.Time) (bool, error) {
+	was, err := q.LicenceEnforce(ctx, db.LicenceEnforceParams{Enforced: on, Now: now})
+	if err != nil {
+		return false, fmt.Errorf("set licence enforcement: %w", err)
+	}
+	return was, nil
 }

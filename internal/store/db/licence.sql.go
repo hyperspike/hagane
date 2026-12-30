@@ -15,7 +15,7 @@ import (
 const licence = `-- name: Licence :one
 SELECT coalesce(raw, '')::text AS raw, coalesce(seats, 0)::int AS seats, coalesce(installed_at, 'epoch')::timestamptz AS installed_at,
        coalesce(installed_by, '')::text AS installed_by, trial_started::timestamptz AS trial_started,
-       seen_until::timestamptz AS seen_until, seats_used::int AS seats_used
+       seen_until::timestamptz AS seen_until, seats_used::int AS seats_used, enforced::boolean AS enforced
 FROM hagane_licence()
 `
 
@@ -27,6 +27,7 @@ type LicenceRow struct {
 	TrialStarted time.Time
 	SeenUntil    time.Time
 	SeatsUsed    int32
+	Enforced     bool
 }
 
 func (q *Queries) Licence(ctx context.Context) (LicenceRow, error) {
@@ -40,8 +41,25 @@ func (q *Queries) Licence(ctx context.Context) (LicenceRow, error) {
 		&i.TrialStarted,
 		&i.SeenUntil,
 		&i.SeatsUsed,
+		&i.Enforced,
 	)
 	return i, err
+}
+
+const licenceEnforce = `-- name: LicenceEnforce :one
+SELECT hagane_licence_enforce($1::boolean, $2::timestamptz)::boolean
+`
+
+type LicenceEnforceParams struct {
+	Enforced bool
+	Now      time.Time
+}
+
+func (q *Queries) LicenceEnforce(ctx context.Context, arg LicenceEnforceParams) (bool, error) {
+	row := q.db.QueryRow(ctx, licenceEnforce, arg.Enforced, arg.Now)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const licenceInstall = `-- name: LicenceInstall :one

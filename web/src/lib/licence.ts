@@ -3,8 +3,10 @@ import type { components } from "@/api/schema";
 
 export type Licence = components["schemas"]["Licence"];
 
-/** Whether the banner shows: anything but a valid licence. */
-export const needsAttention = (l: Licence | null | undefined): boolean => !!l && (l.state !== "valid" || l.tampered);
+/** Whether the banner shows: anything but a valid licence, unless the
+ * cell doesn't enforce licences (off), when nothing is limited. */
+export const needsAttention = (l: Licence | null | undefined): boolean =>
+  !!l && l.state !== "off" && (l.state !== "valid" || l.tampered);
 
 /** "12 of 50 seats used", or "12 people; no seat limit" in a trial. */
 export function seatsText(l: Licence): string {
@@ -19,6 +21,7 @@ export function daysLeft(at: string | undefined, now = Date.now()): number {
 }
 
 export const STATE_LABEL: Record<Licence["state"], string> = {
+  off: "Not enforced",
   trial: "Trial",
   valid: "Licensed",
   expiring: "Expiring",

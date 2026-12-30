@@ -428,7 +428,7 @@ S0 and S1 run in parallel. gitdb's hardware validation must finish before S2 is 
 
 **Licence:** a new forge is a new work. Its licence is our choice, because we copy nothing from Forgejo: no code, CSS, templates or locale files. Forgejo is read for behaviour, and its look is recreated.
 
-*Decided 2026-12-27:* Hagane and gitdb's server are proprietary, Hyperspike's; Apache-2.0 is to be reconsidered later. gitdb's `api` module and the absorbed Codeboard code keep Apache-2.0 ([shipping](design/shipping.md)).
+*Decided 2026-12-30:* Hagane and gitdb are open source, under Apache-2.0, as gitdb's `api` module and the absorbed Codeboard code already were. Hyperspike's paid offering is the hosted one (2, with hypergit as its control plane); self-hosted installs need no licence key, and key enforcement is off unless `HAGANE_LICENCE_ENFORCE=1` ([shipping](design/shipping.md)). This replaces the decision of 2026-12-27 that both were proprietary.
 
 ## 8. Decisions
 
@@ -466,14 +466,14 @@ S0 and S1 run in parallel. gitdb's hardware validation must finish before S2 is 
 - **Pull-based SIEM export is planned** (2026-12-20): audit and git-access events go to Iceberg tables on S3 as Parquet. Encryption is SSE-KMS. Writes into customer buckets use OIDC federation, and a hosted Iceberg REST catalog with vended credentials comes later. This is in addition to push delivery.
 
 **Still open:**
-1. ~~**Forge licence**~~ *Decided 2026-12-27:* proprietary for now, with enforced, offline licence keys ([shipping](design/shipping.md)).
+1. ~~**Forge licence**~~ *Decided 2026-12-30:* Apache-2.0; licence keys kept but not enforced by default (was: proprietary with enforced keys, 2026-12-27) ([shipping](design/shipping.md)).
 2. ~~**Token issuer**~~ *Decided 2026-12-20:* Hagane issues the tokens that gitdb, the registry and Codeboard verify (§4.4). gitdb's side is built (M5.A2).
 3. ~~**Gitea API compat shim**~~ *Built 2026-12-23* (00123, [tool compat](design/tool-compat.md)): the part of Gitea's API that Renovate, Argo CD, Flux and forgejo-release call, under `/compat/gitea`.
 4. **ForgeAgent layout:** forks stay (decided). Still open: keep the separate home repo for jobs, or run jobs in the fork's main-repo PR under the trusted-workflow policy (spike).
 5. **User-content domain** and how it is provisioned (§4.7).
 6. **Product framing:** self-hosted first or SaaS first.
 7. ~~**Event transport**~~ *Built as the Postgres outbox* (00035): written in the same transaction as the change, gapless per enterprise, read by cursor.
-8. ~~**gitdb and registry licences**~~ *Decided 2026-12-27:* gitdb's server proprietary, its `api` module Apache-2.0. The registry is CNCF distribution (Apache-2.0), run unmodified.
+8. ~~**gitdb and registry licences**~~ *Decided 2026-12-30:* gitdb Apache-2.0 throughout (was: its server proprietary, 2026-12-27). The registry is CNCF distribution (Apache-2.0), run unmodified.
 9. **Multi-enterprise users:** can a non-managed user belong to more than one enterprise? Managed (EMU-style) users belong to exactly one.
 10. **Cell topology for SaaS:** regions at launch, plus whether there's a Dedicated (single-tenant) offering.
 11. **Pull-based SIEM timing:** both modes are planned. Still open: which ship in v1. Recommended: the customer-owned bucket first, the hosted REST catalog after. See [research/siem-export.md](research/siem-export.md).

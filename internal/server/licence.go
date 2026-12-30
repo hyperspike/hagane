@@ -21,6 +21,10 @@ type LicenceOptions struct {
 	// File is HAGANE_LICENCE_FILE: a licence installed from it at start
 	// and every hour, so a Secret can be rotated in place.
 	File string
+	// Enforce is HAGANE_LICENCE_ENFORCE: the cell enforces its licence (a
+	// trial, seats, read-only past expiry). Off by default: Hagane is open
+	// source, and with it off nothing is limited.
+	Enforce bool
 }
 
 // licenceCache is the licence as this process last judged it.
@@ -43,7 +47,7 @@ func (s *Server) Licence(ctx context.Context) (licence.Installed, error) {
 	if !s.lic.read.IsZero() && now.Sub(s.lic.read) < licenceFresh && now.After(s.lic.read) {
 		// Judged again, so a state changes on time between reads.
 		cur := s.lic.cur
-		cur.Status = licence.Judge(cur.Licence, cur.TrialStarted, cur.SeenUntil, now)
+		cur.Status = licence.JudgeAt(cur.Enforced, cur.Licence, cur.TrialStarted, cur.SeenUntil, now)
 		return cur, nil
 	}
 	cur, err := licence.Load(ctx, s.store.Queries(), s.lic.opt.Keys, now)
@@ -76,6 +80,11 @@ func (s *Server) licenceOnce(ctx context.Context) error {
 	if _, err := s.store.Queries().LicenceSeen(ctx, now); err != nil {
 		return err
 	}
+	if was, err := licence.Enforce(ctx, s.store.Queries(), s.lic.opt.Enforce, now); err != nil {
+		return err
+	} else if was != s.lic.opt.Enforce {
+		slog.Info("licence: enforcement changed by HAGANE_LICENCE_ENFORCE", "enforced", s.lic.opt.Enforce)
+	}
 	if f := s.lic.opt.File; f != "" {
 		raw, err := os.ReadFile(f)
 		if err != nil {
@@ -99,7 +108,7 @@ func (s *Server) licenceOnce(ctx context.Context) error {
 	switch {
 	case cur.Tampered:
 		slog.Error("licence: the installed licence doesn't verify; install it again with hagane licence install")
-	case cur.State != licence.StateValid:
+	case cur.State != licence.StateValid && cur.State != licence.StateOff:
 		slog.Warn("licence: "+cur.Reason, "state", cur.State)
 	}
 	return nil

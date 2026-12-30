@@ -2684,6 +2684,7 @@ const (
 	LicenceStateExpired  LicenceState = "expired"
 	LicenceStateExpiring LicenceState = "expiring"
 	LicenceStateGrace    LicenceState = "grace"
+	LicenceStateOff      LicenceState = "off"
 	LicenceStateTrial    LicenceState = "trial"
 	LicenceStateValid    LicenceState = "valid"
 )
@@ -2696,6 +2697,8 @@ func (e LicenceState) Valid() bool {
 	case LicenceStateExpiring:
 		return true
 	case LicenceStateGrace:
+		return true
+	case LicenceStateOff:
 		return true
 	case LicenceStateTrial:
 		return true
@@ -13863,7 +13866,10 @@ type Health struct {
 	Gitdb  HealthGitdb   `json:"gitdb"`
 
 	// Licence The cell's licence, as Hagane judges it now (docs/design/shipping.md,
-	// §3). With no licence installed, the cell is in its 30-day trial;
+	// §3). Hagane is open source, and enforcement is off unless the cell
+	// sets HAGANE_LICENCE_ENFORCE=1: off, the state is `off`, with no trial,
+	// no seat limit and never read-only, whatever licence is installed.
+	// Enforced, with no licence installed, the cell is in its 30-day trial;
 	// owners are told from 30 days before the licence expires; for 30 days
 	// after it, everything still works; then the cell is read-only until a
 	// new licence is installed with `hagane licence install`. Reads, clones,
@@ -15499,7 +15505,10 @@ type LibraryVersionPage struct {
 }
 
 // Licence The cell's licence, as Hagane judges it now (docs/design/shipping.md,
-// §3). With no licence installed, the cell is in its 30-day trial;
+// §3). Hagane is open source, and enforcement is off unless the cell
+// sets HAGANE_LICENCE_ENFORCE=1: off, the state is `off`, with no trial,
+// no seat limit and never read-only, whatever licence is installed.
+// Enforced, with no licence installed, the cell is in its 30-day trial;
 // owners are told from 30 days before the licence expires; for 30 days
 // after it, everything still works; then the cell is read-only until a
 // new licence is installed with `hagane licence install`. Reads, clones,
@@ -15522,7 +15531,7 @@ type Licence struct {
 	// Reason What owners should know, or empty when nothing is wrong.
 	Reason string `json:"reason"`
 
-	// Seats The licence's seats, 0 for no limit (a trial with no licence ever).
+	// Seats The licence's seats, 0 for no limit (enforcement off, or a trial with no licence ever).
 	Seats int `json:"seats"`
 
 	// SeatsUsed Active people. Bots and agents take no seat.

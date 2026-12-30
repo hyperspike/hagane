@@ -1,7 +1,9 @@
 // Package licence reads and checks Hagane's licence files, offline
 // (docs/design/shipping.md, §3): a payload signed with Ed25519 by a key
 // whose public half is compiled into the binary, and the state a cell is
-// in from its licence, its trial and the clock.
+// in from its licence, its trial and the clock. Enforcement is off unless
+// the cell turns it on (HAGANE_LICENCE_ENFORCE): Hagane is open source,
+// and with it off nothing is limited (StateOff).
 package licence
 
 import (
@@ -160,6 +162,9 @@ func Sign(p Payload, keyID string, key ed25519.PrivateKey) (string, error) {
 type State string
 
 const (
+	// StateOff is a cell that doesn't enforce licences: no trial, no seat
+	// limit, never read-only, whatever is installed.
+	StateOff      State = "off"
 	StateTrial    State = "trial"
 	StateValid    State = "valid"
 	StateExpiring State = "expiring"
@@ -184,7 +189,16 @@ type Status struct {
 	Reason string
 }
 
-// Judge is the state at now, for the licence installed (nil for none),
+// JudgeAt is Judge when enforced, and StateOff otherwise: the licence
+// installed, if any, is reported but limits nothing.
+func JudgeAt(enforced bool, l *Licence, trialStarted, seen, now time.Time) Status {
+	if !enforced {
+		return Status{State: StateOff, Licence: l}
+	}
+	return Judge(l, trialStarted, seen, now)
+}
+
+// Judge is the state at now, enforced, for the licence installed (nil for none),
 // the cell's trial start and the latest time it has seen. now is taken
 // as the later of now and seen, so a clock turned back undoes nothing.
 func Judge(l *Licence, trialStarted, seen, now time.Time) Status {

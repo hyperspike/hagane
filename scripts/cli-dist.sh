@@ -44,6 +44,7 @@ for platform in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
 		CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="$ldflags" -o "$stage/$cmd" "./cmd/$cmd"
 	done
 	cp LICENSE "$stage/LICENSE"
+	cp NOTICE "$stage/NOTICE"
 	cp internal/codeboard/LICENSE "$stage/LICENSE.codeboard"
 	cp internal/codeboard/NOTICE "$stage/NOTICE.codeboard"
 	cp packaging/THIRD_PARTY_NOTICES-hags.txt "$stage/THIRD_PARTY_NOTICES.txt"

@@ -274,7 +274,7 @@ func TestEnterpriseHealth(t *testing.T) {
 	if g.Counts.Users != 3 || g.Counts.Orgs != 1 || g.Counts.Repos != 3 || g.Counts.Agents != 1 {
 		t.Errorf("counts: %+v", g.Counts)
 	}
-	if g.Licence.State != "trial" || len(g.Storage) != 8 || g.Process == "" || g.Gitdb.Configured || g.Gitdb.NodesReported {
+	if g.Licence.State != "off" || len(g.Storage) != 8 || g.Process == "" || g.Gitdb.Configured || g.Gitdb.NodesReported {
 		t.Errorf("health: %+v", g)
 	}
 	var queues int

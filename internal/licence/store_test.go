@@ -44,9 +44,21 @@ func TestInstallLoad(t *testing.T) {
 		return []byte(f)
 	}
 
+	// Enforcement is off by default: no trial, nothing limited.
 	cur, err := licence.Load(ctx, q, keys, now)
-	if err != nil || cur.State != licence.StateTrial || cur.Seats != 0 || cur.Licence != nil {
+	if err != nil || cur.State != licence.StateOff || cur.Enforced || cur.ReadOnly || cur.Seats != 0 || cur.Licence != nil {
 		t.Fatalf("a new cell: %+v %v", cur, err)
+	}
+	// Turned on, the trial starts then, not at the first migration.
+	if _, err := d.Super.Exec(ctx, `UPDATE licence_state SET trial_started = $1`, now.AddDate(-1, 0, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if was, err := licence.Enforce(ctx, q, true, now); err != nil || was {
+		t.Fatalf("enforce: %v %v", was, err)
+	}
+	cur, err = licence.Load(ctx, q, keys, now)
+	if err != nil || cur.State != licence.StateTrial || !cur.Enforced || cur.Seats != 0 || cur.Licence != nil || !cur.Ends.Equal(now.Add(licence.Trial)) {
+		t.Fatalf("enforced: %+v %v", cur, err)
 	}
 	newer, older := sign(now, 10), sign(now.Add(-24*time.Hour), 20)
 	for _, c := range []struct {
@@ -92,5 +104,12 @@ func TestInstallLoad(t *testing.T) {
 	}
 	if cur, _ = licence.Load(ctx, q, keys, now); cur.State != licence.StateExpired || !cur.ReadOnly {
 		t.Fatalf("changed by hand, past the trial: %+v", cur)
+	}
+	// Turned off again, nothing is limited, however it stood.
+	if was, err := licence.Enforce(ctx, q, false, now); err != nil || !was {
+		t.Fatalf("enforcement off: %v %v", was, err)
+	}
+	if cur, _ = licence.Load(ctx, q, keys, now); cur.State != licence.StateOff || cur.ReadOnly || cur.Enforced {
+		t.Fatalf("not enforced: %+v", cur)
 	}
 }
