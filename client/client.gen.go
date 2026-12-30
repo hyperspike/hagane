@@ -18575,6 +18575,9 @@ type RepositoryName struct {
 type RepositoryPage struct {
 	Items      []Repository `json:"items"`
 	NextCursor *string      `json:"next_cursor"`
+
+	// TotalCount How many in all: only from a list that takes count, when asked.
+	TotalCount *int `json:"total_count,omitempty"`
 }
 
 // RepositorySearchPage defines model for RepositorySearchPage.
@@ -24059,6 +24062,9 @@ type ListForksParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Count Also say how many match in all, as `total_count`.
+	Count *CountParam `form:"count,omitempty" json:"count,omitempty"`
 }
 
 // CreateForkParams defines parameters for CreateFork.
@@ -92918,6 +92924,18 @@ func NewListForksRequest(server string, owner OwnerParam, repo RepoParam, params
 		if params.Limit != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Count != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "count", *params.Count, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {

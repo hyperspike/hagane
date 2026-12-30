@@ -51,6 +51,14 @@ func TestForks(t *testing.T) {
 	if len(lf.JSON200.Items) != 1 || lf.JSON200.Items[0].FullName != "bobs/widgets" {
 		t.Fatalf("forks %+v", lf.JSON200.Items)
 	}
+	if lf.JSON200.TotalCount != nil {
+		t.Fatalf("total %d without count", *lf.JSON200.TotalCount)
+	}
+	lc, err := bob.ListForksWithResponse(ctx, "acme", "widgets", &client.ListForksParams{Limit: ptr(1), Count: ptr(client.CountParam(true))})
+	want(t, "forks, counted", lc, err, 200)
+	if lc.JSON200.TotalCount == nil || *lc.JSON200.TotalCount != 1 {
+		t.Fatalf("total %v, want 1", lc.JSON200.TotalCount)
+	}
 
 	// A pull request from the fork.
 	br, err := bob.CreateBranchWithResponse(ctx, "bobs", "widgets", client.CreateBranch{Name: "fix", From: "main"})

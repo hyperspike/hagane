@@ -119,6 +119,12 @@ WHERE r.fork_of = sqlc.arg(src) AND r.deleted_at IS NULL
 ORDER BY o.login, r.name
 LIMIT sqlc.arg(lim);
 
+-- name: CountForks :one
+-- How many of a repo's forks the caller can see, as ListForks lists them.
+SELECT count(*) FROM repos r
+WHERE r.fork_of = sqlc.arg(src) AND r.deleted_at IS NULL
+  AND 'repo.metadata.read' = ANY(hagane_request_repo_perms(r.id));
+
 -- name: RepoByName :one
 -- A repo by owner and name, as the caller sees it.
 SELECT r.*, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user

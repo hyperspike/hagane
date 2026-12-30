@@ -41,7 +41,17 @@ out.push(`/* Breakpoints (used literally in media queries): tablet ${L.breakpoin
 out.push(":root,", ':root[data-theme="light"] {', "  color-scheme: light;", decls(light), "}", "");
 out.push(':root[data-theme="dark"] {', "  color-scheme: dark;", decls(dark), "}", "");
 out.push("@media (prefers-color-scheme: dark) {", '  :root[data-theme="auto"] {', "    color-scheme: dark;", decls(dark, "    "), "  }", "}", "");
-// Colour-vision variants override the diff colours only.
+// Brands lay a palette over light or dark: data-brand beside data-theme,
+// which stays light, dark or auto for everything that reads it.
+for (const [brand, modes] of Object.entries(tokens.brands)) {
+  const at = (mode) => `:root[data-brand="${brand}"][data-theme="${mode}"]`;
+  out.push(`${at("light")} {`, decls(modes.light), "}", "");
+  out.push(`${at("dark")} {`, decls(modes.dark), "}", "");
+  out.push("@media (prefers-color-scheme: light) {", `  ${at("auto")} {`, decls(modes.light, "    "), "  }", "}", "");
+  out.push("@media (prefers-color-scheme: dark) {", `  ${at("auto")} {`, decls(modes.dark, "    "), "  }", "}", "");
+}
+// Colour-vision variants override the success and danger colours, which
+// brands leave alone.
 for (const [cvd, modes] of Object.entries(tokens.colorBlind)) {
   if (modes.light) {
     out.push(`:root[data-cvd="${cvd}"][data-theme="light"] {`, decls(modes.light), "}", "");

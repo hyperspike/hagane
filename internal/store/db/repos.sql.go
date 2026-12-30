@@ -72,6 +72,20 @@ func (q *Queries) AuthorizeRepo(ctx context.Context, arg AuthorizeRepoParams) (A
 	return i, err
 }
 
+const countForks = `-- name: CountForks :one
+SELECT count(*) FROM repos r
+WHERE r.fork_of = $1 AND r.deleted_at IS NULL
+  AND 'repo.metadata.read' = ANY(hagane_request_repo_perms(r.id))
+`
+
+// How many of a repo's forks the caller can see, as ListForks lists them.
+func (q *Queries) CountForks(ctx context.Context, src *uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countForks, src)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createFork = `-- name: CreateFork :exec
 INSERT INTO repos (id, enterprise_id, org_id, name, description, visibility, default_branch,
   object_format, created_at, updated_at, fork_of, fork_root)

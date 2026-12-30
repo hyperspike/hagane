@@ -1,12 +1,15 @@
 // The theme and colour-vision preference, kept in localStorage: it is this
-// browser's, not the account's. Applied as data-theme and data-cvd on
-// <html>, which tokens.css keys on.
+// browser's, not the account's. Applied as data-theme, data-brand and
+// data-cvd on <html>, which tokens.css keys on. data-theme is always the
+// mode (auto, light or dark), so code that asks whether it is dark needn't
+// know the brands; a brand's palette is data-brand.
 import { ref, watch } from "vue";
 import { t } from "./i18n.ts";
+import { THEMES, split, type Theme } from "./palette.ts";
 
-export const THEMES = ["auto", "light", "dark"] as const;
+export { THEMES, split, type Theme };
+
 export const CVDS = ["none", "deuteranopia-protanopia", "tritanopia"] as const;
-export type Theme = (typeof THEMES)[number];
 export type Cvd = (typeof CVDS)[number];
 export const CVD_LABELS: Record<Cvd, string> = {
   none: t("app.cvd.none"),
@@ -28,7 +31,10 @@ export const cvd = ref<Cvd>(read("hagane.cvd", CVDS, "none"));
 
 function apply() {
   const el = document.documentElement;
-  el.dataset.theme = theme.value;
+  const { mode, brand } = split(theme.value);
+  el.dataset.theme = mode;
+  if (brand) el.dataset.brand = brand;
+  else delete el.dataset.brand;
   if (cvd.value === "none") delete el.dataset.cvd;
   else el.dataset.cvd = cvd.value;
   try {

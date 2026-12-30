@@ -265,7 +265,7 @@ onMounted(() => {
   ro = new ResizeObserver(resize);
   if (wrap.value) ro.observe(wrap.value);
   mo = new MutationObserver(themeChanged);
-  mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-cvd"] });
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-brand", "data-cvd"] });
   media.addEventListener("change", themeChanged);
   resize();
 });

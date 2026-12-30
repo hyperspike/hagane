@@ -61,7 +61,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", slash));
   <header class="app-header">
     <nav class="inner" :aria-label="t('app.nav')">
       <RouterLink to="/" class="brand" :aria-label="t('app.home')">
-        <img src="/favicon.svg" alt="" width="26" height="26" />
+        <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" rx="6" fill="var(--color-logo-bg)" /><path d="M9 7h4v7h6V7h4v18h-4v-7h-6v7H9z" fill="#fff" /></svg>
         <span class="name">{{ t("app.name") }}</span>
       </RouterLink>
       <span class="spacer" />

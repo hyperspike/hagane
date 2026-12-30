@@ -75,6 +75,7 @@ RepositoryPage:
   properties:
     items: {type: array, items: {$ref: '#/Repository'}}
     next_cursor: {type: string, nullable: true}
+    total_count: {type: integer, description: 'How many in all: only from a list that takes count, when asked.', x-go-type-skip-optional-pointer: false}
 CreateRepository:
   type: object
   required: [name]

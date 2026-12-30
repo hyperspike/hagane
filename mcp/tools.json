@@ -15936,6 +15936,11 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "count": {
+          "default": false,
+          "description": "Also say how many match in all, as `total_count`.",
+          "type": "boolean"
+        },
         "cursor": {
           "description": "Opaque cursor from a previous page's `next_cursor`.",
           "maxLength": 512,
@@ -15971,6 +15976,10 @@
     "x-operation": {
       "agent": "allow",
       "args": {
+        "count": {
+          "in": "query",
+          "name": "count"
+        },
         "cursor": {
           "in": "query",
           "name": "cursor"

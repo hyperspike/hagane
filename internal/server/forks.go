@@ -203,6 +203,14 @@ func (s *Server) ListForks(ctx context.Context, req api.ListForksRequestObject) 
 		}
 		page.Items = append(page.Items, s.toAPI(fromGetRepo(db.GetRepoRow(row))))
 	}
+	if req.Params.Count {
+		n, err := q(ctx).CountForks(ctx, ptrUUID(src.ID))
+		if err != nil {
+			return nil, internalError(err)
+		}
+		total := int(n)
+		page.TotalCount = &total
+	}
 	return api.ListForks200JSONResponse(page), nil
 }
 

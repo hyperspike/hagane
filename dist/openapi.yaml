@@ -23873,9 +23873,10 @@ paths:
       parameters:
         - $ref: '#/components/parameters/CursorParam'
         - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/CountParam'
       responses:
         '200':
-          description: A page of forks.
+          description: A page of forks; with count, how many the caller can see in all.
           content:
             application/json:
               schema:
@@ -43413,6 +43414,10 @@ components:
         next_cursor:
           type: string
           nullable: true
+        total_count:
+          type: integer
+          description: 'How many in all: only from a list that takes count, when asked.'
+          x-go-type-skip-optional-pointer: false
     CreateRepository:
       type: object
       required:

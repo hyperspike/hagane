@@ -22685,6 +22685,8 @@ export interface components {
         RepositoryPage: {
             items: components["schemas"]["Repository"][];
             next_cursor?: string | null;
+            /** @description How many in all: only from a list that takes count, when asked. */
+            total_count?: number;
         };
         CreateRepository: {
             name: string;
@@ -51702,6 +51704,8 @@ export interface operations {
                 /** @description Opaque cursor from a previous page's `next_cursor`. */
                 cursor?: components["parameters"]["CursorParam"];
                 limit?: components["parameters"]["LimitParam"];
+                /** @description Also say how many match in all, as `total_count`. */
+                count?: components["parameters"]["CountParam"];
             };
             header?: never;
             path: {
@@ -51713,7 +51717,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description A page of forks. */
+            /** @description A page of forks; with count, how many the caller can see in all. */
             200: {
                 headers: {
                     [name: string]: unknown;

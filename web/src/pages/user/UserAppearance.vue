@@ -3,7 +3,14 @@
 // choices too. They apply at once and are kept in this browser.
 import { CVDS, CVD_LABELS, THEMES, cvd, theme, type Theme } from "@/lib/theme";
 
-const themes: Record<Theme, string> = { auto: "Same as your system", light: "Light", dark: "Dark" };
+const themes: Record<Theme, string> = {
+  auto: "Same as your system",
+  light: "Light",
+  dark: "Dark",
+  hyperspike: "Hyperspike purple, light or dark as your system is",
+  "hyperspike-light": "Hyperspike purple, light",
+  "hyperspike-dark": "Hyperspike purple, dark",
+};
 </script>
 
 <template>

@@ -106,6 +106,7 @@
   --color-danger-text: oklch(0.53 0.17 27);
   --color-success-text: oklch(0.50 0.17 145);
   --color-attention-text: oklch(0.52 0.12 70);
+  --color-logo-bg: #c2410c;
 }
 
 :root[data-theme="dark"] {
@@ -163,6 +164,7 @@
   --color-danger-text: oklch(0.72 0.19 27);
   --color-success-text: oklch(0.68 0.19 145);
   --color-attention-text: oklch(0.80 0.14 80);
+  --color-logo-bg: #c2410c;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -221,6 +223,127 @@
     --color-danger-text: oklch(0.72 0.19 27);
     --color-success-text: oklch(0.68 0.19 145);
     --color-attention-text: oklch(0.80 0.14 80);
+    --color-logo-bg: #c2410c;
+  }
+}
+
+:root[data-brand="hyperspike"][data-theme="light"] {
+  --color-surface-page: #ffffff;
+  --color-surface-chrome: #f6f3fd;
+  --color-surface-box-header: #f3effc;
+  --color-surface-box-body: #fbfaff;
+  --color-surface-inset: #e7e1f7;
+  --color-surface-input: #ffffff;
+  --color-text-default: #1c1830;
+  --color-text-strong: #000000;
+  --color-text-secondary: #3e3758;
+  --color-text-muted: #554d70;
+  --color-text-on-accent: #ffffff;
+  --color-text-link: #6d28d9;
+  --color-border-default: #e5e0f3;
+  --color-border-input: #d3cbec;
+  --color-border-subtle: #2e10651d;
+  --color-accent-bg: #6d28d9;
+  --color-accent-border: #5b21b6;
+  --color-button-default-bg: #ece7f8;
+  --color-button-default-text: #3e3758;
+  --color-counter-bg: #c9bdea7b;
+  --color-counter-text: #1c1830;
+  --color-state-neutral-bg: #ece7f8;
+  --color-diff-hunk-bg: #e7e1f7;
+  --color-diff-hunk-text: #554d70;
+  --color-heatmap-empty: #d3cbec99;
+  --color-logo-bg: #6d28d9;
+}
+
+:root[data-brand="hyperspike"][data-theme="dark"] {
+  --color-surface-page: #161229;
+  --color-surface-chrome: #0f0c1e;
+  --color-surface-box-header: #251e40;
+  --color-surface-box-body: #1c1733;
+  --color-surface-inset: #120e23;
+  --color-surface-input: #2c2450;
+  --color-text-default: #e4def7;
+  --color-text-strong: #ffffff;
+  --color-text-secondary: #cfc6ec;
+  --color-text-muted: #b5aad9;
+  --color-text-on-accent: #000000;
+  --color-text-link: #c4b5fd;
+  --color-border-default: #2a2347;
+  --color-border-input: #4b3f78;
+  --color-border-subtle: #e4def728;
+  --color-accent-bg: #a78bfa;
+  --color-accent-border: #c4b5fd;
+  --color-button-default-bg: #362c5e;
+  --color-button-default-text: #cfc6ec;
+  --color-counter-bg: #362c5e;
+  --color-counter-text: #ffffff;
+  --color-state-neutral-bg: #362c5e;
+  --color-diff-hunk-bg: #2c2450;
+  --color-diff-hunk-text: #b5aad9;
+  --color-heatmap-empty: #2c245099;
+  --color-logo-bg: #6d28d9;
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-brand="hyperspike"][data-theme="auto"] {
+    --color-surface-page: #ffffff;
+    --color-surface-chrome: #f6f3fd;
+    --color-surface-box-header: #f3effc;
+    --color-surface-box-body: #fbfaff;
+    --color-surface-inset: #e7e1f7;
+    --color-surface-input: #ffffff;
+    --color-text-default: #1c1830;
+    --color-text-strong: #000000;
+    --color-text-secondary: #3e3758;
+    --color-text-muted: #554d70;
+    --color-text-on-accent: #ffffff;
+    --color-text-link: #6d28d9;
+    --color-border-default: #e5e0f3;
+    --color-border-input: #d3cbec;
+    --color-border-subtle: #2e10651d;
+    --color-accent-bg: #6d28d9;
+    --color-accent-border: #5b21b6;
+    --color-button-default-bg: #ece7f8;
+    --color-button-default-text: #3e3758;
+    --color-counter-bg: #c9bdea7b;
+    --color-counter-text: #1c1830;
+    --color-state-neutral-bg: #ece7f8;
+    --color-diff-hunk-bg: #e7e1f7;
+    --color-diff-hunk-text: #554d70;
+    --color-heatmap-empty: #d3cbec99;
+    --color-logo-bg: #6d28d9;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-brand="hyperspike"][data-theme="auto"] {
+    --color-surface-page: #161229;
+    --color-surface-chrome: #0f0c1e;
+    --color-surface-box-header: #251e40;
+    --color-surface-box-body: #1c1733;
+    --color-surface-inset: #120e23;
+    --color-surface-input: #2c2450;
+    --color-text-default: #e4def7;
+    --color-text-strong: #ffffff;
+    --color-text-secondary: #cfc6ec;
+    --color-text-muted: #b5aad9;
+    --color-text-on-accent: #000000;
+    --color-text-link: #c4b5fd;
+    --color-border-default: #2a2347;
+    --color-border-input: #4b3f78;
+    --color-border-subtle: #e4def728;
+    --color-accent-bg: #a78bfa;
+    --color-accent-border: #c4b5fd;
+    --color-button-default-bg: #362c5e;
+    --color-button-default-text: #cfc6ec;
+    --color-counter-bg: #362c5e;
+    --color-counter-text: #ffffff;
+    --color-state-neutral-bg: #362c5e;
+    --color-diff-hunk-bg: #2c2450;
+    --color-diff-hunk-text: #b5aad9;
+    --color-heatmap-empty: #2c245099;
+    --color-logo-bg: #6d28d9;
   }
 }
 
@@ -229,6 +352,15 @@
   --color-diff-add-word: #b8c0ff;
   --color-diff-del-line: #ffecc4;
   --color-diff-del-word: #c8c850;
+  --color-state-open-bg: #1d4ed8;
+  --color-diff-stat-add: oklch(0.50 0.17 260);
+  --color-success-text: oklch(0.50 0.17 260);
+  --color-syntax-gi: oklch(0.480 0.15 255);
+  --color-state-closed-bg: #c2410c;
+  --color-danger-bg: #c2410c;
+  --color-diff-stat-del: oklch(0.53 0.15 50);
+  --color-danger-text: oklch(0.53 0.15 50);
+  --color-syntax-gd: oklch(0.511 0.15 55);
 }
 
 @media (prefers-color-scheme: light) {
@@ -237,18 +369,49 @@
     --color-diff-add-word: #b8c0ff;
     --color-diff-del-line: #ffecc4;
     --color-diff-del-word: #c8c850;
+    --color-state-open-bg: #1d4ed8;
+    --color-diff-stat-add: oklch(0.50 0.17 260);
+    --color-success-text: oklch(0.50 0.17 260);
+    --color-syntax-gi: oklch(0.480 0.15 255);
+    --color-state-closed-bg: #c2410c;
+    --color-danger-bg: #c2410c;
+    --color-diff-stat-del: oklch(0.53 0.15 50);
+    --color-danger-text: oklch(0.53 0.15 50);
+    --color-syntax-gd: oklch(0.511 0.15 55);
   }
 }
 
 :root[data-cvd="deuteranopia-protanopia"][data-theme="dark"] {
   --color-diff-add-line: #18184f;
   --color-diff-add-word: #214d88;
+  --color-diff-del-line: #3a2a14;
+  --color-diff-del-word: #6a4a17;
+  --color-state-open-bg: #1d4ed8;
+  --color-diff-stat-add: oklch(0.72 0.14 255);
+  --color-success-text: oklch(0.72 0.14 255);
+  --color-syntax-gi: oklch(0.780 0.10 255);
+  --color-state-closed-bg: #c2410c;
+  --color-danger-bg: #c2410c;
+  --color-diff-stat-del: oklch(0.74 0.15 55);
+  --color-danger-text: oklch(0.74 0.15 55);
+  --color-syntax-gd: oklch(0.780 0.13 55);
 }
 
 @media (prefers-color-scheme: dark) {
   :root[data-cvd="deuteranopia-protanopia"][data-theme="auto"] {
     --color-diff-add-line: #18184f;
     --color-diff-add-word: #214d88;
+    --color-diff-del-line: #3a2a14;
+    --color-diff-del-word: #6a4a17;
+    --color-state-open-bg: #1d4ed8;
+    --color-diff-stat-add: oklch(0.72 0.14 255);
+    --color-success-text: oklch(0.72 0.14 255);
+    --color-syntax-gi: oklch(0.780 0.10 255);
+    --color-state-closed-bg: #c2410c;
+    --color-danger-bg: #c2410c;
+    --color-diff-stat-del: oklch(0.74 0.15 55);
+    --color-danger-text: oklch(0.74 0.15 55);
+    --color-syntax-gd: oklch(0.780 0.13 55);
   }
 }
 
@@ -257,6 +420,10 @@
   --color-diff-add-word: #b8c0ff;
   --color-diff-del-line: #ffd8d8;
   --color-diff-del-word: #ffb8c0;
+  --color-state-open-bg: #1d4ed8;
+  --color-diff-stat-add: oklch(0.50 0.17 260);
+  --color-success-text: oklch(0.50 0.17 260);
+  --color-syntax-gi: oklch(0.480 0.15 255);
 }
 
 @media (prefers-color-scheme: light) {
@@ -265,17 +432,29 @@
     --color-diff-add-word: #b8c0ff;
     --color-diff-del-line: #ffd8d8;
     --color-diff-del-word: #ffb8c0;
+    --color-state-open-bg: #1d4ed8;
+    --color-diff-stat-add: oklch(0.50 0.17 260);
+    --color-success-text: oklch(0.50 0.17 260);
+    --color-syntax-gi: oklch(0.480 0.15 255);
   }
 }
 
 :root[data-cvd="tritanopia"][data-theme="dark"] {
   --color-diff-add-line: #152846;
   --color-diff-add-word: #214d88;
+  --color-state-open-bg: #1d4ed8;
+  --color-diff-stat-add: oklch(0.72 0.14 255);
+  --color-success-text: oklch(0.72 0.14 255);
+  --color-syntax-gi: oklch(0.780 0.10 255);
 }
 
 @media (prefers-color-scheme: dark) {
   :root[data-cvd="tritanopia"][data-theme="auto"] {
     --color-diff-add-line: #152846;
     --color-diff-add-word: #214d88;
+    --color-state-open-bg: #1d4ed8;
+    --color-diff-stat-add: oklch(0.72 0.14 255);
+    --color-success-text: oklch(0.72 0.14 255);
+    --color-syntax-gi: oklch(0.780 0.10 255);
   }
 }

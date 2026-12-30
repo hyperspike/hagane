@@ -11,7 +11,7 @@ import StarRepo from "@/components/StarRepo.vue";
 import Loading from "@/components/Loading.vue";
 import OverrideBanner from "@/components/overrides/OverrideBanner.vue";
 import WatchRepo from "@/components/WatchRepo.vue";
-import { actionsLink, activityLink, advisoriesLink, agentTasksLink, branchesLink, forksLink, graphLink, issuesLink, ownerLink, packagesLink, param, pullsLink, repoLink, repoProjectsLink, settingsLink } from "@/lib/links";
+import { actionsLink, activityLink, advisoriesLink, agentTasksLink, branchesLink, graphLink, issuesLink, ownerLink, packagesLink, param, pullsLink, repoLink, repoProjectsLink, settingsLink } from "@/lib/links";
 import { call, useLoad } from "@/lib/load";
 import { provideRepo } from "@/lib/repo";
 import { session } from "@/lib/session";
@@ -81,9 +81,6 @@ const activityActive = computed(() => route.name === "repo-activity" || route.na
             <span class="spacer" />
             <WatchRepo v-if="session.user?.kind === 'user'" :repo="ref" />
             <StarRepo :repo="ref" />
-            <RouterLink :to="forksLink(ref)" class="btn btn-small" :aria-current="route.name === 'forks' ? 'page' : undefined" title="Forks of this repository">
-              <Icon name="repo-forked" />Forks
-            </RouterLink>
             <RouterLink
               v-if="repo.data.is_template && session.user?.kind === 'user'"
               :to="{ name: 'new-repo', query: { template: repo.data.full_name } }"
@@ -91,7 +88,7 @@ const activityActive = computed(() => route.name === "repo-activity" || route.na
             >
               Use this template
             </RouterLink>
-            <ForkButton v-if="canFork" :repo="repo.data" />
+            <ForkButton :repo="repo.data" :can-fork="canFork" />
           </template>
         </div>
         <nav class="tabs" aria-label="Repository">
