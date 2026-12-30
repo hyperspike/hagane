@@ -395,3 +395,5 @@ Not yet: body edit history, dependencies, pins and org-wide labels ([roadmap](do
 Hagane is open source, under the [Apache License 2.0](LICENSE); `NOTICE` lists the parts under their own licences (Codeboard's Apache-2.0 code, Gitea's MIT code, the Actions protocol, actionlint). The licences of the libraries it is built with are in `internal/notices/THIRD_PARTY_NOTICES.txt`; `hagane notices` prints them and a running Hagane serves them at `/licences.txt`.
 
 A self-hosted Hagane needs no licence key. The licence-key machinery (a trial, seats, read-only past expiry) is still in the code, but it is off unless `HAGANE_LICENCE_ENFORCE=1` ([guide](docs/guides/licence.md)).
+
+To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md); contributors sign the [CLA](CLA.md) once. Report vulnerabilities as [SECURITY.md](SECURITY.md) says.
