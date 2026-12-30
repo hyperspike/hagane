@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -37,8 +38,16 @@ func TestExtractAndIngestThisRepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Warnings) != 0 {
-		t.Fatalf("warnings extracting this repository: %v", res.Warnings)
+	// A generated file over the per-file limits (client/client.gen.go) is
+	// graphed in part, as expected; anything else is a warning to fix.
+	var warnings []string
+	for _, w := range res.Warnings {
+		if !strings.Contains(w, extract.GeneratedCapWarning) {
+			warnings = append(warnings, w)
+		}
+	}
+	if len(warnings) != 0 {
+		t.Fatalf("warnings extracting this repository: %v", warnings)
 	}
 	langs := map[string]bool{}
 	for _, file := range res.Files {
@@ -63,9 +72,11 @@ func TestExtractAndIngestThisRepository(t *testing.T) {
 	ref := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}
 
 	// The worker laid the graph out, and it draws as SVG. Set
-	// CODEBOARD_LAYOUT_SVG to a path to look at the drawing.
+	// CODEBOARD_LAYOUT_SVG to a path to look at the drawing. This repository
+	// has outgrown MaxLayoutNodes, so the layout read is the first that many.
 	_, lay, err := f.graphs.Layout(context.Background(), f.writer, ref, codegraph.MaxLayoutNodes)
-	if err != nil || lay.Total < 1000 || int64(len(lay.Nodes)) != lay.Total || len(lay.Edges) == 0 || len(lay.Communities) == 0 {
+	if err != nil || lay.Total < 1000 || int64(len(lay.Nodes)) != min(lay.Total, int64(codegraph.MaxLayoutNodes)) ||
+		(lay.Total > int64(codegraph.MaxLayoutNodes) && !lay.Truncated) || len(lay.Edges) == 0 || len(lay.Communities) == 0 {
 		t.Fatalf("layout: %d of %d nodes, %d edges, %v", len(lay.Nodes), lay.Total, len(lay.Edges), err)
 	}
 	var drawn bytes.Buffer

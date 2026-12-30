@@ -157,6 +157,7 @@ func Extract(ctx context.Context, opts Options, extractors ...Extractor) (*Resul
 	refs = append(refs, metricPass(opts, res.Files)...)
 	refs = append(refs, generatedPass(opts, res.Files)...)
 	res.Files = LinkTests(LinkRemote(Link(opts, res.Files, refs)))
+	res.Warnings = append(res.Warnings, capFiles(res.Files)...)
 	return res, nil
 }
 

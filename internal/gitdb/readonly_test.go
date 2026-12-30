@@ -17,7 +17,7 @@ func TestGitdbReadOnly(t *testing.T) {
 	t.Parallel()
 	_, a := start(t)
 	st, err := a.GitdbState(ctx)
-	if err != nil || st.ReadOnly || st.Schema < 46 || st.BinarySchema != st.Schema || st.Version == "" {
+	if err != nil || st.ReadOnly || st.Schema < 1 || st.BinarySchema != st.Schema || st.Version == "" {
 		t.Fatalf("before: %+v %v", st, err)
 	}
 	if err := a.SetGitdbReadOnly(ctx, true, "upgrade to 0.43"); err != nil {

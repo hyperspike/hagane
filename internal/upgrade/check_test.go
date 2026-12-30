@@ -158,19 +158,19 @@ func TestPostgres(t *testing.T) {
 // TestGitdb: GetVersion's answer against the release's oldest gitdb schema.
 func TestGitdb(t *testing.T) {
 	t.Parallel()
-	ok := Gitdb{Version: "v1.4.0", Schema: 46, BinarySchema: 46, MinBinary: 44}
+	ok := Gitdb{Version: "v1.4.0", Schema: 1, BinarySchema: 1, MinBinary: 1}
 	for _, c := range []struct {
 		g    Gitdb
 		want Status
 		in   string
 	}{
-		{ok, Pass, "v1.4.0, schema 46"},
+		{ok, Pass, "v1.4.0, schema 1"},
 		{Gitdb{TooOld: true}, Block, "predates GetVersion"},
 		{Gitdb{Err: errors.New("connection refused")}, Block, "connection refused"},
-		{Gitdb{Version: "v1.3.0", Schema: 45, BinarySchema: 45}, Block, "needs 46"},
-		{Gitdb{Version: "v1.4.0", Schema: 47, BinarySchema: 46}, Warn, "rollout is unfinished"},
-		{Gitdb{Version: "v1.4.0", Schema: 46, BinarySchema: 46, ReadOnly: true, Source: "gitdb-admin", Reason: "disk"}, Warn, "gitdb-admin: disk"},
-		{Gitdb{Version: "v1.4.0", Schema: 46, BinarySchema: 46, ReadOnly: true, Source: "hagane"}, Pass, "schema 46"},
+		{Gitdb{Version: "v1.3.0", Schema: 0, BinarySchema: 0}, Block, "needs 1"},
+		{Gitdb{Version: "v1.4.0", Schema: 2, BinarySchema: 1}, Warn, "rollout is unfinished"},
+		{Gitdb{Version: "v1.4.0", Schema: 1, BinarySchema: 1, ReadOnly: true, Source: "gitdb-admin", Reason: "disk"}, Warn, "gitdb-admin: disk"},
+		{Gitdb{Version: "v1.4.0", Schema: 1, BinarySchema: 1, ReadOnly: true, Source: "hagane"}, Pass, "schema 1"},
 	} {
 		f := healthy()
 		f.GitdbConfigured, f.Gitdb = true, c.g

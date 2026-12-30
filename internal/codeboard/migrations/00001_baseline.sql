@@ -1329,7 +1329,7 @@ $$;
 
 CREATE FUNCTION public.cb_restore_graphs() RETURNS TABLE(repo_id uuid, ref text, head_commit text)
     LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO 'public', 'pg_temp'
+    SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $$
   SELECT g.repo_id, g.ref, coalesce(g.head_commit, '') FROM code_graphs g ORDER BY 1, 2
 $$;
@@ -3622,6 +3622,14 @@ EXCEPTION WHEN insufficient_privilege THEN
   RAISE NOTICE 'as a superuser: GRANT EXECUTE ON FUNCTION pg_catalog.pg_create_restore_point(text) TO %', current_user;
 END
 $$;
+
+-- Runtime processes check at startup that the database has every migration
+-- their binary embeds (internal/codeboard/postgres/schema.go), so they read
+-- goose's version table: numbers and timestamps only. goose makes the table
+-- before this migration runs, so the dump this was made from left it out.
+GRANT SELECT (version_id, is_applied) ON public.goose_db_version
+    TO codeboard_app, codeboard_worker, codeboard_graph, codeboard_reference;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.goose_db_version TO codeboard_operator;
 
 -- The rows the schema starts with.
 INSERT INTO public.embedding_models (name, dimensions) VALUES ('nomic-embed-text', 768);

@@ -1823,8 +1823,9 @@ func (b Backup) Archive(ctx context.Context) (backup.Archive, error) {
 	return a, nil
 }
 
-// ErrNoGetVersion: gitdb is older than its read-only switch (schema 46).
-var ErrNoGetVersion = errors.New("gitdb: no GetVersion (older than schema 46)")
+// ErrNoGetVersion: gitdb is older than its read-only switch (schema 46 before
+// gitdb squashed its migrations; every schema since has it).
+var ErrNoGetVersion = errors.New("gitdb: no GetVersion (a gitdb older than its read-only switch)")
 
 // GitdbSource is what Hagane records as the source of gitdb's read-only:
 // it clears only what it turned on.

@@ -21,16 +21,16 @@ type Compat struct {
 	// Renamed maps a variable a past release read to the one this release
 	// reads instead.
 	Renamed map[string]string
-	// MinGitdbSchema is the oldest gitdb schema Hagane works with: 46 has
+	// MinGitdbSchema is the oldest gitdb schema Hagane works with: one with
 	// gitdb's read-only switch and GetVersion, which the window and this
-	// check use.
+	// check use. gitdb's baseline (1, squashed on 2026-12-30) has both.
 	MinGitdbSchema int64
 }
 
 // This is this release's Compat.
 var This = Compat{
 	MinPostgres:    150000,
-	MinGitdbSchema: 46,
+	MinGitdbSchema: 1,
 	Extensions: map[string][]string{
 		"hagane": {"pg_trgm"},
 		"graph":  {"graph", "pg_trgm", "vector"},

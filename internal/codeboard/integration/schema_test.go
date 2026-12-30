@@ -35,7 +35,7 @@ func TestCheckSchema(t *testing.T) {
 		}
 	}
 
-	// Before migration 00027 runtime roles cannot read the version table,
+	// Without the baseline's grant, runtime roles cannot read the version table,
 	// which is also reported as behind rather than as a database fault.
 	if _, err := d.Admin.Exec(ctx, `REVOKE SELECT (version_id, is_applied) ON goose_db_version
 		FROM codeboard_app, codeboard_worker, codeboard_mirror, codeboard_graph`); err != nil {
