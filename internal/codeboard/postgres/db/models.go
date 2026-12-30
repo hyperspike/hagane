@@ -496,8 +496,3 @@ type ReferenceTier struct {
 	PrincipalID uuid.UUID
 	CreatedAt   time.Time
 }
-
-type SingleOrg struct {
-	PrincipalID uuid.UUID
-	OrgID       uuid.UUID
-}

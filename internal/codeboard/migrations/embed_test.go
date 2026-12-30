@@ -7,8 +7,8 @@ import (
 
 func TestLatest(t *testing.T) {
 	got, err := Latest()
-	if err != nil || got < 27 {
-		t.Fatalf("Latest() = %d, %v; want at least 27", got, err)
+	if err != nil || got < 2 {
+		t.Fatalf("Latest() = %d, %v; want at least 2", got, err)
 	}
 	for name, tc := range map[string]struct {
 		fs   fstest.MapFS

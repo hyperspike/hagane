@@ -2,8 +2,11 @@ package upgrade_test
 
 import (
 	"context"
+	"fmt"
+	"io/fs"
 	"os"
 	"testing"
+	"testing/fstest"
 
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -26,7 +29,29 @@ func TestCheckAgainstOlderSchema(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	d := pgtest.Shared(t).NewDB(t)
-	ms, err := store.Migrations()
+	// The binary's migrations and three after them, as the next release
+	// would bring: the database starts with them applied, then goes back.
+	fsys := fstest.MapFS{}
+	base, err := store.Migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range base {
+		b, err := fs.ReadFile(store.MigrationFS(), m.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fsys[m.Name] = &fstest.MapFile{Data: b}
+	}
+	next := base[len(base)-1].Version
+	for i, body := range []string{
+		"-- +goose Up\nCREATE TABLE upgrade_test_a (id int);\n-- +goose Down\nDROP TABLE upgrade_test_a;\n",
+		"-- hagane:offline\n-- hagane:rewrites upgrade_test_a\n-- +goose Up\nALTER TABLE upgrade_test_a ADD COLUMN b text;\n-- +goose Down\nALTER TABLE upgrade_test_a DROP COLUMN b;\n",
+		"-- hagane:contract\n-- +goose Up\nCREATE TABLE upgrade_test_c (id int);\n-- +goose Down\nDROP TABLE upgrade_test_c;\n",
+	} {
+		fsys[fmt.Sprintf("%05d_upgrade_test_%d.sql", next+int64(i)+1, i)] = &fstest.MapFile{Data: []byte(body)}
+	}
+	ms, err := store.ReadMigrations(fsys)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,8 +59,11 @@ func TestCheckAgainstOlderSchema(t *testing.T) {
 	older := ms[len(ms)-1-behind].Version
 	sqldb := stdlib.OpenDBFromPool(d.Super)
 	defer sqldb.Close()
-	p, err := goose.NewProvider(goose.DialectPostgres, sqldb, store.MigrationFS())
+	p, err := goose.NewProvider(goose.DialectPostgres, sqldb, fsys)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Up(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := p.DownTo(ctx, older); err != nil {

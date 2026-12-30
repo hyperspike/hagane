@@ -966,7 +966,7 @@ type EmailPreference struct {
 
 type EmailQueue struct {
 	ID             uuid.UUID
-	Seq            *int64
+	Seq            int64
 	PrincipalID    uuid.UUID
 	IssueID        *uuid.UUID
 	Reason         string
@@ -1647,7 +1647,7 @@ type IssueTimeEntry struct {
 	Note        string
 	CommentID   *uuid.UUID
 	CreatedAt   time.Time
-	Seq         *int64
+	Seq         int64
 }
 
 type IssueType struct {
@@ -1946,7 +1946,7 @@ type Notification struct {
 	PartID                *uuid.UUID
 	UpdatedAt             time.Time
 	ConversationID        *uuid.UUID
-	Subject               *uuid.UUID
+	Subject               uuid.UUID
 	AccessOrgID           *uuid.UUID
 	AccessTeamID          *uuid.UUID
 	AccessRepoID          *uuid.UUID

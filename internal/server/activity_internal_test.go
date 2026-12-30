@@ -8,16 +8,17 @@ import (
 	"testing"
 )
 
-// TestActivityTypes: activityTypes and hagane_activity_type (00082, 00111) name
-// the same event types, so the feed's indexes cover every type it reads.
+// TestActivityTypes: activityTypes and hagane_activity_type (the baseline
+// migration) name the same event types, so the feed's indexes cover every
+// type it reads.
 func TestActivityTypes(t *testing.T) {
 	t.Parallel()
-	b, err := os.ReadFile("../store/migrations/00111_imports.sql")
+	b, err := os.ReadFile("../store/migrations/00001_baseline.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
 	src := string(b)
-	start := strings.Index(src, "CREATE OR REPLACE FUNCTION hagane_activity_type")
+	start := strings.Index(src, "CREATE FUNCTION public.hagane_activity_type(")
 	end := strings.Index(src[start:], "$$;")
 	if start < 0 || end < 0 {
 		t.Fatal("hagane_activity_type not found")

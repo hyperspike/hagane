@@ -15,7 +15,7 @@ func TestMigrationAnnotations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := ms[len(ms)-1].Version; got != Latest() || got < 235 {
+	if got := ms[len(ms)-1].Version; got != Latest() || ms[0].Version != 1 || ms[0].Name != "00001_baseline.sql" {
 		t.Fatalf("Latest = %d, last = %d", Latest(), got)
 	}
 }

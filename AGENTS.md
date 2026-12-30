@@ -174,7 +174,8 @@ Other HTTP mounts wired in `cmd/hagane/main.go`:
   - Application role (`HAGANE_DATABASE_URL`, `hagane_app`): owns nothing, so RLS always applies.
 - **Migrations:**
   - Main store: `internal/store/migrations/NNNNN_name.sql` (numbered sequentially with `-- +goose Up`). Never number one below main's latest: goose refuses it.
-  - Code graph store: `internal/codeboard/migrations/NNNNN_name.sql` (separate database with `pgvector` and `pgGraph`).
+  - Code graph store: `internal/codeboard/migrations/NNNNN_name.sql` (separate database with `pgvector` and `pgGraph`). Signals: `internal/signals/migrations/NNNN_name.sql` (its own database and version table).
+  - Each set starts from a baseline (`00001_baseline.sql`; `0001` for signals; the graph's `00002_graph_projections.sql` registers its pgGraph graphs). The baselines replaced every earlier migration on 2026-12-30, before Hagane was published. Those are in git at the tag `migrations-before-squash`, so a comment that cites a migration by a number from before then (such as "00239" or "migration 00088") means one of those files, not a new one with the same number.
 - **sqlc lint rule:** `sqlc.yaml` enforces `hagane-no-unbounded-write` — every `DELETE` or `UPDATE` query must have a `WHERE` clause. Run `sqlc vet` (included in `make generate`).
 - **One transaction per request:** `txMiddleware` sets `hagane.principal_id`, `hagane.credential_id`, and `hagane.client_ip` in PostgreSQL. Authorization, the mutation, and the audit record all commit or roll back together.
 - **Single permission function:** `hagane_effective_repo_perms` computes visibility, org membership/team roles, collaborator grants, the repo role an org role carries, agent intersection with its human, and credential narrowing. RLS policies, API middleware, and `gitdb`'s `AuthzProvider` all rely on the same DB functions (plus `hagane_sso_satisfied` for SSO and IP allowlists).

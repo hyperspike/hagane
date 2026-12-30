@@ -47,6 +47,10 @@ func Migrations() ([]Migration, error) {
 	return readMigrations(mustSub(migrations, "migrations"))
 }
 
+// ReadMigrations reads the annotations of the migrations in fsys, as
+// Migrations does the embedded ones; tests read a set built on them.
+func ReadMigrations(fsys fs.FS) ([]Migration, error) { return readMigrations(fsys) }
+
 func readMigrations(fsys fs.FS) ([]Migration, error) {
 	entries, err := fs.ReadDir(fsys, ".")
 	if err != nil {
