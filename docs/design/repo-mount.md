@@ -1,6 +1,6 @@
 # Mounting a repository: hagsd, FUSE and an overlay
 
-Status: design. Dan answered its questions on 2026-12-29 (below). M0 measured the same day (below): it recommends partial clone first and holding the mount. Nothing is built.
+Status: design. Dan answered its questions on 2026-12-29 (below). M0 measured the same day (below): it recommends partial clone first and holding the mount. B1 is built on gitdb branch partial-clone; B2 needs no code.
 
 `hags mount acme/widgets@main ~/w/widgets` would show the repository's files at once, without cloning. hagsd fetches a file the first time something opens it. Writes go into an overlay on this machine until `hags mount commit` makes them a commit on Hagane.
 
@@ -147,6 +147,29 @@ What it says:
 - **Partial clone with a sparse checkout** (B) gets most of that saving with no FUSE, when the task's directories are known. A mount adds only the case where they aren't.
 
 **Recommendation from M0:** build B1 and B2 (partial clone in gitdb, and lazy, sparse clones on runners) next. Hold M1–M4, the mount itself, until a repository much bigger than kubernetes needs it, and measure again on that repository then.
+
+## B1 as built (gitdb branch partial-clone)
+
+- **Filters:** client upload-packs offer `blob:none`, `blob:limit` and `tree:<depth>`. `sparse:oid` and `combine` stay off: the first makes the server read a file from the repo and match every path against it.
+- **Lazy fetches:** a v2 want that isn't a ref tip may now be a tree, blob or tag, as well as a commit, when a ref reaches it. gitdb looks in the branch tips' trees first, then walks every ref with the reachability bitmaps, stopping at the last want. Objects no ref reaches, such as a crashed push's (F5), stay refused.
+- **Cost:** on kubernetes (1.86M objects, 1,329 refs) the tips' trees take 0.6 s and the full walk 1.3 s. A checkout sends its missing blobs in one request, so that is paid once a checkout.
+- **Protocol v0** serves a filtered clone, but refuses its lazy fetches, because v0 allows only tips as wants. Git uses v2 unless told otherwise.
+- **Hagane** needs no change: its HTTP git proxy passes requests through as they are, and agents are already refused git on a repository that hides files from them (agent-hidden-files), so a blob fetched by id shows them nothing new.
+- Tested with real git against a gitdb cluster, over HTTP and SSH: a blobless clone and its lazy checkout, a blob from history, `blob:limit`, `tree:0`, the refusal of `sparse:oid`, and of a crashed push's blob.
+
+## B2: agents' runners
+
+An agent task runs the repository's own `on: agent_task` workflow, so its checkout is that workflow's. Hagane changes nothing here: `actions/checkout` already takes the inputs.
+
+```yaml
+- uses: actions/checkout@v4
+  with:
+    filter: blob:none        # history and trees now, file contents when read
+    sparse-checkout: |       # optional: only these directories in the work tree
+      pkg/kubelet
+```
+
+M0 says when it pays: on a large repository where a task builds or reads part of the tree. On one of Hagane's size, a plain clone costs little more.
 
 ## Decisions (Dan, 2026-12-29)
 
