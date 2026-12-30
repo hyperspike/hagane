@@ -66,6 +66,10 @@ type (
 // Server holds the store and gitdb.
 type Server struct {
 	store *store.Store
+	// ssfES384 makes the Shared Signals transmitter's ES384 key ready
+	// (ssf.Transmitter.EnsureES384), so an owner choosing ES384 learns at
+	// once if it can't be made; nil (tests), it isn't checked.
+	ssfES384 func(context.Context) error
 	// maint is the maintenance mode (maintenance.go); nil is always off.
 	maint *maintenance.Watcher
 	// leases is the last read-only window as scale sets' leases see it

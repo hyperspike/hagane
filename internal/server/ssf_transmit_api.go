@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -103,7 +104,7 @@ func (s *Server) CreateSsfTransmitterReceiver(ctx context.Context, req api.Creat
 		return nil, err
 	}
 	b := req.Body
-	alg, err := ssfAlg(b.SigningAlg)
+	alg, err := s.ssfAlgReady(ctx, b.SigningAlg)
 	if err != nil {
 		return nil, err
 	}
@@ -137,6 +138,27 @@ func (s *Server) CreateSsfTransmitterReceiver(ctx context.Context, req api.Creat
 	return nil, internalError(errors.New("ssf: the new receiver isn't listed"))
 }
 
+// SetSSFES384 is what makes the transmitter's ES384 key ready.
+func (s *Server) SetSSFES384(f func(context.Context) error) { s.ssfES384 = f }
+
+// ssfAlgReady is ssfAlg, with an ES384 choice's key made ready first:
+// creating it in OpenBao can fail where the policy doesn't cover it.
+func (s *Server) ssfAlgReady(ctx context.Context, a api.SSFSigningAlg) (string, error) {
+	alg, err := ssfAlg(a)
+	if err != nil || alg != ssf.AlgES384 {
+		return alg, err
+	}
+	if s.ssfES384 == nil { // tests without a transmitter
+		return alg, nil
+	}
+	if err := s.ssfES384(ctx); err != nil {
+		slog.Error("ssf: the ES384 signing key can't be made ready", "err", err)
+		return "", problem(http.StatusServiceUnavailable, "signing_key_unavailable",
+			"The ES384 signing key can't be made: if it's kept in OpenBao, its policy must allow creating, reading and signing with HAGANE_BAO_SSF_ES384_KEY (hagane-ssf-es384).")
+	}
+	return alg, nil
+}
+
 // ssfAlg is a receiver's signing algorithm, ES256 when none is given.
 func ssfAlg(a api.SSFSigningAlg) (string, error) {
 	switch string(a) {
@@ -158,7 +180,7 @@ func (s *Server) UpdateSsfTransmitterReceiver(ctx context.Context, req api.Updat
 	if req.Body.SigningAlg == "" {
 		return nil, problem(http.StatusBadRequest, "invalid_signing_alg", "signing_alg is ES256 or ES384.")
 	}
-	alg, err := ssfAlg(req.Body.SigningAlg)
+	alg, err := s.ssfAlgReady(ctx, req.Body.SigningAlg)
 	if err != nil {
 		return nil, err
 	}

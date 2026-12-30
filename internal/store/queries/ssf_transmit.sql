@@ -18,7 +18,7 @@ VALUES (sqlc.arg(id), sqlc.arg(enterprise_id), sqlc.arg(name), sqlc.arg(token_ha
   hagane_current_principal(), sqlc.arg(at));
 
 -- name: SetSSFTxReceiverAlg :one
--- The algorithm a receiver's SETs are signed with from now on (00646).
+-- The algorithm a receiver's SETs are signed with from now on (00693).
 UPDATE ssf_tx_receivers SET signing_alg = sqlc.arg(signing_alg) WHERE id = sqlc.arg(id) AND enterprise_id = sqlc.arg(enterprise_id)
 RETURNING name;
 
@@ -176,7 +176,7 @@ SELECT seq::bigint AS seq, at::timestamptz AS at, event::text AS event, operatio
 FROM hagane_ssf_tx_batch(sqlc.arg(id)::uuid, sqlc.arg(from_seq)::bigint, sqlc.arg(through)::bigint);
 
 -- name: SSFTxRisk :many
--- What a stream knows of a person's risk (00645): their findings' levels,
+-- What a stream knows of a person's risk (00692): their findings' levels,
 -- and the level it last told; no row, nothing yet.
 SELECT findings, told FROM ssf_tx_risk WHERE stream_id = sqlc.arg(stream_id) AND principal_id = sqlc.arg(principal_id);
 

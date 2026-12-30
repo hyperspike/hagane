@@ -49,7 +49,7 @@ func riskLevel(severity string) string {
 
 var levelRank = map[string]int{"LOW": 1, "MEDIUM": 2, "HIGH": 3}
 
-// Risk is what a stream knows of a person's risk (ssf_tx_risk, 00645):
+// Risk is what a stream knows of a person's risk (ssf_tx_risk, 00692):
 // the level of each of their findings it has read and that is still open
 // or confirmed, and the level it last told the receiver ("" for none).
 type Risk struct {

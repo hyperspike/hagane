@@ -1,7 +1,9 @@
 package server_test
 
 import (
+	"context"
 	"crypto/sha256"
+	"errors"
 	"strings"
 	"testing"
 
@@ -241,5 +243,28 @@ func TestSSFTransmitterReceiverAlg(t *testing.T) {
 	_ = h.srv.DB.Super.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE event = 'ssf.receiver.updated' AND detail->>'signing_alg' = 'ES256'`).Scan(&n)
 	if n != 1 {
 		t.Fatalf("%d audit records of the change", n)
+	}
+}
+
+// Choosing ES384 makes its key ready first, and says so when it can't be
+// made (an OpenBao policy without it): the receiver isn't changed, and
+// ES256 is unaffected.
+func TestSSFTransmitterReceiverES384Unavailable(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	calls := 0
+	h.srv.Server.SetSSFES384(func(context.Context) error { calls++; return errors.New("permission denied") })
+	alice := h.as(fixture.TokenAlice)
+	c, err := alice.CreateSsfTransmitterReceiverWithResponse(ctx, "acme", client.CreateSSFTransmitterReceiver{Name: "siem", SigningAlg: ptr(client.ES384)})
+	want(t, "create ES384", c, err, 503)
+	c, err = alice.CreateSsfTransmitterReceiverWithResponse(ctx, "acme", client.CreateSSFTransmitterReceiver{Name: "idp"})
+	want(t, "create ES256", c, err, 201)
+	rid := c.JSON201.Receiver.Id
+	u, err := alice.UpdateSsfTransmitterReceiverWithResponse(ctx, "acme", rid, client.UpdateSSFTransmitterReceiver{SigningAlg: "ES384"})
+	want(t, "update to ES384", u, err, 503)
+	var alg string
+	_ = h.srv.DB.Super.QueryRow(ctx, `SELECT signing_alg FROM ssf_tx_receivers WHERE id = $1`, rid).Scan(&alg)
+	if alg != "ES256" || calls != 2 {
+		t.Fatalf("stored %q after %d tries, want ES256 after 2", alg, calls)
 	}
 }

@@ -1299,18 +1299,18 @@ func serve(ctx context.Context, args []string) error {
 	ssf.New(pool, ssf.Options{BaseURL: base, HTTPClient: egress.Client(false, 10*time.Second), Refusing: signInRefused(maint)}).Register(mux)
 	// Hagane's own Shared Signals, to receivers the enterprises' owners
 	// let have them: SETs signed with keys of their own (purpose ssf).
-	// ES256, and ES384 for receivers leaving P-256 (00646).
+	// ES256, and ES384 for receivers leaving P-256 (00693).
 	ssfKeys := issuer.New(pool, issuer.Options{URL: base, Keys: ssfSigningKeys(base0, pool)})
 	if err := ssfKeys.Init(ctx); err != nil {
 		return err
 	}
+	// The ES384 key is made the first time it's needed (EnsureES384), so
+	// an OpenBao policy without it doesn't stop the server starting.
 	ssfKeys384 := issuer.New(pool, issuer.Options{URL: base, Keys: ssfSigningKeysES384(base0, pool), Alg: jose.ES384})
-	if err := ssfKeys384.Init(ctx); err != nil {
-		return err
-	}
 	ssfTx := ssf.NewTransmitter(pool, ssf.TransmitterOptions{BaseURL: base, Keys: ssfKeys, KeysES384: ssfKeys384, Secrets: seal,
 		HTTPClient: egress.Client(os.Getenv("HAGANE_SSF_ALLOW_PRIVATE") == "1", 10*time.Second), Refusing: signInRefused(maint)})
 	ssfTx.Register(mux)
+	srv.SetSSFES384(ssfTx.EnsureES384)
 	go ssfTx.Run(ctx, 5*time.Second)
 	is.Register(mux)
 	gw, err := mcpgw.New("http://"+addr+"/api/v1", &http.Client{Timeout: 30 * time.Second, Transport: tracing.Transport(nil)})
@@ -1894,7 +1894,15 @@ func rotateKey(ctx context.Context, args []string) error {
 		is = issuer.New(pool, issuer.Options{Keys: registryKeys(seal, pool)})
 	case len(args) == 1 && args[0] == "ssf":
 		is = issuer.New(pool, issuer.Options{Keys: ssfSigningKeys(seal, pool)})
-		also = issuer.New(pool, issuer.Options{Keys: ssfSigningKeysES384(seal, pool), Alg: jose.ES384})
+		// The ES384 key rotates too once a receiver uses it: until then it
+		// may not have been made.
+		var es384 bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM ssf_tx_receivers WHERE signing_alg = 'ES384')`).Scan(&es384); err != nil {
+			return err
+		}
+		if es384 {
+			also = issuer.New(pool, issuer.Options{Keys: ssfSigningKeysES384(seal, pool), Alg: jose.ES384})
+		}
 	case len(args) > 0:
 		return errors.New("usage: hagane rotate-signing-key [actions|registry|ssf] [--retire-all]")
 	}

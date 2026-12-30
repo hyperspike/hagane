@@ -752,7 +752,7 @@ type SSFTxRiskRow struct {
 	Told     string
 }
 
-// What a stream knows of a person's risk (00645): their findings' levels,
+// What a stream knows of a person's risk (00692): their findings' levels,
 // and the level it last told; no row, nothing yet.
 func (q *Queries) SSFTxRisk(ctx context.Context, arg SSFTxRiskParams) ([]SSFTxRiskRow, error) {
 	rows, err := q.db.Query(ctx, sSFTxRisk, arg.StreamID, arg.PrincipalID)
@@ -855,7 +855,7 @@ type SetSSFTxReceiverAlgParams struct {
 	EnterpriseID uuid.UUID
 }
 
-// The algorithm a receiver's SETs are signed with from now on (00646).
+// The algorithm a receiver's SETs are signed with from now on (00693).
 func (q *Queries) SetSSFTxReceiverAlg(ctx context.Context, arg SetSSFTxReceiverAlgParams) (string, error) {
 	row := q.db.QueryRow(ctx, setSSFTxReceiverAlg, arg.SigningAlg, arg.ID, arg.EnterpriseID)
 	var name string

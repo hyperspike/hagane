@@ -33,6 +33,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -89,6 +90,13 @@ type Transmitter struct {
 	q    *db.Queries
 	opt  TransmitterOptions
 	base string
+
+	// es384 is whether KeysES384 has been made ready (its Init run). It's
+	// done the first time it's needed, not at start, so a deployment whose
+	// OpenBao policy doesn't cover the ES384 key starts, and only choosing
+	// ES384 fails.
+	es384Mu    sync.Mutex
+	es384Ready bool
 }
 
 // NewTransmitter is a transmitter on pool (as hagane_app).
@@ -195,23 +203,67 @@ func (t *Transmitter) algs() []string {
 	return []string{AlgES256, AlgES384}
 }
 
-// Algorithms SETs are signed with: a receiver's signing_alg (00646).
+// Algorithms SETs are signed with: a receiver's signing_alg (00693).
 const (
 	AlgES256 = "ES256"
 	AlgES384 = "ES384"
 )
 
 // keys are what signs a receiver's SETs, as its signing_alg says.
-func (t *Transmitter) keys(alg string) (*issuer.Issuer, error) {
+func (t *Transmitter) keys(ctx context.Context, alg string) (*issuer.Issuer, error) {
 	switch alg {
 	case "", AlgES256:
 		return t.opt.Keys, nil
 	case AlgES384:
-		if t.opt.KeysES384 != nil {
-			return t.opt.KeysES384, nil
+		if err := t.EnsureES384(ctx); err != nil {
+			return nil, err
 		}
+		return t.opt.KeysES384, nil
 	}
 	return nil, fmt.Errorf("ssf: no %s keys to sign with", alg)
+}
+
+// EnsureES384 makes the ES384 keys ready, making the key if it's missing
+// (in OpenBao, the Transit key HAGANE_BAO_SSF_ES384_KEY). It's called when
+// an owner chooses ES384 for a receiver, and before the keys are first
+// used; a failure is tried again the next time.
+func (t *Transmitter) EnsureES384(ctx context.Context) error {
+	if t.opt.KeysES384 == nil {
+		return errors.New("ssf: no ES384 keys are configured")
+	}
+	t.es384Mu.Lock()
+	defer t.es384Mu.Unlock()
+	if t.es384Ready {
+		return nil
+	}
+	if err := t.opt.KeysES384.Init(ctx); err != nil {
+		return fmt.Errorf("ssf: the ES384 signing key: %w", err)
+	}
+	t.es384Ready = true
+	return nil
+}
+
+// es384InUse says whether the ES384 keys are to be published: they're
+// ready, or a receiver has chosen ES384 (another replica may have made
+// the key), in which case they're made ready here.
+func (t *Transmitter) es384InUse(ctx context.Context) (bool, error) {
+	if t.opt.KeysES384 == nil {
+		return false, nil
+	}
+	t.es384Mu.Lock()
+	ready := t.es384Ready
+	t.es384Mu.Unlock()
+	if ready {
+		return true, nil
+	}
+	var used bool
+	if err := t.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM ssf_tx_receivers WHERE signing_alg = 'ES384')`).Scan(&used); err != nil {
+		return false, err
+	}
+	if !used {
+		return false, nil
+	}
+	return true, t.EnsureES384(ctx)
 }
 
 // jwks publishes both algorithms' keys: a receiver picks by kid and alg.
@@ -221,7 +273,12 @@ func (t *Transmitter) jwks(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no keys", http.StatusServiceUnavailable)
 		return
 	}
-	if t.opt.KeysES384 != nil {
+	use, err := t.es384InUse(r.Context())
+	if err != nil {
+		http.Error(w, "no keys", http.StatusServiceUnavailable)
+		return
+	}
+	if use {
 		more, err := t.opt.KeysES384.JWKS(r.Context())
 		if err != nil {
 			http.Error(w, "no keys", http.StatusServiceUnavailable)
@@ -815,7 +872,7 @@ func (t *Transmitter) verify(w http.ResponseWriter, r *http.Request, rc receiver
 // queue signs a SET of one event with alg's keys and queues it on stream
 // sid.
 func (t *Transmitter) queue(ctx context.Context, q *db.Queries, sid, eid uuid.UUID, aud, alg, event string, subject, body map[string]any, now time.Time) error {
-	keys, err := t.keys(alg)
+	keys, err := t.keys(ctx, alg)
 	if err != nil {
 		return err
 	}

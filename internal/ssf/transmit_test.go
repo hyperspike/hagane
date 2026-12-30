@@ -2,6 +2,8 @@ package ssf_test
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -783,19 +785,23 @@ func TestTransmitES384(t *testing.T) {
 	if algs, _ := meta["signing_alg_values_supported"].([]any); len(algs) != 2 || algs[0] != "ES256" || algs[1] != "ES384" {
 		t.Fatalf("metadata algs %v", meta["signing_alg_values_supported"])
 	}
-	resp, err = h.ts.Client().Get(h.ts.URL + "/ssf/jwks.json")
-	if err != nil {
-		t.Fatal(err)
+	jwksAlgs := func() map[string]int {
+		resp, err := h.ts.Client().Get(h.ts.URL + "/ssf/jwks.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var jwks jose.JSONWebKeySet
+		_ = json.NewDecoder(resp.Body).Decode(&jwks)
+		resp.Body.Close()
+		algs := map[string]int{}
+		for _, k := range jwks.Keys {
+			algs[k.Algorithm]++
+		}
+		return algs
 	}
-	var jwks jose.JSONWebKeySet
-	_ = json.NewDecoder(resp.Body).Decode(&jwks)
-	resp.Body.Close()
-	algs := map[string]int{}
-	for _, k := range jwks.Keys {
-		algs[k.Algorithm]++
-	}
-	if algs["ES256"] != 1 || algs["ES384"] != 1 {
-		t.Fatalf("jwks algs %v", algs)
+	// The ES384 key is published once a receiver uses it (or it was made).
+	if algs := jwksAlgs(); algs["ES256"] != 1 || algs["ES384"] != 0 {
+		t.Fatalf("jwks algs before any ES384 receiver %v", algs)
 	}
 
 	poll := h.createStream(map[string]any{"method": ssf.DeliveryPoll})
@@ -817,11 +823,71 @@ func TestTransmitES384(t *testing.T) {
 	if len(evs) != 2 {
 		t.Fatalf("ES384: %v", evs)
 	}
+	if algs := jwksAlgs(); algs["ES256"] != 1 || algs["ES384"] != 1 {
+		t.Fatalf("jwks algs %v", algs)
+	}
 
 	// Without ES384 keys, such a receiver's SETs aren't signed at all.
 	tx := ssf.NewTransmitter(h.db.App, ssf.TransmitterOptions{BaseURL: h.ts.URL, Keys: h.keys, HTTPClient: h.ts.Client()})
 	h.audit("user.sessions.revoked", "revokeOtherUserSessions", "principal:"+fixture.Alice, nil)
 	if _, err := tx.Deliver(ctx); err == nil || !strings.Contains(err.Error(), "ES384") {
 		t.Fatalf("deliver without ES384 keys: %v", err)
+	}
+}
+
+// brokenKeys is a keyring that can't be made or read: an OpenBao policy
+// that doesn't cover the ES384 key.
+type brokenKeys struct{ inits atomic.Int32 }
+
+func (k *brokenKeys) Init(context.Context) error {
+	k.inits.Add(1)
+	return errors.New("permission denied")
+}
+func (*brokenKeys) Keys(context.Context) ([]issuer.PublicKey, error) {
+	return nil, errors.New("permission denied")
+}
+func (*brokenKeys) Sign(context.Context, string, []byte) ([]byte, error) {
+	return nil, errors.New("permission denied")
+}
+func (*brokenKeys) Rotate(context.Context) error { return errors.New("permission denied") }
+func (*brokenKeys) Name() string                 { return "broken" }
+
+// The ES384 key is made when it's first needed, not before: while no
+// receiver chose ES384 an unmakeable one costs nothing (the JWKS is the
+// ES256 keys); once one did, the JWKS says it can't be had.
+func TestTransmitES384Lazy(t *testing.T) {
+	t.Parallel()
+	d := pgtest.Shared(t).NewDB(t)
+	if err := fixture.Seed(ctx, d.Super, specmeta.Scopes); err != nil {
+		t.Fatal(err)
+	}
+	keys := issuer.New(d.App, issuer.Options{URL: "https://hagane.example", Keys: issuer.NewDBKeysFor(d.App, nil, issuer.PurposeSSF, jose.ES256)})
+	if err := keys.Init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	broken := &brokenKeys{}
+	tx := ssf.NewTransmitter(d.App, ssf.TransmitterOptions{BaseURL: "https://hagane.example", Keys: keys,
+		KeysES384: issuer.New(d.App, issuer.Options{URL: "https://hagane.example", Keys: broken, Alg: jose.ES384})})
+	m := http.NewServeMux()
+	tx.Register(m)
+	jwks := func() (int, jose.JSONWebKeySet) {
+		w := httptest.NewRecorder()
+		m.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/ssf/jwks.json", nil))
+		var set jose.JSONWebKeySet
+		_ = json.Unmarshal(w.Body.Bytes(), &set)
+		return w.Code, set
+	}
+	if code, set := jwks(); code != 200 || len(set.Keys) == 0 || broken.inits.Load() != 0 {
+		t.Fatalf("no ES384 receiver: %d, %d keys, %d inits", code, len(set.Keys), broken.inits.Load())
+	}
+	if err := tx.EnsureES384(ctx); err == nil {
+		t.Fatal("EnsureES384 with a broken key succeeded")
+	}
+	if _, err := d.Super.Exec(ctx, `INSERT INTO ssf_tx_receivers (id, enterprise_id, name, token_hash, signing_alg, created_at)
+		VALUES ($1, $2, 'siem', $3, 'ES384', now())`, uuid.New(), fixture.EnterpriseAcme, []byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := jwks(); code != http.StatusServiceUnavailable {
+		t.Fatalf("an ES384 receiver with no key: %d, want 503", code)
 	}
 }

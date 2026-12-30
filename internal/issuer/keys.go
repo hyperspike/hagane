@@ -47,7 +47,7 @@ const (
 	PurposeRegistry = "registry"
 	// PurposeSSF's sign the Shared Signals transmitter's SETs.
 	PurposeSSF = "ssf"
-	// PurposeSSFES384's sign them ES384, for receivers that asked (00646).
+	// PurposeSSFES384's sign them ES384, for receivers that asked (00693).
 	PurposeSSFES384 = "ssf-es384"
 )
 
