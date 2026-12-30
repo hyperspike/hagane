@@ -239,6 +239,25 @@
 //	HAGANE_AUDIT_S3_PATH_STYLE   "1" addresses the bucket in the path
 //	HAGANE_AUDIT_ANCHOR_RETAIN_DAYS
 //	                             how long anchors are locked (default 2557)
+//	HAGANE_AUDIT_LAKE_HOSTED     s3://bucket/prefix: Hagane's own bucket for
+//	                             hosted audit tables (an export's mode hosted),
+//	                             each enterprise's under its id; its Iceberg
+//	                             REST catalog at /iceberg serves them. Unset
+//	                             refuses hosted mode. With it:
+//	HAGANE_AUDIT_LAKE_HOSTED_REGION, _ENDPOINT, _PATH_STYLE ("1")
+//	                             the bucket's S3 client; _PUBLIC_ENDPOINT the
+//	                             endpoint readers reach it by, if not _ENDPOINT
+//	HAGANE_AUDIT_LAKE_HOSTED_ACCESS_KEY, _SECRET_KEY
+//	                             the bucket's keys; unset uses AWS's default
+//	                             chain (AWS_*, a web identity, the instance's
+//	                             role)
+//	HAGANE_AUDIT_LAKE_HOSTED_KMS_KEY
+//	                             the AWS KMS key each object is written under
+//	HAGANE_AUDIT_LAKE_HOSTED_READER_ROLE, _STS_ENDPOINT
+//	                             the role readers' credentials assume, scoped
+//	                             by a session policy to the enterprise's
+//	                             prefix, read-only, for an hour; unset vends
+//	                             none
 //	HAGANE_BACKUP_CUT_INTERVAL   how often a cut names one restore point in every
 //	                             database, Hagane's, the signals', the graph's
 //	                             and gitdb's (default 1h; off for none); its
@@ -389,6 +408,7 @@ import (
 	"syscall"
 	"time"
 
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/hyperspike/hagane/internal/actions"
 	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/cache"
@@ -1247,7 +1267,18 @@ func serve(ctx context.Context, args []string) error {
 	// Local accounts' new passwords: the bundled breached list, and the
 	// Pwned Passwords range API when the install names one.
 	breach := localpw.Breach{URL: os.Getenv("HAGANE_PWNED_PASSWORDS_URL")}
-	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{Breach: breach, Slack: slackApp, Licence: server.LicenceOptions{File: os.Getenv("HAGANE_LICENCE_FILE")}, Import: imports, Issuer: is, SPIFFE: sv, WAG: wv, Secrets: seal, Keys: keys, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
+	// Hosted audit tables: Hagane's own bucket, which its Iceberg REST
+	// catalog vends read credentials for.
+	lakeHTTP, err := lakeClient()
+	if err != nil {
+		return err
+	}
+	hosted, err := auditLakeHosted(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = hosted.Close() }()
+	srv := server.NewServer(&store.Store{Pool: pool}, git, server.Options{AuditLakeHosted: hosted, Breach: breach, Slack: slackApp, Licence: server.LicenceOptions{File: os.Getenv("HAGANE_LICENCE_FILE")}, Import: imports, Issuer: is, SPIFFE: sv, WAG: wv, Secrets: seal, Keys: keys, GitURL: gitURL, GitSSHURL: sshURL, BaseURL: base,
 		Blobs: blobs, AttachmentQuota: attachmentQuota, ChatAttachmentQuota: chatAttachmentQuota, ReleaseQuota: releaseQuota, LFSQuota: lfsQuota, LFSMaxObject: lfsMaxObject, LFSDirect: lfsDirect, Mail: mailer, Graph: graph, IssueSemantic: issueSem, IssueIndex: issueIndex, Registry: registry, PackageProxy: pkgProxy, PackageQuota: packageQuota, MavenSnapshotBuilds: snapshotBuilds, Attest: attestKeys,
 		Limiter: limiter, State: valkeyState, Results: results, Signals: sigs, Geo: geo, Wake: wakes, Maintenance: maint, Window: win,
 		OrgStorageQuota: orgStorageQuota, Health: healthOptions(valkeyState, blobs)})
@@ -1265,6 +1296,8 @@ func serve(ctx context.Context, args []string) error {
 	mux.Handle(server.RegistryTokenPath, srv.RegistryToken())
 	// Each org's npm registry, and later PyPI's and Maven's (docs/design/packages.md).
 	mux.Handle(server.PackagesPrefix, srv.Packages())
+	// The audit lake's read-only Iceberg REST catalog, for hosted tables.
+	mux.Handle(server.IcebergPrefix+"/", srv.Iceberg())
 	mux.Handle(server.AttestationKeysPath, srv.AttestationKeys())
 	// The Actions runner protocol (S4), for forgejo-runner and gitea-runner.
 	oidc := actions.NewOIDCIssuer(pool, base, actionsKeys(seal, pool), nil)
@@ -1384,7 +1417,7 @@ func serve(ctx context.Context, args []string) error {
 			return err
 		}
 	}
-	worker, err := auditWorker(pool, seal, sigs, anchors, oidc)
+	worker, err := auditWorker(pool, seal, sigs, anchors, oidc, hosted.Options(), lakeHTTP)
 	if err != nil {
 		return err
 	}
@@ -1608,14 +1641,16 @@ func anchorStore(ctx context.Context) (*auditlog.S3, error) {
 // auditWorker is the audit log's background worker: anchors (into
 // anchors, if any), SIEM streams (with sigs' signals, if any) and
 // retention.
-func auditWorker(pool *pgxpool.Pool, seal secrets.Sealer, sigs *signals.Store, anchors *auditlog.S3, oidc auditlake.Signer) (*auditlog.Worker, error) {
+func auditWorker(pool *pgxpool.Pool, seal secrets.Sealer, sigs *signals.Store, anchors *auditlog.S3, oidc auditlake.Signer,
+	hosted auditlake.HostedOptions, lakeHTTP *http.Client) (*auditlog.Worker, error) {
 	opt := auditlog.Options{AllowPrivate: os.Getenv("HAGANE_AUDIT_STREAM_ALLOW_PRIVATE") == "1", Secrets: seal, Signals: sigs}
 	// People in audit records are sealed under a key each, so a shred can
 	// destroy them (00520); without a secret store they stay as written.
 	if opt.Keys = auditKeys(seal); opt.Keys == nil {
 		slog.Warn("audit: no secret store, so people in audit records aren't sealed and a shred only blanks them (HAGANE_BAO_ADDR)")
 	}
-	opt.Lake = lakeRun{auditlake.New(pool, auditlake.Options{Secrets: seal, Keys: opt.Keys, Tokens: oidc})}
+	opt.Lake = lakeRun{auditlake.New(pool, auditlake.Options{Secrets: seal, Keys: opt.Keys, Tokens: oidc, Signals: sigs,
+		Hosted: hosted, HTTP: lakeHTTP})}
 	if anchors != nil {
 		opt.Anchors = anchors
 	}
@@ -1635,6 +1670,49 @@ func auditKeys(seal secrets.Sealer) *auditlog.Keys {
 		return auditlog.NewKeys(w)
 	}
 	return nil
+}
+
+// lakeClient reaches the audit lake's warehouses, token exchanges and
+// catalogs: public addresses, and HAGANE_IMPORT_ALLOW's.
+func lakeClient() (*http.Client, error) {
+	allow, err := importAllow()
+	if err != nil {
+		return nil, err
+	}
+	return egress.ClientAllowing(allow, auditlake.HTTPTimeout), nil
+}
+
+// auditLakeHosted is HAGANE_AUDIT_LAKE_HOSTED's bucket, for hosted audit
+// tables; nil without one.
+func auditLakeHosted(ctx context.Context) (*auditlake.Hosted, error) {
+	h := auditlake.HostedOptions{Warehouse: os.Getenv("HAGANE_AUDIT_LAKE_HOSTED"),
+		Region: os.Getenv("HAGANE_AUDIT_LAKE_HOSTED_REGION"), Endpoint: os.Getenv("HAGANE_AUDIT_LAKE_HOSTED_ENDPOINT"),
+		PublicEndpoint: os.Getenv("HAGANE_AUDIT_LAKE_HOSTED_PUBLIC_ENDPOINT"),
+		PathStyle:      os.Getenv("HAGANE_AUDIT_LAKE_HOSTED_PATH_STYLE") == "1",
+		AccessKey:      os.Getenv("HAGANE_AUDIT_LAKE_HOSTED_ACCESS_KEY"), SecretKey: os.Getenv("HAGANE_AUDIT_LAKE_HOSTED_SECRET_KEY"),
+		KMSKey: os.Getenv("HAGANE_AUDIT_LAKE_HOSTED_KMS_KEY"), ReaderRole: os.Getenv("HAGANE_AUDIT_LAKE_HOSTED_READER_ROLE"),
+		STSEndpoint: os.Getenv("HAGANE_AUDIT_LAKE_HOSTED_STS_ENDPOINT")}
+	if h.Warehouse == "" {
+		return nil, nil
+	}
+	if h.AccessKey == "" {
+		// AWS's default chain (AWS_*, a web identity, the instance's role),
+		// as the anchors use.
+		cfg, err := awsconfig.LoadDefaultConfig(ctx)
+		if err != nil {
+			return nil, err
+		}
+		h.Credentials = cfg.Credentials
+		if h.Region == "" {
+			h.Region = cfg.Region
+		}
+	}
+	st, err := auditlake.OpenHosted(ctx, h)
+	if err != nil {
+		return nil, err
+	}
+	slog.Info("audit lake: hosted tables", "warehouse", h.Warehouse, "vends", h.ReaderRole != "")
+	return st, nil
 }
 
 // lakeRun is the Iceberg export as one of the audit worker's steps.

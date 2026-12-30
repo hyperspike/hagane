@@ -14,6 +14,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/attest/attestkey"
 	"github.com/hyperspike/hagane/internal/auditlog"
+	"github.com/hyperspike/hagane/internal/auditlake"
 	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/cache"
 	"github.com/hyperspike/hagane/internal/egress"
@@ -128,6 +129,15 @@ func NewWithSignals(t testing.TB) *Fixture {
 	return f
 }
 
+// NewWithHosted is New with h as Hagane's bucket for hosted audit tables.
+func NewWithHosted(t testing.TB, h *auditlake.Hosted) *Fixture {
+	t.Helper()
+	git := server.NewFakeGit(fixture.Now, fixture.Branches, fixture.RepoWidgets, fixture.RepoSite, fixture.RepoHandbook)
+	f := newWith(t, git, func() time.Time { return fixture.Now }, opts{hosted: h})
+	f.Git = git
+	return f
+}
+
 // NewWithIssueIndex is New with mk's index answering issue searches, made
 // on the seeded database.
 func NewWithIssueIndex(t testing.TB, mk func(*pgtest.DB) search.IssueIndex) *Fixture {
@@ -166,6 +176,8 @@ type opts struct {
 	keys  bool // a keyring, on a fake KMS
 	// attest seals an attestations key, for a keyring; nil for none.
 	attest secrets.Sealer
+	// hosted is the bucket for hosted audit tables; nil for none.
+	hosted *auditlake.Hosted
 }
 
 func newWith(t testing.TB, git server.Git, now func() time.Time, o opts) *Fixture {
@@ -214,7 +226,7 @@ func newWith(t testing.TB, git server.Git, now func() time.Time, o opts) *Fixtur
 	imports := server.ImportOptions{HTTP: egress.Client(true, 10*time.Second), Handoff: ho, Insecure: true}
 	rc := cache.NewMemoryResults(10000, 0)
 	s := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Import: imports, Now: now, BaseURL: BaseURL, SPIFFE: v, WAG: wv, Secrets: sk, Blobs: blobs, Graph: graph, Mail: mb,
-		IssueSemantic: sem, IssueIndex: ix, Signals: sig, Results: rc, Keys: keys, Attest: ak})
+		IssueSemantic: sem, IssueIndex: ix, Signals: sig, Results: rc, Keys: keys, Attest: ak, AuditLakeHosted: o.hosted})
 	// HAGANE_TEST_AUTH_CACHE=on runs every test with the credential and
 	// repo caches (C8), as a server runs by default.
 	if os.Getenv("HAGANE_TEST_AUTH_CACHE") == "on" {

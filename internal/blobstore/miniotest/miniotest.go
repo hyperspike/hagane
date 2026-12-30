@@ -26,6 +26,21 @@ const (
 // without Docker.
 func Start(t testing.TB) (blobstore.S3Options, *s3.Client) {
 	t.Helper()
+	return start(t, nil)
+}
+
+// KMSKey is the key StartKMS's MinIO has, for SSE-KMS.
+const KMSKey = "hagane-key"
+
+// StartKMS is Start with a KMS key in MinIO (KMSKey), so objects can be
+// written under SSE-KMS.
+func StartKMS(t testing.TB) (blobstore.S3Options, *s3.Client) {
+	t.Helper()
+	return start(t, map[string]string{"MINIO_KMS_SECRET_KEY": KMSKey + ":" + "aGFnYW5lLXRlc3Qta21zLWtleS0zMi1ieXRlcy1vayE="})
+}
+
+func start(t testing.TB, env map[string]string) (blobstore.S3Options, *s3.Client) {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("needs Docker")
 	}
@@ -37,6 +52,7 @@ func Start(t testing.TB) (blobstore.S3Options, *s3.Client) {
 	ctr, err := testcontainers.Run(ctx, image,
 		testcontainers.WithCmd("server", "/data"),
 		testcontainers.WithEnv(map[string]string{"MINIO_ROOT_USER": "hagane", "MINIO_ROOT_PASSWORD": "hagane-secret"}),
+		testcontainers.WithEnv(env),
 		testcontainers.WithExposedPorts("9000/tcp"),
 		testcontainers.WithWaitStrategy(wait.ForHTTP("/minio/health/live").WithPort("9000/tcp").WithStartupTimeout(2*time.Minute)))
 	testcontainers.CleanupContainer(t, ctr)

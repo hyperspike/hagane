@@ -24,6 +24,7 @@ patch:
   x-surface: both
   x-agent: deny
   x-passkey: required
+  x-passkey-service: allow
   x-audit: {event: audit.stream.updated}
   requestBody:
     required: true
@@ -50,6 +51,7 @@ delete:
   x-agent: deny
   x-step-up: true
   x-passkey: two-person
+  x-passkey-service: allow
   x-audit: {event: audit.stream.deleted}
   responses:
     '204': {description: Removed.}

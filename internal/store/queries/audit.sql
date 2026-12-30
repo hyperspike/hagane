@@ -198,22 +198,48 @@ LIMIT sqlc.arg(lim);
 -- name: GetAuditLake :many
 SELECT l.enabled, l.warehouse, l.region, l.endpoint, l.path_style, l.auth, l.access_key_id, l.role_arn, l.audience,
   l.sts_endpoint, l.interval_minutes, l.generation, l.metadata_location, l.through_seq, l.last_error, l.last_attempt_at,
-  l.last_success_at, e.slug
+  l.last_success_at, e.slug, l.mode, l.tables, l.kms_key, l.tenant_id, l.client_id, l.service_account, l.catalog,
+  l.catalog_uri, l.catalog_warehouse, l.catalog_namespace, l.catalog_id, l.catalog_auth, l.catalog_scope,
+  l.catalog_synced, l.catalog_error
 FROM audit_lakes l JOIN enterprises e ON e.id = l.enterprise_id WHERE l.enterprise_id = sqlc.arg(enterprise_id);
+
+-- name: GetAuditLakeTables :many
+-- The export's other tables, of its current generation.
+SELECT t.name, t.metadata_location, t.through_at, t.through_id, t.last_error, t.last_success_at
+FROM audit_lake_tables t JOIN audit_lakes l ON l.enterprise_id = t.enterprise_id AND l.generation = t.generation
+WHERE t.enterprise_id = sqlc.arg(enterprise_id)
+ORDER BY t.name;
 
 -- name: SetAuditLake :exec
 -- A new warehouse is a new table: the next generation, from the start.
--- An empty secret keeps the one set.
+-- An empty secret keeps the one set, and so does an empty catalog secret.
+-- The catalog is synced again when it changes.
 INSERT INTO audit_lakes AS l (enterprise_id, enabled, warehouse, region, endpoint, path_style, auth, access_key_id, secret,
-  role_arn, audience, sts_endpoint, interval_minutes, created_by, created_at, updated_at)
+  role_arn, audience, sts_endpoint, interval_minutes, mode, tables, kms_key, tenant_id, client_id, service_account,
+  catalog, catalog_uri, catalog_warehouse, catalog_namespace, catalog_id, catalog_auth, catalog_secret, catalog_scope,
+  created_by, created_at, updated_at)
 VALUES (sqlc.arg(enterprise_id), sqlc.arg(enabled), sqlc.arg(warehouse), sqlc.arg(region), sqlc.arg(endpoint),
   sqlc.arg(path_style), sqlc.arg(auth), sqlc.arg(access_key_id), sqlc.arg(secret), sqlc.arg(role_arn), sqlc.arg(audience),
-  sqlc.arg(sts_endpoint), sqlc.arg(interval_minutes), hagane_current_principal(), sqlc.arg(at), sqlc.arg(at))
+  sqlc.arg(sts_endpoint), sqlc.arg(interval_minutes), sqlc.arg(mode), sqlc.arg(tables)::text[], sqlc.arg(kms_key),
+  sqlc.arg(tenant_id), sqlc.arg(client_id), sqlc.arg(service_account), sqlc.arg(catalog), sqlc.arg(catalog_uri),
+  sqlc.arg(catalog_warehouse), sqlc.arg(catalog_namespace), sqlc.arg(catalog_id), sqlc.arg(catalog_auth),
+  sqlc.arg(catalog_secret), sqlc.arg(catalog_scope), hagane_current_principal(), sqlc.arg(at), sqlc.arg(at))
 ON CONFLICT (enterprise_id) DO UPDATE SET enabled = EXCLUDED.enabled, warehouse = EXCLUDED.warehouse,
   region = EXCLUDED.region, endpoint = EXCLUDED.endpoint, path_style = EXCLUDED.path_style, auth = EXCLUDED.auth,
   access_key_id = EXCLUDED.access_key_id, secret = CASE WHEN EXCLUDED.secret = '' THEN l.secret ELSE EXCLUDED.secret END,
   role_arn = EXCLUDED.role_arn, audience = EXCLUDED.audience, sts_endpoint = EXCLUDED.sts_endpoint,
-  interval_minutes = EXCLUDED.interval_minutes,
+  interval_minutes = EXCLUDED.interval_minutes, mode = EXCLUDED.mode, tables = EXCLUDED.tables,
+  kms_key = EXCLUDED.kms_key, tenant_id = EXCLUDED.tenant_id, client_id = EXCLUDED.client_id,
+  service_account = EXCLUDED.service_account, catalog = EXCLUDED.catalog, catalog_uri = EXCLUDED.catalog_uri,
+  catalog_warehouse = EXCLUDED.catalog_warehouse, catalog_namespace = EXCLUDED.catalog_namespace,
+  catalog_id = EXCLUDED.catalog_id, catalog_auth = EXCLUDED.catalog_auth,
+  catalog_secret = CASE WHEN EXCLUDED.catalog_auth = '' THEN ''
+    WHEN EXCLUDED.catalog_secret = '' THEN l.catalog_secret ELSE EXCLUDED.catalog_secret END,
+  catalog_scope = EXCLUDED.catalog_scope,
+  catalog_synced = CASE WHEN (l.catalog, l.catalog_uri, l.catalog_warehouse, l.catalog_namespace, l.catalog_id, l.warehouse)
+    IS DISTINCT FROM (EXCLUDED.catalog, EXCLUDED.catalog_uri, EXCLUDED.catalog_warehouse, EXCLUDED.catalog_namespace,
+    EXCLUDED.catalog_id, EXCLUDED.warehouse) THEN '' ELSE l.catalog_synced END,
+  catalog_error = '',
   generation = CASE WHEN l.warehouse <> EXCLUDED.warehouse THEN l.generation + 1 ELSE l.generation END,
   metadata_location = CASE WHEN l.warehouse <> EXCLUDED.warehouse THEN NULL ELSE l.metadata_location END,
   through_seq = CASE WHEN l.warehouse <> EXCLUDED.warehouse THEN 0 ELSE l.through_seq END,
@@ -227,7 +253,12 @@ WHERE enterprise_id = sqlc.arg(enterprise_id) AND enabled;
 SELECT enterprise_id::uuid AS enterprise_id, slug::text AS slug, warehouse::text AS warehouse, region::text AS region,
   endpoint::text AS endpoint, path_style::boolean AS path_style, auth::text AS auth, access_key_id::text AS access_key_id,
   secret::text AS secret, role_arn::text AS role_arn, audience::text AS audience, sts_endpoint::text AS sts_endpoint,
-  generation::int AS generation, metadata_location::text AS metadata_location, through_seq::bigint AS through_seq
+  generation::int AS generation, metadata_location::text AS metadata_location, through_seq::bigint AS through_seq,
+  mode::text AS mode, tables::text[] AS tables, kms_key::text AS kms_key, tenant_id::text AS tenant_id,
+  client_id::text AS client_id, service_account::text AS service_account, catalog::text AS catalog,
+  catalog_uri::text AS catalog_uri, catalog_warehouse::text AS catalog_warehouse,
+  catalog_namespace::text AS catalog_namespace, catalog_id::text AS catalog_id, catalog_auth::text AS catalog_auth,
+  catalog_secret::text AS catalog_secret, catalog_scope::text AS catalog_scope, catalog_synced::text AS catalog_synced
 FROM hagane_audit_lakes_due(sqlc.arg(at)::timestamptz);
 
 -- name: AuditLakeBatch :many
@@ -255,3 +286,36 @@ FROM hagane_audit_lake_rewrites(sqlc.arg(enterprise_id)::uuid, sqlc.arg(generati
 
 -- name: AuditLakeRewritten :exec
 SELECT hagane_audit_lake_rewritten(sqlc.arg(enterprise_id)::uuid, sqlc.arg(shred_id)::uuid, sqlc.arg(at)::timestamptz);
+
+-- ---- the other tables, the catalog (00850) ----
+
+-- name: AuditLakeTables :many
+SELECT name::text AS name, metadata_location::text AS metadata_location, through_at::timestamptz AS through_at,
+  through_id::text AS through_id
+FROM hagane_audit_lake_tables(sqlc.arg(enterprise_id)::uuid, sqlc.arg(generation)::int);
+
+-- name: AuditLakeTableCommit :one
+SELECT hagane_audit_lake_table_commit(sqlc.arg(enterprise_id)::uuid, sqlc.arg(generation)::int, sqlc.arg(name)::text,
+  sqlc.arg(old)::text, sqlc.arg(new)::text, sqlc.arg(through_at)::timestamptz, sqlc.arg(through_id)::text,
+  sqlc.arg(at)::timestamptz)::boolean AS ok;
+
+-- name: AuditLakeTableResult :exec
+SELECT hagane_audit_lake_table_result(sqlc.arg(enterprise_id)::uuid, sqlc.arg(generation)::int, sqlc.arg(name)::text,
+  sqlc.arg(err)::text);
+
+-- name: AuditLakeCatalogResult :exec
+SELECT hagane_audit_lake_catalog_result(sqlc.arg(enterprise_id)::uuid, sqlc.arg(generation)::int, sqlc.arg(synced)::text,
+  sqlc.arg(err)::text);
+
+-- name: AuditLakeFindings :many
+SELECT id::uuid AS id, raised_at::timestamptz AS raised_at, rule_id::text AS rule_id, severity::text AS severity,
+  mode::text AS mode, state::text AS state, response::text AS response, group_key::text AS group_key,
+  principal_id::uuid AS principal_id, principal_login::text AS principal_login, principal_kind::text AS principal_kind,
+  on_behalf_of::uuid AS on_behalf_of, on_behalf_login::text AS on_behalf_login, credential_id::uuid AS credential_id,
+  org_id::uuid AS org_id, org_login::text AS org_login, run::text AS run, source_ip::text AS source_ip,
+  first_at::timestamptz AS first_at, last_at::timestamptz AS last_at, count::bigint AS count, evidence::jsonb AS evidence
+FROM hagane_audit_lake_findings(sqlc.arg(enterprise_id)::uuid, sqlc.arg(after_at)::timestamptz, sqlc.arg(after_id)::uuid,
+  sqlc.arg(until)::timestamptz, sqlc.arg(lim)::int);
+
+-- name: AuditShreddedSubjects :one
+SELECT hagane_audit_shredded_subjects(sqlc.arg(enterprise_id)::uuid)::uuid[] AS subjects;

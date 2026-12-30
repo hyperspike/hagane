@@ -19,6 +19,7 @@ import (
 	"github.com/apache/arrow-go/v18/arrow/array"
 	"github.com/apache/iceberg-go"
 	icebergio "github.com/apache/iceberg-go/io"
+	_ "github.com/apache/iceberg-go/io/gocloud/s3" // the tests read tables as a reader would
 	"github.com/apache/iceberg-go/table"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -27,6 +28,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/auditlake"
 	"github.com/hyperspike/hagane/internal/auditlog"
+	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/blobstore/miniotest"
 	"github.com/hyperspike/hagane/internal/fixture"
 	"github.com/hyperspike/hagane/internal/issuer"
@@ -78,6 +80,12 @@ type lake struct {
 func setup(t *testing.T) *lake {
 	t.Helper()
 	o, raw := miniotest.Start(t)
+	return setupOn(t, o, raw)
+}
+
+// setupOn is setup on the MinIO o is.
+func setupOn(t *testing.T, o blobstore.S3Options, raw *s3.Client) *lake {
+	t.Helper()
 	d := seeded(t)
 	seal := secrets.RandomKey()
 	l := &lake{d: d, seal: seal, keys: auditlog.NewKeys(auditlog.SealerWrapper(seal)), raw: raw,
@@ -98,7 +106,7 @@ func setup(t *testing.T) *lake {
 }
 
 func (l *lake) exporter(now time.Time) *auditlake.Exporter {
-	return auditlake.New(l.d.App, auditlake.Options{Secrets: l.seal, Keys: l.keys, Now: func() time.Time { return now }})
+	return auditlake.New(l.d.App, auditlake.Options{Secrets: l.seal, Keys: l.keys, HTTP: http.DefaultClient, Now: func() time.Time { return now }})
 }
 
 func (l *lake) run(t *testing.T, now time.Time) []auditlake.Result {
@@ -405,7 +413,7 @@ func TestExportWebIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	person(t, l.d.Super, "lake.one")
-	x := auditlake.New(l.d.App, auditlake.Options{Secrets: l.seal, Keys: l.keys, Tokens: signer{},
+	x := auditlake.New(l.d.App, auditlake.Options{Secrets: l.seal, Keys: l.keys, Tokens: signer{}, HTTP: http.DefaultClient,
 		Now: func() time.Time { return fixture.Now.Add(time.Hour) }})
 	rs, err := x.Run(ctx)
 	if err != nil || len(rs) != 1 || rs[0].Err != nil || rs[0].Records == 0 {

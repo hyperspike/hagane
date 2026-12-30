@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -108,7 +109,7 @@ func noLake() error {
 	return problem(http.StatusNotFound, "not_found", "This enterprise doesn't export its audit log to a table.")
 }
 
-func auditLake(ctx context.Context, eid uuid.UUID) (api.AuditLake, error) {
+func (s *Server) auditLake(ctx context.Context, eid uuid.UUID) (api.AuditLake, error) {
 	rows, err := q(ctx).GetAuditLake(ctx, eid)
 	if err != nil {
 		return api.AuditLake{}, internalError(err)
@@ -117,18 +118,53 @@ func auditLake(ctx context.Context, eid uuid.UUID) (api.AuditLake, error) {
 		return api.AuditLake{}, noLake()
 	}
 	l := rows[0]
-	out := api.AuditLake{Enabled: l.Enabled, Warehouse: l.Warehouse, Region: l.Region, Endpoint: l.Endpoint, PathStyle: l.PathStyle,
-		Auth: api.AuditLakeAuth(l.Auth), AccessKeyId: l.AccessKeyID, RoleArn: l.RoleArn, Audience: l.Audience,
-		StsEndpoint: l.StsEndpoint, Subject: auditlake.Subject(l.Slug), IntervalMinutes: int(l.IntervalMinutes),
-		TableLocation: auditlake.Location(l.Warehouse), ThroughSeq: l.ThroughSeq, LastError: l.LastError}
+	out := api.AuditLake{Enabled: l.Enabled, Mode: api.AuditLakeMode(l.Mode), Warehouse: l.Warehouse, Region: l.Region,
+		Endpoint: l.Endpoint, PathStyle: l.PathStyle, Auth: api.AuditLakeAuth(l.Auth), AccessKeyId: l.AccessKeyID,
+		RoleArn: l.RoleArn, Audience: l.Audience, StsEndpoint: l.StsEndpoint, Subject: auditlake.Subject(l.Slug),
+		TenantId: l.TenantID, ClientId: l.ClientID, ServiceAccount: l.ServiceAccount, KmsKey: l.KmsKey,
+		Tables: []api.AuditLakeTableName{}, IntervalMinutes: int(l.IntervalMinutes),
+		TableLocation: auditlake.Location(l.Warehouse), ThroughSeq: l.ThroughSeq, LastError: l.LastError,
+		RestCatalog: s.baseURL + IcebergPrefix}
+	for _, t := range l.Tables {
+		out.Tables = append(out.Tables, api.AuditLakeTableName(t))
+	}
+	if l.Catalog != "" {
+		auth := api.AuditLakeCatalogAuth(l.CatalogAuth)
+		if auth == "" {
+			auth = api.AuditLakeCatalogAuthNone
+		}
+		out.Catalog = api.AuditLakeCatalog{Kind: api.AuditLakeCatalogKind(l.Catalog), Uri: l.CatalogUri,
+			Warehouse: l.CatalogWarehouse, Namespace: l.CatalogNamespace, CatalogId: l.CatalogID, Auth: auth,
+			Scope: l.CatalogScope, SyncedLocation: l.CatalogSynced, LastError: l.CatalogError}
+	}
+	audit := api.AuditLakeTable{Name: auditlake.Table, Location: auditlake.Location(l.Warehouse), LastError: l.LastError}
 	if l.MetadataLocation != nil {
-		out.MetadataLocation = *l.MetadataLocation
+		out.MetadataLocation, audit.MetadataLocation = *l.MetadataLocation, *l.MetadataLocation
 	}
 	if l.LastAttemptAt != nil {
 		out.LastAttemptAt = *l.LastAttemptAt
 	}
 	if l.LastSuccessAt != nil {
-		out.LastSuccessAt = *l.LastSuccessAt
+		out.LastSuccessAt, audit.LastSuccessAt = *l.LastSuccessAt, *l.LastSuccessAt
+	}
+	out.TableStatus = []api.AuditLakeTable{audit}
+	ts, err := q(ctx).GetAuditLakeTables(ctx, eid)
+	if err != nil {
+		return api.AuditLake{}, internalError(err)
+	}
+	have := map[string]db.GetAuditLakeTablesRow{}
+	for _, t := range ts {
+		have[t.Name] = t
+	}
+	for _, name := range l.Tables {
+		st := api.AuditLakeTable{Name: name, Location: auditlake.TableLocation(l.Warehouse, name)}
+		if t, ok := have[name]; ok {
+			st.MetadataLocation, st.ThroughAt, st.LastError = t.MetadataLocation, t.ThroughAt, t.LastError
+			if t.LastSuccessAt != nil {
+				st.LastSuccessAt = *t.LastSuccessAt
+			}
+		}
+		out.TableStatus = append(out.TableStatus, st)
 	}
 	return out, nil
 }
@@ -138,7 +174,7 @@ func (s *Server) GetAuditLake(ctx context.Context, req api.GetAuditLakeRequestOb
 	if err != nil {
 		return nil, err
 	}
-	out, err := auditLake(ctx, eid)
+	out, err := s.auditLake(ctx, eid)
 	if err != nil {
 		return nil, err
 	}
@@ -179,61 +215,175 @@ func (s *Server) UpdateAuditLake(ctx context.Context, req api.UpdateAuditLakeReq
 		return nil, err
 	}
 	b := req.Body
-	p := db.SetAuditLakeParams{EnterpriseID: eid, Enabled: b.Enabled == nil || *b.Enabled, Warehouse: strings.TrimSuffix(b.Warehouse, "/"),
-		Region: b.Region, Endpoint: b.Endpoint, PathStyle: b.PathStyle, Auth: string(b.Auth), Audience: b.Audience,
-		IntervalMinutes: int32(b.IntervalMinutes), At: s.now()}
+	p := db.SetAuditLakeParams{EnterpriseID: eid, Enabled: b.Enabled == nil || *b.Enabled, Mode: string(b.Mode),
+		Warehouse: strings.TrimSuffix(b.Warehouse, "/"), Region: b.Region, Endpoint: b.Endpoint, PathStyle: b.PathStyle,
+		Auth: string(b.Auth), Audience: b.Audience, IntervalMinutes: int32(b.IntervalMinutes), KmsKey: b.KmsKey,
+		Tables: []string{}, CatalogNamespace: "hagane", At: s.now()}
+	if p.Mode == "" {
+		p.Mode = string(api.AuditLakeModeCustomer)
+	}
 	if p.Region == "" {
 		p.Region = "us-east-1"
-	}
-	if p.Audience == "" {
-		p.Audience = "sts.amazonaws.com"
 	}
 	if p.IntervalMinutes == 0 {
 		p.IntervalMinutes = 5
 	}
-	if err := s.lakeEndpoint(ctx, "endpoint", b.Endpoint); err != nil {
-		return nil, err
+	for _, t := range b.Tables {
+		if !slices.Contains(p.Tables, string(t)) {
+			p.Tables = append(p.Tables, string(t))
+		}
 	}
-	switch b.Auth {
-	case api.Static:
-		if b.AccessKeyId == "" {
-			return nil, invalid("access_key_id", "static credentials need an access key")
-		}
-		p.AccessKeyID = b.AccessKeyId
-		if b.SecretAccessKey != "" {
-			if p.Secret, err = s.sealSecret(ctx, "audit_lakes", "secret", eid, b.SecretAccessKey); err != nil {
-				return nil, err
-			}
-		}
-	case api.WebIdentity:
-		if !strings.HasPrefix(b.RoleArn, "arn:") {
-			return nil, invalid("role_arn", "web identity needs the role to assume, arn:aws:iam::<account>:role/<name>")
-		}
-		if err := s.lakeEndpoint(ctx, "sts_endpoint", b.StsEndpoint); err != nil {
+	slices.Sort(p.Tables)
+	if p.Mode == string(api.AuditLakeModeHosted) {
+		if err := s.hostedLake(ctx, &p, b); err != nil {
 			return nil, err
 		}
-		p.RoleArn, p.StsEndpoint = b.RoleArn, b.StsEndpoint
-	default:
-		return nil, invalid("auth", "static or web_identity")
+	} else if err := s.customerLake(ctx, eid, &p, b); err != nil {
+		return nil, err
+	}
+	if err := s.lakeCatalog(ctx, eid, &p, b.Catalog); err != nil {
+		return nil, err
 	}
 	err = q(ctx).SetAuditLake(ctx, p)
 	switch {
 	case store.IsCode(err, "42501"):
 		return nil, problem(http.StatusForbidden, "forbidden", "Only the enterprise's owners export its audit log.")
 	case store.IsCode(err, "23514"):
-		return nil, invalid("secret_access_key", "static credentials need the secret access key")
+		return nil, invalid("secret_access_key", "static credentials need their secret, and a catalog's auth its secret")
 	case err != nil:
 		return nil, internalError(err)
 	}
 	st := stateFrom(ctx)
 	st.resource = "audit_lake:" + eid.String()
-	st.detail = map[string]any{"warehouse": p.Warehouse, "endpoint": p.Endpoint, "auth": p.Auth, "role_arn": p.RoleArn,
-		"enabled": p.Enabled, "interval_minutes": p.IntervalMinutes, "secret_changed": p.Secret != ""}
-	out, err := auditLake(ctx, eid)
+	st.detail = map[string]any{"mode": p.Mode, "warehouse": p.Warehouse, "endpoint": p.Endpoint, "auth": p.Auth,
+		"role_arn": p.RoleArn, "tenant_id": p.TenantID, "client_id": p.ClientID, "service_account": p.ServiceAccount,
+		"kms_key": p.KmsKey, "tables": p.Tables, "catalog": p.Catalog, "catalog_uri": p.CatalogUri,
+		"enabled": p.Enabled, "interval_minutes": p.IntervalMinutes, "secret_changed": p.Secret != "",
+		"catalog_secret_changed": p.CatalogSecret != ""}
+	out, err := s.auditLake(ctx, eid)
 	if err != nil {
 		return nil, err
 	}
 	return api.UpdateAuditLake200JSONResponse(out), nil
+}
+
+// hostedLake fills p for hosted tables: Hagane's own bucket, under the
+// enterprise's id, with Hagane's own credentials.
+func (s *Server) hostedLake(ctx context.Context, p *db.SetAuditLakeParams, b *api.SetAuditLake) error {
+	h := s.lakeHosted
+	if h.Warehouse == "" {
+		return problem(http.StatusServiceUnavailable, "not_configured",
+			"This server has no bucket for hosted tables (HAGANE_AUDIT_LAKE_HOSTED).")
+	}
+	if b.Warehouse != "" || b.Auth != "" && b.Auth != api.AuditLakeAuthHosted || b.AccessKeyId != "" || b.SecretAccessKey != "" ||
+		b.RoleArn != "" || b.Endpoint != "" || b.KmsKey != "" {
+		return invalid("mode", "hosted tables are in Hagane's own bucket, with its own credentials and key: leave warehouse, credentials, endpoint and kms_key out")
+	}
+	p.Warehouse, p.Auth, p.Region = h.HostedWarehouse(p.EnterpriseID.String()), string(api.AuditLakeAuthHosted), h.Region
+	if p.Region == "" {
+		p.Region = "us-east-1"
+	}
+	p.Endpoint, p.PathStyle, p.Audience = "", false, ""
+	return nil
+}
+
+// customerLake checks and fills p for the enterprise's own bucket.
+func (s *Server) customerLake(ctx context.Context, eid uuid.UUID, p *db.SetAuditLakeParams, b *api.SetAuditLake) error {
+	w, err := auditlake.ParseWarehouse(p.Warehouse)
+	if err != nil {
+		return invalid("warehouse", "s3://bucket/prefix, gs://bucket/prefix or abfss://container@account.dfs.core.windows.net/prefix")
+	}
+	if err := s.lakeEndpoint(ctx, "endpoint", b.Endpoint); err != nil {
+		return err
+	}
+	switch b.Auth {
+	case api.AuditLakeAuthStatic:
+		if w.Scheme == "s3" && b.AccessKeyId == "" {
+			return invalid("access_key_id", "static credentials need an access key")
+		}
+		p.AccessKeyID = b.AccessKeyId
+		if b.SecretAccessKey != "" {
+			if p.Secret, err = s.sealSecret(ctx, "audit_lakes", "secret", eid, b.SecretAccessKey); err != nil {
+				return err
+			}
+		}
+	case api.AuditLakeAuthWebIdentity:
+		if err := s.lakeEndpoint(ctx, "sts_endpoint", b.StsEndpoint); err != nil {
+			return err
+		}
+		p.StsEndpoint = b.StsEndpoint
+		switch w.Scheme {
+		case "s3":
+			if !strings.HasPrefix(b.RoleArn, "arn:") {
+				return invalid("role_arn", "web identity needs the role to assume, arn:aws:iam::<account>:role/<name>")
+			}
+			p.RoleArn = b.RoleArn
+			if p.Audience == "" {
+				p.Audience = "sts.amazonaws.com"
+			}
+		case "gs":
+			if !strings.HasPrefix(b.Audience, "//iam.googleapis.com/") {
+				return invalid("audience", "GCS web identity needs the workload identity provider, //iam.googleapis.com/projects/<n>/locations/global/workloadIdentityPools/<pool>/providers/<provider>")
+			}
+			p.ServiceAccount = b.ServiceAccount
+		default:
+			if b.TenantId == "" || b.ClientId == "" {
+				return invalid("client_id", "Azure web identity needs the tenant and the client id of the app registration with the federated credential")
+			}
+			p.TenantID, p.ClientID = b.TenantId, b.ClientId
+			if p.Audience == "" {
+				p.Audience = auditlake.AzureAudience
+			}
+		}
+	default:
+		return invalid("auth", "static or web_identity")
+	}
+	return nil
+}
+
+// lakeCatalog fills p's catalog from c: none when it's absent.
+func (s *Server) lakeCatalog(ctx context.Context, eid uuid.UUID, p *db.SetAuditLakeParams, c api.SetAuditLakeCatalog) error {
+	if c.Kind == "" {
+		return nil
+	}
+	p.Catalog, p.CatalogUri, p.CatalogWarehouse, p.CatalogID, p.CatalogScope = string(c.Kind), c.Uri, c.Warehouse, c.CatalogId, c.Scope
+	if c.Namespace != "" {
+		p.CatalogNamespace = c.Namespace
+	}
+	if c.Auth != api.AuditLakeCatalogAuthNone {
+		p.CatalogAuth = string(c.Auth)
+	}
+	switch c.Kind {
+	case api.Glue:
+		if !strings.HasPrefix(p.Warehouse, "s3://") {
+			return invalid("catalog", "glue needs an s3 warehouse: it uses the export's AWS credentials")
+		}
+		if p.CatalogAuth != "" {
+			return invalid("catalog.auth", "glue uses the export's AWS credentials")
+		}
+		if err := s.lakeEndpoint(ctx, "catalog.uri", c.Uri); err != nil {
+			return err
+		}
+	case api.Rest:
+		if c.Uri == "" {
+			return invalid("catalog.uri", "a REST catalog needs its URL")
+		}
+		if err := s.lakeEndpoint(ctx, "catalog.uri", c.Uri); err != nil {
+			return err
+		}
+	default:
+		return invalid("catalog.kind", "glue or rest")
+	}
+	if c.Secret != "" {
+		if p.CatalogAuth == "" {
+			return invalid("catalog.secret", "a secret is for auth token or oauth2")
+		}
+		var err error
+		if p.CatalogSecret, err = s.sealSecret(ctx, "audit_lakes", "catalog_secret", eid, c.Secret); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // DeleteAuditLake stops the export. The table stays where it is, the

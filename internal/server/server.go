@@ -28,6 +28,7 @@ import (
 
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/attest/attestkey"
+	"github.com/hyperspike/hagane/internal/auditlake"
 	"github.com/hyperspike/hagane/internal/auditlog"
 	"github.com/hyperspike/hagane/internal/blobstore"
 	"github.com/hyperspike/hagane/internal/cache"
@@ -136,6 +137,11 @@ type Server struct {
 	jiraTok    jiraTokens
 	registry   *registry
 	attest     *attestkey.Keyring
+	// hosted is Hagane's own bucket for hosted audit tables, which the
+	// Iceberg REST catalog serves; nil for none. lakeHosted is its
+	// settings.
+	hosted     *auditlake.Hosted
+	lakeHosted auditlake.HostedOptions
 	lic        licenceCache
 	// orgStorageQuota is the instance's default org storage limit
 	// (HAGANE_ORG_STORAGE_QUOTA), 0 for none; health is the health page's.
@@ -179,6 +185,9 @@ type Server struct {
 type Options struct {
 	// Now is the clock; time.Now by default.
 	Now func() time.Time
+	// AuditLakeHosted is Hagane's own bucket for hosted audit tables
+	// (HAGANE_AUDIT_LAKE_HOSTED); nil for none.
+	AuditLakeHosted *auditlake.Hosted
 	// Slack is this server's Slack app (D12), if its operator registered one.
 	Slack slack.App
 	// Jira reaches Atlassian's API (D12); https://api.atlassian.com by default.
@@ -354,6 +363,9 @@ func NewServer(st *store.Store, git Git, opts Options) *Server {
 		s.registry.Quota = s.pkg.quota // one quota for a repo's packages
 	}
 	s.attest = opts.Attest
+	if s.hosted = opts.AuditLakeHosted; s.hosted != nil {
+		s.lakeHosted = s.hosted.Options()
+	}
 	if s.clock == nil {
 		s.clock = time.Now
 	}

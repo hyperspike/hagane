@@ -650,16 +650,94 @@ func (e AuditEventShredded) Valid() bool {
 
 // Defines values for AuditLakeAuth.
 const (
-	Static      AuditLakeAuth = "static"
-	WebIdentity AuditLakeAuth = "web_identity"
+	AuditLakeAuthHosted      AuditLakeAuth = "hosted"
+	AuditLakeAuthStatic      AuditLakeAuth = "static"
+	AuditLakeAuthWebIdentity AuditLakeAuth = "web_identity"
 )
 
 // Valid indicates whether the value is a known member of the AuditLakeAuth enum.
 func (e AuditLakeAuth) Valid() bool {
 	switch e {
-	case Static:
+	case AuditLakeAuthHosted:
 		return true
-	case WebIdentity:
+	case AuditLakeAuthStatic:
+		return true
+	case AuditLakeAuthWebIdentity:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AuditLakeCatalogAuth.
+const (
+	AuditLakeCatalogAuthNone   AuditLakeCatalogAuth = "none"
+	AuditLakeCatalogAuthOauth2 AuditLakeCatalogAuth = "oauth2"
+	AuditLakeCatalogAuthToken  AuditLakeCatalogAuth = "token"
+)
+
+// Valid indicates whether the value is a known member of the AuditLakeCatalogAuth enum.
+func (e AuditLakeCatalogAuth) Valid() bool {
+	switch e {
+	case AuditLakeCatalogAuthNone:
+		return true
+	case AuditLakeCatalogAuthOauth2:
+		return true
+	case AuditLakeCatalogAuthToken:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AuditLakeCatalogKind.
+const (
+	Glue AuditLakeCatalogKind = "glue"
+	Rest AuditLakeCatalogKind = "rest"
+)
+
+// Valid indicates whether the value is a known member of the AuditLakeCatalogKind enum.
+func (e AuditLakeCatalogKind) Valid() bool {
+	switch e {
+	case Glue:
+		return true
+	case Rest:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AuditLakeMode.
+const (
+	AuditLakeModeCustomer AuditLakeMode = "customer"
+	AuditLakeModeHosted   AuditLakeMode = "hosted"
+)
+
+// Valid indicates whether the value is a known member of the AuditLakeMode enum.
+func (e AuditLakeMode) Valid() bool {
+	switch e {
+	case AuditLakeModeCustomer:
+		return true
+	case AuditLakeModeHosted:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AuditLakeTableName.
+const (
+	SecurityFindings AuditLakeTableName = "security_findings"
+	Signals          AuditLakeTableName = "signals"
+)
+
+// Valid indicates whether the value is a known member of the AuditLakeTableName enum.
+func (e AuditLakeTableName) Valid() bool {
+	switch e {
+	case SecurityFindings:
+		return true
+	case Signals:
 		return true
 	default:
 		return false
@@ -9273,49 +9351,153 @@ type AuditLake struct {
 	AccessKeyId string `json:"access_key_id"`
 	Audience    string `json:"audience"`
 
-	// Auth static: an access key and its secret. web_identity: Hagane signs a
-	// token with its Actions OIDC issuer (sub enterprise:<slug>:audit-lake,
-	// aud audience) and exchanges it with AssumeRoleWithWebIdentity at
-	// sts_endpoint for role_arn; the role's trust policy pins sub and aud.
-	Auth    AuditLakeAuth `json:"auth"`
-	Enabled bool          `json:"enabled"`
+	// Auth static: the bucket's own credentials (S3: an access key and its secret;
+	// GCS: a service account's JSON key; Azure: the storage account's shared
+	// key). web_identity: Hagane signs a token with its Actions OIDC issuer
+	// (sub enterprise:<slug>:audit-lake, aud audience) and exchanges it: S3,
+	// AssumeRoleWithWebIdentity for role_arn at sts_endpoint; GCS, workload
+	// identity federation (audience is the provider, //iam.googleapis.com/...),
+	// then service_account impersonated if set; Azure, a federated credential
+	// of client_id in tenant_id. hosted: Hagane's own bucket, with its own
+	// credentials (mode hosted).
+	Auth AuditLakeAuth `json:"auth"`
 
-	// Endpoint An S3-compatible endpoint (MinIO, Garage); empty for AWS.
+	// Catalog The customer's own catalog, which Hagane keeps at its own pointer: each
+	// commit is forwarded, and a catalog that fell behind is synced again.
+	Catalog *AuditLakeCatalog `json:"catalog,omitempty"`
+
+	// ClientId Azure web_identity: the app registration with the federated credential.
+	ClientId string `json:"client_id"`
+	Enabled  bool   `json:"enabled"`
+
+	// Endpoint An S3-compatible endpoint (MinIO, Garage), or a GCS or Azure one; empty for the cloud's own.
 	Endpoint string `json:"endpoint"`
 
 	// IntervalMinutes How often a snapshot is committed; sooner when 10,000 records are waiting.
-	IntervalMinutes int        `json:"interval_minutes"`
-	LastAttemptAt   *time.Time `json:"last_attempt_at"`
-	LastError       string     `json:"last_error"`
-	LastSuccessAt   *time.Time `json:"last_success_at"`
+	IntervalMinutes int `json:"interval_minutes"`
+
+	// KmsKey Each object's key: an AWS KMS key, a Cloud KMS key (CMEK) or an Azure encryption scope; empty for the bucket's default.
+	KmsKey        string     `json:"kms_key"`
+	LastAttemptAt *time.Time `json:"last_attempt_at"`
+	LastError     string     `json:"last_error"`
+	LastSuccessAt *time.Time `json:"last_success_at"`
 
 	// MetadataLocation The current metadata file.
 	MetadataLocation *string `json:"metadata_location"`
-	PathStyle        bool    `json:"path_style"`
-	Region           string  `json:"region"`
-	RoleArn          string  `json:"role_arn"`
 
-	// StsEndpoint Where to exchange the token; empty for AWS STS.
+	// Mode customer: the tables go to the enterprise's own bucket (warehouse).
+	// hosted: they go to Hagane's own bucket, and readers get read-only,
+	// prefix-scoped credentials from Hagane's Iceberg REST catalog.
+	Mode      AuditLakeMode `json:"mode"`
+	PathStyle bool          `json:"path_style"`
+	Region    string        `json:"region"`
+
+	// RestCatalog Hagane's read-only Iceberg REST catalog: uri for a client, with warehouse the enterprise's slug and a Hagane token.
+	RestCatalog string `json:"rest_catalog"`
+	RoleArn     string `json:"role_arn"`
+
+	// ServiceAccount GCS web_identity: the service account impersonated, if any.
+	ServiceAccount string `json:"service_account"`
+
+	// StsEndpoint Where to exchange the token; empty for the cloud's own (AWS STS, GCP STS, Entra ID).
 	StsEndpoint string `json:"sts_endpoint"`
 
 	// Subject The sub of the tokens Hagane signs for web_identity, for the trust policy.
 	Subject string `json:"subject"`
 
-	// TableLocation The table, for a reader: DuckDB's iceberg_scan, Spark, Trino's register_table.
+	// TableLocation The audit_events table, for a reader: DuckDB's iceberg_scan, Spark, Trino's register_table.
 	TableLocation string `json:"table_location"`
+
+	// TableStatus Each table: audit_events, then the others.
+	TableStatus []AuditLakeTable `json:"table_status"`
+
+	// Tables The tables beside audit_events, which is always exported.
+	Tables []AuditLakeTableName `json:"tables"`
+
+	// TenantId Azure web_identity: the directory.
+	TenantId string `json:"tenant_id"`
 
 	// ThroughSeq Records through this seq are in the table.
 	ThroughSeq int64 `json:"through_seq"`
 
-	// Warehouse s3://bucket/prefix: the table is warehouse/audit_events.
+	// Warehouse s3://bucket/prefix, gs://bucket/prefix or abfss://container@account.dfs.core.windows.net/prefix: the tables are warehouse/<table>. Hagane's own in hosted mode.
 	Warehouse string `json:"warehouse"`
 }
 
-// AuditLakeAuth static: an access key and its secret. web_identity: Hagane signs a
-// token with its Actions OIDC issuer (sub enterprise:<slug>:audit-lake,
-// aud audience) and exchanges it with AssumeRoleWithWebIdentity at
-// sts_endpoint for role_arn; the role's trust policy pins sub and aud.
+// AuditLakeAuth static: the bucket's own credentials (S3: an access key and its secret;
+// GCS: a service account's JSON key; Azure: the storage account's shared
+// key). web_identity: Hagane signs a token with its Actions OIDC issuer
+// (sub enterprise:<slug>:audit-lake, aud audience) and exchanges it: S3,
+// AssumeRoleWithWebIdentity for role_arn at sts_endpoint; GCS, workload
+// identity federation (audience is the provider, //iam.googleapis.com/...),
+// then service_account impersonated if set; Azure, a federated credential
+// of client_id in tenant_id. hosted: Hagane's own bucket, with its own
+// credentials (mode hosted).
 type AuditLakeAuth string
+
+// AuditLakeCatalog The customer's own catalog, which Hagane keeps at its own pointer: each
+// commit is forwarded, and a catalog that fell behind is synced again.
+type AuditLakeCatalog struct {
+	// Auth none; token: a bearer token; oauth2: a client credential, id:secret, with scope.
+	Auth AuditLakeCatalogAuth `json:"auth"`
+
+	// CatalogId Glue: the account whose catalog it is; empty for the credentials' own.
+	CatalogId string `json:"catalog_id"`
+
+	// Kind glue: the AWS Glue Data Catalog, with the export's AWS credentials (an
+	// s3 warehouse). rest: an Iceberg REST catalog (Polaris, Lakekeeper,
+	// Nessie, Unity, Gravitino).
+	Kind AuditLakeCatalogKind `json:"kind"`
+
+	// LastError Why the catalog isn't at Hagane's pointer; empty when it is.
+	LastError string `json:"last_error"`
+
+	// Namespace Where the tables are registered (Glue: the database).
+	Namespace string `json:"namespace"`
+	Scope     string `json:"scope"`
+
+	// SyncedLocation The metadata file audit_events is at in the catalog.
+	SyncedLocation string `json:"synced_location"`
+
+	// Uri The REST catalog's base URL.
+	Uri string `json:"uri"`
+
+	// Warehouse The REST catalog's warehouse, if it wants one.
+	Warehouse string `json:"warehouse"`
+}
+
+// AuditLakeCatalogAuth none; token: a bearer token; oauth2: a client credential, id:secret, with scope.
+type AuditLakeCatalogAuth string
+
+// AuditLakeCatalogKind glue: the AWS Glue Data Catalog, with the export's AWS credentials (an
+// s3 warehouse). rest: an Iceberg REST catalog (Polaris, Lakekeeper,
+// Nessie, Unity, Gravitino).
+type AuditLakeCatalogKind string
+
+// AuditLakeMode customer: the tables go to the enterprise's own bucket (warehouse).
+// hosted: they go to Hagane's own bucket, and readers get read-only,
+// prefix-scoped credentials from Hagane's Iceberg REST catalog.
+type AuditLakeMode string
+
+// AuditLakeTable defines model for AuditLakeTable.
+type AuditLakeTable struct {
+	LastError     string     `json:"last_error"`
+	LastSuccessAt *time.Time `json:"last_success_at"`
+	Location      string     `json:"location"`
+
+	// MetadataLocation The current metadata file; empty before the first commit.
+	MetadataLocation *string `json:"metadata_location,omitempty"`
+
+	// Name audit_events, signals or security_findings.
+	Name string `json:"name"`
+
+	// ThroughAt Rows up to this time are in the table (not for audit_events, which goes by seq).
+	ThroughAt *time.Time `json:"through_at"`
+}
+
+// AuditLakeTableName signals: every security signal (git.access, lfs.download, api.refused,
+// ...), with its class. security_findings: findings as raised.
+type AuditLakeTableName string
 
 // AuditSettings defines model for AuditSettings.
 type AuditSettings struct {
@@ -19668,26 +19850,65 @@ type SetAgentTaskBudget struct {
 // SetAuditLake defines model for SetAuditLake.
 type SetAuditLake struct {
 	AccessKeyId *string `json:"access_key_id,omitempty"`
-	Audience    *string `json:"audience,omitempty"`
 
-	// Auth static: an access key and its secret. web_identity: Hagane signs a
-	// token with its Actions OIDC issuer (sub enterprise:<slug>:audit-lake,
-	// aud audience) and exchanges it with AssumeRoleWithWebIdentity at
-	// sts_endpoint for role_arn; the role's trust policy pins sub and aud.
-	Auth    AuditLakeAuth `json:"auth"`
-	Enabled *bool         `json:"enabled,omitempty"`
+	// Audience Defaults: sts.amazonaws.com (S3), api://AzureADTokenExchange (Azure); GCS needs its provider.
+	Audience *string `json:"audience,omitempty"`
 
-	// Endpoint Empty for AWS. http only when the operator allows private addresses.
+	// Auth static: the bucket's own credentials (S3: an access key and its secret;
+	// GCS: a service account's JSON key; Azure: the storage account's shared
+	// key). web_identity: Hagane signs a token with its Actions OIDC issuer
+	// (sub enterprise:<slug>:audit-lake, aud audience) and exchanges it: S3,
+	// AssumeRoleWithWebIdentity for role_arn at sts_endpoint; GCS, workload
+	// identity federation (audience is the provider, //iam.googleapis.com/...),
+	// then service_account impersonated if set; Azure, a federated credential
+	// of client_id in tenant_id. hosted: Hagane's own bucket, with its own
+	// credentials (mode hosted).
+	Auth     *AuditLakeAuth       `json:"auth,omitempty"`
+	Catalog  *SetAuditLakeCatalog `json:"catalog,omitempty"`
+	ClientId *string              `json:"client_id,omitempty"`
+	Enabled  *bool                `json:"enabled,omitempty"`
+
+	// Endpoint Empty for the cloud's own. http only when the operator allows private addresses.
 	Endpoint        *string `json:"endpoint,omitempty"`
 	IntervalMinutes *int    `json:"interval_minutes,omitempty"`
-	PathStyle       *bool   `json:"path_style,omitempty"`
-	Region          *string `json:"region,omitempty"`
-	RoleArn         *string `json:"role_arn,omitempty"`
+	KmsKey          *string `json:"kms_key,omitempty"`
 
-	// SecretAccessKey For static. Sealed in the secret store, never shown again; omit to keep the one set.
-	SecretAccessKey *string `json:"secret_access_key,omitempty"`
-	StsEndpoint     *string `json:"sts_endpoint,omitempty"`
-	Warehouse       string  `json:"warehouse"`
+	// Mode customer: the tables go to the enterprise's own bucket (warehouse).
+	// hosted: they go to Hagane's own bucket, and readers get read-only,
+	// prefix-scoped credentials from Hagane's Iceberg REST catalog.
+	Mode      *AuditLakeMode `json:"mode,omitempty"`
+	PathStyle *bool          `json:"path_style,omitempty"`
+	Region    *string        `json:"region,omitempty"`
+	RoleArn   *string        `json:"role_arn,omitempty"`
+
+	// SecretAccessKey For static: the S3 secret key, the GCS service account's JSON key, or the Azure account key. Sealed in the secret store, never shown again; omit to keep the one set.
+	SecretAccessKey *string               `json:"secret_access_key,omitempty"`
+	ServiceAccount  *string               `json:"service_account,omitempty"`
+	StsEndpoint     *string               `json:"sts_endpoint,omitempty"`
+	Tables          *[]AuditLakeTableName `json:"tables,omitempty"`
+	TenantId        *string               `json:"tenant_id,omitempty"`
+
+	// Warehouse Required in customer mode; empty in hosted mode.
+	Warehouse *string `json:"warehouse,omitempty"`
+}
+
+// SetAuditLakeCatalog defines model for SetAuditLakeCatalog.
+type SetAuditLakeCatalog struct {
+	// Auth none; token: a bearer token; oauth2: a client credential, id:secret, with scope.
+	Auth      *AuditLakeCatalogAuth `json:"auth,omitempty"`
+	CatalogId *string               `json:"catalog_id,omitempty"`
+
+	// Kind glue: the AWS Glue Data Catalog, with the export's AWS credentials (an
+	// s3 warehouse). rest: an Iceberg REST catalog (Polaris, Lakekeeper,
+	// Nessie, Unity, Gravitino).
+	Kind      AuditLakeCatalogKind `json:"kind"`
+	Namespace *string              `json:"namespace,omitempty"`
+	Scope     *string              `json:"scope,omitempty"`
+
+	// Secret The token, or id:secret. Sealed, never shown again; omit to keep the one set.
+	Secret    *string `json:"secret,omitempty"`
+	Uri       *string `json:"uri,omitempty"`
+	Warehouse *string `json:"warehouse,omitempty"`
 }
 
 // SetCollaborator defines model for SetCollaborator.

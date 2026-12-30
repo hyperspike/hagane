@@ -412,6 +412,22 @@ type AuditLake struct {
 	CreatedBy        *uuid.UUID
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+	Mode             string
+	Tables           []string
+	KmsKey           string
+	TenantID         string
+	ClientID         string
+	ServiceAccount   string
+	Catalog          string
+	CatalogUri       string
+	CatalogWarehouse string
+	CatalogNamespace string
+	CatalogID        string
+	CatalogAuth      string
+	CatalogSecret    string
+	CatalogScope     string
+	CatalogSynced    string
+	CatalogError     string
 }
 
 type AuditLakeRewrite struct {
@@ -421,6 +437,17 @@ type AuditLakeRewrite struct {
 	Generation   int32
 	At           time.Time
 	DoneAt       *time.Time
+}
+
+type AuditLakeTable struct {
+	EnterpriseID     uuid.UUID
+	Name             string
+	Generation       int32
+	MetadataLocation string
+	ThroughAt        time.Time
+	ThroughID        string
+	LastError        string
+	LastSuccessAt    *time.Time
 }
 
 type AuditLog struct {

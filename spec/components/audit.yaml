@@ -199,30 +199,112 @@ CreateAuditShred:
     reference: {type: string, maxLength: 200, description: 'The erasure request''s reference, such as a ticket.'}
 AuditLakeAuth:
   type: string
-  enum: [static, web_identity]
+  enum: [static, web_identity, hosted]
   description: |
-    static: an access key and its secret. web_identity: Hagane signs a
-    token with its Actions OIDC issuer (sub enterprise:<slug>:audit-lake,
-    aud audience) and exchanges it with AssumeRoleWithWebIdentity at
-    sts_endpoint for role_arn; the role's trust policy pins sub and aud.
+    static: the bucket's own credentials (S3: an access key and its secret;
+    GCS: a service account's JSON key; Azure: the storage account's shared
+    key). web_identity: Hagane signs a token with its Actions OIDC issuer
+    (sub enterprise:<slug>:audit-lake, aud audience) and exchanges it: S3,
+    AssumeRoleWithWebIdentity for role_arn at sts_endpoint; GCS, workload
+    identity federation (audience is the provider, //iam.googleapis.com/...),
+    then service_account impersonated if set; Azure, a federated credential
+    of client_id in tenant_id. hosted: Hagane's own bucket, with its own
+    credentials (mode hosted).
+AuditLakeMode:
+  type: string
+  enum: [customer, hosted]
+  description: |
+    customer: the tables go to the enterprise's own bucket (warehouse).
+    hosted: they go to Hagane's own bucket, and readers get read-only,
+    prefix-scoped credentials from Hagane's Iceberg REST catalog.
+AuditLakeTableName:
+  type: string
+  enum: [signals, security_findings]
+  description: |
+    signals: every security signal (git.access, lfs.download, api.refused,
+    ...), with its class. security_findings: findings as raised.
+AuditLakeCatalogKind:
+  type: string
+  enum: [glue, rest]
+  description: |
+    glue: the AWS Glue Data Catalog, with the export's AWS credentials (an
+    s3 warehouse). rest: an Iceberg REST catalog (Polaris, Lakekeeper,
+    Nessie, Unity, Gravitino).
+AuditLakeCatalogAuth:
+  type: string
+  enum: [none, token, oauth2]
+  description: 'none; token: a bearer token; oauth2: a client credential, id:secret, with scope.'
+AuditLakeCatalog:
+  type: object
+  description: |
+    The customer's own catalog, which Hagane keeps at its own pointer: each
+    commit is forwarded, and a catalog that fell behind is synced again.
+  required: [kind, uri, warehouse, namespace, catalog_id, auth, scope, synced_location, last_error]
+  properties:
+    kind: {$ref: '#/AuditLakeCatalogKind'}
+    uri: {type: string, description: 'The REST catalog''s base URL.'}
+    warehouse: {type: string, description: 'The REST catalog''s warehouse, if it wants one.'}
+    namespace: {type: string, description: 'Where the tables are registered (Glue: the database).'}
+    catalog_id: {type: string, description: 'Glue: the account whose catalog it is; empty for the credentials'' own.'}
+    auth: {$ref: '#/AuditLakeCatalogAuth'}
+    scope: {type: string}
+    synced_location: {type: string, description: 'The metadata file audit_events is at in the catalog.'}
+    last_error: {type: string, description: 'Why the catalog isn''t at Hagane''s pointer; empty when it is.'}
+SetAuditLakeCatalog:
+  type: object
+  required: [kind]
+  properties:
+    kind: {$ref: '#/AuditLakeCatalogKind'}
+    uri: {type: string, maxLength: 2048, pattern: '^(https?://.+)?$'}
+    warehouse: {type: string, maxLength: 512}
+    namespace: {type: string, maxLength: 128, pattern: '^([a-z0-9_]{1,128})?$', default: hagane}
+    catalog_id: {type: string, maxLength: 64, pattern: '^([0-9]{12})?$'}
+    auth: {$ref: '#/AuditLakeCatalogAuth'}
+    secret: {type: string, maxLength: 8192, description: 'The token, or id:secret. Sealed, never shown again; omit to keep the one set.'}
+    scope: {type: string, maxLength: 512}
+AuditLakeTable:
+  type: object
+  required: [name, location, through_at, last_error]
+  properties:
+    name: {type: string, description: 'audit_events, signals or security_findings.'}
+    location: {type: string}
+    metadata_location: {type: string, description: 'The current metadata file; empty before the first commit.'}
+    through_at: {type: string, format: date-time, nullable: true, description: 'Rows up to this time are in the table (not for audit_events, which goes by seq).'}
+    last_error: {type: string}
+    last_success_at: {type: string, format: date-time, nullable: true}
 AuditLake:
   type: object
-  required: [enabled, warehouse, region, endpoint, path_style, auth, access_key_id, role_arn, audience, sts_endpoint, subject,
-    interval_minutes, table_location, through_seq, last_error]
+  required: [enabled, mode, warehouse, region, endpoint, path_style, auth, access_key_id, role_arn, audience, sts_endpoint, subject,
+    tenant_id, client_id, service_account, kms_key, tables, interval_minutes, table_location, through_seq, last_error, rest_catalog, table_status]
   properties:
     enabled: {type: boolean}
-    warehouse: {type: string, description: 's3://bucket/prefix: the table is warehouse/audit_events.'}
+    mode: {$ref: '#/AuditLakeMode'}
+    warehouse: {type: string, description: 's3://bucket/prefix, gs://bucket/prefix or abfss://container@account.dfs.core.windows.net/prefix: the tables are warehouse/<table>. Hagane''s own in hosted mode.'}
     region: {type: string}
-    endpoint: {type: string, description: 'An S3-compatible endpoint (MinIO, Garage); empty for AWS.'}
+    endpoint: {type: string, description: 'An S3-compatible endpoint (MinIO, Garage), or a GCS or Azure one; empty for the cloud''s own.'}
     path_style: {type: boolean}
     auth: {$ref: '#/AuditLakeAuth'}
     access_key_id: {type: string}
     role_arn: {type: string}
     audience: {type: string}
-    sts_endpoint: {type: string, description: 'Where to exchange the token; empty for AWS STS.'}
+    sts_endpoint: {type: string, description: 'Where to exchange the token; empty for the cloud''s own (AWS STS, GCP STS, Entra ID).'}
     subject: {type: string, description: 'The sub of the tokens Hagane signs for web_identity, for the trust policy.'}
+    tenant_id: {type: string, description: 'Azure web_identity: the directory.'}
+    client_id: {type: string, description: 'Azure web_identity: the app registration with the federated credential.'}
+    service_account: {type: string, description: 'GCS web_identity: the service account impersonated, if any.'}
+    kms_key: {type: string, description: 'Each object''s key: an AWS KMS key, a Cloud KMS key (CMEK) or an Azure encryption scope; empty for the bucket''s default.'}
+    tables:
+      type: array
+      items: {$ref: '#/AuditLakeTableName'}
+      description: 'The tables beside audit_events, which is always exported.'
+    catalog: {$ref: '#/AuditLakeCatalog'}
     interval_minutes: {type: integer, description: 'How often a snapshot is committed; sooner when 10,000 records are waiting.'}
-    table_location: {type: string, description: 'The table, for a reader: DuckDB''s iceberg_scan, Spark, Trino''s register_table.'}
+    table_location: {type: string, description: 'The audit_events table, for a reader: DuckDB''s iceberg_scan, Spark, Trino''s register_table.'}
+    table_status:
+      type: array
+      items: {$ref: '#/AuditLakeTable'}
+      description: 'Each table: audit_events, then the others.'
+    rest_catalog: {type: string, description: 'Hagane''s read-only Iceberg REST catalog: uri for a client, with warehouse the enterprise''s slug and a Hagane token.'}
     through_seq: {type: integer, format: int64, description: 'Records through this seq are in the table.'}
     metadata_location: {type: string, nullable: true, description: 'The current metadata file.'}
     last_error: {type: string}
@@ -230,17 +312,31 @@ AuditLake:
     last_success_at: {type: string, format: date-time, nullable: true}
 SetAuditLake:
   type: object
-  required: [warehouse, auth]
   properties:
     enabled: {type: boolean, default: true, x-go-type-skip-optional-pointer: false}
-    warehouse: {type: string, maxLength: 1024, pattern: '^s3://[a-z0-9][a-z0-9.-]{1,61}[a-z0-9](/.*)?$'}
+    mode: {$ref: '#/AuditLakeMode'}
+    warehouse:
+      type: string
+      maxLength: 1024
+      pattern: '^((s3|gs)://[a-z0-9][a-z0-9._-]{1,220}[a-z0-9](/.*)?|abfss://[a-z0-9][a-z0-9-]{1,61}[a-z0-9]@[a-z0-9]{3,24}\.dfs\.core\.windows\.net(/.*)?)?$'
+      description: 'Required in customer mode; empty in hosted mode.'
     region: {type: string, maxLength: 64, default: us-east-1}
-    endpoint: {type: string, maxLength: 2048, pattern: '^(https?://.+)?$', description: 'Empty for AWS. http only when the operator allows private addresses.'}
+    endpoint: {type: string, maxLength: 2048, pattern: '^(https?://.+)?$', description: 'Empty for the cloud''s own. http only when the operator allows private addresses.'}
     path_style: {type: boolean, default: false}
     auth: {$ref: '#/AuditLakeAuth'}
     access_key_id: {type: string, maxLength: 256}
-    secret_access_key: {type: string, maxLength: 512, description: 'For static. Sealed in the secret store, never shown again; omit to keep the one set.'}
+    secret_access_key: {type: string, maxLength: 16384, description: 'For static: the S3 secret key, the GCS service account''s JSON key, or the Azure account key. Sealed in the secret store, never shown again; omit to keep the one set.'}
     role_arn: {type: string, maxLength: 2048}
-    audience: {type: string, maxLength: 256, default: sts.amazonaws.com}
+    audience: {type: string, maxLength: 512, description: 'Defaults: sts.amazonaws.com (S3), api://AzureADTokenExchange (Azure); GCS needs its provider.'}
     sts_endpoint: {type: string, maxLength: 2048, pattern: '^(https?://.+)?$'}
+    tenant_id: {type: string, maxLength: 64, pattern: '^([0-9a-fA-F-]{36})?$'}
+    client_id: {type: string, maxLength: 64, pattern: '^([0-9a-fA-F-]{36})?$'}
+    service_account: {type: string, maxLength: 320, pattern: '^([^@\s]+@[a-z0-9-]+\.iam\.gserviceaccount\.com)?$'}
+    kms_key: {type: string, maxLength: 2048}
+    tables:
+      type: array
+      maxItems: 2
+      uniqueItems: true
+      items: {$ref: '#/AuditLakeTableName'}
+    catalog: {$ref: '#/SetAuditLakeCatalog'}
     interval_minutes: {type: integer, minimum: 1, maximum: 1440, default: 5}

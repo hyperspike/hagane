@@ -110,6 +110,28 @@ func (q *Queries) AuditLakeBatch(ctx context.Context, arg AuditLakeBatchParams) 
 	return items, nil
 }
 
+const auditLakeCatalogResult = `-- name: AuditLakeCatalogResult :exec
+SELECT hagane_audit_lake_catalog_result($1::uuid, $2::int, $3::text,
+  $4::text)
+`
+
+type AuditLakeCatalogResultParams struct {
+	EnterpriseID uuid.UUID
+	Generation   int32
+	Synced       string
+	Err          string
+}
+
+func (q *Queries) AuditLakeCatalogResult(ctx context.Context, arg AuditLakeCatalogResultParams) error {
+	_, err := q.db.Exec(ctx, auditLakeCatalogResult,
+		arg.EnterpriseID,
+		arg.Generation,
+		arg.Synced,
+		arg.Err,
+	)
+	return err
+}
+
 const auditLakeCommit = `-- name: AuditLakeCommit :one
 SELECT hagane_audit_lake_commit($1::uuid, $2::int, $3::text,
   $4::text, $5::bigint, $6::timestamptz)::boolean AS ok
@@ -136,6 +158,99 @@ func (q *Queries) AuditLakeCommit(ctx context.Context, arg AuditLakeCommitParams
 	var ok bool
 	err := row.Scan(&ok)
 	return ok, err
+}
+
+const auditLakeFindings = `-- name: AuditLakeFindings :many
+SELECT id::uuid AS id, raised_at::timestamptz AS raised_at, rule_id::text AS rule_id, severity::text AS severity,
+  mode::text AS mode, state::text AS state, response::text AS response, group_key::text AS group_key,
+  principal_id::uuid AS principal_id, principal_login::text AS principal_login, principal_kind::text AS principal_kind,
+  on_behalf_of::uuid AS on_behalf_of, on_behalf_login::text AS on_behalf_login, credential_id::uuid AS credential_id,
+  org_id::uuid AS org_id, org_login::text AS org_login, run::text AS run, source_ip::text AS source_ip,
+  first_at::timestamptz AS first_at, last_at::timestamptz AS last_at, count::bigint AS count, evidence::jsonb AS evidence
+FROM hagane_audit_lake_findings($1::uuid, $2::timestamptz, $3::uuid,
+  $4::timestamptz, $5::int)
+`
+
+type AuditLakeFindingsParams struct {
+	EnterpriseID uuid.UUID
+	AfterAt      time.Time
+	AfterID      uuid.UUID
+	Until        time.Time
+	Lim          int32
+}
+
+type AuditLakeFindingsRow struct {
+	ID             uuid.UUID
+	RaisedAt       time.Time
+	RuleID         string
+	Severity       string
+	Mode           string
+	State          string
+	Response       string
+	GroupKey       string
+	PrincipalID    uuid.UUID
+	PrincipalLogin string
+	PrincipalKind  string
+	OnBehalfOf     uuid.UUID
+	OnBehalfLogin  string
+	CredentialID   uuid.UUID
+	OrgID          uuid.UUID
+	OrgLogin       string
+	Run            string
+	SourceIp       string
+	FirstAt        time.Time
+	LastAt         time.Time
+	Count          int64
+	Evidence       []byte
+}
+
+func (q *Queries) AuditLakeFindings(ctx context.Context, arg AuditLakeFindingsParams) ([]AuditLakeFindingsRow, error) {
+	rows, err := q.db.Query(ctx, auditLakeFindings,
+		arg.EnterpriseID,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.Until,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AuditLakeFindingsRow{}
+	for rows.Next() {
+		var i AuditLakeFindingsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RaisedAt,
+			&i.RuleID,
+			&i.Severity,
+			&i.Mode,
+			&i.State,
+			&i.Response,
+			&i.GroupKey,
+			&i.PrincipalID,
+			&i.PrincipalLogin,
+			&i.PrincipalKind,
+			&i.OnBehalfOf,
+			&i.OnBehalfLogin,
+			&i.CredentialID,
+			&i.OrgID,
+			&i.OrgLogin,
+			&i.Run,
+			&i.SourceIp,
+			&i.FirstAt,
+			&i.LastAt,
+			&i.Count,
+			&i.Evidence,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const auditLakeResult = `-- name: AuditLakeResult :exec
@@ -210,11 +325,116 @@ func (q *Queries) AuditLakeRewritten(ctx context.Context, arg AuditLakeRewritten
 	return err
 }
 
+const auditLakeTableCommit = `-- name: AuditLakeTableCommit :one
+SELECT hagane_audit_lake_table_commit($1::uuid, $2::int, $3::text,
+  $4::text, $5::text, $6::timestamptz, $7::text,
+  $8::timestamptz)::boolean AS ok
+`
+
+type AuditLakeTableCommitParams struct {
+	EnterpriseID uuid.UUID
+	Generation   int32
+	Name         string
+	Old          string
+	New          string
+	ThroughAt    time.Time
+	ThroughID    string
+	At           time.Time
+}
+
+func (q *Queries) AuditLakeTableCommit(ctx context.Context, arg AuditLakeTableCommitParams) (bool, error) {
+	row := q.db.QueryRow(ctx, auditLakeTableCommit,
+		arg.EnterpriseID,
+		arg.Generation,
+		arg.Name,
+		arg.Old,
+		arg.New,
+		arg.ThroughAt,
+		arg.ThroughID,
+		arg.At,
+	)
+	var ok bool
+	err := row.Scan(&ok)
+	return ok, err
+}
+
+const auditLakeTableResult = `-- name: AuditLakeTableResult :exec
+SELECT hagane_audit_lake_table_result($1::uuid, $2::int, $3::text,
+  $4::text)
+`
+
+type AuditLakeTableResultParams struct {
+	EnterpriseID uuid.UUID
+	Generation   int32
+	Name         string
+	Err          string
+}
+
+func (q *Queries) AuditLakeTableResult(ctx context.Context, arg AuditLakeTableResultParams) error {
+	_, err := q.db.Exec(ctx, auditLakeTableResult,
+		arg.EnterpriseID,
+		arg.Generation,
+		arg.Name,
+		arg.Err,
+	)
+	return err
+}
+
+const auditLakeTables = `-- name: AuditLakeTables :many
+
+SELECT name::text AS name, metadata_location::text AS metadata_location, through_at::timestamptz AS through_at,
+  through_id::text AS through_id
+FROM hagane_audit_lake_tables($1::uuid, $2::int)
+`
+
+type AuditLakeTablesParams struct {
+	EnterpriseID uuid.UUID
+	Generation   int32
+}
+
+type AuditLakeTablesRow struct {
+	Name             string
+	MetadataLocation string
+	ThroughAt        time.Time
+	ThroughID        string
+}
+
+// ---- the other tables, the catalog (00850) ----
+func (q *Queries) AuditLakeTables(ctx context.Context, arg AuditLakeTablesParams) ([]AuditLakeTablesRow, error) {
+	rows, err := q.db.Query(ctx, auditLakeTables, arg.EnterpriseID, arg.Generation)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AuditLakeTablesRow{}
+	for rows.Next() {
+		var i AuditLakeTablesRow
+		if err := rows.Scan(
+			&i.Name,
+			&i.MetadataLocation,
+			&i.ThroughAt,
+			&i.ThroughID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const auditLakesDue = `-- name: AuditLakesDue :many
 SELECT enterprise_id::uuid AS enterprise_id, slug::text AS slug, warehouse::text AS warehouse, region::text AS region,
   endpoint::text AS endpoint, path_style::boolean AS path_style, auth::text AS auth, access_key_id::text AS access_key_id,
   secret::text AS secret, role_arn::text AS role_arn, audience::text AS audience, sts_endpoint::text AS sts_endpoint,
-  generation::int AS generation, metadata_location::text AS metadata_location, through_seq::bigint AS through_seq
+  generation::int AS generation, metadata_location::text AS metadata_location, through_seq::bigint AS through_seq,
+  mode::text AS mode, tables::text[] AS tables, kms_key::text AS kms_key, tenant_id::text AS tenant_id,
+  client_id::text AS client_id, service_account::text AS service_account, catalog::text AS catalog,
+  catalog_uri::text AS catalog_uri, catalog_warehouse::text AS catalog_warehouse,
+  catalog_namespace::text AS catalog_namespace, catalog_id::text AS catalog_id, catalog_auth::text AS catalog_auth,
+  catalog_secret::text AS catalog_secret, catalog_scope::text AS catalog_scope, catalog_synced::text AS catalog_synced
 FROM hagane_audit_lakes_due($1::timestamptz)
 `
 
@@ -234,6 +454,21 @@ type AuditLakesDueRow struct {
 	Generation       int32
 	MetadataLocation string
 	ThroughSeq       int64
+	Mode             string
+	Tables           []string
+	KmsKey           string
+	TenantID         string
+	ClientID         string
+	ServiceAccount   string
+	Catalog          string
+	CatalogUri       string
+	CatalogWarehouse string
+	CatalogNamespace string
+	CatalogID        string
+	CatalogAuth      string
+	CatalogSecret    string
+	CatalogScope     string
+	CatalogSynced    string
 }
 
 func (q *Queries) AuditLakesDue(ctx context.Context, at time.Time) ([]AuditLakesDueRow, error) {
@@ -261,6 +496,21 @@ func (q *Queries) AuditLakesDue(ctx context.Context, at time.Time) ([]AuditLakes
 			&i.Generation,
 			&i.MetadataLocation,
 			&i.ThroughSeq,
+			&i.Mode,
+			&i.Tables,
+			&i.KmsKey,
+			&i.TenantID,
+			&i.ClientID,
+			&i.ServiceAccount,
+			&i.Catalog,
+			&i.CatalogUri,
+			&i.CatalogWarehouse,
+			&i.CatalogNamespace,
+			&i.CatalogID,
+			&i.CatalogAuth,
+			&i.CatalogSecret,
+			&i.CatalogScope,
+			&i.CatalogSynced,
 		); err != nil {
 			return nil, err
 		}
@@ -405,6 +655,17 @@ func (q *Queries) AuditSeal(ctx context.Context, arg AuditSealParams) (int32, er
 	var sealed int32
 	err := row.Scan(&sealed)
 	return sealed, err
+}
+
+const auditShreddedSubjects = `-- name: AuditShreddedSubjects :one
+SELECT hagane_audit_shredded_subjects($1::uuid)::uuid[] AS subjects
+`
+
+func (q *Queries) AuditShreddedSubjects(ctx context.Context, enterpriseID uuid.UUID) ([]uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, auditShreddedSubjects, enterpriseID)
+	var subjects []uuid.UUID
+	err := row.Scan(&subjects)
+	return subjects, err
 }
 
 const auditStatus = `-- name: AuditStatus :one
@@ -962,7 +1223,9 @@ const getAuditLake = `-- name: GetAuditLake :many
 
 SELECT l.enabled, l.warehouse, l.region, l.endpoint, l.path_style, l.auth, l.access_key_id, l.role_arn, l.audience,
   l.sts_endpoint, l.interval_minutes, l.generation, l.metadata_location, l.through_seq, l.last_error, l.last_attempt_at,
-  l.last_success_at, e.slug
+  l.last_success_at, e.slug, l.mode, l.tables, l.kms_key, l.tenant_id, l.client_id, l.service_account, l.catalog,
+  l.catalog_uri, l.catalog_warehouse, l.catalog_namespace, l.catalog_id, l.catalog_auth, l.catalog_scope,
+  l.catalog_synced, l.catalog_error
 FROM audit_lakes l JOIN enterprises e ON e.id = l.enterprise_id WHERE l.enterprise_id = $1
 `
 
@@ -985,6 +1248,21 @@ type GetAuditLakeRow struct {
 	LastAttemptAt    *time.Time
 	LastSuccessAt    *time.Time
 	Slug             string
+	Mode             string
+	Tables           []string
+	KmsKey           string
+	TenantID         string
+	ClientID         string
+	ServiceAccount   string
+	Catalog          string
+	CatalogUri       string
+	CatalogWarehouse string
+	CatalogNamespace string
+	CatalogID        string
+	CatalogAuth      string
+	CatalogScope     string
+	CatalogSynced    string
+	CatalogError     string
 }
 
 // ---- the Iceberg export (00521) ----
@@ -1016,6 +1294,65 @@ func (q *Queries) GetAuditLake(ctx context.Context, enterpriseID uuid.UUID) ([]G
 			&i.LastAttemptAt,
 			&i.LastSuccessAt,
 			&i.Slug,
+			&i.Mode,
+			&i.Tables,
+			&i.KmsKey,
+			&i.TenantID,
+			&i.ClientID,
+			&i.ServiceAccount,
+			&i.Catalog,
+			&i.CatalogUri,
+			&i.CatalogWarehouse,
+			&i.CatalogNamespace,
+			&i.CatalogID,
+			&i.CatalogAuth,
+			&i.CatalogScope,
+			&i.CatalogSynced,
+			&i.CatalogError,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getAuditLakeTables = `-- name: GetAuditLakeTables :many
+SELECT t.name, t.metadata_location, t.through_at, t.through_id, t.last_error, t.last_success_at
+FROM audit_lake_tables t JOIN audit_lakes l ON l.enterprise_id = t.enterprise_id AND l.generation = t.generation
+WHERE t.enterprise_id = $1
+ORDER BY t.name
+`
+
+type GetAuditLakeTablesRow struct {
+	Name             string
+	MetadataLocation string
+	ThroughAt        time.Time
+	ThroughID        string
+	LastError        string
+	LastSuccessAt    *time.Time
+}
+
+// The export's other tables, of its current generation.
+func (q *Queries) GetAuditLakeTables(ctx context.Context, enterpriseID uuid.UUID) ([]GetAuditLakeTablesRow, error) {
+	rows, err := q.db.Query(ctx, getAuditLakeTables, enterpriseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetAuditLakeTablesRow{}
+	for rows.Next() {
+		var i GetAuditLakeTablesRow
+		if err := rows.Scan(
+			&i.Name,
+			&i.MetadataLocation,
+			&i.ThroughAt,
+			&i.ThroughID,
+			&i.LastError,
+			&i.LastSuccessAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1441,15 +1778,31 @@ func (q *Queries) RecordAuditAnchor(ctx context.Context, arg RecordAuditAnchorPa
 
 const setAuditLake = `-- name: SetAuditLake :exec
 INSERT INTO audit_lakes AS l (enterprise_id, enabled, warehouse, region, endpoint, path_style, auth, access_key_id, secret,
-  role_arn, audience, sts_endpoint, interval_minutes, created_by, created_at, updated_at)
+  role_arn, audience, sts_endpoint, interval_minutes, mode, tables, kms_key, tenant_id, client_id, service_account,
+  catalog, catalog_uri, catalog_warehouse, catalog_namespace, catalog_id, catalog_auth, catalog_secret, catalog_scope,
+  created_by, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5,
   $6, $7, $8, $9, $10, $11,
-  $12, $13, hagane_current_principal(), $14, $14)
+  $12, $13, $14, $15::text[], $16,
+  $17, $18, $19, $20, $21,
+  $22, $23, $24, $25,
+  $26, $27, hagane_current_principal(), $28, $28)
 ON CONFLICT (enterprise_id) DO UPDATE SET enabled = EXCLUDED.enabled, warehouse = EXCLUDED.warehouse,
   region = EXCLUDED.region, endpoint = EXCLUDED.endpoint, path_style = EXCLUDED.path_style, auth = EXCLUDED.auth,
   access_key_id = EXCLUDED.access_key_id, secret = CASE WHEN EXCLUDED.secret = '' THEN l.secret ELSE EXCLUDED.secret END,
   role_arn = EXCLUDED.role_arn, audience = EXCLUDED.audience, sts_endpoint = EXCLUDED.sts_endpoint,
-  interval_minutes = EXCLUDED.interval_minutes,
+  interval_minutes = EXCLUDED.interval_minutes, mode = EXCLUDED.mode, tables = EXCLUDED.tables,
+  kms_key = EXCLUDED.kms_key, tenant_id = EXCLUDED.tenant_id, client_id = EXCLUDED.client_id,
+  service_account = EXCLUDED.service_account, catalog = EXCLUDED.catalog, catalog_uri = EXCLUDED.catalog_uri,
+  catalog_warehouse = EXCLUDED.catalog_warehouse, catalog_namespace = EXCLUDED.catalog_namespace,
+  catalog_id = EXCLUDED.catalog_id, catalog_auth = EXCLUDED.catalog_auth,
+  catalog_secret = CASE WHEN EXCLUDED.catalog_auth = '' THEN ''
+    WHEN EXCLUDED.catalog_secret = '' THEN l.catalog_secret ELSE EXCLUDED.catalog_secret END,
+  catalog_scope = EXCLUDED.catalog_scope,
+  catalog_synced = CASE WHEN (l.catalog, l.catalog_uri, l.catalog_warehouse, l.catalog_namespace, l.catalog_id, l.warehouse)
+    IS DISTINCT FROM (EXCLUDED.catalog, EXCLUDED.catalog_uri, EXCLUDED.catalog_warehouse, EXCLUDED.catalog_namespace,
+    EXCLUDED.catalog_id, EXCLUDED.warehouse) THEN '' ELSE l.catalog_synced END,
+  catalog_error = '',
   generation = CASE WHEN l.warehouse <> EXCLUDED.warehouse THEN l.generation + 1 ELSE l.generation END,
   metadata_location = CASE WHEN l.warehouse <> EXCLUDED.warehouse THEN NULL ELSE l.metadata_location END,
   through_seq = CASE WHEN l.warehouse <> EXCLUDED.warehouse THEN 0 ELSE l.through_seq END,
@@ -1457,24 +1810,39 @@ ON CONFLICT (enterprise_id) DO UPDATE SET enabled = EXCLUDED.enabled, warehouse 
 `
 
 type SetAuditLakeParams struct {
-	EnterpriseID    uuid.UUID
-	Enabled         bool
-	Warehouse       string
-	Region          string
-	Endpoint        string
-	PathStyle       bool
-	Auth            string
-	AccessKeyID     string
-	Secret          string
-	RoleArn         string
-	Audience        string
-	StsEndpoint     string
-	IntervalMinutes int32
-	At              time.Time
+	EnterpriseID     uuid.UUID
+	Enabled          bool
+	Warehouse        string
+	Region           string
+	Endpoint         string
+	PathStyle        bool
+	Auth             string
+	AccessKeyID      string
+	Secret           string
+	RoleArn          string
+	Audience         string
+	StsEndpoint      string
+	IntervalMinutes  int32
+	Mode             string
+	Tables           []string
+	KmsKey           string
+	TenantID         string
+	ClientID         string
+	ServiceAccount   string
+	Catalog          string
+	CatalogUri       string
+	CatalogWarehouse string
+	CatalogNamespace string
+	CatalogID        string
+	CatalogAuth      string
+	CatalogSecret    string
+	CatalogScope     string
+	At               time.Time
 }
 
 // A new warehouse is a new table: the next generation, from the start.
-// An empty secret keeps the one set.
+// An empty secret keeps the one set, and so does an empty catalog secret.
+// The catalog is synced again when it changes.
 func (q *Queries) SetAuditLake(ctx context.Context, arg SetAuditLakeParams) error {
 	_, err := q.db.Exec(ctx, setAuditLake,
 		arg.EnterpriseID,
@@ -1490,6 +1858,20 @@ func (q *Queries) SetAuditLake(ctx context.Context, arg SetAuditLakeParams) erro
 		arg.Audience,
 		arg.StsEndpoint,
 		arg.IntervalMinutes,
+		arg.Mode,
+		arg.Tables,
+		arg.KmsKey,
+		arg.TenantID,
+		arg.ClientID,
+		arg.ServiceAccount,
+		arg.Catalog,
+		arg.CatalogUri,
+		arg.CatalogWarehouse,
+		arg.CatalogNamespace,
+		arg.CatalogID,
+		arg.CatalogAuth,
+		arg.CatalogSecret,
+		arg.CatalogScope,
 		arg.At,
 	)
 	return err

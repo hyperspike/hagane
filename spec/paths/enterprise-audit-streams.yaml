@@ -28,6 +28,7 @@ post:
   x-agent: deny
   x-step-up: true
   x-passkey: required
+  x-passkey-service: allow
   x-audit: {event: audit.stream.created}
   requestBody:
     required: true

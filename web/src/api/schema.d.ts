@@ -27340,24 +27340,40 @@ export interface components {
         };
         AuditLake: {
             enabled: boolean;
-            /** @description s3://bucket/prefix: the table is warehouse/audit_events. */
+            mode: components["schemas"]["AuditLakeMode"];
+            /** @description s3://bucket/prefix, gs://bucket/prefix or abfss://container@account.dfs.core.windows.net/prefix: the tables are warehouse/<table>. Hagane's own in hosted mode. */
             warehouse: string;
             region: string;
-            /** @description An S3-compatible endpoint (MinIO, Garage); empty for AWS. */
+            /** @description An S3-compatible endpoint (MinIO, Garage), or a GCS or Azure one; empty for the cloud's own. */
             endpoint: string;
             path_style: boolean;
             auth: components["schemas"]["AuditLakeAuth"];
             access_key_id: string;
             role_arn: string;
             audience: string;
-            /** @description Where to exchange the token; empty for AWS STS. */
+            /** @description Where to exchange the token; empty for the cloud's own (AWS STS, GCP STS, Entra ID). */
             sts_endpoint: string;
             /** @description The sub of the tokens Hagane signs for web_identity, for the trust policy. */
             subject: string;
+            /** @description Azure web_identity: the directory. */
+            tenant_id: string;
+            /** @description Azure web_identity: the app registration with the federated credential. */
+            client_id: string;
+            /** @description GCS web_identity: the service account impersonated, if any. */
+            service_account: string;
+            /** @description Each object's key: an AWS KMS key, a Cloud KMS key (CMEK) or an Azure encryption scope; empty for the bucket's default. */
+            kms_key: string;
+            /** @description The tables beside audit_events, which is always exported. */
+            tables: components["schemas"]["AuditLakeTableName"][];
+            catalog?: components["schemas"]["AuditLakeCatalog"];
             /** @description How often a snapshot is committed; sooner when 10,000 records are waiting. */
             interval_minutes: number;
-            /** @description The table, for a reader: DuckDB's iceberg_scan, Spark, Trino's register_table. */
+            /** @description The audit_events table, for a reader: DuckDB's iceberg_scan, Spark, Trino's register_table. */
             table_location: string;
+            /** @description Each table: audit_events, then the others. */
+            table_status: components["schemas"]["AuditLakeTable"][];
+            /** @description Hagane's read-only Iceberg REST catalog: uri for a client, with warehouse the enterprise's slug and a Hagane token. */
+            rest_catalog: string;
             /**
              * Format: int64
              * @description Records through this seq are in the table.
@@ -27374,21 +27390,29 @@ export interface components {
         SetAuditLake: {
             /** @default true */
             enabled: boolean;
-            warehouse: string;
+            mode?: components["schemas"]["AuditLakeMode"];
+            /** @description Required in customer mode; empty in hosted mode. */
+            warehouse?: string;
             /** @default us-east-1 */
             region: string;
-            /** @description Empty for AWS. http only when the operator allows private addresses. */
+            /** @description Empty for the cloud's own. http only when the operator allows private addresses. */
             endpoint?: string;
             /** @default false */
             path_style: boolean;
-            auth: components["schemas"]["AuditLakeAuth"];
+            auth?: components["schemas"]["AuditLakeAuth"];
             access_key_id?: string;
-            /** @description For static. Sealed in the secret store, never shown again; omit to keep the one set. */
+            /** @description For static: the S3 secret key, the GCS service account's JSON key, or the Azure account key. Sealed in the secret store, never shown again; omit to keep the one set. */
             secret_access_key?: string;
             role_arn?: string;
-            /** @default sts.amazonaws.com */
-            audience: string;
+            /** @description Defaults: sts.amazonaws.com (S3), api://AzureADTokenExchange (Azure); GCS needs its provider. */
+            audience?: string;
             sts_endpoint?: string;
+            tenant_id?: string;
+            client_id?: string;
+            service_account?: string;
+            kms_key?: string;
+            tables?: components["schemas"]["AuditLakeTableName"][];
+            catalog?: components["schemas"]["SetAuditLakeCatalog"];
             /** @default 5 */
             interval_minutes: number;
         };
@@ -28796,13 +28820,91 @@ export interface components {
             reason?: string;
         };
         /**
-         * @description static: an access key and its secret. web_identity: Hagane signs a
-         *     token with its Actions OIDC issuer (sub enterprise:<slug>:audit-lake,
-         *     aud audience) and exchanges it with AssumeRoleWithWebIdentity at
-         *     sts_endpoint for role_arn; the role's trust policy pins sub and aud.
+         * @description customer: the tables go to the enterprise's own bucket (warehouse).
+         *     hosted: they go to Hagane's own bucket, and readers get read-only,
+         *     prefix-scoped credentials from Hagane's Iceberg REST catalog.
          * @enum {string}
          */
-        AuditLakeAuth: "static" | "web_identity";
+        AuditLakeMode: "customer" | "hosted";
+        /**
+         * @description static: the bucket's own credentials (S3: an access key and its secret;
+         *     GCS: a service account's JSON key; Azure: the storage account's shared
+         *     key). web_identity: Hagane signs a token with its Actions OIDC issuer
+         *     (sub enterprise:<slug>:audit-lake, aud audience) and exchanges it: S3,
+         *     AssumeRoleWithWebIdentity for role_arn at sts_endpoint; GCS, workload
+         *     identity federation (audience is the provider, //iam.googleapis.com/...),
+         *     then service_account impersonated if set; Azure, a federated credential
+         *     of client_id in tenant_id. hosted: Hagane's own bucket, with its own
+         *     credentials (mode hosted).
+         * @enum {string}
+         */
+        AuditLakeAuth: "static" | "web_identity" | "hosted";
+        /**
+         * @description signals: every security signal (git.access, lfs.download, api.refused,
+         *     ...), with its class. security_findings: findings as raised.
+         * @enum {string}
+         */
+        AuditLakeTableName: "signals" | "security_findings";
+        /**
+         * @description glue: the AWS Glue Data Catalog, with the export's AWS credentials (an
+         *     s3 warehouse). rest: an Iceberg REST catalog (Polaris, Lakekeeper,
+         *     Nessie, Unity, Gravitino).
+         * @enum {string}
+         */
+        AuditLakeCatalogKind: "glue" | "rest";
+        /**
+         * @description none; token: a bearer token; oauth2: a client credential, id:secret, with scope.
+         * @enum {string}
+         */
+        AuditLakeCatalogAuth: "none" | "token" | "oauth2";
+        /**
+         * @description The customer's own catalog, which Hagane keeps at its own pointer: each
+         *     commit is forwarded, and a catalog that fell behind is synced again.
+         */
+        AuditLakeCatalog: {
+            kind: components["schemas"]["AuditLakeCatalogKind"];
+            /** @description The REST catalog's base URL. */
+            uri: string;
+            /** @description The REST catalog's warehouse, if it wants one. */
+            warehouse: string;
+            /** @description Where the tables are registered (Glue: the database). */
+            namespace: string;
+            /** @description Glue: the account whose catalog it is; empty for the credentials' own. */
+            catalog_id: string;
+            auth: components["schemas"]["AuditLakeCatalogAuth"];
+            scope: string;
+            /** @description The metadata file audit_events is at in the catalog. */
+            synced_location: string;
+            /** @description Why the catalog isn't at Hagane's pointer; empty when it is. */
+            last_error: string;
+        };
+        AuditLakeTable: {
+            /** @description audit_events, signals or security_findings. */
+            name: string;
+            location: string;
+            /** @description The current metadata file; empty before the first commit. */
+            metadata_location?: string;
+            /**
+             * Format: date-time
+             * @description Rows up to this time are in the table (not for audit_events, which goes by seq).
+             */
+            through_at: string | null;
+            last_error: string;
+            /** Format: date-time */
+            last_success_at?: string | null;
+        };
+        SetAuditLakeCatalog: {
+            kind: components["schemas"]["AuditLakeCatalogKind"];
+            uri?: string;
+            warehouse?: string;
+            /** @default hagane */
+            namespace: string;
+            catalog_id?: string;
+            auth?: components["schemas"]["AuditLakeCatalogAuth"];
+            /** @description The token, or id:secret. Sealed, never shown again; omit to keep the one set. */
+            secret?: string;
+            scope?: string;
+        };
         HealthProcess: {
             /** Format: uuid */
             id: string;

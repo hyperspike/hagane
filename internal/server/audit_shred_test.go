@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/hyperspike/hagane/client"
@@ -66,7 +67,7 @@ func TestAuditLakeSettings(t *testing.T) {
 	g, err := alice.GetAuditLakeWithResponse(ctx, "acme")
 	want(t, "no lake yet", g, err, 404)
 
-	set := client.SetAuditLake{Warehouse: "s3://acme-audit/hagane", Auth: client.Static, AccessKeyId: ptr("AKIAEXAMPLE")}
+	set := client.SetAuditLake{Warehouse: ptr("s3://acme-audit/hagane"), Auth: ptr(client.AuditLakeAuthStatic), AccessKeyId: ptr("AKIAEXAMPLE")}
 	u, err := alice.UpdateAuditLakeWithResponse(ctx, "acme", set)
 	want(t, "static without its secret", u, err, 400)
 	set.SecretAccessKey = ptr("not-a-real-secret")
@@ -87,13 +88,70 @@ func TestAuditLakeSettings(t *testing.T) {
 	}
 
 	// To web identity: no secret, a role.
-	wi := client.SetAuditLake{Warehouse: "s3://acme-audit/hagane", Auth: client.WebIdentity}
+	wi := client.SetAuditLake{Warehouse: ptr("s3://acme-audit/hagane"), Auth: ptr(client.AuditLakeAuthWebIdentity)}
 	u, err = alice.UpdateAuditLakeWithResponse(ctx, "acme", wi)
 	want(t, "web identity without a role", u, err, 400)
 	wi.RoleArn = ptr("arn:aws:iam::123456789012:role/hagane-audit")
 	u, err = alice.UpdateAuditLakeWithResponse(ctx, "acme", wi)
 	want(t, "web identity", u, err, 200)
-	if u.JSON200.Auth != client.WebIdentity || u.JSON200.AccessKeyId != "" || u.JSON200.Audience != "sts.amazonaws.com" {
+	if u.JSON200.Auth != client.AuditLakeAuthWebIdentity || u.JSON200.AccessKeyId != "" || u.JSON200.Audience != "sts.amazonaws.com" {
+		t.Fatalf("lake %s", u.Body)
+	}
+
+	// Hosted needs this server's bucket, and it has none.
+	u, err = alice.UpdateAuditLakeWithResponse(ctx, "acme", client.SetAuditLake{Mode: ptr(client.AuditLakeModeHosted)})
+	want(t, "hosted, with no bucket for it", u, err, 503)
+
+	// GCS: workload identity federation needs the provider.
+	gcs := client.SetAuditLake{Warehouse: ptr("gs://acme-audit/hagane"), Auth: ptr(client.AuditLakeAuthWebIdentity)}
+	u, err = alice.UpdateAuditLakeWithResponse(ctx, "acme", gcs)
+	want(t, "gcs without a provider", u, err, 400)
+	gcs.Audience = ptr("//iam.googleapis.com/projects/1/locations/global/workloadIdentityPools/hagane/providers/acme")
+	gcs.ServiceAccount = ptr("audit@acme.iam.gserviceaccount.com")
+	gcs.KmsKey = ptr("projects/p/locations/eu/keyRings/r/cryptoKeys/k")
+	u, err = alice.UpdateAuditLakeWithResponse(ctx, "acme", gcs)
+	want(t, "gcs", u, err, 200)
+	if l := u.JSON200; l.TableLocation != "gs://acme-audit/hagane/audit_events" || l.ServiceAccount != *gcs.ServiceAccount ||
+		l.KmsKey != *gcs.KmsKey || l.Mode != client.AuditLakeModeCustomer {
+		t.Fatalf("lake %s", u.Body)
+	}
+
+	// Azure: the app registration, in its tenant.
+	az := client.SetAuditLake{Warehouse: ptr("abfss://audit@acme.dfs.core.windows.net/hagane"), Auth: ptr(client.AuditLakeAuthWebIdentity)}
+	u, err = alice.UpdateAuditLakeWithResponse(ctx, "acme", az)
+	want(t, "azure without its app", u, err, 400)
+	az.TenantId, az.ClientId = ptr("0b5d9a6c-0000-4000-8000-00000000000a"), ptr("0b5d9a6c-0000-4000-8000-00000000000b")
+	az.Tables = &[]client.AuditLakeTableName{client.Signals, client.SecurityFindings}
+	u, err = alice.UpdateAuditLakeWithResponse(ctx, "acme", az)
+	want(t, "azure", u, err, 200)
+	if l := u.JSON200; l.Audience != "api://AzureADTokenExchange" || len(l.Tables) != 2 || len(l.TableStatus) != 3 {
+		t.Fatalf("lake %s", u.Body)
+	}
+	u, err = alice.UpdateAuditLakeWithResponse(ctx, "acme", client.SetAuditLake{Warehouse: ptr("https://acme.example/lake"),
+		Auth: ptr(client.AuditLakeAuthStatic), SecretAccessKey: ptr("x")})
+	want(t, "a warehouse that isn't a bucket", u, err, 400)
+
+	// Catalogs: Glue is for S3, a REST catalog needs its URI, and the
+	// catalog's secret is never shown.
+	glue := wi
+	glue.Catalog = &client.SetAuditLakeCatalog{Kind: client.Glue, Namespace: ptr("audit")}
+	u, err = alice.UpdateAuditLakeWithResponse(ctx, "acme", glue)
+	want(t, "glue", u, err, 200)
+	if c := u.JSON200.Catalog; c == nil || c.Kind != client.Glue || c.Namespace != "audit" {
+		t.Fatalf("lake %s", u.Body)
+	}
+	gcsGlue := gcs
+	gcsGlue.Catalog = glue.Catalog
+	u, err = alice.UpdateAuditLakeWithResponse(ctx, "acme", gcsGlue)
+	want(t, "glue for gcs", u, err, 400)
+	rest := wi
+	rest.Catalog = &client.SetAuditLakeCatalog{Kind: client.Rest, Auth: ptr(client.AuditLakeCatalogAuthToken), Secret: ptr("catalog-token")}
+	u, err = alice.UpdateAuditLakeWithResponse(ctx, "acme", rest)
+	want(t, "rest without a uri", u, err, 400)
+	rest.Catalog.Uri = ptr("https://catalog.acme.example/api/catalog")
+	u, err = alice.UpdateAuditLakeWithResponse(ctx, "acme", rest)
+	want(t, "rest", u, err, 200)
+	if strings.Contains(string(u.Body), "catalog-token") || u.JSON200.Catalog == nil || u.JSON200.Catalog.Uri != *rest.Catalog.Uri {
 		t.Fatalf("lake %s", u.Body)
 	}
 

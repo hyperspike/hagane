@@ -197,6 +197,110 @@ The chain columns don't change, so the table still verifies. This means:
 
 Rows carrying ciphertext instead were rejected: a warehouse can't decrypt AES-GCM envelopes, so the table would be useless for "which address did this person sign in from".
 
+## Part 3: more tables, more clouds, catalogs, hosted tables (00850)
+
+Decided by Dan on 2026-12-30. Built on main bbcf859a.
+
+### Signals and findings
+
+An export can carry two more tables beside `audit_events`:
+
+- **`signals`**: every security signal (`git.access`, `git.refused`, `lfs.download`, `registry.pull`, `archive.download`, `api.refused`, `credential.use`, `auth.grant`, `auth.break_glass`, `repo.*`, `workflow.changed`, `tag.moved`), one row each, with a `class` column. It is partitioned by `day(at)` and `identity(class)`, so a query for clones reads only the clones.
+- **`security_findings`**: the findings as raised, as the `security.finding` stream class sends them. It is partitioned by `day(raised_at)`. A finding's later state (dismissed, resolved) isn't in the table; the API has it.
+
+`tables` on the export lists them (`signals`, `security_findings`). `audit_events` is always exported, because retention waits on it. The default is none, as before.
+
+Each table has its own cursor in `audit_lake_tables`, beside its metadata pointer:
+- signals go by `(recorded_at, id)` from the signals database, a minute behind now, as a stream reads them;
+- findings go by `(raised_at, id)`.
+
+Its commit moves the pointer and the cursor together by compare-and-set, as `audit_events`' commit does, and each snapshot's summary carries the cursor (`hagane.through-at`, `hagane.through-id`). A new warehouse is a new generation for every table. The signals database keeps days, not years, so an export that has been failing for longer than that loses what aged out. The run sees the gap (the row its cursor names is gone) and says so in the table's `last_error`, shown in `table_status`.
+
+**Shreds.**
+- A shred rewrites the person's rows in both tables, as it does in `audit_events`. The filter is `principal_id` or `on_behalf_of` for signals, and `principal_id` for findings.
+- In signals, the rewrite blanks `source_ip`, `user_agent`, `asn`, `country`, `city`, `detail` and the resolved logins. In findings, it blanks the logins, `source_ip` and `evidence`.
+- The signals database itself isn't shredded yet (Not done). So the exporter also blanks, as it writes, the rows of anyone whose audit trail has been shredded in the enterprise. A table enabled after a shred doesn't carry the person's data back out.
+
+### Storage: S3, GCS, Azure, and per-object keys
+
+`warehouse` is one of:
+- `s3://bucket/prefix`;
+- `gs://bucket/prefix`;
+- `abfss://container@account.dfs.core.windows.net/prefix`.
+
+The table's files go through an IO of Hagane's own: iceberg-go's `blobfs` over a gocloud bucket that Hagane opens with its own HTTP client. That gives two things iceberg-go's IO lacks:
+
+- **Egress at dial time.** Every connection goes through `egress.Client`, so a name that resolves to a private address later is refused then, unless the operator allows private addresses.
+- **Per-object encryption** (`kms_key`):
+  - S3: `x-amz-server-side-encryption: aws:kms` with the key and S3 Bucket Keys, set by middleware on `PutObject` and `CreateMultipartUpload`, so they are signed;
+  - GCS: the CMEK `kmsKeyName` on each upload;
+  - Azure: the encryption scope (`x-ms-encryption-scope`) on each blob write.
+
+  Without `kms_key`, the bucket's default encryption applies, as before.
+
+Credentials, by cloud:
+
+| | `static` | `web_identity` (Hagane's Actions issuer signs; sub `enterprise:<slug>:audit-lake`) |
+|---|---|---|
+| S3 | access key and secret | `AssumeRoleWithWebIdentity` for `role_arn` (as before) |
+| GCS | a service account's JSON key | workload identity federation: STS token exchange with `audience` (the provider's `//iam.googleapis.com/…`), then `service_account` impersonated if set |
+| Azure | the storage account's shared key | a federated credential on an app registration: `tenant_id`, `client_id`, `audience` (default `api://AzureADTokenExchange`) |
+
+Secrets are sealed in `secret` as before.
+
+### The customer's catalog
+
+As well as Hagane's own pointer, an export can keep a catalog the customer runs up to date (`catalog`):
+
+- **`glue`**: the AWS Glue Data Catalog in `region` (`catalog_id` names another account's).
+  - The table is created as `table_type=ICEBERG`.
+  - Each commit sets `metadata_location`, with `previous_metadata_location` as Glue's optimistic check.
+  - Glue uses the export's AWS credentials, so it needs an S3 warehouse.
+- **`rest`**: any Iceberg REST catalog (Polaris, Lakekeeper, Nessie, Unity, Gravitino), at `uri`, with an optional `warehouse`. Credentials are a bearer `token`, or an OAuth2 client `credential` (`id:secret`) and `scope`.
+  - The table is registered (`register`) at Hagane's current metadata file.
+  - Each commit is forwarded as the same requirements and updates Hagane applied: `add-snapshot`, `set-snapshot-ref`, and on a shred `remove-snapshots`.
+
+The catalog is always behind Hagane's own pointer, never ahead. If forwarding fails, or the catalog's table is at another metadata file, the next run syncs it:
+- Glue: one `UpdateTable`;
+- REST: drop the table (never purge) and register it again at the current file.
+
+`catalog_synced_location` says where the catalog was last left, and `catalog_error` why it isn't there.
+
+### Hosted tables and Hagane's REST catalog
+
+`mode: hosted` writes the tables to Hagane's own bucket (`HAGANE_AUDIT_LAKE_HOSTED`, `s3://bucket/prefix`), under the enterprise's id. The export then has no warehouse or credentials of its own. Hagane writes with its own credentials (`AWS_*`, `HAGANE_AUDIT_LAKE_HOSTED_ENDPOINT`, `HAGANE_AUDIT_LAKE_HOSTED_PATH_STYLE`, `HAGANE_AUDIT_LAKE_HOSTED_REGION`) and its own key (`HAGANE_AUDIT_LAKE_HOSTED_KMS_KEY`). Hosted tables are S3 only for now.
+
+Hagane serves a small, read-only **Iceberg REST catalog** at `/iceberg`, for hosted tables only. A customer-mode export is read from the customer's own bucket, or from their own catalog (above):
+
+- **Client config:** `uri=https://<hagane>/iceberg`, `warehouse=<enterprise slug>`, `token=<a Hagane token>`. `GET /v1/config` answers with the enterprise's slug as the `prefix`.
+- **Endpoints:**
+  - `GET /v1/config`;
+  - `GET /v1/{prefix}/namespaces`;
+  - `GET`/`HEAD /v1/{prefix}/namespaces/hagane`;
+  - `GET /v1/{prefix}/namespaces/hagane/tables`;
+  - `GET`/`HEAD /v1/{prefix}/namespaces/hagane/tables/{table}`;
+  - `GET …/tables/{table}/credentials`.
+
+  Anything else is `405`, or `404` for a name the catalog doesn't have.
+- **Who:** a Hagane bearer token whose principal holds `enterprise.audit.read` in the enterprise, through `audit:read` for tokens. Agents are refused, as on `getAuditLake`.
+- **Vended credentials:** `loadTable` with `X-Iceberg-Access-Delegation: vended-credentials`, and `…/credentials`, answer with credentials that are:
+  - **read-only** and **prefix-scoped**: `s3:GetObject` on the enterprise's prefix, and `s3:ListBucket` limited to it;
+  - **short-lived**: an hour, from STS `AssumeRole` for `HAGANE_AUDIT_LAKE_HOSTED_READER_ROLE` with that session policy.
+
+  Every vend is audited (`audit.lake.credentials_vended`). Without a reader role the catalog serves the metadata and no credentials.
+
+### forge-operator
+
+forge-operator's `Hagane` resource gains `spec.audit`:
+
+- **`anchors`**: the Object Lock bucket, its endpoint, path style, credentials Secret and retention. These are the server's `HAGANE_AUDIT_ANCHOR_*`, `HAGANE_AUDIT_S3_*` and `AWS_*`.
+- **`hosted`**: the hosted tables' bucket, endpoint, credentials, KMS key and reader role. These are the server's `HAGANE_AUDIT_LAKE_HOSTED*`.
+- **`retentionDays`**: the enterprise's retention (`updateAuditSettings`).
+- **`lake`**: the enterprise's export (`updateAuditLake`), with its secrets from Secrets.
+- **`streams`**: SIEM streams by name (`createAuditStream`, `updateAuditStream`, `deleteAuditStream`), with their secrets from Secrets. The operator removes only the streams it made.
+
+The operator's bot sets the last three through the API. So `updateAuditLake`, `deleteAuditLake`, `createAuditStream`, `updateAuditStream`, `deleteAuditStream` and `updateAuditSettings` are `x-passkey-service: allow`: with passkeys required, an enterprise's own service account may make them, and the record says `passkey_exempt: service_account`.
+
 ## Decisions taken
 
 1. **Personal fields** are the five columns in three roles (actor: login, IP, user agent; on-behalf login; approver login). `detail` isn't covered. Ids stay, as pseudonyms.
@@ -221,10 +325,11 @@ Rows carrying ciphertext instead were rejected: a warehouse can't decrypt AES-GC
 ## Not done
 
 - **`detail` fields with personal data.** These events still carry a login or an email in `detail`: `repo.collaborator.*` (`login`), `project.collaborator.*` (`collaborator`), invitations (`email`). Moving them would mean changing the restore's replay, which reads them.
-- **Signals and the git-access stream in Iceberg**, and shredding the signals database. The signals have their own short retention.
+- **Shredding the signals database** itself. The lake's `signals` table is rewritten, and shredded people's rows are blanked as they're exported (part 3), but the signals database keeps them until its own short retention removes them.
 - **A tombstone in the anchor bucket**, which would let a restore with no saved tail still replay a shred.
-- **Glue or REST catalog commits**, and mode B (hosted tables).
-- **Per-object SSE-KMS** and GCP and Azure IO for the lake.
+- **Hosted tables on GCS or Azure**, and vended credentials for them (downscoped tokens, SAS). Hosted tables are S3 only.
+- **SigV4 for REST catalogs** (Glue's and S3 Tables' Iceberg REST endpoints). Use `catalog: glue` for Glue.
+- **Snapshot expiry on a schedule.** Old snapshots are expired at a shred's rewrite only, so a table that is never rewritten keeps every snapshot in its metadata, which grows with each commit (one per run that had something to write).
+- **Real clouds.** Part 3 is tested against MinIO (with its KMS), fake-gcs-server, Azurite, a fake Entra ID, a fake Glue and a fake REST catalog; never against AWS, GCP or Azure themselves.
 - **DuckDB in CI.** The lake tests read the table back with iceberg-go's scanner, against MinIO. They also read it with DuckDB's `iceberg_scan` when `HAGANE_TEST_DUCKDB_PYTHON` names a Python with the `duckdb` package (tried with DuckDB 2.0.1); CI doesn't set it.
-- **Egress for the lake at dial time.** The S3 and STS endpoints are checked when they're set (https, public addresses, unless the operator allows private ones), not at each connection, because iceberg-go's S3 IO brings its own HTTP client.
 - **A shredded person's subject id stays** in `audit_shreds`, `pii_subjects` and the table's `*_subject` columns: an id, a pseudonym, that the rewrite and a later shred need.

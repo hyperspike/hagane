@@ -28,6 +28,7 @@ put:
   x-agent: deny
   x-step-up: true
   x-passkey: two-person
+  x-passkey-service: allow
   x-audit: {event: audit.settings.updated}
   requestBody:
     required: true

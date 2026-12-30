@@ -289,11 +289,11 @@ func (s *Store) List(ctx context.Context, q Query) ([]Signal, error) {
 	return out, err
 }
 
-// Recorded is an enterprise's signals of classes recorded after (at, id)
-// and before before, in the order they were recorded, for a stream to
-// deliver: the next limit of them. before should trail now by a minute or
-// so, as the hourly anchor does, so that a batch still being written
-// isn't passed over.
+// Recorded is an enterprise's signals of classes (nil: every class)
+// recorded after (at, id) and before before, in the order they were
+// recorded, for a stream or the audit lake to deliver: the next limit of
+// them. before should trail now by a minute or so, as the hourly anchor
+// does, so that a batch still being written isn't passed over.
 func (s *Store) Recorded(ctx context.Context, eid uuid.UUID, classes []string, at time.Time, id int64, before time.Time,
 	limit int) ([]Signal, error) {
 	if s == nil {
@@ -305,7 +305,7 @@ func (s *Store) Recorded(ctx context.Context, eid uuid.UUID, classes []string, a
 			return err
 		}
 		rows, err := tx.Query(ctx, `SELECT id, `+strings.Join(columns, ", ")+`, recorded_at FROM signals
-			WHERE enterprise_id = $1 AND class = ANY($2) AND (recorded_at, id) > ($3, $4) AND recorded_at < $5
+			WHERE enterprise_id = $1 AND ($2::text[] IS NULL OR class = ANY($2)) AND (recorded_at, id) > ($3, $4) AND recorded_at < $5
 			ORDER BY recorded_at, id LIMIT $6`, eid, classes, at, id, before, limit)
 		if err != nil {
 			return err
@@ -314,6 +314,24 @@ func (s *Store) Recorded(ctx context.Context, eid uuid.UUID, classes []string, a
 		return err
 	})
 	return out, err
+}
+
+// Kept says whether the signal recorded at (at, id) is still in the
+// database: once retention has dropped its day, what came after it that
+// day has gone too.
+func (s *Store) Kept(ctx context.Context, eid uuid.UUID, at time.Time, id int64) (bool, error) {
+	if s == nil {
+		return false, nil
+	}
+	var ok bool
+	err := pgx.BeginTxFunc(ctx, s.Pool, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT set_config('hagane.enterprise_id', $1, true)`, eid.String()); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM signals WHERE enterprise_id = $1 AND recorded_at = $2 AND id = $3)`,
+			eid, at, id).Scan(&ok)
+	})
+	return ok, err
 }
 
 // Stream is every enterprise's signals recorded after (at, id), in the

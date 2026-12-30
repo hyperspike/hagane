@@ -17,7 +17,6 @@ package auditlake
 import (
 	"context"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -25,18 +24,18 @@ import (
 	"strings"
 	"time"
 
+	"github.com/apache/arrow-go/v18/arrow"
 	"github.com/apache/iceberg-go"
 	icebergio "github.com/apache/iceberg-go/io"
-	_ "github.com/apache/iceberg-go/io/gocloud/s3" // s3:// for the table's files
 	"github.com/apache/iceberg-go/table"
-	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/hyperspike/hagane/internal/auditlog"
+	"github.com/hyperspike/hagane/internal/egress"
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/secrets"
+	"github.com/hyperspike/hagane/internal/signals"
 	"github.com/hyperspike/hagane/internal/store/db"
 )
 
@@ -49,6 +48,11 @@ func Subject(slug string) string { return "enterprise:" + slug + ":audit-lake" }
 
 // Location is the table's location under warehouse.
 func Location(warehouse string) string { return strings.TrimSuffix(warehouse, "/") + "/" + Table }
+
+// TableLocation is table name's location under warehouse.
+func TableLocation(warehouse, name string) string {
+	return strings.TrimSuffix(warehouse, "/") + "/" + name
+}
 
 // Signer signs the web-identity tokens: the Actions OIDC issuer.
 type Signer interface {
@@ -63,9 +67,16 @@ type Options struct {
 	Keys *auditlog.Keys
 	// Tokens signs web-identity tokens; nil refuses web_identity.
 	Tokens Signer
-	// HTTP is for STS; http.DefaultClient if nil.
+	// Signals is the signals database, for the signals table; nil leaves
+	// that table empty.
+	Signals *signals.Store
+	// Hosted is Hagane's own bucket, for hosted tables.
+	Hosted HostedOptions
+	// HTTP reaches the warehouses, their token exchanges and catalogs. It
+	// must not reach private addresses but those the operator allows
+	// (internal/egress); egress.Client(false, HTTPTimeout) if nil.
 	HTTP *http.Client
-	// Batch is the most records one snapshot carries (default 10,000).
+	// Batch is the most rows one snapshot carries (default 10,000).
 	Batch int
 	// Now is the clock (default time.Now).
 	Now func() time.Time
@@ -89,7 +100,7 @@ func New(pool *pgxpool.Pool, opt Options) *Exporter {
 		opt.Now = time.Now
 	}
 	if opt.HTTP == nil {
-		opt.HTTP = http.DefaultClient
+		opt.HTTP = egress.Client(false, HTTPTimeout)
 	}
 	return &Exporter{pool: pool, opt: opt}
 }
@@ -97,9 +108,14 @@ func New(pool *pgxpool.Pool, opt Options) *Exporter {
 // Result is what one enterprise's run did.
 type Result struct {
 	Enterprise uuid.UUID
-	Records    int
-	Rewritten  int
-	Err        error
+	Records    int // audit records
+	Signals    int
+	Findings   int
+	Rewritten  int // shreds
+	// Catalog is why the customer's catalog isn't at Hagane's pointer;
+	// empty when it is, or there is none.
+	Catalog string
+	Err     error
 }
 
 // Run exports every enterprise that is due, and returns what each did.
@@ -111,7 +127,7 @@ func (x *Exporter) Run(ctx context.Context) ([]Result, error) {
 	var out []Result
 	for _, d := range due {
 		r := Result{Enterprise: d.EnterpriseID}
-		r.Records, r.Rewritten, r.Err = x.export(ctx, d)
+		r.Err = x.export(ctx, d, &r)
 		if r.Err != nil {
 			slog.Warn("audit lake: export failed", "enterprise", d.Slug, "err", r.Err)
 			if err := db.New(x.pool).AuditLakeResult(ctx, db.AuditLakeResultParams{EnterpriseID: d.EnterpriseID,
@@ -124,100 +140,252 @@ func (x *Exporter) Run(ctx context.Context) ([]Result, error) {
 	return out, nil
 }
 
-func (x *Exporter) export(ctx context.Context, d db.AuditLakesDueRow) (records, rewritten int, err error) {
+// run is one enterprise's export.
+type run struct {
+	x        *Exporter
+	q        *db.Queries
+	d        db.AuditLakesDueRow
+	st       *Storage
+	fio      icebergio.IO
+	mirror   Mirror
+	shredded map[string]bool // subjects whose trail was shredded
+}
+
+func (x *Exporter) export(ctx context.Context, d db.AuditLakesDueRow, res *Result) error {
 	conn, err := x.pool.Acquire(ctx)
 	if err != nil {
-		return 0, 0, err
+		return err
 	}
 	defer conn.Release()
 	key := "hagane_audit_lake:" + d.EnterpriseID.String()
 	var ok bool
 	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtextextended($1, 0))`, key).Scan(&ok); err != nil {
-		return 0, 0, err
+		return err
 	}
 	if !ok {
-		return 0, 0, nil // another replica has it
+		return nil // another replica has it
 	}
 	defer func() {
 		_, _ = conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock(hashtextextended($1, 0))`, key)
 	}()
-	q := db.New(conn)
-
-	props, err := x.props(ctx, d)
-	if err != nil {
-		return 0, 0, err
+	r := &run{x: x, q: db.New(conn), d: d, shredded: map[string]bool{}}
+	if r.st, err = x.open(ctx, d); err != nil {
+		return err
 	}
-	c := &catalog{q: q, d: d, props: props, now: x.opt.Now}
-	tbl, err := c.open(ctx)
+	defer func() { _ = r.st.Close() }()
+	r.fio = r.st.IO(ctx)
+	subs, err := r.q.AuditShreddedSubjects(ctx, d.EnterpriseID)
 	if err != nil {
-		return 0, 0, err
+		return err
+	}
+	for _, s := range subs {
+		r.shredded[s.String()] = true
+	}
+	catErr := ""
+	if d.Catalog != "" {
+		if r.mirror, err = x.mirrorFor(ctx, d, r.st); err != nil {
+			catErr = err.Error()
+		}
 	}
 
-	rws, err := q.AuditLakeRewrites(ctx, db.AuditLakeRewritesParams{EnterpriseID: d.EnterpriseID, Generation: d.Generation})
+	// audit_events: the chain, and what retention waits for.
+	at, err := r.openAudit(ctx)
 	if err != nil {
-		return 0, 0, err
+		return err
+	}
+	// The other tables, as the export names them.
+	others := map[string]*other{}
+	for _, name := range d.Tables {
+		o, err := r.openOther(ctx, name)
+		if err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		others[name] = o
+	}
+
+	if r.mirror != nil {
+		cats := []*catalog{at.cat}
+		for _, name := range d.Tables {
+			cats = append(cats, others[name].cat)
+		}
+		if err := r.whereMirror(ctx, cats); err != nil {
+			catErr = err.Error()
+		}
+	}
+
+	rws, err := r.q.AuditLakeRewrites(ctx, db.AuditLakeRewritesParams{EnterpriseID: d.EnterpriseID, Generation: d.Generation})
+	if err != nil {
+		return err
 	}
 	for _, w := range rws {
-		if tbl, err = rewrite(ctx, tbl, w.SubjectID, w.ShredID); err != nil {
-			return records, rewritten, fmt.Errorf("rewrite for shred %s: %w", w.ShredID, err)
+		if at.tbl, err = rewriteAudit(ctx, at.tbl, w.SubjectID, w.ShredID); err != nil {
+			return fmt.Errorf("rewrite for shred %s: %w", w.ShredID, err)
 		}
-		if err := q.AuditLakeRewritten(ctx, db.AuditLakeRewrittenParams{EnterpriseID: d.EnterpriseID, ShredID: w.ShredID,
+		for _, name := range d.Tables {
+			o := others[name]
+			if o.tbl, err = o.rewrite(ctx, o.tbl, w.SubjectID, w.ShredID); err != nil {
+				return fmt.Errorf("rewrite %s for shred %s: %w", name, w.ShredID, err)
+			}
+		}
+		r.shredded[w.SubjectID.String()] = true
+		if err := r.q.AuditLakeRewritten(ctx, db.AuditLakeRewrittenParams{EnterpriseID: d.EnterpriseID, ShredID: w.ShredID,
 			At: x.opt.Now().UTC()}); err != nil {
-			return records, rewritten, err
+			return err
 		}
-		rewritten++
+		res.Rewritten++
 	}
 
-	through := c.through
-	for range 10 { // catch up, a snapshot per batch, but not forever
-		batch, err := q.AuditLakeBatch(ctx, db.AuditLakeBatchParams{EnterpriseID: d.EnterpriseID, AfterSeq: through,
-			Lim: int32(x.opt.Batch)})
+	if res.Records, err = r.appendAudit(ctx, at); err != nil {
+		return err
+	}
+	for _, name := range d.Tables {
+		o := others[name]
+		n, err := o.append(ctx, r, o)
+		switch name {
+		case SignalsTable:
+			res.Signals = n
+		case FindingsTable:
+			res.Findings = n
+		}
 		if err != nil {
-			return records, rewritten, err
+			_ = r.q.AuditLakeTableResult(ctx, db.AuditLakeTableResultParams{EnterpriseID: d.EnterpriseID,
+				Generation: d.Generation, Name: name, Err: err.Error()})
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		if o.gap != "" {
+			if err := r.q.AuditLakeTableResult(ctx, db.AuditLakeTableResultParams{EnterpriseID: d.EnterpriseID,
+				Generation: d.Generation, Name: name, Err: o.gap}); err != nil {
+				return err
+			}
+		}
+	}
+
+	// The customer's catalog: where Hagane is, for every table.
+	if r.mirror != nil {
+		cats := []*catalog{at.cat}
+		for _, name := range d.Tables {
+			cats = append(cats, others[name].cat)
+		}
+		catErr = r.syncMirror(ctx, cats)
+	}
+	if d.Catalog != "" {
+		res.Catalog = catErr
+		synced := d.CatalogSynced
+		if at.cat.inSync() {
+			synced = at.cat.current
+		}
+		if err := r.q.AuditLakeCatalogResult(ctx, db.AuditLakeCatalogResultParams{EnterpriseID: d.EnterpriseID,
+			Generation: d.Generation, Synced: synced, Err: catErr}); err != nil {
+			return err
+		}
+	}
+	if res.Records == 0 {
+		return r.q.AuditLakeResult(ctx, db.AuditLakeResultParams{EnterpriseID: d.EnterpriseID,
+			Generation: d.Generation, Err: "", At: x.opt.Now().UTC()})
+	}
+	return nil
+}
+
+// props are a new table's properties.
+func (r *run) props() iceberg.Properties {
+	return iceberg.Properties{table.PropertyFormatVersion: "2", table.ParquetCompressionKey: "zstd",
+		"hagane.enterprise": r.d.Slug}
+}
+
+func (r *run) catalog(name string) *catalog {
+	return &catalog{name: name, loc: TableLocation(r.d.Warehouse, name), fio: r.fio, props: r.props(), mirror: r.mirror}
+}
+
+// auditTable is audit_events in a run.
+type auditTable struct {
+	cat           *catalog
+	tbl           *table.Table
+	through, next int64
+}
+
+func (r *run) openAudit(ctx context.Context) (*auditTable, error) {
+	a := &auditTable{cat: r.catalog(Table), through: r.d.ThroughSeq}
+	a.cat.props["hagane.chain"] = "sha256(prev_hash || canonical)"
+	a.cat.commit = func(ctx context.Context, old, new string) (bool, error) {
+		through := max(a.next, a.through)
+		ok, err := r.q.AuditLakeCommit(ctx, db.AuditLakeCommitParams{EnterpriseID: r.d.EnterpriseID, Generation: r.d.Generation,
+			Old: old, New: new, Through: through, At: r.x.opt.Now().UTC()})
+		if ok {
+			a.through, a.next = through, 0
+		}
+		return ok, err
+	}
+	sc := Schema()
+	spec, err := Spec(sc)
+	if err != nil {
+		return nil, err
+	}
+	if a.tbl, err = a.cat.open(ctx, r.d.MetadataLocation, sc, spec); err != nil {
+		return nil, err
+	}
+	// The snapshot says how far it got, with the pointer: they move
+	// together, so they agree.
+	if s := a.tbl.CurrentSnapshot(); s != nil && s.Summary != nil {
+		if v, ok := s.Summary.Properties["hagane.through-seq"]; ok {
+			if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > a.through {
+				return nil, fmt.Errorf("the table is through %d, Hagane's record of it %d", n, a.through)
+			}
+		}
+	}
+	return a, nil
+}
+
+func (r *run) appendAudit(ctx context.Context, a *auditTable) (records int, err error) {
+	for range 10 { // catch up, a snapshot per batch, but not forever
+		batch, err := r.q.AuditLakeBatch(ctx, db.AuditLakeBatchParams{EnterpriseID: r.d.EnterpriseID, AfterSeq: a.through,
+			Lim: int32(r.x.opt.Batch)})
+		if err != nil {
+			return records, err
 		}
 		if len(batch) == 0 {
 			break
 		}
-		rs, err := x.rows(ctx, q, d, batch)
+		rs, err := r.x.rows(ctx, r.q, r.d, batch)
 		if err != nil {
-			return records, rewritten, err
+			return records, err
 		}
-		sc, err := arrowSchema(tbl)
+		sc, err := arrowSchema(a.tbl)
 		if err != nil {
-			return records, rewritten, err
+			return records, err
 		}
 		rec, err := record(sc, rs)
 		if err != nil {
-			return records, rewritten, err
+			return records, err
 		}
 		last := batch[len(batch)-1]
-		tx := tbl.NewTransaction()
-		rdr, err := readerOf(rec)
-		if err != nil {
-			return records, rewritten, err
+		if a.tbl, err = appendRecord(ctx, a.tbl, rec, iceberg.Properties{"hagane.through-seq": strconv.FormatInt(last.Seq, 10),
+			"hagane.hash": hex.EncodeToString(last.Hash)}, func() { a.next = last.Seq }); err != nil {
+			return records, err
 		}
-		err = tx.Append(ctx, rdr, iceberg.Properties{"hagane.through-seq": strconv.FormatInt(last.Seq, 10),
-			"hagane.hash": hex.EncodeToString(last.Hash)})
-		rdr.Release()
-		rec.Release()
-		if err != nil {
-			return records, rewritten, err
-		}
-		c.next = last.Seq
-		if tbl, err = tx.Commit(ctx); err != nil {
-			return records, rewritten, err
-		}
-		through = last.Seq
 		records += len(batch)
-		if len(batch) < x.opt.Batch {
+		if len(batch) < r.x.opt.Batch {
 			break
 		}
 	}
-	if records == 0 {
-		return 0, rewritten, q.AuditLakeResult(ctx, db.AuditLakeResultParams{EnterpriseID: d.EnterpriseID,
-			Generation: d.Generation, Err: "", At: x.opt.Now().UTC()})
+	return records, nil
+}
+
+// appendRecord appends rec as one snapshot with summary props; ready
+// readies what the commit moves with the pointer.
+func appendRecord(ctx context.Context, tbl *table.Table, rec arrow.RecordBatch, props iceberg.Properties, ready func()) (*table.Table, error) {
+	defer rec.Release()
+	tx := tbl.NewTransaction()
+	rdr, err := readerOf(rec)
+	if err != nil {
+		return tbl, err
 	}
-	return records, rewritten, nil
+	err = tx.Append(ctx, rdr, props)
+	rdr.Release()
+	if err != nil {
+		return tbl, err
+	}
+	ready()
+	return tx.Commit(ctx)
 }
 
 // rows are batch's records as the table holds them, their people revealed.
@@ -269,33 +437,6 @@ func idString(id uuid.UUID) string {
 	return id.String()
 }
 
-// props are the table's IO settings: where, and with which credentials.
-func (x *Exporter) props(ctx context.Context, d db.AuditLakesDueRow) (iceberg.Properties, error) {
-	p := iceberg.Properties{icebergio.S3Region: d.Region,
-		icebergio.S3ForceVirtualAddressing: strconv.FormatBool(!d.PathStyle)}
-	if d.Endpoint != "" {
-		p[icebergio.S3EndpointURL] = d.Endpoint
-	}
-	switch d.Auth {
-	case "static":
-		secret, err := x.opt.Secrets.Open(ctx, d.Secret, secrets.AAD("audit_lakes", "secret", d.EnterpriseID.String()))
-		if err != nil {
-			return nil, fmt.Errorf("the secret access key doesn't open: %w", err)
-		}
-		p[icebergio.S3AccessKeyID], p[icebergio.S3SecretAccessKey] = d.AccessKeyID, secret
-	case "web_identity":
-		creds, err := x.assume(ctx, d)
-		if err != nil {
-			return nil, err
-		}
-		p[icebergio.S3AccessKeyID], p[icebergio.S3SecretAccessKey] = creds.AccessKeyID, creds.SecretAccessKey
-		p[icebergio.S3SessionToken] = creds.SessionToken
-	default:
-		return nil, fmt.Errorf("unknown auth %q", d.Auth)
-	}
-	return p, nil
-}
-
 // Token signs the web-identity token for enterprise slug.
 func Token(ctx context.Context, s Signer, slug, audience string) (string, error) {
 	tok, _, err := s.Sign(ctx, issuer.Token{Subject: Subject(slug), Audience: audience, TTL: 15 * time.Minute,
@@ -303,59 +444,45 @@ func Token(ctx context.Context, s Signer, slug, audience string) (string, error)
 	return tok, err
 }
 
-// assume exchanges a token Hagane signs for d's role's credentials.
-func (x *Exporter) assume(ctx context.Context, d db.AuditLakesDueRow) (aws.Credentials, error) {
-	if x.opt.Tokens == nil {
-		return aws.Credentials{}, errors.New("web identity needs Hagane's Actions OIDC issuer, and this server has none")
-	}
-	tok, err := Token(ctx, x.opt.Tokens, d.Slug, d.Audience)
-	if err != nil {
-		return aws.Credentials{}, fmt.Errorf("sign the web-identity token: %w", err)
-	}
-	o := sts.Options{Region: d.Region, HTTPClient: x.opt.HTTP}
-	if d.StsEndpoint != "" {
-		o.BaseEndpoint = aws.String(d.StsEndpoint)
-	}
-	out, err := sts.New(o).AssumeRoleWithWebIdentity(ctx, &sts.AssumeRoleWithWebIdentityInput{
-		RoleArn: aws.String(d.RoleArn), RoleSessionName: aws.String("hagane-audit-lake-" + d.Slug),
-		WebIdentityToken: aws.String(tok), DurationSeconds: aws.Int32(3600)})
-	if err != nil {
-		return aws.Credentials{}, fmt.Errorf("AssumeRoleWithWebIdentity: %w", err)
-	}
-	c := out.Credentials
-	if c == nil || c.AccessKeyId == nil || c.SecretAccessKey == nil || c.SessionToken == nil {
-		return aws.Credentials{}, errors.New("AssumeRoleWithWebIdentity gave no credentials")
-	}
-	return aws.Credentials{AccessKeyID: *c.AccessKeyId, SecretAccessKey: *c.SecretAccessKey, SessionToken: *c.SessionToken}, nil
-}
-
-// rewrite takes subject's personal data out of every row and expires the
-// snapshots that still hold it, deleting their files.
-func rewrite(ctx context.Context, tbl *table.Table, subject, shred uuid.UUID) (*table.Table, error) {
+// rewriteAudit takes subject's personal data out of every row of
+// audit_events and expires the snapshots that still hold it.
+func rewriteAudit(ctx context.Context, tbl *table.Table, subject, shred uuid.UUID) (*table.Table, error) {
 	s := subject.String()
 	filter := iceberg.NewOr(iceberg.EqualTo(iceberg.Reference("actor_subject"), s),
 		iceberg.EqualTo(iceberg.Reference("on_behalf_subject"), s), iceberg.EqualTo(iceberg.Reference("approver_subject"), s))
+	return rewriteWith(ctx, tbl, filter, shred, func(at arrow.Table, sc *arrow.Schema) (arrow.RecordBatch, int, error) {
+		rs, err := fromTable(at)
+		if err != nil || len(rs) == 0 {
+			return nil, 0, err
+		}
+		for i := range rs {
+			rs[i].forget(s)
+		}
+		rec, err := record(sc, rs)
+		return rec, len(rs), err
+	})
+}
+
+// rewriteWith overwrites the rows filter picks with what redo makes of
+// them, then expires every earlier snapshot, which may hold the person,
+// and with them the files only they reference.
+func rewriteWith(ctx context.Context, tbl *table.Table, filter iceberg.BooleanExpression, shred uuid.UUID,
+	redo func(at arrow.Table, sc *arrow.Schema) (arrow.RecordBatch, int, error)) (*table.Table, error) {
 	at, err := tbl.Scan(table.WithRowFilter(filter)).ToArrowTable(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rs, err := fromTable(at)
+	sc, err := arrowSchema(tbl)
+	if err != nil {
+		at.Release()
+		return nil, err
+	}
+	rec, n, err := redo(at, sc)
 	at.Release()
 	if err != nil {
 		return nil, err
 	}
-	if len(rs) > 0 {
-		for i := range rs {
-			rs[i].forget(s)
-		}
-		sc, err := arrowSchema(tbl)
-		if err != nil {
-			return nil, err
-		}
-		rec, err := record(sc, rs)
-		if err != nil {
-			return nil, err
-		}
+	if n > 0 {
 		rdr, err := readerOf(rec)
 		if err != nil {
 			rec.Release()
@@ -372,8 +499,6 @@ func rewrite(ctx context.Context, tbl *table.Table, subject, shred uuid.UUID) (*
 			return nil, err
 		}
 	}
-	// Every snapshot before this one may hold the person: expire them, and
-	// with them the files only they reference.
 	tx := tbl.NewTransaction()
 	if err := tx.ExpireSnapshots(table.WithOlderThan(0), table.WithRetainLast(1)); err != nil {
 		return nil, err
