@@ -3,7 +3,7 @@
 
 -- name: ListWorkloads :many
 -- An org's bots or agents (kind), by login; login '' lists every one.
-SELECT p.id, p.login, p.display_name, p.description, p.spiffe_id, p.created_at,
+SELECT p.id, p.login, p.display_name, p.description, p.spiffe_id, p.spiffe_permissions, p.created_at,
   coalesce(h.login, '')::text AS on_behalf_login
 FROM principals p LEFT JOIN principals h ON h.id = p.on_behalf_of
 WHERE p.org_id = sqlc.arg(org_id)::uuid AND p.kind = sqlc.arg(kind) AND p.deleted_at IS NULL
@@ -28,6 +28,9 @@ SELECT coalesce(hagane_create_workload(sqlc.arg(org_id)::uuid, sqlc.arg(kind)::t
 -- name: UpdateWorkload :one
 SELECT hagane_update_workload(sqlc.arg(id)::uuid, sqlc.narg(display_name)::text, sqlc.narg(description)::text,
   sqlc.arg(set_spiffe)::boolean, sqlc.narg(spiffe_id)::text)::boolean AS ok;
+
+-- name: SetSpiffePermissions :one
+SELECT hagane_set_spiffe_permissions(sqlc.arg(id)::uuid, sqlc.narg(permissions)::text[])::boolean AS ok;
 
 -- name: DeleteWorkload :one
 SELECT hagane_delete_workload(sqlc.arg(id)::uuid, sqlc.arg(at)::timestamptz)::boolean AS ok;
@@ -62,7 +65,7 @@ SELECT id, name FROM repos WHERE id = ANY(sqlc.arg(ids)::uuid[]);
 
 -- name: ListEnterpriseBots :many
 -- The enterprise's own bots (no org), by login; login '' lists every one.
-SELECT p.id, p.login, p.display_name, p.description, p.spiffe_id, p.created_at
+SELECT p.id, p.login, p.display_name, p.description, p.spiffe_id, p.spiffe_permissions, p.created_at
 FROM principals p
 WHERE p.enterprise_id = sqlc.arg(enterprise_id)::uuid AND p.org_id IS NULL AND p.kind = 'bot' AND p.deleted_at IS NULL
   AND (sqlc.arg(login)::text = '' OR lower(p.login) = lower(sqlc.arg(login)::text))

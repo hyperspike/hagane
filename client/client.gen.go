@@ -9767,6 +9767,9 @@ type Bot struct {
 	// SpiffeId The SPIFFE ID it is bound to, for workload identity.
 	SpiffeId *string `json:"spiffe_id"`
 
+	// SpiffePermissions What its SVIDs may do, as spiffe_scopes set it: a token's scopes, for its SVIDs. Null: all its roles give.
+	SpiffePermissions *[]string `json:"spiffe_permissions"`
+
 	// Wag The outside agent it is bound to, by a workload authorization grant.
 	Wag *WagBinding `json:"wag,omitempty"`
 }
@@ -10878,6 +10881,9 @@ type CreateBot struct {
 	// Login Shares the namespace with users and orgs.
 	Login    string  `json:"login"`
 	SpiffeId *string `json:"spiffe_id,omitempty"`
+
+	// SpiffeScopes OAuth scopes its SVIDs are narrowed to, as a token's are. Without them its SVIDs do all its roles give.
+	SpiffeScopes *[]string `json:"spiffe_scopes,omitempty"`
 }
 
 // CreateBranch defines model for CreateBranch.
@@ -21257,6 +21263,9 @@ type UpdateBot struct {
 
 	// SpiffeId "" unbinds it.
 	SpiffeId *string `json:"spiffe_id,omitempty"`
+
+	// SpiffeScopes OAuth scopes its SVIDs are narrowed to; [] for all its roles give. A change revokes the SVIDs it has already used.
+	SpiffeScopes *[]string `json:"spiffe_scopes,omitempty"`
 }
 
 // UpdateCadence defines model for UpdateCadence.

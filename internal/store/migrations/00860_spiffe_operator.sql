@@ -13,6 +13,8 @@
 --     SVID for any audience.
 
 ALTER TABLE credentials ADD COLUMN svid_kid text;
+ALTER TABLE principals ADD COLUMN spiffe_permissions text[]
+  CONSTRAINT principals_spiffe_permissions CHECK (cardinality(spiffe_permissions) <= 200);
 
 -- Whether every prefix is a path of trust domain td's.
 CREATE FUNCTION hagane_spiffe_prefixes_ok(td text, prefixes text[]) RETURNS boolean
@@ -96,11 +98,30 @@ BEGIN
   IF bot IS NULL THEN
     RETURN NULL;
   END IF;
-  INSERT INTO credentials (principal_id, kind, secret_hash, created_at, expires_at, name, svid_kid)
-  VALUES (bot, 'svid', secret, at, expires, 'jwt-svid', kid)
+  INSERT INTO credentials (principal_id, kind, secret_hash, created_at, expires_at, name, svid_kid, permissions)
+  SELECT bot, 'svid', secret, at, expires, 'jwt-svid', kid, p.spiffe_permissions FROM principals p WHERE p.id = bot
   ON CONFLICT (secret_hash) DO NOTHING
   RETURNING id INTO cid;
   RETURN cid;
+END $$;
+-- +goose StatementEnd
+
+-- A bot's SVIDs hold only spiffe_permissions (NULL: all its roles give),
+-- as a token holds only its scopes' permissions; changing them revokes the
+-- SVIDs already registered, so the next request registers it afresh.
+-- +goose StatementBegin
+CREATE FUNCTION hagane_set_spiffe_permissions(p uuid, perms text[]) RETURNS boolean
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+  IF NOT hagane_can_manage(p) THEN
+    RETURN false;
+  END IF;
+  IF (SELECT spiffe_permissions FROM principals WHERE id = p) IS DISTINCT FROM perms THEN
+    UPDATE credentials SET revoked_at = now()
+    WHERE principal_id = p AND kind = 'svid' AND revoked_at IS NULL;
+    UPDATE principals SET spiffe_permissions = perms WHERE id = p;
+  END IF;
+  RETURN true;
 END $$;
 -- +goose StatementEnd
 
@@ -155,9 +176,11 @@ END $$;
 
 REVOKE ALL ON FUNCTION hagane_spiffe_unbindable(uuid, text), hagane_principal_spiffe_bindable(),
   hagane_spiffe_prefixes_free(), hagane_spiffe_bundles_for(text, text),
-  hagane_register_svid_in(uuid, text, text, text, bytea, timestamptz, timestamptz) FROM PUBLIC;
+  hagane_register_svid_in(uuid, text, text, text, bytea, timestamptz, timestamptz),
+  hagane_set_spiffe_permissions(uuid, text[]) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION hagane_spiffe_bundles_for(text, text),
-  hagane_register_svid_in(uuid, text, text, text, bytea, timestamptz, timestamptz) TO hagane_app;
+  hagane_register_svid_in(uuid, text, text, text, bytea, timestamptz, timestamptz),
+  hagane_set_spiffe_permissions(uuid, text[]) TO hagane_app;
 
 -- +goose Down
 -- +goose StatementBegin
@@ -197,6 +220,7 @@ BEGIN
   RETURN NEW;
 END $$;
 -- +goose StatementEnd
+DROP FUNCTION hagane_set_spiffe_permissions(uuid, text[]);
 DROP FUNCTION hagane_register_svid_in(uuid, text, text, text, bytea, timestamptz, timestamptz);
 DROP FUNCTION hagane_spiffe_bundles_for(text, text);
 DROP TRIGGER spiffe_trust_domains_prefixes_free ON spiffe_trust_domains;
@@ -206,4 +230,5 @@ DROP FUNCTION hagane_principal_spiffe_bindable();
 DROP FUNCTION hagane_spiffe_unbindable(uuid, text);
 ALTER TABLE spiffe_trust_domains DROP CONSTRAINT spiffe_trust_domains_prefixes, DROP COLUMN unbindable_prefixes;
 DROP FUNCTION hagane_spiffe_prefixes_ok(text, text[]);
+ALTER TABLE principals DROP COLUMN spiffe_permissions;
 ALTER TABLE credentials DROP COLUMN svid_kid;

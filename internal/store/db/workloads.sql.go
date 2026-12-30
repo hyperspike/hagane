@@ -200,7 +200,7 @@ func (q *Queries) EnterpriseTrustsDomain(ctx context.Context, arg EnterpriseTrus
 }
 
 const listEnterpriseBots = `-- name: ListEnterpriseBots :many
-SELECT p.id, p.login, p.display_name, p.description, p.spiffe_id, p.created_at
+SELECT p.id, p.login, p.display_name, p.description, p.spiffe_id, p.spiffe_permissions, p.created_at
 FROM principals p
 WHERE p.enterprise_id = $1::uuid AND p.org_id IS NULL AND p.kind = 'bot' AND p.deleted_at IS NULL
   AND ($2::text = '' OR lower(p.login) = lower($2::text))
@@ -217,12 +217,13 @@ type ListEnterpriseBotsParams struct {
 }
 
 type ListEnterpriseBotsRow struct {
-	ID          uuid.UUID
-	Login       string
-	DisplayName string
-	Description string
-	SpiffeID    *string
-	CreatedAt   time.Time
+	ID                uuid.UUID
+	Login             string
+	DisplayName       string
+	Description       string
+	SpiffeID          *string
+	SpiffePermissions []string
+	CreatedAt         time.Time
 }
 
 // The enterprise's own bots (no org), by login; login ” lists every one.
@@ -246,6 +247,7 @@ func (q *Queries) ListEnterpriseBots(ctx context.Context, arg ListEnterpriseBots
 			&i.DisplayName,
 			&i.Description,
 			&i.SpiffeID,
+			&i.SpiffePermissions,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -260,7 +262,7 @@ func (q *Queries) ListEnterpriseBots(ctx context.Context, arg ListEnterpriseBots
 
 const listWorkloads = `-- name: ListWorkloads :many
 
-SELECT p.id, p.login, p.display_name, p.description, p.spiffe_id, p.created_at,
+SELECT p.id, p.login, p.display_name, p.description, p.spiffe_id, p.spiffe_permissions, p.created_at,
   coalesce(h.login, '')::text AS on_behalf_login
 FROM principals p LEFT JOIN principals h ON h.id = p.on_behalf_of
 WHERE p.org_id = $1::uuid AND p.kind = $2 AND p.deleted_at IS NULL
@@ -279,13 +281,14 @@ type ListWorkloadsParams struct {
 }
 
 type ListWorkloadsRow struct {
-	ID            uuid.UUID
-	Login         string
-	DisplayName   string
-	Description   string
-	SpiffeID      *string
-	CreatedAt     time.Time
-	OnBehalfLogin string
+	ID                uuid.UUID
+	Login             string
+	DisplayName       string
+	Description       string
+	SpiffeID          *string
+	SpiffePermissions []string
+	CreatedAt         time.Time
+	OnBehalfLogin     string
 }
 
 // Bots and agents, under RLS. Writes go through hagane_* functions that
@@ -312,6 +315,7 @@ func (q *Queries) ListWorkloads(ctx context.Context, arg ListWorkloadsParams) ([
 			&i.DisplayName,
 			&i.Description,
 			&i.SpiffeID,
+			&i.SpiffePermissions,
 			&i.CreatedAt,
 			&i.OnBehalfLogin,
 		); err != nil {
@@ -513,6 +517,22 @@ type SetAgentRepoParams struct {
 
 func (q *Queries) SetAgentRepo(ctx context.Context, arg SetAgentRepoParams) (bool, error) {
 	row := q.db.QueryRow(ctx, setAgentRepo, arg.ID, arg.RepoID, arg.RoleID)
+	var ok bool
+	err := row.Scan(&ok)
+	return ok, err
+}
+
+const setSpiffePermissions = `-- name: SetSpiffePermissions :one
+SELECT hagane_set_spiffe_permissions($1::uuid, $2::text[])::boolean AS ok
+`
+
+type SetSpiffePermissionsParams struct {
+	ID          uuid.UUID
+	Permissions []string
+}
+
+func (q *Queries) SetSpiffePermissions(ctx context.Context, arg SetSpiffePermissionsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, setSpiffePermissions, arg.ID, arg.Permissions)
 	var ok bool
 	err := row.Scan(&ok)
 	return ok, err

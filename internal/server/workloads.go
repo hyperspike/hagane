@@ -77,7 +77,7 @@ func workloads(ctx context.Context, h home, kind, login, after string, lim int32
 	out := make([]db.ListWorkloadsRow, len(rows))
 	for i, r := range rows {
 		out[i] = db.ListWorkloadsRow{ID: r.ID, Login: r.Login, DisplayName: r.DisplayName, Description: r.Description,
-			SpiffeID: r.SpiffeID, CreatedAt: r.CreatedAt}
+			SpiffeID: r.SpiffeID, SpiffePermissions: r.SpiffePermissions, CreatedAt: r.CreatedAt}
 	}
 	return out, nil
 }
@@ -190,6 +190,7 @@ func (s *Server) botAPI(ctx context.Context, h home, r db.ListWorkloadsRow) (api
 	if r.SpiffeID != nil {
 		b.SpiffeId = *r.SpiffeID
 	}
+	b.SpiffePermissions = r.SpiffePermissions
 	if !h.enterprise() {
 		bound, err := s.wagBindings(ctx, h, []uuid.UUID{r.ID})
 		if err != nil {
@@ -258,10 +259,39 @@ func (s *Server) createBot(ctx context.Context, h home, body api.CreateBot) (api
 			return api.Bot{}, err
 		}
 	}
-	if _, err := s.createWorkload(ctx, h, "bot", body.Login, body.DisplayName, body.Description, sp); err != nil {
+	id, err := s.createWorkload(ctx, h, "bot", body.Login, body.DisplayName, body.Description, sp)
+	if err != nil {
 		return api.Bot{}, err
 	}
+	perms, err := s.setSpiffeScopes(ctx, h, id, body.SpiffeScopes)
+	if err != nil {
+		return api.Bot{}, err
+	}
+	if perms != nil {
+		stateFrom(ctx).detail["spiffe_permissions"] = perms
+	}
 	return s.getBot(ctx, h, body.Login)
+}
+
+// setSpiffeScopes narrows bot id's SVIDs to scopes (none: all its roles
+// give), within the caller's own credential, as a token it minted would
+// be. It returns the permissions they hold.
+func (s *Server) setSpiffeScopes(ctx context.Context, h home, id uuid.UUID, scopes []string) ([]string, error) {
+	if len(scopes) == 0 {
+		scopes = nil
+	}
+	perms, _, err := narrowToken(ctx, h, scopes, nil)
+	if err != nil {
+		return nil, err
+	}
+	ok, err := q(ctx).SetSpiffePermissions(ctx, db.SetSpiffePermissionsParams{ID: id, Permissions: perms})
+	if err != nil {
+		return nil, internalError(err)
+	}
+	if !ok {
+		return nil, cannotManage(h, "bot")
+	}
+	return perms, nil
 }
 
 func (s *Server) updateBot(ctx context.Context, h home, login string, body api.UpdateBot) (api.Bot, error) {
@@ -297,6 +327,13 @@ func (s *Server) updateBot(ctx context.Context, h home, login string, body api.U
 	st.detail = map[string]any{"login": b.Login}
 	if arg.SetSpiffe {
 		st.detail["spiffe_id"] = body.SpiffeId
+	}
+	if body.SpiffeScopes != nil {
+		perms, err := s.setSpiffeScopes(ctx, h, b.ID, *body.SpiffeScopes)
+		if err != nil {
+			return api.Bot{}, err
+		}
+		st.detail["spiffe_permissions"] = perms
 	}
 	return s.getBot(ctx, h, login)
 }

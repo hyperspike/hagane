@@ -338,3 +338,51 @@ func TestSPIFFEUnbindable(t *testing.T) {
 	ub, err = alice.UpdateBotWithResponse(ctx, "acme", "ci-bot", client.UpdateBot{SpiffeId: ptr(sandbox + "ns/runners")})
 	want(t, "bind once cleared", ub, err, 200)
 }
+
+// A bot's spiffe_scopes narrow its SVIDs as a token's scopes narrow it,
+// and changing them revokes the SVIDs it has used.
+func TestSPIFFEScopes(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	alice := h.as(fixture.TokenAlice)
+	k1 := newSigner(t, "k1")
+	trust(t, h, "acme.example", k1)
+	const id = "spiffe://acme.example/scaler"
+	r, err := alice.CreateBotWithResponse(ctx, "acme", client.CreateBot{Login: "scaler", SpiffeId: ptr(id),
+		SpiffeScopes: &[]string{"nope"}})
+	want(t, "an unknown scope", r, err, 400)
+	r, err = alice.CreateBotWithResponse(ctx, "acme", client.CreateBot{Login: "scaler", SpiffeId: ptr(id),
+		SpiffeScopes: &[]string{"org:runners"}})
+	want(t, "a bot narrowed to org:runners", r, err, 201)
+	if p := r.JSON201.SpiffePermissions; p == nil || len(*p) != 1 || (*p)[0] != "org.runners.write" {
+		t.Fatalf("spiffe_permissions %v", p)
+	}
+	sm, err := alice.SetOrgMemberWithResponse(ctx, "acme", "scaler", client.SetOrgMember{Role: ptr("owner")})
+	want(t, "it owns the org", sm, err, 200)
+
+	exp := fixture.Now.Add(5 * time.Minute)
+	narrow := k1.svid(t, id, servertest.SPIFFEAudience, exp)
+	lr, err := h.as(narrow).ListOrgRunnersWithResponse(ctx, "acme", nil)
+	want(t, "its SVID lists the runners", lr, err, 200)
+	m, err := h.as(narrow).GetOrgMemberWithResponse(ctx, "acme", "alice")
+	want(t, "its SVID reads a member", m, err, 403)
+
+	u, err := alice.UpdateBotWithResponse(ctx, "acme", "scaler", client.UpdateBot{SpiffeScopes: &[]string{}})
+	want(t, "widen it", u, err, 200)
+	if u.JSON200.SpiffePermissions != nil {
+		t.Fatalf("spiffe_permissions %v", *u.JSON200.SpiffePermissions)
+	}
+	if a := h.srv.Last(t); a.Event != "bot.updated" {
+		t.Fatalf("audit %+v", a)
+	}
+	lr, err = h.as(narrow).ListOrgRunnersWithResponse(ctx, "acme", nil)
+	want(t, "the narrowed SVID, once widened", lr, err, 401)
+	wide := k1.svid(t, id, servertest.SPIFFEAudience, exp.Add(time.Second))
+	m, err = h.as(wide).GetOrgMemberWithResponse(ctx, "acme", "alice")
+	want(t, "a new SVID reads a member", m, err, 200)
+	g, err := alice.GetBotWithResponse(ctx, "acme", "scaler")
+	want(t, "get it", g, err, 200)
+	if g.JSON200.SpiffePermissions != nil {
+		t.Fatalf("spiffe_permissions %v", *g.JSON200.SpiffePermissions)
+	}
+}

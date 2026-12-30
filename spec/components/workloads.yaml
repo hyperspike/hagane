@@ -11,6 +11,11 @@ Bot:
       items: {type: string}
       description: 'An enterprise bot''s orgs, as their owners have added it; absent for an org''s bot, or one in no org.'
     spiffe_id: {type: string, nullable: true, description: 'The SPIFFE ID it is bound to, for workload identity.'}
+    spiffe_permissions:
+      type: array
+      nullable: true
+      items: {type: string}
+      description: 'What its SVIDs may do, as spiffe_scopes set it: a token''s scopes, for its SVIDs. Null: all its roles give.'
     wag: {$ref: '../openapi.yaml#/components/schemas/WagBinding'}
     created_at: {type: string, format: date-time}
 BotPage:
@@ -27,6 +32,7 @@ CreateBot:
     display_name: {type: string, maxLength: 255}
     description: {type: string, maxLength: 2048}
     spiffe_id: {type: string, maxLength: 2048, pattern: '^spiffe://'}
+    spiffe_scopes: {type: array, minItems: 1, maxItems: 30, items: {type: string, maxLength: 50}, description: 'OAuth scopes its SVIDs are narrowed to, as a token''s are. Without them its SVIDs do all its roles give.'}
 UpdateBot:
   type: object
   minProperties: 1
@@ -34,6 +40,7 @@ UpdateBot:
     display_name: {type: string, maxLength: 255, x-go-type-skip-optional-pointer: false}
     description: {type: string, maxLength: 2048, x-go-type-skip-optional-pointer: false}
     spiffe_id: {type: string, maxLength: 2048, pattern: '^$|^spiffe://', description: '"" unbinds it.', x-go-type-skip-optional-pointer: false}
+    spiffe_scopes: {type: array, maxItems: 30, items: {type: string, maxLength: 50}, description: 'OAuth scopes its SVIDs are narrowed to; [] for all its roles give. A change revokes the SVIDs it has already used.', x-go-type-skip-optional-pointer: false}
 Agent:
   type: object
   required: [login, display_name, description, org, on_behalf_of, repositories, created_at]

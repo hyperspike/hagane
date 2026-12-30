@@ -27426,6 +27426,8 @@ export interface components {
             member_of?: string[];
             /** @description The SPIFFE ID it is bound to, for workload identity. */
             spiffe_id?: string | null;
+            /** @description What its SVIDs may do, as spiffe_scopes set it: a token's scopes, for its SVIDs. Null: all its roles give. */
+            spiffe_permissions?: string[] | null;
             wag?: components["schemas"]["WagBinding"];
             /** Format: date-time */
             created_at: string;
@@ -27440,12 +27442,16 @@ export interface components {
             display_name?: string;
             description?: string;
             spiffe_id?: string;
+            /** @description OAuth scopes its SVIDs are narrowed to, as a token's are. Without them its SVIDs do all its roles give. */
+            spiffe_scopes?: string[];
         };
         UpdateBot: {
             display_name?: string;
             description?: string;
             /** @description "" unbinds it. */
             spiffe_id?: string;
+            /** @description OAuth scopes its SVIDs are narrowed to; [] for all its roles give. A change revokes the SVIDs it has already used. */
+            spiffe_scopes?: string[];
         };
         Agent: {
             login: string;

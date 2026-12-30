@@ -2408,28 +2408,29 @@ type PkgVersion struct {
 }
 
 type Principal struct {
-	ID             uuid.UUID
-	EnterpriseID   uuid.UUID
-	Login          string
-	Kind           string
-	OnBehalfOf     *uuid.UUID
-	DisplayName    string
-	CreatedAt      time.Time
-	DeletedAt      *time.Time
-	GitdbID        *int64
-	GitdbIssuer    *string
-	OrgID          *uuid.UUID
-	Description    string
-	SpiffeID       *string
-	PurgedAt       *time.Time
-	DeletedWithOrg bool
-	FrozenAt       *time.Time
-	FrozenBy       *uuid.UUID
-	FrozenFinding  *uuid.UUID
-	FrozenReason   string
-	StepUpAfter    *time.Time
-	SteppedUpAt    *time.Time
-	DisabledAt     *time.Time
+	ID                uuid.UUID
+	EnterpriseID      uuid.UUID
+	Login             string
+	Kind              string
+	OnBehalfOf        *uuid.UUID
+	DisplayName       string
+	CreatedAt         time.Time
+	DeletedAt         *time.Time
+	GitdbID           *int64
+	GitdbIssuer       *string
+	OrgID             *uuid.UUID
+	Description       string
+	SpiffeID          *string
+	PurgedAt          *time.Time
+	DeletedWithOrg    bool
+	FrozenAt          *time.Time
+	FrozenBy          *uuid.UUID
+	FrozenFinding     *uuid.UUID
+	FrozenReason      string
+	StepUpAfter       *time.Time
+	SteppedUpAt       *time.Time
+	DisabledAt        *time.Time
+	SpiffePermissions []string
 }
 
 type Process struct {
