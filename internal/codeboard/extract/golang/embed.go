@@ -13,8 +13,10 @@ import (
 )
 
 // maxEmbedFiles bounds the files one //go:embed variable links to, so an
-// embedded asset tree does not flood the graph.
-const maxEmbedFiles = 256
+// embedded asset tree does not flood the graph. It is well above the
+// migrations Hagane itself embeds (past 256 at 00653), which should all
+// be linked.
+const maxEmbedFiles = 1024
 
 // emitEmbeds links a variable to the files its //go:embed directives
 // embed: each pattern is matched against the corpus from the package
