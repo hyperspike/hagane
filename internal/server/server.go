@@ -502,7 +502,8 @@ func (s *Server) lookup(ctx context.Context, secret string) (*Principal, *Creden
 		if !s.writable() {
 			return nil, nil, s.refuseInMaintenance()
 		}
-		if _, err := s.store.Queries().RegisterSVID(ctx, db.RegisterSVIDParams{SpiffeID: id.ID, TrustDomain: id.TrustDomain,
+		if _, err := s.store.Queries().RegisterSVIDIn(ctx, db.RegisterSVIDInParams{EnterpriseID: id.Enterprise, SpiffeID: id.ID,
+			TrustDomain: id.TrustDomain, Kid: id.Kid,
 			SecretHash: hashSecret(secret), ExpiresAt: id.Expires, At: s.now()}); err != nil {
 			return nil, nil, err
 		}

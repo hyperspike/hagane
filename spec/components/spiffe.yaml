@@ -1,8 +1,13 @@
 TrustDomain:
   type: object
-  required: [name, keys, refresh_error, created_at]
+  required: [name, keys, refresh_error, unbindable_prefixes, created_at]
   properties:
     name: {type: string, description: 'The trust domain, as in spiffe://<name>/...'}
+    unbindable_prefixes:
+      type: array
+      maxItems: 20
+      items: {type: string, maxLength: 2048, pattern: '^spiffe://'}
+      description: 'SPIFFE ID prefixes in the domain that no bot may be bound to, such as the IDs of agents'' sandboxes, whose code may fetch an SVID for any audience. Each starts spiffe://<name>/. A prefix a bot is already bound under is a 409.'
     bundle_endpoint: {type: string, nullable: true, description: 'Its SPIFFE bundle endpoint (https_web), which Hagane refreshes the keys from.'}
     keys: {type: array, items: {$ref: '#/TrustDomainKey'}}
     refreshed_at: {type: string, format: date-time, nullable: true}
@@ -39,12 +44,23 @@ CreateTrustDomain:
     name: {type: string, pattern: '^[a-z0-9._-]{1,255}$'}
     bundle_endpoint: {type: string, maxLength: 2048, pattern: '^https://'}
     bundle: {$ref: '#/JWKS'}
+    unbindable_prefixes:
+      type: array
+      maxItems: 20
+      items: {type: string, maxLength: 2048, pattern: '^spiffe://'}
+      description: 'SPIFFE ID prefixes in the domain that no bot may be bound to, such as the IDs of agents'' sandboxes, whose code may fetch an SVID for any audience. Each starts spiffe://<name>/. A prefix a bot is already bound under is a 409.'
 UpdateTrustDomain:
   type: object
   minProperties: 1
-  description: 'Changing the keys revokes the SVIDs Hagane accepted under the old ones.'
+  description: 'Changing the keys revokes the SVIDs Hagane accepted that a key removed or changed signed; SVIDs of keys still in the bundle stay valid.'
   properties:
     bundle_endpoint: {type: string, maxLength: 2048, pattern: '^$|^https://', description: '"" stops refreshing.', x-go-type-skip-optional-pointer: false}
     bundle:
       allOf: [{$ref: '#/JWKS'}]
+      x-go-type-skip-optional-pointer: false
+    unbindable_prefixes:
+      type: array
+      maxItems: 20
+      items: {type: string, maxLength: 2048, pattern: '^spiffe://'}
+      description: 'Replaces the prefixes no bot may be bound to; [] clears them. SVIDs already accepted under a new prefix are revoked.'
       x-go-type-skip-optional-pointer: false

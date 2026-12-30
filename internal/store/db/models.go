@@ -852,6 +852,7 @@ type Credential struct {
 	DbscPrevExpires   *time.Time
 	RotatedFrom       *uuid.UUID
 	DeviceGrantID     *uuid.UUID
+	SvidKid           *string
 }
 
 type DeletedBranch struct {
@@ -3291,17 +3292,18 @@ type SlackWorkspace struct {
 }
 
 type SpiffeTrustDomain struct {
-	ID             uuid.UUID
-	EnterpriseID   uuid.UUID
-	Name           string
-	BundleEndpoint *string
-	Jwks           []byte
-	RefreshHint    pgtype.Interval
-	RefreshedAt    *time.Time
-	RefreshError   string
-	CreatedBy      *uuid.UUID
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	ID                 uuid.UUID
+	EnterpriseID       uuid.UUID
+	Name               string
+	BundleEndpoint     *string
+	Jwks               []byte
+	RefreshHint        pgtype.Interval
+	RefreshedAt        *time.Time
+	RefreshError       string
+	CreatedBy          *uuid.UUID
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	UnbindablePrefixes []string
 }
 
 type SsfJti struct {

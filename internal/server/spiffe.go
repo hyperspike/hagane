@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-jose/go-jose/v4"
@@ -21,7 +22,11 @@ import (
 // authenticate with a JWT-SVID (Server.authenticate).
 
 func trustDomainAPI(r db.ListTrustDomainsRow) api.TrustDomain {
-	out := api.TrustDomain{Name: r.Name, RefreshError: r.RefreshError, CreatedAt: r.CreatedAt, Keys: []api.TrustDomainKey{}}
+	out := api.TrustDomain{Name: r.Name, RefreshError: r.RefreshError, CreatedAt: r.CreatedAt, Keys: []api.TrustDomainKey{},
+		UnbindablePrefixes: r.UnbindablePrefixes}
+	if out.UnbindablePrefixes == nil {
+		out.UnbindablePrefixes = []string{}
+	}
 	if r.BundleEndpoint != nil {
 		out.BundleEndpoint = *r.BundleEndpoint
 	}
@@ -137,7 +142,12 @@ func (s *Server) CreateTrustDomain(ctx context.Context, req api.CreateTrustDomai
 	if err != nil {
 		return nil, err
 	}
-	arg := db.CreateTrustDomainParams{EnterpriseID: eid, Name: body.Name, Jwks: b.JSON(), RefreshHintSeconds: hintSeconds(b), At: s.now()}
+	prefixes, err := unbindable(body.Name, body.UnbindablePrefixes)
+	if err != nil {
+		return nil, err
+	}
+	arg := db.CreateTrustDomainParams{EnterpriseID: eid, Name: body.Name, Jwks: b.JSON(), RefreshHintSeconds: hintSeconds(b), At: s.now(),
+		UnbindablePrefixes: prefixes}
 	if body.BundleEndpoint != "" {
 		arg.BundleEndpoint, arg.RefreshedAt = &body.BundleEndpoint, &arg.At
 	}
@@ -145,11 +155,15 @@ func (s *Server) CreateTrustDomain(ctx context.Context, req api.CreateTrustDomai
 		if store.IsUniqueViolation(err, "spiffe_trust_domains_name") {
 			return nil, problem(http.StatusConflict, "already_trusted", "The enterprise already trusts that trust domain.")
 		}
+		if p := prefixesBound(err); p != nil {
+			return nil, p
+		}
 		return nil, internalError(err)
 	}
 	st := stateFrom(ctx)
 	st.resource = "trust_domain:" + body.Name
-	st.detail = map[string]any{"name": body.Name, "bundle_endpoint": body.BundleEndpoint, "keys": keyIDs(b)}
+	st.detail = map[string]any{"name": body.Name, "bundle_endpoint": body.BundleEndpoint, "keys": keyIDs(b),
+		"unbindable_prefixes": prefixes}
 	out, err := trustDomain(ctx, eid, body.Name)
 	if err != nil {
 		return nil, err
@@ -158,6 +172,35 @@ func (s *Server) CreateTrustDomain(ctx context.Context, req api.CreateTrustDomai
 }
 
 var errOneOf = errors.New("give one of bundle and bundle_endpoint")
+
+// unbindable checks a trust domain's unbindable prefixes: each a path of
+// the domain's own, and none twice.
+func unbindable(td string, prefixes []string) ([]string, error) {
+	out := []string{}
+	seen := map[string]bool{}
+	for _, p := range prefixes {
+		rest, ok := strings.CutPrefix(p, "spiffe://"+td+"/")
+		if !ok || rest == "" || strings.ContainsAny(rest, "?#") {
+			return nil, &Problem{Status: 400, Code: "invalid_request", Title: "Bad Request",
+				Detail: "An unbindable prefix must be a path in the trust domain.",
+				Errors: []FieldError{{Field: "unbindable_prefixes", Message: "must start spiffe://" + td + "/"}}}
+		}
+		if !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+// prefixesBound is a 409 for prefixes a bot is already bound under.
+func prefixesBound(err error) *Problem {
+	if store.IsConstraint(err, "spiffe_trust_domains_prefixes_bound") {
+		return problem(http.StatusConflict, "spiffe_id_bound",
+			"A bot is bound to a SPIFFE ID under one of those prefixes. Unbind it first.")
+	}
+	return nil
+}
 
 func keyIDs(b spiffe.Bundle) []string {
 	ids := []string{}
@@ -185,6 +228,14 @@ func (s *Server) UpdateTrustDomain(ctx context.Context, req api.UpdateTrustDomai
 			arg.BundleEndpoint = body.BundleEndpoint
 		}
 	}
+	if body.UnbindablePrefixes != nil {
+		prefixes, err := unbindable(req.TrustDomain, *body.UnbindablePrefixes)
+		if err != nil {
+			return nil, err
+		}
+		arg.UnbindablePrefixes = prefixes
+		detail["unbindable_prefixes"] = prefixes
+	}
 	if body.Bundle != nil || arg.BundleEndpoint != nil {
 		endpoint := ""
 		if arg.BundleEndpoint != nil {
@@ -201,6 +252,9 @@ func (s *Server) UpdateTrustDomain(ctx context.Context, req api.UpdateTrustDomai
 		detail["keys"] = keyIDs(b)
 	}
 	if _, err := q(ctx).UpdateTrustDomain(ctx, arg); err != nil {
+		if p := prefixesBound(err); p != nil {
+			return nil, p
+		}
 		return nil, internalError(err)
 	}
 	st := stateFrom(ctx)

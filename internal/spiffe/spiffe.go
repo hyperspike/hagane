@@ -149,7 +149,12 @@ func Fetch(ctx context.Context, client *http.Client, endpoint string) (Bundle, e
 // Identity is a verified JWT-SVID.
 type Identity struct {
 	ID, TrustDomain string
-	Expires         time.Time
+	// Enterprise is the enterprise whose bundle verified it: that of the
+	// bot bound to ID, and only that one.
+	Enterprise uuid.UUID
+	// Kid is the key that signed it.
+	Kid     string
+	Expires time.Time
 }
 
 // Options configure a Verifier.
@@ -218,10 +223,11 @@ func (v *Verifier) Verify(ctx context.Context, token string) (Identity, error) {
 		return Identity{}, err
 	}
 	kid := tok.Headers[0].KeyID
-	id, found, err := v.verifyWith(ctx, tok, td, kid)
+	sub := unverified.Subject
+	id, found, err := v.verifyWith(ctx, tok, sub, td, kid)
 	if err == nil && !found && v.refreshNow(td) {
-		if _, rerr := v.refreshDomain(ctx, td); rerr == nil {
-			id, found, err = v.verifyWith(ctx, tok, td, kid)
+		if _, rerr := v.refreshDomain(ctx, sub, td); rerr == nil {
+			id, found, err = v.verifyWith(ctx, tok, sub, td, kid)
 		}
 	}
 	if err != nil {
@@ -233,10 +239,13 @@ func (v *Verifier) Verify(ctx context.Context, token string) (Identity, error) {
 	return id, nil
 }
 
-// verifyWith tries the bundles of td's trusting enterprises; found says a
-// key with kid was there.
-func (v *Verifier) verifyWith(ctx context.Context, tok *jwt.JSONWebToken, td, kid string) (Identity, bool, error) {
-	rows, err := v.q.SpiffeBundles(ctx, td)
+// verifyWith tries trust domain td's bundle in the enterprise of the bot
+// bound to sub, never another enterprise's: one that trusts a domain of
+// the same name has keys of its own, which must neither sign for this
+// enterprise's bots nor, under a kid both use, refuse its SVIDs. found
+// says a key with kid was there.
+func (v *Verifier) verifyWith(ctx context.Context, tok *jwt.JSONWebToken, sub, td, kid string) (Identity, bool, error) {
+	rows, err := v.q.SpiffeBundlesFor(ctx, db.SpiffeBundlesForParams{SpiffeID: sub, TrustDomain: td})
 	if err != nil {
 		return Identity{}, false, err
 	}
@@ -261,7 +270,7 @@ func (v *Verifier) verifyWith(ctx context.Context, tok *jwt.JSONWebToken, td, ki
 			if exp.Sub(now) > v.opt.MaxLifetime {
 				return Identity{}, true, fmt.Errorf("spiffe: an SVID may live at most %s", v.opt.MaxLifetime)
 			}
-			return Identity{ID: c.Subject, TrustDomain: td, Expires: exp}, true, nil
+			return Identity{ID: c.Subject, TrustDomain: td, Enterprise: r.EnterpriseID, Kid: kid, Expires: exp}, true, nil
 		}
 	}
 	return Identity{}, false, nil
@@ -293,8 +302,8 @@ func (v *Verifier) store(ctx context.Context, id uuid.UUID, b Bundle, ferr error
 	return v.q.SpiffeStore(ctx, arg)
 }
 
-func (v *Verifier) refreshDomain(ctx context.Context, td string) (int, error) {
-	rows, err := v.q.SpiffeBundles(ctx, td)
+func (v *Verifier) refreshDomain(ctx context.Context, sub, td string) (int, error) {
+	rows, err := v.q.SpiffeBundlesFor(ctx, db.SpiffeBundlesForParams{SpiffeID: sub, TrustDomain: td})
 	if err != nil {
 		return 0, err
 	}

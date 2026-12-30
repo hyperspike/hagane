@@ -285,6 +285,10 @@
 //	                             HAGANE_BASE_URL)
 //	HAGANE_SPIFFE_ALLOW_PRIVATE  "1" lets SPIFFE bundle endpoints be private or
 //	                             loopback addresses (otherwise refused)
+//	HAGANE_SPIFFE_PRIVATE_HOSTS  comma-separated host names whose SPIFFE bundle
+//	                             endpoints may be private, such as SPIRE's
+//	                             OIDC discovery provider in the same cluster;
+//	                             other hosts stay public only
 //	HAGANE_WAG_ALLOW_PRIVATE     "1" lets agent platforms' issuers (workload
 //	                             authorization grants) be private or loopback
 //	                             addresses (otherwise refused)
@@ -1116,8 +1120,7 @@ func serve(ctx context.Context, args []string) error {
 	if aud == "" {
 		aud = base
 	}
-	sv := spiffe.New(pool, spiffe.Options{Audience: aud,
-		HTTP: egress.Client(os.Getenv("HAGANE_SPIFFE_ALLOW_PRIVATE") == "1", 15*time.Second)})
+	sv := spiffe.New(pool, spiffe.Options{Audience: aud, HTTP: spiffeHTTP()})
 	go refreshBundles(ctx, sv)
 	// Outside agents' grants are addressed to Hagane's issuer, its base URL.
 	wv := wag.New(pool, wag.Options{Audience: base,
@@ -2301,4 +2304,20 @@ func healthOptions(valkey *cache.Cache, blobs blobstore.Store) server.HealthOpti
 	graph := server.HealthProbe{Name: "graph", Pool: graphdb.RoleApp, Probe: graphProbe}
 	o.Services = []server.HealthProbe{vk, s3, graph}
 	return o
+}
+
+// spiffeHTTP fetches SPIFFE bundles: public addresses only, but for the
+// hosts HAGANE_SPIFFE_PRIVATE_HOSTS names, or anywhere with
+// HAGANE_SPIFFE_ALLOW_PRIVATE=1.
+func spiffeHTTP() *http.Client {
+	if os.Getenv("HAGANE_SPIFFE_ALLOW_PRIVATE") == "1" {
+		return egress.Client(true, 15*time.Second)
+	}
+	var hosts []string
+	for h := range strings.SplitSeq(os.Getenv("HAGANE_SPIFFE_PRIVATE_HOSTS"), ",") {
+		if h = strings.TrimSpace(h); h != "" {
+			hosts = append(hosts, h)
+		}
+	}
+	return egress.ClientAllowingHosts(hosts, 15*time.Second)
 }

@@ -14,10 +14,10 @@ import (
 
 const createTrustDomain = `-- name: CreateTrustDomain :one
 INSERT INTO spiffe_trust_domains (enterprise_id, name, bundle_endpoint, jwks, refresh_hint, refreshed_at, created_by,
-  created_at, updated_at)
+  created_at, updated_at, unbindable_prefixes)
 VALUES ($1, $2, $3, $4,
   coalesce(make_interval(secs => $5::int), interval '5 minutes'), $6, hagane_current_principal(),
-  $7, $7)
+  $7, $7, $8::text[])
 RETURNING id
 `
 
@@ -29,6 +29,7 @@ type CreateTrustDomainParams struct {
 	RefreshHintSeconds *int32
 	RefreshedAt        *time.Time
 	At                 time.Time
+	UnbindablePrefixes []string
 }
 
 func (q *Queries) CreateTrustDomain(ctx context.Context, arg CreateTrustDomainParams) (uuid.UUID, error) {
@@ -40,6 +41,7 @@ func (q *Queries) CreateTrustDomain(ctx context.Context, arg CreateTrustDomainPa
 		arg.RefreshHintSeconds,
 		arg.RefreshedAt,
 		arg.At,
+		arg.UnbindablePrefixes,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -65,7 +67,7 @@ func (q *Queries) DeleteTrustDomain(ctx context.Context, arg DeleteTrustDomainPa
 
 const listTrustDomains = `-- name: ListTrustDomains :many
 
-SELECT id, name, bundle_endpoint, jwks, refreshed_at, refresh_error, created_at FROM spiffe_trust_domains
+SELECT id, name, bundle_endpoint, jwks, refreshed_at, refresh_error, created_at, unbindable_prefixes FROM spiffe_trust_domains
 WHERE enterprise_id = $1 AND ($2::text = '' OR name = $2::text)
 ORDER BY name
 `
@@ -76,13 +78,14 @@ type ListTrustDomainsParams struct {
 }
 
 type ListTrustDomainsRow struct {
-	ID             uuid.UUID
-	Name           string
-	BundleEndpoint *string
-	Jwks           []byte
-	RefreshedAt    *time.Time
-	RefreshError   string
-	CreatedAt      time.Time
+	ID                 uuid.UUID
+	Name               string
+	BundleEndpoint     *string
+	Jwks               []byte
+	RefreshedAt        *time.Time
+	RefreshError       string
+	CreatedAt          time.Time
+	UnbindablePrefixes []string
 }
 
 // SPIFFE trust domains (00021).
@@ -103,6 +106,7 @@ func (q *Queries) ListTrustDomains(ctx context.Context, arg ListTrustDomainsPara
 			&i.RefreshedAt,
 			&i.RefreshError,
 			&i.CreatedAt,
+			&i.UnbindablePrefixes,
 		); err != nil {
 			return nil, err
 		}
@@ -130,23 +134,28 @@ func (q *Queries) OrgTrustsDomain(ctx context.Context, arg OrgTrustsDomainParams
 	return ok, err
 }
 
-const registerSVID = `-- name: RegisterSVID :one
-SELECT coalesce(hagane_register_svid($1::text, $2::text, $3::bytea,
-  $4::timestamptz, $5::timestamptz), '00000000-0000-0000-0000-000000000000')::uuid AS id
+const registerSVIDIn = `-- name: RegisterSVIDIn :one
+SELECT coalesce(hagane_register_svid_in($1::uuid, $2::text, $3::text,
+  $4::text, $5::bytea, $6::timestamptz, $7::timestamptz),
+  '00000000-0000-0000-0000-000000000000')::uuid AS id
 `
 
-type RegisterSVIDParams struct {
-	SpiffeID    string
-	TrustDomain string
-	SecretHash  []byte
-	ExpiresAt   time.Time
-	At          time.Time
+type RegisterSVIDInParams struct {
+	EnterpriseID uuid.UUID
+	SpiffeID     string
+	TrustDomain  string
+	Kid          string
+	SecretHash   []byte
+	ExpiresAt    time.Time
+	At           time.Time
 }
 
-func (q *Queries) RegisterSVID(ctx context.Context, arg RegisterSVIDParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, registerSVID,
+func (q *Queries) RegisterSVIDIn(ctx context.Context, arg RegisterSVIDInParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, registerSVIDIn,
+		arg.EnterpriseID,
 		arg.SpiffeID,
 		arg.TrustDomain,
+		arg.Kid,
 		arg.SecretHash,
 		arg.ExpiresAt,
 		arg.At,
@@ -180,6 +189,49 @@ func (q *Queries) SpiffeBundles(ctx context.Context, trustDomain string) ([]Spif
 	items := []SpiffeBundlesRow{}
 	for rows.Next() {
 		var i SpiffeBundlesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EnterpriseID,
+			&i.Jwks,
+			&i.BundleEndpoint,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const spiffeBundlesFor = `-- name: SpiffeBundlesFor :many
+SELECT id::uuid AS id, enterprise_id::uuid AS enterprise_id, jwks::jsonb AS jwks,
+  coalesce(bundle_endpoint, '')::text AS bundle_endpoint
+FROM hagane_spiffe_bundles_for($1::text, $2::text)
+`
+
+type SpiffeBundlesForParams struct {
+	SpiffeID    string
+	TrustDomain string
+}
+
+type SpiffeBundlesForRow struct {
+	ID             uuid.UUID
+	EnterpriseID   uuid.UUID
+	Jwks           []byte
+	BundleEndpoint string
+}
+
+func (q *Queries) SpiffeBundlesFor(ctx context.Context, arg SpiffeBundlesForParams) ([]SpiffeBundlesForRow, error) {
+	rows, err := q.db.Query(ctx, spiffeBundlesFor, arg.SpiffeID, arg.TrustDomain)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SpiffeBundlesForRow{}
+	for rows.Next() {
+		var i SpiffeBundlesForRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.EnterpriseID,
@@ -275,8 +327,9 @@ UPDATE spiffe_trust_domains SET
   refresh_hint = coalesce(make_interval(secs => $4::int), refresh_hint),
   refreshed_at = coalesce($5::timestamptz, refreshed_at),
   refresh_error = CASE WHEN $3::jsonb IS NOT NULL THEN '' ELSE refresh_error END,
-  updated_at = $6
-WHERE enterprise_id = $7 AND name = $8
+  unbindable_prefixes = coalesce($6::text[], unbindable_prefixes),
+  updated_at = $7
+WHERE enterprise_id = $8 AND name = $9
 `
 
 type UpdateTrustDomainParams struct {
@@ -285,6 +338,7 @@ type UpdateTrustDomainParams struct {
 	Jwks               []byte
 	RefreshHintSeconds *int32
 	RefreshedAt        *time.Time
+	UnbindablePrefixes []string
 	At                 time.Time
 	EnterpriseID       uuid.UUID
 	Name               string
@@ -297,6 +351,7 @@ func (q *Queries) UpdateTrustDomain(ctx context.Context, arg UpdateTrustDomainPa
 		arg.Jwks,
 		arg.RefreshHintSeconds,
 		arg.RefreshedAt,
+		arg.UnbindablePrefixes,
 		arg.At,
 		arg.EnterpriseID,
 		arg.Name,

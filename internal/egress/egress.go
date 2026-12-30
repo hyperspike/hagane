@@ -6,11 +6,13 @@
 package egress
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
 	"slices"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -30,6 +32,32 @@ func ClientAllowing(allow []netip.Prefix, timeout time.Duration) *http.Client {
 		a, ok := netip.AddrFromSlice(ip)
 		return Public(ip) || ok && slices.ContainsFunc(allow, func(p netip.Prefix) bool { return p.Contains(a.Unmap()) })
 	}, timeout)
+}
+
+// ClientAllowingHosts returns such a client that may also reach private
+// addresses for the named hosts alone, such as a SPIFFE bundle endpoint in
+// the same cluster. The name is the one in the URL; any other name stays
+// public only, even when it resolves to the same address.
+func ClientAllowingHosts(hosts []string, timeout time.Duration) *http.Client {
+	c := client(Public, timeout)
+	if len(hosts) == 0 {
+		return c
+	}
+	allowed := map[string]bool{}
+	for _, h := range hosts {
+		allowed[strings.ToLower(strings.TrimSuffix(h, "."))] = true
+	}
+	open := &net.Dialer{Timeout: 10 * time.Second}
+	tr := c.Transport.(*http.Transport)
+	public := tr.DialContext
+	tr.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		host, _, err := net.SplitHostPort(address)
+		if err == nil && allowed[strings.ToLower(strings.TrimSuffix(host, "."))] {
+			return open.DialContext(ctx, network, address)
+		}
+		return public(ctx, network, address)
+	}
+	return c
 }
 
 // client checks each address dialled with may; nil allows all.

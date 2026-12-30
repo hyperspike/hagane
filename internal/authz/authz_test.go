@@ -32,6 +32,7 @@ import (
 	"github.com/hyperspike/hagane/internal/issuer"
 	"github.com/hyperspike/hagane/internal/secrets"
 	"github.com/hyperspike/hagane/internal/server"
+	"github.com/hyperspike/hagane/internal/spiffe"
 	"github.com/hyperspike/hagane/internal/signals"
 	"github.com/hyperspike/hagane/internal/specmeta"
 	"github.com/hyperspike/hagane/internal/store"
@@ -132,6 +133,8 @@ type stackOptions struct {
 	sig *signals.Store
 	// counter keeps the in-line rules' counts, in place of the server's.
 	counter detect.Counter
+	// spiffe has the server accept bots' JWT-SVIDs, addressed to its URL.
+	spiffe bool
 }
 
 // rpcCalls counts the provider's calls by method.
@@ -214,9 +217,13 @@ func newStackOpts(t *testing.T, o stackOptions) *stack {
 			t.Fatal(err)
 		}
 	}
+	var sv *spiffe.Verifier
+	if o.spiffe {
+		sv = spiffe.New(d.App, spiffe.Options{Audience: ts.URL})
+	}
 	srv := server.NewServer(&store.Store{Pool: d.App}, git, server.Options{Issuer: is, Blobs: blobs, LFSDirect: o.blobs != nil, GitURL: ts.URL, GitSSHURL: g.SSHURL(), Secrets: secrets.RandomKey(),
 		Import: server.ImportOptions{HTTP: egress.Client(true, 10*time.Second), Handoff: secrets.FileHandoff{Dir: o.secretDir, Prefix: "mirrors"}, Insecure: true},
-		Signals: o.sig})
+		Signals: o.sig, SPIFFE: sv})
 	if o.counter != nil {
 		srv.SetInLineCounter(o.counter)
 	}

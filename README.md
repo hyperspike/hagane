@@ -118,15 +118,15 @@ Setup, per IdP: `hagane scim-token <idp>` prints the base URL (`$HAGANE_BASE_URL
 - agents create and manage no bots or agents, their own tokens included;
 - deleting one revokes its tokens and takes its teams, roles and membership at once. Its login stays taken.
 
-**SPIFFE.** An enterprise's owners choose which SPIFFE trust domains it trusts (`/api/v1/enterprises/{enterprise}/trust-domains`, `enterprise.spiffe.write`). A domain's JWT bundle is either uploaded (public keys only; RSA keys need 2048 bits) or fetched from its SPIFFE bundle endpoint (the https_web profile). A fetched bundle is refreshed as its `spiffe_refresh_hint` says, at once when an SVID names an unknown `kid`, and must come from a public address unless `HAGANE_SPIFFE_ALLOW_PRIVATE=1`.
+**SPIFFE.** An enterprise's owners choose which SPIFFE trust domains it trusts (`/api/v1/enterprises/{enterprise}/trust-domains`, `enterprise.spiffe.write`). A domain's JWT bundle is either uploaded (public keys only; RSA keys need 2048 bits) or fetched from its SPIFFE bundle endpoint (the https_web profile). A fetched bundle is refreshed as its `spiffe_refresh_hint` says, at once when an SVID names an unknown `kid`, and must come from a public address unless its host is in `HAGANE_SPIFFE_PRIVATE_HOSTS` (such as SPIRE's OIDC discovery provider in the same cluster, whose `/keys` is such a bundle) or `HAGANE_SPIFFE_ALLOW_PRIVATE=1`. A domain's `unbindable_prefixes` are SPIFFE IDs no bot may be bound to, however the binding is made, such as the IDs of agents' sandboxes, whose code can ask for an SVID for any audience (00860).
 
 A JWT-SVID is accepted when all of these hold:
-- an asymmetric key of its subject's domain signed it (never `none` or HMAC);
+- an asymmetric key of its subject's domain signed it (never `none` or HMAC), in the bundle of the enterprise whose bot is bound to the subject: another enterprise that trusts a domain of the same name has keys of its own, which never sign for this one's bots (00860);
 - its `aud` names Hagane (`HAGANE_SPIFFE_AUDIENCE`, the base URL by default);
 - it hasn't expired, and expires within an hour;
 - a live bot is bound to its subject.
 
-A verified SVID becomes a credential of kind `svid` that expires with it. Its later requests take the ordinary lookup, and the audit names the bot and that credential. New keys, unbinding the bot, or no longer trusting the domain revoke these credentials at once. Agents and users can't authenticate this way. SVID credentials are forgotten a week after they expire.
+A verified SVID becomes a credential of kind `svid` that expires with it. Its later requests take the ordinary lookup, and the audit names the bot and that credential. It also works as git's password over HTTPS, exchanged for a git token as an API token is. A bundle that no longer has the key that signed one (or has another key under its `kid`), unbinding the bot, or no longer trusting the domain revoke these credentials at once. Keys added beside it don't, as SPIRE adds one every rotation. Agents and users can't authenticate this way. SVID credentials are forgotten a week after they expire.
 
 The enterprise's owners also keep **bots of the enterprise's own** (`/api/v1/enterprises/{enterprise}/bots`, `enterprise.bots.write`, scope `enterprise:bots`): service identities, such as CI or a scanner, that outlive any one org. One is in no org until an org's owners add it (`setOrgMember`), and then gets access through teams and collaborator roles as any bot does. Deleting an org leaves it be. Its tokens name repositories as `org/name`, and only ones the minter can see.
 

@@ -28584,6 +28584,8 @@ export interface components {
         TrustDomain: {
             /** @description The trust domain, as in spiffe://<name>/... */
             name: string;
+            /** @description SPIFFE ID prefixes in the domain that no bot may be bound to, such as the IDs of agents' sandboxes, whose code may fetch an SVID for any audience. Each starts spiffe://<name>/. A prefix a bot is already bound under is a 409. */
+            unbindable_prefixes: string[];
             /** @description Its SPIFFE bundle endpoint (https_web), which Hagane refreshes the keys from. */
             bundle_endpoint?: string | null;
             keys: components["schemas"]["TrustDomainKey"][];
@@ -28777,12 +28779,16 @@ export interface components {
             name: string;
             bundle_endpoint?: string;
             bundle?: components["schemas"]["JWKS"];
+            /** @description SPIFFE ID prefixes in the domain that no bot may be bound to, such as the IDs of agents' sandboxes, whose code may fetch an SVID for any audience. Each starts spiffe://<name>/. A prefix a bot is already bound under is a 409. */
+            unbindable_prefixes?: string[];
         };
-        /** @description Changing the keys revokes the SVIDs Hagane accepted under the old ones. */
+        /** @description Changing the keys revokes the SVIDs Hagane accepted that a key removed or changed signed; SVIDs of keys still in the bundle stay valid. */
         UpdateTrustDomain: {
             /** @description "" stops refreshing. */
             bundle_endpoint?: string;
             bundle?: components["schemas"]["JWKS"];
+            /** @description Replaces the prefixes no bot may be bound to; [] clears them. SVIDs already accepted under a new prefix are revoked. */
+            unbindable_prefixes?: string[];
         };
         Approval: {
             /** Format: uuid */
@@ -34731,6 +34737,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

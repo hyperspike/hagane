@@ -5850,6 +5850,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-passkey: required
+      x-passkey-service: allow
       x-audit:
         event: spiffe.domain.created
       requestBody:
@@ -5905,6 +5906,7 @@ paths:
       x-surface: both
       x-agent: deny
       x-passkey: required
+      x-passkey-service: allow
       x-audit:
         event: spiffe.domain.updated
       requestBody:
@@ -5924,6 +5926,8 @@ paths:
           $ref: '#/components/responses/BadRequestResponse'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
     delete:
@@ -56258,11 +56262,20 @@ components:
         - name
         - keys
         - refresh_error
+        - unbindable_prefixes
         - created_at
       properties:
         name:
           type: string
           description: The trust domain, as in spiffe://<name>/...
+        unbindable_prefixes:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 2048
+            pattern: ^spiffe://
+          description: SPIFFE ID prefixes in the domain that no bot may be bound to, such as the IDs of agents' sandboxes, whose code may fetch an SVID for any audience. Each starts spiffe://<name>/. A prefix a bot is already bound under is a 409.
         bundle_endpoint:
           type: string
           nullable: true
@@ -56681,10 +56694,18 @@ components:
           pattern: ^https://
         bundle:
           $ref: '#/components/schemas/JWKS'
+        unbindable_prefixes:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 2048
+            pattern: ^spiffe://
+          description: SPIFFE ID prefixes in the domain that no bot may be bound to, such as the IDs of agents' sandboxes, whose code may fetch an SVID for any audience. Each starts spiffe://<name>/. A prefix a bot is already bound under is a 409.
     UpdateTrustDomain:
       type: object
       minProperties: 1
-      description: Changing the keys revokes the SVIDs Hagane accepted under the old ones.
+      description: Changing the keys revokes the SVIDs Hagane accepted that a key removed or changed signed; SVIDs of keys still in the bundle stay valid.
       properties:
         bundle_endpoint:
           type: string
@@ -56695,6 +56716,15 @@ components:
         bundle:
           allOf:
             - $ref: '#/components/schemas/JWKS'
+          x-go-type-skip-optional-pointer: false
+        unbindable_prefixes:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 2048
+            pattern: ^spiffe://
+          description: Replaces the prefixes no bot may be bound to; [] clears them. SVIDs already accepted under a new prefix are revoked.
           x-go-type-skip-optional-pointer: false
     Approval:
       type: object

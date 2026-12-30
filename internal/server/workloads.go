@@ -128,6 +128,16 @@ func spiffeTaken(err error) bool {
 	return store.IsUniqueViolation(err, "principals_spiffe")
 }
 
+// spiffeUnbindable: a trust domain says no bot may be bound to the ID.
+func spiffeUnbindable(err error) bool {
+	return store.IsConstraint(err, "principals_spiffe_unbindable")
+}
+
+func unbindableProblem() *Problem {
+	return problem(http.StatusConflict, "spiffe_id_unbindable",
+		"The trust domain says no bot may be bound to that SPIFFE ID, such as an agent sandbox's.")
+}
+
 func badSPIFFE(err error) bool {
 	return store.IsCode(err, "23514")
 }
@@ -155,6 +165,8 @@ func (s *Server) createWorkload(ctx context.Context, h home, kind, login, displa
 		return nilID, problem(http.StatusConflict, "name_taken", "A user, bot, agent or org already has that login.")
 	case spiffeTaken(err):
 		return nilID, problem(http.StatusConflict, "spiffe_id_taken", "Another bot is bound to that SPIFFE ID.")
+	case spiffeUnbindable(err):
+		return nilID, unbindableProblem()
 	case badSPIFFE(err):
 		return nilID, spiffeProblem()
 	case err != nil:
@@ -271,6 +283,8 @@ func (s *Server) updateBot(ctx context.Context, h home, login string, body api.U
 	switch {
 	case spiffeTaken(err):
 		return api.Bot{}, problem(http.StatusConflict, "spiffe_id_taken", "Another bot is bound to that SPIFFE ID.")
+	case spiffeUnbindable(err):
+		return api.Bot{}, unbindableProblem()
 	case badSPIFFE(err):
 		return api.Bot{}, spiffeProblem()
 	case err != nil:

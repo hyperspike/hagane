@@ -29,6 +29,7 @@ post:
   x-surface: both
   x-agent: deny
   x-passkey: required
+  x-passkey-service: allow
   x-audit: {event: spiffe.domain.created}
   requestBody:
     required: true

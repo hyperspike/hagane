@@ -55,6 +55,18 @@ func TestPasskeyServiceAccount(t *testing.T) {
 	refused("the service account invites an owner", op, "POST", "/enterprises/acme/local-accounts", map[string]any{"login": "olga", "owner": true})
 	refused("the service account resets an account", op, "POST", "/enterprises/acme/local-accounts/erin/reset", nil)
 	refused("the service account changes the policy", op, "PATCH", "/enterprises/acme/local-account-policy", map[string]any{"local_accounts": "off"})
+	// Trusting a SPIFFE trust domain, and changing it (forge-operator's
+	// spec.spiffe).
+	b := bundleOf(t, newSigner(t, "k1"))
+	if st, out := h.token(op, "POST", "/enterprises/acme/trust-domains", map[string]any{"name": "spire.example", "bundle": b}); st != 201 {
+		t.Fatalf("the service account trusts a domain: %d %v", st, out)
+	}
+	if st, out := h.token(op, "PATCH", "/enterprises/acme/trust-domains/spire.example",
+		map[string]any{"unbindable_prefixes": []string{"spiffe://spire.example/forge-operator/sandbox/"}}); st != 200 {
+		t.Fatalf("the service account changes it: %d %v", st, out)
+	}
+	refused("a person's token trusts a domain", fixture.TokenAlice, "POST", "/enterprises/acme/trust-domains",
+		map[string]any{"name": "other.example", "bundle": b})
 	refused("a person's token invites", fixture.TokenAlice, "POST", "/enterprises/acme/local-accounts", map[string]any{"login": "fred"})
 
 	// An org's bot isn't a service account, even an enterprise owner.

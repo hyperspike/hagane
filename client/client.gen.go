@@ -11587,6 +11587,9 @@ type CreateTrustDomain struct {
 	Bundle         *JWKS   `json:"bundle,omitempty"`
 	BundleEndpoint *string `json:"bundle_endpoint,omitempty"`
 	Name           string  `json:"name"`
+
+	// UnbindablePrefixes SPIFFE ID prefixes in the domain that no bot may be bound to, such as the IDs of agents' sandboxes, whose code may fetch an SVID for any audience. Each starts spiffe://<name>/. A prefix a bot is already bound under is a 409.
+	UnbindablePrefixes *[]string `json:"unbindable_prefixes,omitempty"`
 }
 
 // CreateUserToken defines model for CreateUserToken.
@@ -21179,6 +21182,9 @@ type TrustDomain struct {
 	// RefreshError Why the last refresh failed; the keys stay as they were. Empty once one succeeds.
 	RefreshError string     `json:"refresh_error"`
 	RefreshedAt  *time.Time `json:"refreshed_at"`
+
+	// UnbindablePrefixes SPIFFE ID prefixes in the domain that no bot may be bound to, such as the IDs of agents' sandboxes, whose code may fetch an SVID for any audience. Each starts spiffe://<name>/. A prefix a bot is already bound under is a 409.
+	UnbindablePrefixes []string `json:"unbindable_prefixes"`
 }
 
 // TrustDomainKey defines model for TrustDomainKey.
@@ -21667,12 +21673,15 @@ type UpdateTeam struct {
 	Parent *string `json:"parent,omitempty"`
 }
 
-// UpdateTrustDomain Changing the keys revokes the SVIDs Hagane accepted under the old ones.
+// UpdateTrustDomain Changing the keys revokes the SVIDs Hagane accepted that a key removed or changed signed; SVIDs of keys still in the bundle stay valid.
 type UpdateTrustDomain struct {
 	Bundle *JWKS `json:"bundle,omitempty"`
 
 	// BundleEndpoint "" stops refreshing.
 	BundleEndpoint *string `json:"bundle_endpoint,omitempty"`
+
+	// UnbindablePrefixes Replaces the prefixes no bot may be bound to; [] clears them. SVIDs already accepted under a new prefix are revoked.
+	UnbindablePrefixes *[]string `json:"unbindable_prefixes,omitempty"`
 }
 
 // UpdateWebhook defines model for UpdateWebhook.
@@ -141378,6 +141387,8 @@ type UpdateTrustDomainResponse struct {
 	ApplicationproblemJSON400 *BadRequestResponse
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ConflictResponse
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *ErrorResponse
 }
@@ -141395,6 +141406,11 @@ func (r UpdateTrustDomainResponse) GetApplicationproblemJSON400() *BadRequestRes
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r UpdateTrustDomainResponse) GetApplicationproblemJSON404() *NotFoundResponse {
 	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdateTrustDomainResponse) GetApplicationproblemJSON409() *ConflictResponse {
+	return r.ApplicationproblemJSON409
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
@@ -216086,6 +216102,13 @@ func ParseUpdateTrustDomainResponse(rsp *http.Response) (*UpdateTrustDomainRespo
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConflictResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

@@ -221,3 +221,120 @@ func TestSPIFFEAuth(t *testing.T) {
 	r, err = h.as(again).GetOrgMemberWithResponse(ctx, "acme", "alice")
 	want(t, "an SVID of a domain no longer trusted", r, err, 401)
 }
+
+// Another enterprise may trust a trust domain of the same name with keys of
+// its own. Those keys never sign for acme's bots, even under the same kid,
+// and they don't stop acme's own keys from verifying.
+func TestSPIFFEOtherEnterprise(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	alice := h.as(fixture.TokenAlice)
+	mine, theirs, theirsOnly := newSigner(t, "k1"), newSigner(t, "k1"), newSigner(t, "k9")
+	trust(t, h, "acme.example", mine)
+	b, err := alice.CreateBotWithResponse(ctx, "acme", client.CreateBot{Login: "ci-bot", SpiffeId: ptr("spiffe://acme.example/ci")})
+	want(t, "a bot in a trusted domain", b, err, 201)
+
+	// As the other enterprise's owners would, through its own API.
+	theirBundle, _ := json.Marshal(bundleOf(t, theirs, theirsOnly))
+	if _, err := h.srv.DB.Super.Exec(ctx, `INSERT INTO spiffe_trust_domains (enterprise_id, name, jwks, created_at, updated_at)
+		VALUES ($1, 'acme.example', $2, $3, $3)`, fixture.EnterpriseOther, theirBundle, fixture.Now); err != nil {
+		t.Fatal(err)
+	}
+	exp := fixture.Now.Add(5 * time.Minute)
+	forged := theirs.svid(t, "spiffe://acme.example/ci", servertest.SPIFFEAudience, exp)
+	r, err := h.as(forged).GetOrgMemberWithResponse(ctx, "acme", "alice")
+	want(t, "an SVID signed by another enterprise's key", r, err, 401)
+	forged = theirsOnly.svid(t, "spiffe://acme.example/ci", servertest.SPIFFEAudience, exp)
+	r, err = h.as(forged).GetOrgMemberWithResponse(ctx, "acme", "alice")
+	want(t, "an SVID under a kid only another enterprise has", r, err, 401)
+	good := mine.svid(t, "spiffe://acme.example/ci", servertest.SPIFFEAudience, exp)
+	r, err = h.as(good).GetOrgMemberWithResponse(ctx, "acme", "alice")
+	want(t, "acme's own SVID, beside the other enterprise's key", r, err, 200)
+}
+
+// A bundle change revokes only the SVIDs a removed or changed key signed:
+// SPIRE adds a key every rotation, while its agent keeps serving SVIDs the
+// older key signed.
+func TestSPIFFEKeyAdded(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	alice := h.as(fixture.TokenAlice)
+	k1, k2 := newSigner(t, "k1"), newSigner(t, "k2")
+	trust(t, h, "acme.example", k1)
+	b, err := alice.CreateBotWithResponse(ctx, "acme", client.CreateBot{Login: "ci-bot", SpiffeId: ptr("spiffe://acme.example/ci")})
+	want(t, "a bot", b, err, 201)
+	exp := fixture.Now.Add(5 * time.Minute)
+	old := k1.svid(t, "spiffe://acme.example/ci", servertest.SPIFFEAudience, exp)
+	r, err := h.as(old).GetOrgMemberWithResponse(ctx, "acme", "alice")
+	want(t, "a k1 SVID", r, err, 200)
+
+	both := bundleOf(t, k1, k2)
+	u, err := alice.UpdateTrustDomainWithResponse(ctx, "acme", "acme.example", client.UpdateTrustDomain{Bundle: &both})
+	want(t, "add k2", u, err, 200)
+	r, err = h.as(old).GetOrgMemberWithResponse(ctx, "acme", "alice")
+	want(t, "the k1 SVID once k2 is added", r, err, 200)
+
+	// The same kid with another key is another key.
+	k1b := newSigner(t, "k1")
+	swapped := bundleOf(t, k1b, k2)
+	u, err = alice.UpdateTrustDomainWithResponse(ctx, "acme", "acme.example", client.UpdateTrustDomain{Bundle: &swapped})
+	want(t, "replace k1's key", u, err, 200)
+	r, err = h.as(old).GetOrgMemberWithResponse(ctx, "acme", "alice")
+	want(t, "the k1 SVID once k1's key changed", r, err, 401)
+}
+
+// No bot may be bound under a trust domain's unbindable prefixes, such as
+// agents' sandboxes', whose SVIDs then get nothing from Hagane.
+func TestSPIFFEUnbindable(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	alice := h.as(fixture.TokenAlice)
+	k1 := newSigner(t, "k1")
+	b := bundleOf(t, k1)
+	sandbox := "spiffe://acme.example/forge-operator/sandbox/"
+	r, err := alice.CreateTrustDomainWithResponse(ctx, "acme", client.CreateTrustDomain{Name: "acme.example", Bundle: &b,
+		UnbindablePrefixes: &[]string{"spiffe://elsewhere.example/x/"}})
+	want(t, "a prefix of another domain", r, err, 400)
+	r, err = alice.CreateTrustDomainWithResponse(ctx, "acme", client.CreateTrustDomain{Name: "acme.example", Bundle: &b,
+		UnbindablePrefixes: &[]string{sandbox}})
+	want(t, "trust with a sandbox prefix", r, err, 201)
+	if p := r.JSON201.UnbindablePrefixes; len(p) != 1 || p[0] != sandbox {
+		t.Fatalf("prefixes %v", p)
+	}
+
+	cb, err := alice.CreateBotWithResponse(ctx, "acme", client.CreateBot{Login: "sneaky", SpiffeId: ptr(sandbox + "ns/runners")})
+	want(t, "an org bot under the prefix", cb, err, 409)
+	eb, err := alice.CreateEnterpriseBotWithResponse(ctx, "acme", client.CreateBot{Login: "sneaky-e", SpiffeId: ptr(sandbox + "ns/runners")})
+	want(t, "an enterprise bot under the prefix", eb, err, 409)
+	cb, err = alice.CreateBotWithResponse(ctx, "acme", client.CreateBot{Login: "ci-bot", SpiffeId: ptr("spiffe://acme.example/ci")})
+	want(t, "a bot elsewhere in the domain", cb, err, 201)
+	ub, err := alice.UpdateBotWithResponse(ctx, "acme", "ci-bot", client.UpdateBot{SpiffeId: ptr(sandbox + "ns/runners")})
+	want(t, "rebind under the prefix", ub, err, 409)
+
+	// Not even written past the API: the SVID gets nothing.
+	if _, err := h.srv.DB.Super.Exec(ctx, `UPDATE principals SET spiffe_id = $1 WHERE login = 'ci-bot'`, sandbox+"ns/runners"); err == nil {
+		t.Fatal("bound under the prefix in the database")
+	}
+	exp := fixture.Now.Add(5 * time.Minute)
+	sr, err := h.as(k1.svid(t, sandbox+"ns/runners", servertest.SPIFFEAudience, exp)).GetOrgMemberWithResponse(ctx, "acme", "alice")
+	want(t, "a sandbox's SVID", sr, err, 401)
+
+	// A prefix a bot is bound under is refused; once made unbindable, the
+	// bot's accepted SVIDs go.
+	ci := k1.svid(t, "spiffe://acme.example/ci", servertest.SPIFFEAudience, exp)
+	sr, err = h.as(ci).GetOrgMemberWithResponse(ctx, "acme", "alice")
+	want(t, "ci-bot's SVID", sr, err, 200)
+	u, err := alice.UpdateTrustDomainWithResponse(ctx, "acme", "acme.example", client.UpdateTrustDomain{
+		UnbindablePrefixes: &[]string{sandbox, "spiffe://acme.example/ci"}})
+	want(t, "a prefix ci-bot is bound under", u, err, 409)
+	ub, err = alice.UpdateBotWithResponse(ctx, "acme", "ci-bot", client.UpdateBot{SpiffeId: ptr("")})
+	want(t, "unbind ci-bot", ub, err, 200)
+	u, err = alice.UpdateTrustDomainWithResponse(ctx, "acme", "acme.example", client.UpdateTrustDomain{
+		UnbindablePrefixes: &[]string{}})
+	want(t, "clear the prefixes", u, err, 200)
+	if p := u.JSON200.UnbindablePrefixes; len(p) != 0 {
+		t.Fatalf("prefixes %v", p)
+	}
+	ub, err = alice.UpdateBotWithResponse(ctx, "acme", "ci-bot", client.UpdateBot{SpiffeId: ptr(sandbox + "ns/runners")})
+	want(t, "bind once cleared", ub, err, 200)
+}

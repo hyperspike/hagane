@@ -137,7 +137,9 @@ func (s *Server) GitProxy(target *url.URL, rt http.RoundTripper) http.Handler {
 			}
 			r = r.Clone(r.Context())
 			r.SetBasicAuth("x-access-token", tok)
-		} else if secret != "" && !strings.HasPrefix(secret, gitdbToken) && !spiffe.LooksLikeJWT(secret) {
+		} else if secret != "" && !strings.HasPrefix(secret, gitdbToken) && (!spiffe.LooksLikeJWT(secret) || s.spiffe != nil) {
+			// A JWT may be a bot's JWT-SVID, exchanged as its tokens are;
+			// any other (a git token Hagane issued) is gitdb's to judge.
 			tok, err := s.exchangeAPIToken(r, secret, owner, repo, service == "git-receive-pack")
 			if err != nil {
 				code, msg := http.StatusServiceUnavailable, "Hagane is unavailable."
@@ -169,16 +171,16 @@ func basicSecret(r *http.Request) string {
 	return pw
 }
 
-// exchangeAPIToken is a git token for an API token's principal, for the
-// one repo, read-only unless the API token may push there; empty when the
-// secret isn't an API token, for gitdb to judge.
+// exchangeAPIToken is a git token for an API token's principal, or a
+// bot's JWT-SVID's, for the one repo, read-only unless it may push there;
+// empty when the secret is neither, for gitdb to judge.
 func (s *Server) exchangeAPIToken(r *http.Request, secret, owner, name string, push bool) (string, error) {
 	ctx := r.Context()
 	p, c, err := s.authenticate(ctx, secret)
 	if err != nil {
 		return "", err
 	}
-	if p == nil || c.Kind != "token" {
+	if p == nil || c.Kind != "token" && c.Kind != "svid" {
 		return "", nil
 	}
 	if s.issuer == nil {
