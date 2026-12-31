@@ -538,7 +538,7 @@ github.com/bufbuild/protocompile v0.14.1 (go): Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/cenkalti/backoff/v5 v5.0.3 (go): MIT
+github.com/cenkalti/backoff/v7 v7.0.3 (go): MIT
 ==============================================================================
 
 The MIT License (MIT)
@@ -3360,6 +3360,12 @@ Exhibit B - “Incompatible With Secondary Licenses” Notice
       the Mozilla Public License, v. 2.0.
 
 ==============================================================================
+github.com/hyperspike/hagane/client v0.0.0 (go): Apache-2.0
+==============================================================================
+
+LICENSE: the same text as cuelang.org/go v0.17.0's, above.
+
+==============================================================================
 github.com/jackc/pgpassfile v1.0.0 (go): MIT
 ==============================================================================
 
@@ -5179,7 +5185,7 @@ go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.48.0 (go): Apache-2.0
 LICENSE: the same text as go.opentelemetry.io/otel v1.48.0's, above.
 
 ==============================================================================
-go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.47.0 (go): Apache-2.0
+go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.48.0 (go): Apache-2.0
 ==============================================================================
 
 LICENSE: the same text as go.opentelemetry.io/otel v1.48.0's, above.

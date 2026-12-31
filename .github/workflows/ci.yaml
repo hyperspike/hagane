@@ -1,0 +1,91 @@
+name: ci
+
+# Every pull request and every push to main runs what landing on main used
+# to need locally: the spec lint, generate with no diff, the breaking-change
+# and policy checks against main, web-check, the licence check, the alert
+# rules, make test and make test-graph.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: hagane
+
+env:
+  GOWORK: 'off'
+
+jobs:
+  spec:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: hagane
+          fetch-depth: 0
+      - uses: ./hagane/.github/actions/setup
+      - run: make lint
+      - run: make check-generated
+      - name: No breaking change, no looser policy than main
+        if: github.event_name == 'pull_request'
+        run: make breaking policy BASE_REF=origin/${{ github.base_ref }}
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: hagane
+      - uses: ./hagane/.github/actions/setup
+      - run: make web-check
+
+  notices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: hagane
+      - uses: ./hagane/.github/actions/setup
+      - run: make check-notices
+
+  alerts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: hagane
+      - run: make check-alerts
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: hagane
+      - uses: ./hagane/.github/actions/setup
+        with:
+          node: 'false'
+      # make test starts the shared PostgreSQL (make test-db) on the
+      # runner's Docker. There is no other run to wait for.
+      - run: make test TEST_LOCK=
+
+  graph:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: hagane
+      - uses: ./hagane/.github/actions/setup
+        with:
+          node: 'false'
+      - run: make test-graph

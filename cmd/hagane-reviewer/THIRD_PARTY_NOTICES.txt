@@ -1250,6 +1250,12 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
+github.com/hyperspike/hagane/client v0.0.0 (go): Apache-2.0
+==============================================================================
+
+LICENSE: the same text as cloud.google.com/go/auth v0.24.7's, above.
+
+==============================================================================
 github.com/invopop/jsonschema v0.14.0 (go): MIT
 ==============================================================================
 
