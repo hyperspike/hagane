@@ -128,7 +128,7 @@ func Start(ctx context.Context) (_ *Server, err error) {
 		return nil, err
 	}
 	tdsn := s.dsn(s.template, "")
-	if _, err = store.Migrate(ctx, tdsn); err != nil {
+	if err = migrateTemplate(ctx, s.admin, tdsn); err != nil {
 		return nil, err
 	}
 	tpool, err := pgxpool.New(ctx, tdsn)
@@ -152,11 +152,14 @@ func Start(ctx context.Context) (_ *Server, err error) {
 	return s, nil
 }
 
-// setAppLogin gives hagane_app its test password. Roles are cluster-wide, so
-// on a shared server every test binary alters the same pg_authid row, and two
-// at once fail with "tuple concurrently updated"; an advisory lock in the
-// admin database, which they all connect to, takes them one at a time.
-func setAppLogin(ctx context.Context, admin *pgxpool.Pool) error {
+// Roles are cluster-wide, so on a shared server every test binary creates
+// and alters the same pg_authid rows. Two at once fail: the baseline's
+// "IF NOT EXISTS ... CREATE ROLE" races on a new server ("duplicate key
+// value violates unique constraint pg_authid_rolname_index", as on every CI
+// run), and ALTER ROLE with "tuple concurrently updated". withRoleLock holds
+// an advisory lock in the admin database, which they all connect to, so
+// they take turns.
+func withRoleLock(ctx context.Context, admin *pgxpool.Pool, f func(pgx.Tx) error) error {
 	tx, err := admin.Begin(ctx)
 	if err != nil {
 		return err
@@ -165,10 +168,27 @@ func setAppLogin(ctx context.Context, admin *pgxpool.Pool) error {
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('hagane pgtest app login'))`); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, fmt.Sprintf("ALTER ROLE hagane_app LOGIN PASSWORD '%s'", Password)); err != nil {
+	if err := f(tx); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// migrateTemplate migrates the template database, once per test binary,
+// with the role lock held: the baseline creates hagane_app.
+func migrateTemplate(ctx context.Context, admin *pgxpool.Pool, dsn string) error {
+	return withRoleLock(ctx, admin, func(pgx.Tx) error {
+		_, err := store.Migrate(ctx, dsn)
+		return err
+	})
+}
+
+// setAppLogin gives hagane_app its test password.
+func setAppLogin(ctx context.Context, admin *pgxpool.Pool) error {
+	return withRoleLock(ctx, admin, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, fmt.Sprintf("ALTER ROLE hagane_app LOGIN PASSWORD '%s'", Password))
+		return err
+	})
 }
 
 func runContainer(ctx context.Context, image string) (ctr *postgres.PostgresContainer, err error) {
