@@ -1,0 +1,217 @@
+# Hagane on Kubernetes: hagane serve, and a hook Job that migrates its database before each
+# install and upgrade. The chart installs Hagane alone; what it runs on must exist already:
+#   - PostgreSQL 17 or 18, with a Secret of DSNs (database.secret);
+#   - optionally Valkey (valkey.url), which Hagane needs for more than one replica;
+#   - optionally gitdb (gitdb.enabled), installed with gitdb's own chart, and a forge service
+#     account in it (gitdb.forgeSecret).
+# The chart never creates secrets. On forge-operator, use its Hagane resource instead.
+#
+# A minimal install:
+#
+#   kubectl create secret generic hagane-db \
+#     --from-literal=app-url='postgres://hagane_app:APP@pg:5432/hagane?sslmode=verify-full&sslrootcert=/etc/hagane/pg-ca/ca.crt' \
+#     --from-literal=migrate-url='postgres://hagane:OWNER@pg:5432/hagane?sslmode=verify-full&sslrootcert=/etc/hagane/pg-ca/ca.crt' \
+#     --from-literal=app-password=APP
+#   helm install hagane hagane/hagane --set baseURL=https://git.example.com \
+#     --set database.secret=hagane-db --set database.rootCA.secret=pg-ca
+#
+# ci/full-values.yaml has every option on.
+
+image:
+  repository: ghcr.io/hyperspike/hagane
+  # Defaults to the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+  # Names of Secrets of type kubernetes.io/dockerconfigjson.
+  pullSecrets: []
+
+# Pods of hagane serve. More than one needs valkey.url (state the replicas share) and
+# blobs.url on S3 (a ReadWriteOnce volume can't be shared); a PodDisruptionBudget keeps one up.
+replicas: 1
+
+# Hagane's external URL (HAGANE_BASE_URL): OIDC callbacks, links in mail, clone URLs. Required.
+baseURL: ""
+
+database:
+  # The Secret holding the DSNs. Required. Hagane connects as hagane_app (appURLKey); the hook
+  # Job migrates as the schema's owner (migrateURLKey).
+  secret: ""
+  appURLKey: app-url
+  migrateURLKey: migrate-url
+  # A Secret with PostgreSQL's CA certificate, mounted at /etc/hagane/pg-ca/<key>: name it in
+  # the DSNs (sslrootcert=/etc/hagane/pg-ca/ca.crt). Empty mounts none.
+  rootCA:
+    secret: ""
+    key: ca.crt
+
+migrate:
+  # The pre-install and pre-upgrade hook Job: hagane migrate, then hagane setup-roles, which
+  # gives the roles migrate makes their passwords. Off, migrate some other way first.
+  enabled: true
+  # The key in database.secret holding hagane_app's password (setup-roles --app-password-file).
+  appPasswordKey: app-password
+  # Logins setup-roles makes in the code graph's groups (--graph-login), when graph.enabled:
+  # each {group: app|worker|graph|reference, user: <login>, key: <password key in database.secret>}.
+  graphLogins: []
+  backoffLimit: 3
+  resources: {}
+
+# The code graph (Codeboard), on its own PostgreSQL with pgGraph and pgvector (the
+# hagane-postgres image). Its DSNs are keys in database.secret.
+graph:
+  enabled: false
+  urlKey: graph-url                      # HAGANE_GRAPH_DATABASE_URL, as codeboard_app
+  analyticsURLKey: graph-analytics-url   # HAGANE_GRAPH_ANALYTICS_DATABASE_URL
+  workerURLKey: graph-worker-url         # HAGANE_GRAPH_WORKER_DATABASE_URL
+  migrateURLKey: graph-migrate-url       # HAGANE_GRAPH_MIGRATE_DATABASE_URL, for the hook Job
+
+valkey:
+  # HAGANE_VALKEY_URL: valkey://host:6379, or valkeys:// for TLS. Empty runs without Valkey
+  # (one replica only).
+  url: ""
+  # A Secret with the password (HAGANE_VALKEY_PASSWORD_FILE). Empty name: none.
+  passwordSecret:
+    name: ""
+    key: password
+  # A Secret with the CA certificate for valkeys:// (HAGANE_VALKEY_CA_FILE). Empty name: none.
+  caSecret:
+    name: ""
+    key: ca.crt
+
+gitdb:
+  # Off, Hagane serves without git storage (a trial). On, it needs everything below.
+  enabled: false
+  # The router's gRPC API, host:port (HAGANE_GITDB_ADDR).
+  addr: ""
+  # The router's smart-HTTP URL Hagane serves git from (HAGANE_GITDB_GIT_URL).
+  gitURL: ""
+  # gitdb's SSH door as people reach it, ssh://git@host[:port] (HAGANE_GIT_SSH_URL). Optional.
+  sshURL: ""
+  # The forge service account's credential: a Secret with its token and principal id
+  # (HAGANE_GITDB_TOKEN, HAGANE_GITDB_FORGE_ID).
+  forgeSecret:
+    name: ""
+    tokenKey: token
+    principalKey: principal
+  # HAGANE_GITDB_POLICY_HOOK: on once gitdb's policy_hook_addr names Hagane's authz listener.
+  policyHook: true
+  # The AuthzProvider (and gitdb's policy hook) on :9443, and the issuer's JWKS for the
+  # routers on :9444, both over TLS with this certificate: a kubernetes.io/tls Secret with
+  # tls.crt, tls.key and ca.crt (cert-manager writes one). The ca.crt also verifies the
+  # router's certificate (HAGANE_GITDB_CA_FILE), as on forge-operator. Required with gitdb.
+  authzTLSSecret: ""
+
+blobs:
+  # HAGANE_BLOB_URL: s3://bucket/prefix, or empty for a file:// directory on the volume below.
+  url: ""
+  s3:
+    # HAGANE_BLOB_S3_ENDPOINT: an S3-compatible endpoint such as MinIO's; empty for AWS.
+    endpoint: ""
+    # HAGANE_BLOB_S3_PUBLIC_ENDPOINT: the endpoint clients reach the bucket by, if not endpoint.
+    publicEndpoint: ""
+    # HAGANE_BLOB_S3_PATH_STYLE.
+    pathStyle: false
+    # AWS_REGION.
+    region: ""
+    # A Secret with AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY under these keys. Empty name:
+    # the SDK's own chain (IRSA, pod identity) via serviceAccount.annotations.
+    credentialsSecret:
+      name: ""
+      accessKeyIDKey: access-key-id
+      secretAccessKeyKey: secret-access-key
+  # Without blobs.url: a volume at /var/lib/hagane/blobs.
+  persistence:
+    existingClaim: ""
+    size: 20Gi
+    storageClass: ""
+    accessModes: [ReadWriteOnce]
+
+# Where client and stream secrets are sealed. Production: OpenBao's transit engine (bao).
+# Else a key file (keySecret; hagane secrets init writes one), for trials. Neither: secrets
+# can't be set.
+secrets:
+  bao:
+    addr: ""                 # HAGANE_BAO_ADDR
+    tokenSecret:             # HAGANE_BAO_TOKEN_FILE
+      name: ""
+      key: token
+    transitMount: ""         # HAGANE_BAO_TRANSIT_MOUNT
+    transitKey: ""           # HAGANE_BAO_TRANSIT_KEY
+    caSecret:                # HAGANE_BAO_CA_FILE
+      name: ""
+      key: ca.crt
+  keySecret:                 # HAGANE_SECRETS_KEY_FILE
+    name: ""
+    key: secrets.key
+
+# A licence file (HAGANE_LICENCE_FILE). Optional: Hagane is open source, and enforces none
+# unless HAGANE_LICENCE_ENFORCE=1 (extraEnv).
+licence:
+  secret: ""
+  key: licence
+
+mail:
+  # HAGANE_SMTP_URL, e.g. smtps://user@smtp.example.com:465, from a Secret (it may carry a
+  # password). Empty name: no mail.
+  smtpSecret:
+    name: ""
+    key: url
+  # HAGANE_EMAIL_FROM.
+  from: ""
+
+# HAGANE_TRUSTED_PROXIES: comma-separated CIDRs whose X-Forwarded-For is believed (the ingress
+# controller's pods).
+trustedProxies: ""
+
+# OTEL_EXPORTER_OTLP_ENDPOINT: an OTLP/HTTP collector for traces. Empty: none.
+otlpEndpoint: ""
+
+# More environment for hagane serve (cmd/hagane/main.go lists every setting), and envFrom.
+extraEnv: []
+extraEnvFrom: []
+
+resources: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+podAnnotations: {}
+podLabels: {}
+
+service:
+  type: ClusterIP
+  # The web UI and API (container port 8080).
+  port: 80
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  # The host is baseURL's.
+  host: ""
+  # Secret for TLS on host; empty: none at the ingress.
+  tlsSecret: ""
+
+serviceAccount:
+  create: true
+  # Defaults to the release's full name.
+  name: ""
+  # e.g. eks.amazonaws.com/role-arn, for S3 by IRSA.
+  annotations: {}
+
+# Prometheus Operator: scrape :9090 (/metrics).
+podMonitor:
+  enabled: false
+  labels: {}
+
+networkPolicy:
+  # Allow in only the web port from anywhere, metrics from monitoringNamespace, and the
+  # authz and issuer ports from gitdbNamespace. Egress is not restricted (webhooks,
+  # importers, OIDC providers).
+  enabled: false
+  monitoringNamespace: monitoring
+  gitdbNamespace: ""
+
+podDisruptionBudget:
+  # Only with replicas > 1.
+  minAvailable: 1

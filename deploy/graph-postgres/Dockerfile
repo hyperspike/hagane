@@ -64,7 +64,7 @@ ARG PG_STAT_KCACHE_VERSION=2.3.2-2.pgdg12+1
 LABEL org.opencontainers.image.description="PostgreSQL ${PG_MAJOR} for CloudNativePG with pgvector and pgGraph ${PGGRAPH_VERSION}, for Hagane" \
       org.opencontainers.image.licenses="PostgreSQL AND Apache-2.0"
 
-USER root
+USER 0
 COPY --from=builder /src/pggraph/graph/target/release/graph-pg${PG_MAJOR}/usr/share/postgresql/${PG_MAJOR}/extension/graph* /usr/share/postgresql/${PG_MAJOR}/extension/
 COPY --from=builder /src/pggraph/graph/target/release/graph-pg${PG_MAJOR}/usr/lib/postgresql/${PG_MAJOR}/lib/graph.so /usr/lib/postgresql/${PG_MAJOR}/lib/
 COPY --from=builder /src/pggraph/LICENSE /usr/share/doc/pggraph/LICENSE

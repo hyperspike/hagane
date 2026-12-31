@@ -1,6 +1,6 @@
 # Maintenance mode and upgrade pre-flight (design, 2026-12-27)
 
-Hagane runs as a single pod with one Postgres, and as a large cell of a region: many API replicas, many gitdb routers and nodes, the registry, search nodes, Valkey, and four databases (Hagane's, signals, the code graph and gitdb's). A cell is the unit here: cells share nothing (README §9 of the up-front items), so maintenance and upgrades happen one cell at a time, and whatever runs a fleet of cells (forge-operator, a SaaS control plane) runs them cell by cell.
+Hagane runs as a single pod with one Postgres, and as a large cell of a region: many API replicas, many gitdb routers and nodes, the registry, search nodes, Valkey, and four databases (Hagane's, signals, the code graph and gitdb's). A cell is the unit here: cells share nothing (architecture §9 of the up-front items), so maintenance and upgrades happen one cell at a time, and whatever runs a fleet of cells (forge-operator, a SaaS control plane) runs them cell by cell.
 
 Two things are missing at every size:
 - **A read-only maintenance mode.** It keeps reads, clones, pulls and downloads working while nothing is written, for a Postgres major upgrade, a failover, a migration that can't run online, or a restore check. Today the only choice is to stop serving.

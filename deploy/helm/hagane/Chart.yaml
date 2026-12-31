@@ -1,0 +1,11 @@
+apiVersion: v2
+name: hagane
+description: Hagane, the forge, on Kubernetes - hagane serve and its migrations, on an existing PostgreSQL, Valkey and gitdb
+type: application
+# release.yaml packages the chart with --version and --app-version from the tag.
+version: 0.0.0
+# The release the image is; image.tag defaults to it.
+appVersion: "0.0.0"
+kubeVersion: ">=1.30.0-0"
+home: https://github.com/hyperspike/hagane
+sources: [https://github.com/hyperspike/hagane]

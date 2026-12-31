@@ -1,5 +1,4 @@
 /bin/
-/book/
 /hagane
 node_modules/
 .env
@@ -8,3 +7,7 @@ node_modules/
 /GRAPH_REPORT.md
 dist/airgap-*/
 dist/cli/
+# make helm-package and make helm-index
+dist/hagane-*.tgz
+dist/hagane-*.tgz.prov
+dist/pages/

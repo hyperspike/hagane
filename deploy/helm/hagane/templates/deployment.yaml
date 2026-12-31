@@ -1,0 +1,236 @@
+{{- include "hagane.checks" . }}
+{{- $v := .Values }}
+{{- $blobFile := not $v.blobs.url }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "hagane.fullname" . }}
+  labels: {{- include "hagane.labels" (dict "root" . "name" "hagane") | nindent 4 }}
+spec:
+  replicas: {{ $v.replicas }}
+  {{- if and $blobFile (not $v.blobs.persistence.existingClaim) }}
+  # One pod holds the ReadWriteOnce blobs volume at a time.
+  strategy: {type: Recreate}
+  {{- end }}
+  selector:
+    matchLabels: {{- include "hagane.selector" (dict "root" . "name" "hagane") | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "hagane.labels" (dict "root" . "name" "hagane") | nindent 8 }}{{ with $v.podLabels }}{{ toYaml . | nindent 8 }}{{ end }}
+      {{- with $v.podAnnotations }}
+      annotations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "hagane.serviceAccount" . }}
+      # Hagane calls no Kubernetes API; IRSA and pod identity mount their own token.
+      automountServiceAccountToken: false
+      {{- with $v.image.pullSecrets }}
+      imagePullSecrets: {{- range . }}
+      - name: {{ . }}{{ end }}
+      {{- end }}
+      {{- include "hagane.podSecurity" . | nindent 6 }}
+      {{- with $v.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $v.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $v.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+      - name: hagane
+        image: {{ include "hagane.image" . }}
+        imagePullPolicy: {{ $v.image.pullPolicy }}
+        args: [serve]
+        ports:
+        - {name: http, containerPort: 8080}
+        - {name: metrics, containerPort: 9090}
+        {{- if $v.gitdb.enabled }}
+        - {name: authz, containerPort: 9443}
+        - {name: issuer, containerPort: 9444}
+        {{- end }}
+        env:
+        - {name: HAGANE_ADDR, value: ":8080"}
+        - {name: HAGANE_METRICS_LISTEN, value: ":9090"}
+        - {name: HAGANE_BASE_URL, value: {{ $v.baseURL | quote }}}
+        - {name: HAGANE_EXPORT_DIR, value: /var/lib/hagane/export}
+        {{- include "hagane.dbEnv" . | nindent 8 }}
+        {{- if $v.graph.enabled }}
+        {{- include "hagane.secretEnv" (dict "env" "HAGANE_GRAPH_DATABASE_URL" "secret" $v.database.secret "key" $v.graph.urlKey) | nindent 8 }}
+        {{- include "hagane.secretEnv" (dict "env" "HAGANE_GRAPH_ANALYTICS_DATABASE_URL" "secret" $v.database.secret "key" $v.graph.analyticsURLKey) | nindent 8 }}
+        {{- include "hagane.secretEnv" (dict "env" "HAGANE_GRAPH_WORKER_DATABASE_URL" "secret" $v.database.secret "key" $v.graph.workerURLKey) | nindent 8 }}
+        {{- end }}
+        {{- if $v.gitdb.enabled }}
+        - {name: HAGANE_AUTHZ_LISTEN, value: ":9443"}
+        - {name: HAGANE_AUTHZ_TLS_CERT, value: /etc/hagane/authz/tls.crt}
+        - {name: HAGANE_AUTHZ_TLS_KEY, value: /etc/hagane/authz/tls.key}
+        - {name: HAGANE_ISSUER_LISTEN, value: ":9444"}
+        - {name: HAGANE_GITDB_ADDR, value: {{ $v.gitdb.addr | quote }}}
+        - {name: HAGANE_GITDB_CA_FILE, value: /etc/hagane/authz/ca.crt}
+        - {name: HAGANE_GITDB_GIT_URL, value: {{ $v.gitdb.gitURL | quote }}}
+        {{- include "hagane.secretEnv" (dict "env" "HAGANE_GITDB_TOKEN" "secret" $v.gitdb.forgeSecret.name "key" $v.gitdb.forgeSecret.tokenKey) | nindent 8 }}
+        {{- include "hagane.secretEnv" (dict "env" "HAGANE_GITDB_FORGE_ID" "secret" $v.gitdb.forgeSecret.name "key" $v.gitdb.forgeSecret.principalKey) | nindent 8 }}
+        {{- if $v.gitdb.policyHook }}
+        - {name: HAGANE_GITDB_POLICY_HOOK, value: "1"}
+        {{- end }}
+        {{- with $v.gitdb.sshURL }}
+        - {name: HAGANE_GIT_SSH_URL, value: {{ . | quote }}}
+        {{- end }}
+        {{- end }}
+        {{- with $v.valkey.url }}
+        - {name: HAGANE_VALKEY_URL, value: {{ . | quote }}}
+        {{- end }}
+        {{- if $v.valkey.passwordSecret.name }}
+        - {name: HAGANE_VALKEY_PASSWORD_FILE, value: /etc/hagane/valkey/{{ $v.valkey.passwordSecret.key }}}
+        {{- end }}
+        {{- if $v.valkey.caSecret.name }}
+        - {name: HAGANE_VALKEY_CA_FILE, value: /etc/hagane/valkey-ca/{{ $v.valkey.caSecret.key }}}
+        {{- end }}
+        {{- if $blobFile }}
+        - {name: HAGANE_BLOB_URL, value: "file:///var/lib/hagane/blobs"}
+        {{- else }}
+        - {name: HAGANE_BLOB_URL, value: {{ $v.blobs.url | quote }}}
+        {{- with $v.blobs.s3.endpoint }}
+        - {name: HAGANE_BLOB_S3_ENDPOINT, value: {{ . | quote }}}
+        {{- end }}
+        {{- with $v.blobs.s3.publicEndpoint }}
+        - {name: HAGANE_BLOB_S3_PUBLIC_ENDPOINT, value: {{ . | quote }}}
+        {{- end }}
+        {{- if $v.blobs.s3.pathStyle }}
+        - {name: HAGANE_BLOB_S3_PATH_STYLE, value: "1"}
+        {{- end }}
+        {{- with $v.blobs.s3.region }}
+        - {name: AWS_REGION, value: {{ . | quote }}}
+        {{- end }}
+        {{- with $v.blobs.s3.credentialsSecret }}
+        {{- if .name }}
+        {{- include "hagane.secretEnv" (dict "env" "AWS_ACCESS_KEY_ID" "secret" .name "key" .accessKeyIDKey) | nindent 8 }}
+        {{- include "hagane.secretEnv" (dict "env" "AWS_SECRET_ACCESS_KEY" "secret" .name "key" .secretAccessKeyKey) | nindent 8 }}
+        {{- end }}
+        {{- end }}
+        {{- end }}
+        {{- with $v.secrets.bao }}
+        {{- if .addr }}
+        - {name: HAGANE_BAO_ADDR, value: {{ .addr | quote }}}
+        {{- if .tokenSecret.name }}
+        - {name: HAGANE_BAO_TOKEN_FILE, value: /etc/hagane/bao/{{ .tokenSecret.key }}}
+        {{- end }}
+        {{- with .transitMount }}
+        - {name: HAGANE_BAO_TRANSIT_MOUNT, value: {{ . | quote }}}
+        {{- end }}
+        {{- with .transitKey }}
+        - {name: HAGANE_BAO_TRANSIT_KEY, value: {{ . | quote }}}
+        {{- end }}
+        {{- if .caSecret.name }}
+        - {name: HAGANE_BAO_CA_FILE, value: /etc/hagane/bao-ca/{{ .caSecret.key }}}
+        {{- end }}
+        {{- end }}
+        {{- end }}
+        {{- if $v.secrets.keySecret.name }}
+        - {name: HAGANE_SECRETS_KEY_FILE, value: /etc/hagane/key/{{ $v.secrets.keySecret.key }}}
+        {{- end }}
+        {{- if $v.licence.secret }}
+        - {name: HAGANE_LICENCE_FILE, value: /etc/hagane/licence/{{ $v.licence.key }}}
+        {{- end }}
+        {{- if $v.mail.smtpSecret.name }}
+        {{- include "hagane.secretEnv" (dict "env" "HAGANE_SMTP_URL" "secret" $v.mail.smtpSecret.name "key" $v.mail.smtpSecret.key) | nindent 8 }}
+        {{- end }}
+        {{- with $v.mail.from }}
+        - {name: HAGANE_EMAIL_FROM, value: {{ . | quote }}}
+        {{- end }}
+        {{- with $v.trustedProxies }}
+        - {name: HAGANE_TRUSTED_PROXIES, value: {{ . | quote }}}
+        {{- end }}
+        {{- with $v.otlpEndpoint }}
+        - {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: {{ . | quote }}}
+        {{- end }}
+        {{- with $v.extraEnv }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- with $v.extraEnvFrom }}
+        envFrom: {{- toYaml . | nindent 8 }}
+        {{- end }}
+        readinessProbe:
+          httpGet: {path: /readyz, port: metrics}
+          periodSeconds: 5
+          failureThreshold: 3
+        livenessProbe:
+          httpGet: {path: /healthz, port: metrics}
+          periodSeconds: 10
+          failureThreshold: 6
+        {{- include "hagane.containerSecurity" . | nindent 8 }}
+        {{- with $v.resources }}
+        resources: {{- toYaml . | nindent 10 }}
+        {{- end }}
+        volumeMounts:
+        - {name: tmp, mountPath: /tmp}
+        - {name: export, mountPath: /var/lib/hagane/export}
+        {{- if $blobFile }}
+        - {name: blobs, mountPath: /var/lib/hagane/blobs}
+        {{- end }}
+        {{- if $v.database.rootCA.secret }}
+        - {name: pg-ca, mountPath: /etc/hagane/pg-ca, readOnly: true}
+        {{- end }}
+        {{- if $v.gitdb.enabled }}
+        - {name: authz, mountPath: /etc/hagane/authz, readOnly: true}
+        {{- end }}
+        {{- if $v.valkey.passwordSecret.name }}
+        - {name: valkey, mountPath: /etc/hagane/valkey, readOnly: true}
+        {{- end }}
+        {{- if $v.valkey.caSecret.name }}
+        - {name: valkey-ca, mountPath: /etc/hagane/valkey-ca, readOnly: true}
+        {{- end }}
+        {{- if and $v.secrets.bao.addr $v.secrets.bao.tokenSecret.name }}
+        - {name: bao, mountPath: /etc/hagane/bao, readOnly: true}
+        {{- end }}
+        {{- if and $v.secrets.bao.addr $v.secrets.bao.caSecret.name }}
+        - {name: bao-ca, mountPath: /etc/hagane/bao-ca, readOnly: true}
+        {{- end }}
+        {{- if $v.secrets.keySecret.name }}
+        - {name: secrets-key, mountPath: /etc/hagane/key, readOnly: true}
+        {{- end }}
+        {{- if $v.licence.secret }}
+        - {name: licence, mountPath: /etc/hagane/licence, readOnly: true}
+        {{- end }}
+      volumes:
+      - name: tmp
+        emptyDir: {}
+      # Org exports' parts, before they go to the blob store.
+      - name: export
+        emptyDir: {}
+      {{- if $blobFile }}
+      - name: blobs
+        persistentVolumeClaim:
+          claimName: {{ $v.blobs.persistence.existingClaim | default (printf "%s-blobs" (include "hagane.fullname" .)) }}
+      {{- end }}
+      {{- if $v.database.rootCA.secret }}
+      {{- include "hagane.secretKeyVolume" (dict "name" "pg-ca" "secret" $v.database.rootCA.secret "key" $v.database.rootCA.key) | nindent 6 }}
+      {{- end }}
+      {{- if $v.gitdb.enabled }}
+      - name: authz
+        secret:
+          secretName: {{ $v.gitdb.authzTLSSecret | quote }}
+          defaultMode: 0440
+          items: [{key: tls.crt, path: tls.crt}, {key: tls.key, path: tls.key}, {key: ca.crt, path: ca.crt}]
+      {{- end }}
+      {{- with $v.valkey.passwordSecret }}{{ if .name }}
+      {{- include "hagane.secretKeyVolume" (dict "name" "valkey" "secret" .name "key" .key) | nindent 6 }}
+      {{- end }}{{ end }}
+      {{- with $v.valkey.caSecret }}{{ if .name }}
+      {{- include "hagane.secretKeyVolume" (dict "name" "valkey-ca" "secret" .name "key" .key) | nindent 6 }}
+      {{- end }}{{ end }}
+      {{- if $v.secrets.bao.addr }}
+      {{- with $v.secrets.bao.tokenSecret }}{{ if .name }}
+      {{- include "hagane.secretKeyVolume" (dict "name" "bao" "secret" .name "key" .key) | nindent 6 }}
+      {{- end }}{{ end }}
+      {{- with $v.secrets.bao.caSecret }}{{ if .name }}
+      {{- include "hagane.secretKeyVolume" (dict "name" "bao-ca" "secret" .name "key" .key) | nindent 6 }}
+      {{- end }}{{ end }}
+      {{- end }}
+      {{- with $v.secrets.keySecret }}{{ if .name }}
+      {{- include "hagane.secretKeyVolume" (dict "name" "secrets-key" "secret" .name "key" .key) | nindent 6 }}
+      {{- end }}{{ end }}
+      {{- if $v.licence.secret }}
+      {{- include "hagane.secretKeyVolume" (dict "name" "licence" "secret" $v.licence.secret "key" $v.licence.key) | nindent 6 }}
+      {{- end }}

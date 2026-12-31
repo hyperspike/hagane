@@ -1,0 +1,23 @@
+name: graph-db
+description: >-
+  The code graph's PostgreSQL (deploy/graph-postgres: pgvector and pgGraph)
+  for make graph-db, built with BuildKit's layer cache in GitHub's Actions
+  cache. Built from scratch it compiles pgGraph with Rust, five or six minutes
+  in each job that needs it; from the cache it loads in well under one. The
+  image is loaded as hagane-graph-postgres:18, the name make graph-db looks
+  for, so make graph-db only starts it. Main writes the cache; pull requests
+  read it.
+runs:
+  using: composite
+  steps:
+    - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+    - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+      with:
+        context: hagane/deploy/graph-postgres
+        tags: hagane-graph-postgres:18
+        load: true
+        cache-from: type=gha,scope=graph-postgres
+        # mode=max keeps the Rust builder stage's layers too: the final image
+        # only copies graph.so out of it, and that copy can't be reused
+        # without them.
+        cache-to: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'type=gha,scope=graph-postgres,mode=max' || '' }}

@@ -24,7 +24,7 @@ This spike maps everything Forgejo does onto Hagane, deciding for each feature w
 
 ## Domain map
 
-The **Stage** column is the build stage from the architecture README §6.
+The **Stage** column is the build stage from the architecture architecture §6.
 
 ### Identity, orgs and permissions
 | Feature | Forgejo reference | Verdict | Stage | Notes |
@@ -35,7 +35,7 @@ The **Stage** column is the build stage from the architecture README §6.
 | LDAP, PAM, SMTP and "remote" sources | `services/auth/source/*` | **never** | – | The IdP handles these. |
 | IdP group → team, admin and restricted mapping | `source_group_sync.go` | v1, **via SCIM Groups** (plus OIDC claims) | S2 | Privileged config, so every change is audited. |
 | **SCIM 2.0 provisioning** | – (not in Forgejo) | **v1, new** | S2 | Users and Groups. Deprovisioning revokes sessions and tokens immediately. |
-| **Audit log** | – (Forgejo has none; anvil derives one) | **v1, new** | S2 | Append-only, hash-chained, SIEM streaming, `x-audit` in the spec. See architecture README §4.9. |
+| **Audit log** | – (Forgejo has none; anvil derives one) | **v1, new** | S2 | Append-only, hash-chained, SIEM streaming, `x-audit` in the spec. See architecture architecture §4.9. |
 | Org security policy (SSO enforcement, token policy, IP allowlists) | – | **v1, new** | S2–S3 | Enterprise. |
 | Reverse-proxy auth | `services/auth/method/reverseproxy.go` | never | – | OIDC only. |
 | Orgs, teams, team units, members | `models/organization`, `routers/api/v1/org` | v1 | S2 | The Owners team becomes a flag, not a name. |
@@ -44,7 +44,7 @@ The **Stage** column is the build stage from the architecture README §6.
 | Restricted users | `models/user` | v1 | S2 | |
 | Personal access tokens and scopes | `models/auth/access_token*.go` | v1 | S2 | Every request carries a scope; there are no scope-less paths. |
 | Repo-limited tokens | `services/authz` | v1 | S2 | Bots depend on them. |
-| Bots and agents | – (not in Forgejo ≤17) | **v1, new** | S2 | First-class principal kinds with an owner, on-behalf-of attribution, and policy limits (architecture README §4.9). |
+| Bots and agents | – (not in Forgejo ≤17) | **v1, new** | S2 | First-class principal kinds with an owner, on-behalf-of attribution, and policy limits (architecture architecture §4.9). |
 | SPIFFE / workload identity | `models/auth/authorized_integration.go` | v1 | S2 | First-class, with an API. Keep "claim rules before JWKS fetch" and "JWKS host = issuer host". |
 | OAuth2 provider (third-party apps) | `models/auth/oauth2.go`, `routers/web/auth/oauth.go` | v1-late | S3 | S256 only, exact redirect matching, refresh-token reuse detection. |
 | SSH keys, SSH certificates and principals | `models/asymkey` | v1 | S2 | Verified by the gitdb router through the AuthzProvider. |
@@ -112,7 +112,7 @@ The **Stage** column is the build stage from the architecture README §6.
 | Commit statuses and required checks | `models/git/commit_status*.go` | v1 | S3 | Keep "base repo statuses only". |
 | CODEOWNERS | `models/issues/pull.go` | v1 | S3 | **Anchored regexes** (decided, Forgejo semantics). Feeds review tiers. |
 | Auto-merge | `services/automerge` | v1 → becomes the **merge queue** | S5 | SHA-pinned and cancelled on push. |
-| Merge queue | – | **v1, new** | S5 | On gitdb speculative merges (README §5). |
+| Merge queue | – | **v1, new** | S5 | On gitdb speculative merges (architecture §5). |
 | Review tiers | – | **v1, new** | S5 | Codeboard blast radius. |
 | AGit flow (`refs/for/*`) | `services/agit` | later | – | Agents use **forks** by default (decided). AGit is an option later, once per-ref write checks are in place. |
 | Maintainer edits | `CanMaintainerWriteToBranch` | v1 | S3 | Re-checked on every push. |
@@ -142,12 +142,12 @@ The **Stage** column is the build stage from the architecture README §6.
 | Webhooks: Forgejo, Gitea and GitHub shapes | `services/webhook/{default,general}.go` | v1 | S3 | One consumer of the outbox. |
 | Webhooks: Slack, Discord, Matrix, MS Teams, Telegram, DingTalk, Feishu, WeCom, Packagist, SourceHut builds | `services/webhook/*` | later | – | |
 | Org and user webhooks, system webhooks | `routers/api/v1/{org,user,admin}/hook*.go` | v1 | S3 | |
-| Packages (25 formats) | `services/packages`, `routers/api/packages` | **registry service** | post-v1 | README §4.8. OCI first. |
+| Packages (25 formats) | `services/packages`, `routers/api/packages` | **registry service** | post-v1 | architecture §4.8. OCI first. |
 | ForgeFed / ActivityPub, nodeinfo | `services/federation`, `routers/api/v1/activitypub` | later | – | |
 | Pages | – | later | – | From the user-content origin. |
 | Admin: users, orgs, repos, runners, system notices, config view | `routers/web/admin`, `routers/api/v1/admin` | v1 (minimal) | S2–S4 | Most config lives in the operator CRDs, not in an admin UI. |
 | Admin: doctor, queues, monitor, cron UI | `services/doctor`, `modules/queue` | never | – | New ops model (metrics, the operator). |
-| Gitea API compat shim | – | open decision | – | README §8. |
+| Gitea API compat shim | – | open decision | – | architecture §8. |
 | MCP | (gitea-mcp, external) | **v1, generated from the spec** | S5 | |
 | Explore pages, sitemap | `routers/web/explore` | v1 (explore repos and orgs), later (sitemap) | S3 | |
 | i18n | `options/locale`, `modules/translation` | v1 plumbing, English only | S2 | New strings, not copied. |
@@ -198,7 +198,7 @@ The **Stage** column is the build stage from the architecture README §6.
 - **Internal repo visibility:** first answered **no** (it would blur RLS). **Reversed:** now **yes**, because the enterprise is the RLS tenant (see enterprise.md).
 - **AGit vs forks for agents:** either works; **forks** by default, matching current practice.
 - **Instance-admin `force_merge` and protection bypasses:** **emergency override.** Audited, reason required, time-boxed, owners notified, never for bots.
-- **Added:** enterprise client book. **Audit, security controls, SCIM + OIDC, and first-class bots and agents are v1** (architecture README §4.9).
+- **Added:** enterprise client book. **Audit, security controls, SCIM + OIDC, and first-class bots and agents are v1** (architecture architecture §4.9).
 
 ## Deep dives
 All done (2026-12-20):

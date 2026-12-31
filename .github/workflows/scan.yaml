@@ -1,0 +1,80 @@
+name: scan
+
+# Static scans beside ci.yaml, as in gitdb:
+#   - hadolint on each Dockerfile (settings in .hadolint.yaml); a finding
+#     fails the job. The code graph's extractor tests carry Dockerfiles of
+#     their own as fixtures, which aren't linted.
+#   - gosec, uploaded to the repository's Security tab as SARIF, where code
+#     scanning annotates a pull request with any alert it adds. It reports and
+#     never fails: hundreds of its findings (G115 integer conversions, G304
+#     file paths from variables) are reviewed patterns, not bugs, and gosec
+#     can't be told which.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scan-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GOWORK: 'off'
+  GOSEC_VERSION: v2.31.0
+
+jobs:
+  hadolint:
+    name: hadolint (${{ matrix.dockerfile }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dockerfile:
+          - deploy/image/Dockerfile
+          - deploy/reviewer/Dockerfile
+          - deploy/graph-postgres/Dockerfile
+          - deploy/compose/Dockerfile
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: ${{ matrix.dockerfile }}
+          config: .hadolint.yaml
+
+  gosec:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      security-events: write
+    defaults:
+      run:
+        working-directory: hagane
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: hagane
+      - id: setup
+        uses: ./hagane/.github/actions/setup
+        with:
+          job: gosec
+          node: 'false'
+      - name: gosec
+        run: |
+          go run "github.com/securego/gosec/v2/cmd/gosec@$GOSEC_VERSION" \
+            -no-fail -exclude-generated -exclude-dir=docs -exclude-dir=third_party \
+            -fmt sarif -out gosec.sarif ./...
+      # A pull request from a fork gets a read-only token, which can't upload.
+      - if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: hagane/gosec.sarif
+          category: gosec
+          # Paths in the SARIF are the module's, under hagane/.
+          checkout_path: ${{ github.workspace }}/hagane
+      - uses: ./hagane/.github/actions/save-go
+        with:
+          key: ${{ steps.setup.outputs.key }}

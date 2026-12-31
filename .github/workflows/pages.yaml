@@ -1,52 +1,46 @@
-name: pages
+name: chart-pages
 
-# The docs site (docs/book.toml) on GitHub Pages, from main. The
-# repository's Pages source must be GitHub Actions.
+# The Helm repository on GitHub Pages, https://hyperspike.github.io/hagane: an index.yaml of
+# every release's chart (each stays a release asset, beside its .prov), KEYS and a short page
+# (scripts/helm-index.sh). It runs when release.yaml finishes, and by hand to rebuild the
+# index. workflow_run runs on the default branch, which the github-pages environment allows to
+# deploy; the tag a release runs on isn't. The repository's Pages source must be GitHub
+# Actions. The docs are at https://docs.hyperspike.io/hagane, built from docs/ by
+# hyperspike/docs. As in gitdb.
 on:
-  push:
-    branches: [main]
-    paths: ['docs/**', '*.md', '.github/workflows/pages.yaml']
-  pull_request:
-    paths: ['docs/**', '*.md', '.github/workflows/pages.yaml']
   workflow_dispatch:
+  workflow_run:
+    workflows: [release]
+    types: [completed]
 
 permissions:
   contents: read
 
 concurrency:
-  group: pages-${{ github.ref }}
-  cancel-in-progress: true
-
-env:
-  MDBOOK_VERSION: v0.5.4
+  group: pages
+  cancel-in-progress: false
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Install mdBook
-        run: |
-          mkdir -p "$RUNNER_TEMP/bin"
-          curl -sSfL "https://github.com/rust-lang/mdBook/releases/download/$MDBOOK_VERSION/mdbook-$MDBOOK_VERSION-x86_64-unknown-linux-gnu.tar.gz" |
-            tar -xz -C "$RUNNER_TEMP/bin"
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      - run: make -C docs docs-build
-      - if: github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@v5
-        with:
-          path: docs/book
-
-  deploy:
-    if: github.event_name != 'pull_request'
-    needs: build
+  index:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v7
+      - name: Build the Helm repository index
+        run: make helm-index
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist/pages
       - id: deploy
         uses: actions/deploy-pages@v5

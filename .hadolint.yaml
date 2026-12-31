@@ -1,0 +1,12 @@
+# hadolint's settings (scan.yaml, and a local `hadolint -c .hadolint.yaml <Dockerfile>`).
+ignored:
+  # Pinning apk and apt package versions: every base image is pinned by digest, and the images
+  # take their distribution's security fixes on each build instead (apk upgrade in the base
+  # stage); release.yaml's Trivy scan fails a release that ships a fixed HIGH or CRITICAL.
+  # Pinned package versions would break the build each time Alpine or Debian drops one.
+  - DL3018
+  - DL3008
+  # COPY --from=gitdb names a build context, not a stage: the release and
+  # make demo pass gitdb's checkout with --build-context gitdb=../gitdb, as
+  # go.mod's replace directives expect beside Hagane.
+  - DL3022

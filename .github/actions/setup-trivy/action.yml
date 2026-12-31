@@ -1,0 +1,20 @@
+name: setup-trivy
+description: >
+  The pinned Trivy, its binary cached by setup-trivy, and its vulnerability database cached
+  for the day, so most runs download neither (and the DB registry's rate limit rarely bites).
+  Trivy still refreshes a cached database that is past its next-update time.
+runs:
+  using: composite
+  steps:
+    - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+      with:
+        version: v0.77.0
+        cache: true
+    - id: day
+      shell: bash
+      run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v6
+      with:
+        path: ~/.cache/trivy
+        key: trivy-db-${{ steps.day.outputs.day }}
+        restore-keys: trivy-db-

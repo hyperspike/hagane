@@ -1,0 +1,20 @@
+# Trivy's settings, read from the working directory: CI (ci.yaml's trivy job
+# runs `trivy fs` on every pull request; release.yaml scans each release
+# image) and a local `trivy fs .` alike. Fail on HIGH and CRITICAL findings
+# that have a fix; accept one in .trivyignore, with a reason. As in gitdb.
+severity: [HIGH, CRITICAL]
+exit-code: 1
+vulnerability:
+  ignore-unfixed: true
+scan:
+  # Build output, other sessions' worktrees, throwaway spikes, and test
+  # fixtures: the code graph's extractor tests carry package manifests that
+  # pin old versions on purpose, and secret scanning's tests carry fake keys.
+  skip-dirs:
+    - .claude
+    - node_modules
+    - web/dist
+    - bin
+    - dist
+    - docs/spikes
+    - '**/testdata'

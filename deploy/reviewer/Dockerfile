@@ -30,8 +30,10 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
     CGO_ENABLED=0 go build -trimpath -o /out/hagane-reviewer ./cmd/hagane-reviewer
 
 FROM alpine:3.25
-RUN apk add --no-cache ca-certificates git && adduser -D -u 10001 reviewer
+# apk upgrade takes the distribution's security fixes on each build: the
+# release's Trivy scan fails on a fixed HIGH or CRITICAL left in the base.
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates git && adduser -D -u 10001 reviewer
 COPY --from=build /out/hagane-reviewer /usr/local/bin/hagane-reviewer
 COPY LICENSE NOTICE cmd/hagane-reviewer/THIRD_PARTY_NOTICES.txt /usr/share/doc/hagane-reviewer/
-USER reviewer
+USER 10001:10001
 ENTRYPOINT []

@@ -1,0 +1,83 @@
+{{- if .Values.migrate.enabled }}
+{{- include "hagane.checks" . }}
+# Migrates Hagane's databases before each install and upgrade, then gives the roles the
+# migrations made their logins (hagane setup-roles, which needs no psql). The image has no
+# shell, so migrate is an init container. The default ServiceAccount: a pre-install hook runs
+# before the chart's own exists, and the Job needs no API access.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "hagane.fullname" . }}-migrate
+  labels: {{- include "hagane.labels" (dict "root" . "name" "hagane-migrate") | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: {{ .Values.migrate.backoffLimit }}
+  template:
+    metadata:
+      labels: {{- include "hagane.selector" (dict "root" . "name" "hagane-migrate") | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets: {{- range . }}
+      - name: {{ . }}{{ end }}
+      {{- end }}
+      {{- include "hagane.podSecurity" . | nindent 6 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+      - name: migrate
+        image: {{ include "hagane.image" . }}
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        args: [migrate]
+        env: {{- include "hagane.migrateEnv" . | nindent 8 }}
+        {{- include "hagane.containerSecurity" . | nindent 8 }}
+        {{- with .Values.migrate.resources }}
+        resources: {{- toYaml . | nindent 10 }}
+        {{- end }}
+        volumeMounts: {{- include "hagane.migrateMounts" . | nindent 8 }}
+      containers:
+      - name: setup-roles
+        image: {{ include "hagane.image" . }}
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        args:
+        - setup-roles
+        - --app-password-file
+        - /etc/hagane/db/{{ .Values.migrate.appPasswordKey }}
+        {{- if .Values.graph.enabled }}
+        {{- range .Values.migrate.graphLogins }}
+        - --graph-login
+        - {{ printf "%s=%s:/etc/hagane/db/%s" (required "migrate.graphLogins[].group is required" .group) (required "migrate.graphLogins[].user is required" .user) (required "migrate.graphLogins[].key is required" .key) | quote }}
+        {{- end }}
+        {{- end }}
+        env: {{- include "hagane.migrateEnv" . | nindent 8 }}
+        {{- include "hagane.containerSecurity" . | nindent 8 }}
+        {{- with .Values.migrate.resources }}
+        resources: {{- toYaml . | nindent 10 }}
+        {{- end }}
+        volumeMounts: {{- include "hagane.migrateMounts" . | nindent 8 }}
+      volumes:
+      - name: tmp
+        emptyDir: {}
+      - name: db
+        secret:
+          secretName: {{ .Values.database.secret | quote }}
+          defaultMode: 0440
+          items:
+          - {key: {{ .Values.migrate.appPasswordKey | quote }}, path: {{ .Values.migrate.appPasswordKey | quote }}}
+          {{- if .Values.graph.enabled }}
+          {{- range .Values.migrate.graphLogins }}
+          - {key: {{ .key | quote }}, path: {{ .key | quote }}}
+          {{- end }}
+          {{- end }}
+      {{- with .Values.database.rootCA.secret }}
+      {{- include "hagane.secretKeyVolume" (dict "name" "pg-ca" "secret" . "key" $.Values.database.rootCA.key) | nindent 6 }}
+      {{- end }}
+{{- end }}
