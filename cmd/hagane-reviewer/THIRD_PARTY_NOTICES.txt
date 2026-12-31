@@ -907,7 +907,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-github.com/coder/websocket v1.8.15 (go): ISC
+github.com/coder/websocket v1.8.17 (go): ISC
 ==============================================================================
 
 Copyright (c) 2025 Coder
@@ -1286,7 +1286,7 @@ github.com/kylelemons/godebug v1.1.0 (go): Apache-2.0
 LICENSE: the same text as cloud.google.com/go/auth v0.24.7's, above.
 
 ==============================================================================
-github.com/oapi-codegen/runtime v1.10.0 (go): Apache-2.0
+github.com/oapi-codegen/runtime v1.10.1 (go): Apache-2.0
 ==============================================================================
 
 LICENSE: the same text as cloud.google.com/go/auth v0.24.7's, above.
@@ -2121,7 +2121,7 @@ go.opentelemetry.io/otel/trace v1.48.0 (go): Apache-2.0
 LICENSE: the same text as go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.73.0's, above.
 
 ==============================================================================
-golang.org/x/crypto v0.61.0 (go): BSD-3-Clause
+golang.org/x/crypto v0.62.0 (go): BSD-3-Clause
 ==============================================================================
 
 Copyright 2009 The Go Authors.
@@ -2179,47 +2179,47 @@ shall terminate as of the date such litigation is filed.
 golang.org/x/net v0.65.0 (go): BSD-3-Clause
 ==============================================================================
 
-LICENSE: the same text as golang.org/x/crypto v0.61.0's, above.
+LICENSE: the same text as golang.org/x/crypto v0.62.0's, above.
 
-PATENTS: the same text as golang.org/x/crypto v0.61.0's, above.
+PATENTS: the same text as golang.org/x/crypto v0.62.0's, above.
 
 ==============================================================================
 golang.org/x/oauth2 v0.38.0 (go): BSD-3-Clause
 ==============================================================================
 
-LICENSE: the same text as golang.org/x/crypto v0.61.0's, above.
+LICENSE: the same text as golang.org/x/crypto v0.62.0's, above.
 
 ==============================================================================
 golang.org/x/sync v0.25.0 (go): BSD-3-Clause
 ==============================================================================
 
-LICENSE: the same text as golang.org/x/crypto v0.61.0's, above.
+LICENSE: the same text as golang.org/x/crypto v0.62.0's, above.
 
-PATENTS: the same text as golang.org/x/crypto v0.61.0's, above.
+PATENTS: the same text as golang.org/x/crypto v0.62.0's, above.
 
 ==============================================================================
 golang.org/x/sys v0.51.0 (go): BSD-3-Clause
 ==============================================================================
 
-LICENSE: the same text as golang.org/x/crypto v0.61.0's, above.
+LICENSE: the same text as golang.org/x/crypto v0.62.0's, above.
 
-PATENTS: the same text as golang.org/x/crypto v0.61.0's, above.
+PATENTS: the same text as golang.org/x/crypto v0.62.0's, above.
 
 ==============================================================================
 golang.org/x/text v0.45.0 (go): BSD-3-Clause
 ==============================================================================
 
-LICENSE: the same text as golang.org/x/crypto v0.61.0's, above.
+LICENSE: the same text as golang.org/x/crypto v0.62.0's, above.
 
-PATENTS: the same text as golang.org/x/crypto v0.61.0's, above.
+PATENTS: the same text as golang.org/x/crypto v0.62.0's, above.
 
 ==============================================================================
 golang.org/x/time v0.16.0 (go): BSD-3-Clause
 ==============================================================================
 
-LICENSE: the same text as golang.org/x/crypto v0.61.0's, above.
+LICENSE: the same text as golang.org/x/crypto v0.62.0's, above.
 
-PATENTS: the same text as golang.org/x/crypto v0.61.0's, above.
+PATENTS: the same text as golang.org/x/crypto v0.62.0's, above.
 
 ==============================================================================
 google.golang.org/api v0.319.0 (go): BSD-3-Clause
@@ -2311,5 +2311,5 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-PATENTS: the same text as golang.org/x/crypto v0.61.0's, above.
+PATENTS: the same text as golang.org/x/crypto v0.62.0's, above.
 
