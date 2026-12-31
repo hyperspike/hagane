@@ -11,7 +11,7 @@
 # binaries, the spike's Rust build output) can be gigabytes. For this repo,
 # Dockerfile.dockerignore is an allowlist as well.
 
-FROM node:24-alpine AS web
+FROM node:26-alpine AS web
 WORKDIR /src
 COPY package.json package-lock.json .npmrc ./
 RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
