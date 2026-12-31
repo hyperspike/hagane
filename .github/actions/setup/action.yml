@@ -1,8 +1,11 @@
 name: setup
 description: >-
   gitdb beside Hagane, as go.mod's replace directives expect (../gitdb), then
-  Go and Node. Check Hagane out to the path "hagane" first. Once gitdb is
-  required by its tag, the gitdb checkout goes.
+  Go and Node. Check Hagane out to the path "hagane" first. gitdb is pinned
+  to the commit in hagane/gitdb.ref, so a merge on gitdb's main (a
+  dependency bump that raises its minimum versions, say) can't turn
+  Hagane's CI red; move the pin, and tidy go.mod against it, in one
+  commit. Once gitdb is required by its tag, the gitdb checkout goes.
 inputs:
   node:
     description: Set up Node and run npm ci
@@ -10,9 +13,13 @@ inputs:
 runs:
   using: composite
   steps:
+    - id: gitdb
+      shell: bash
+      run: echo "ref=$(tr -d '[:space:]' < hagane/gitdb.ref)" >> "$GITHUB_OUTPUT"
     - uses: actions/checkout@v7
       with:
         repository: hyperspike/gitdb
+        ref: ${{ steps.gitdb.outputs.ref }}
         path: gitdb
     - uses: actions/setup-go@v7
       with:
