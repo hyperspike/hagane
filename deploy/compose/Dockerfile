@@ -48,8 +48,10 @@ ARG HAGANE_RELEASE=dev
 ARG HAGANE_UPGRADES_FROM=
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
 	go build -trimpath -ldflags="-s -w -X github.com/hyperspike/hagane/internal/version.Release=${HAGANE_RELEASE} -X github.com/hyperspike/hagane/internal/version.UpgradesFrom=${HAGANE_UPGRADES_FROM}" -o /out/ ./cmd/hagane
+# A layer of its own, so a change to Hagane doesn't rebuild gitdb.
+# hadolint ignore=DL3059
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-	cd /src/gitdb && go build -trimpath -ldflags='-s -w' -o /out/ ./cmd/gitdb ./cmd/gitdb-node ./cmd/gitdb-router ./cmd/gitdb-admin
+	go -C /src/gitdb build -trimpath -ldflags='-s -w' -o /out/ ./cmd/gitdb ./cmd/gitdb-node ./cmd/gitdb-router ./cmd/gitdb-admin
 # The stock runner the Actions tests use (Makefile FORGEJO_RUNNER_VERSION).
 ARG FORGEJO_RUNNER_VERSION=v13.3.0
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \

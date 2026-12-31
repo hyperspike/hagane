@@ -3,7 +3,8 @@ name: ci
 # Every pull request and every push to main runs what landing on main used
 # to need locally: the spec lint, generate with no diff, the breaking-change
 # and policy checks against main, web-check, the licence check, the alert
-# rules, make test and make test-graph.
+# rules, make test and make test-graph; and Trivy on the tree. scan.yaml
+# has gosec and hadolint.
 #
 # Caches: each Go job restores its own build, module and test cache (the
 # setup action's job input) and saves it on main only (save-go), so a pull
@@ -147,3 +148,17 @@ jobs:
         with:
           key: ${{ steps.setup.outputs.key }}
 
+  # Trivy on the tree (settings in trivy.yaml): vulnerable Go and npm
+  # dependencies and committed secrets fail the build; Kubernetes, Helm and
+  # Dockerfile misconfigurations are reported only. As in gitdb.
+  trivy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: hagane
+      - uses: ./hagane/.github/actions/setup-trivy
+      - name: Vulnerabilities and secrets
+        run: trivy fs --scanners vuln,secret .
+      - name: Misconfigurations (report only)
+        run: trivy fs --scanners misconfig --exit-code 0 .
