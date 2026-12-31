@@ -29,7 +29,7 @@ COPY cmd/hagane-reviewer cmd/hagane-reviewer
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -trimpath -o /out/hagane-reviewer ./cmd/hagane-reviewer
 
-FROM alpine:3.23
+FROM alpine:3.25
 RUN apk add --no-cache ca-certificates git && adduser -D -u 10001 reviewer
 COPY --from=build /out/hagane-reviewer /usr/local/bin/hagane-reviewer
 COPY LICENSE NOTICE cmd/hagane-reviewer/THIRD_PARTY_NOTICES.txt /usr/share/doc/hagane-reviewer/
