@@ -126,9 +126,9 @@ const (
 )
 
 var (
-	refRE     = regexp.MustCompile(`(?:(` + login + `)/(` + name + `))?[#!]([1-9][0-9]{0,17})`)
+	refRE     = regexp.MustCompile(`^(?:(` + login + `)/(` + name + `))?[#!]([1-9][0-9]{0,17})`)
 	urlRE     = regexp.MustCompile(`^/(` + login + `)/(` + name + `)/(?:issues|pulls?)/([1-9][0-9]{0,17})`) // pull is GitHub's, for the importer
-	mentionRE = regexp.MustCompile(`@(` + login + `)(?:/(` + login + `))?`)
+	mentionRE = regexp.MustCompile(`^@(` + login + `)(?:/(` + login + `))?`)
 	closeRE   = regexp.MustCompile(`(?i)(?:^|[^\pL\pN_/@#.-])(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?):?[ \t]+$`)
 )
 
@@ -177,13 +177,13 @@ func find(src, base string, maxRefs, maxMentions int) Found {
 			at++
 			continue
 		}
-		if m := refRE.FindStringSubmatchIndex(token(src, at)); m != nil && m[0] == 0 && wordEnds(src, at+m[1]) {
+		if m := refRE.FindStringSubmatchIndex(token(src, at)); m != nil && wordEnds(src, at+m[1]) {
 			add(sub(at, m, 1), sub(at, m, 2), sub(at, m, 3), at, at+m[1])
 			at += m[1]
 			continue
 		}
 		if src[at] == '@' {
-			if m := mentionRE.FindStringSubmatchIndex(token(src, at)); m != nil && m[0] == 0 && wordEnds(src, at+m[1]) {
+			if m := mentionRE.FindStringSubmatchIndex(token(src, at)); m != nil && wordEnds(src, at+m[1]) {
 				if len(f.Mentions) < maxMentions {
 					f.Mentions = append(f.Mentions, Mention{Login: sub(at, m, 1), Team: sub(at, m, 2), Start: at, End: at + m[1]})
 				}
@@ -197,13 +197,15 @@ func find(src, base string, maxRefs, maxMentions int) Found {
 }
 
 // token is src from at to the next space or hidden byte, which no
-// reference spans, so a long text is read once.
+// reference spans, and at most 256 bytes of it. It looks no further than
+// those 256 bytes: find calls it at nearly every offset, and searching on
+// to the next space each time made a long text with none quadratic.
 func token(src string, at int) string {
-	s := src[at:]
+	s := src[at:min(len(src), at+256)]
 	if i := strings.IndexAny(s, " \t\r\n\x00"); i >= 0 {
 		s = s[:i]
 	}
-	return s[:min(len(s), 256)]
+	return s
 }
 
 // opens says a reference may start at at: at the start, or after a space,
