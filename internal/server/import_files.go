@@ -115,7 +115,9 @@ func (f *importFiles) report() api.ImportReport {
 
 // refuse is why the repo fails, when it may not do without the lost ones.
 func (f *importFiles) refuse() error {
-	x := f.missing[0]
+	// Downloads run at once, so missing is in no fixed order: name the
+	// first by path, the same one each time.
+	x := slices.MinFunc(f.missing, func(a, b api.ImportFile) int { return strings.Compare(a.Path, b.Path) })
 	more := ""
 	if f.lost > 1 {
 		more = fmt.Sprintf(" It is one of %d.", f.lost)
