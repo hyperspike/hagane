@@ -37,8 +37,12 @@ func TestGitAccessStream(t *testing.T) {
 		})
 	}()
 
-	// The stream starts at now: list refs until a listing shows up.
+	// The stream starts at now: list refs until a listing shows up. The
+	// callback blocks on full channels, so both are read until the stream
+	// has returned: each tick makes two records, and on a slow machine more
+	// than the buffers hold arrive before the two the test wants.
 	var ok, refused *server.GitAccessRecord
+	var last string // the latest cursor
 	deadline := time.After(30 * time.Second)
 	tick := time.NewTicker(200 * time.Millisecond)
 	defer tick.Stop()
@@ -51,6 +55,7 @@ func TestGitAccessStream(t *testing.T) {
 			case r.Outcome == "refused" && refused == nil:
 				refused = &r
 			}
+		case last = <-cursors:
 		case <-tick.C:
 			if ok == nil {
 				if _, err := g.LsRemote(t, g.ForgeToken, "acme/widgets"); err != nil {
@@ -73,15 +78,22 @@ func TestGitAccessStream(t *testing.T) {
 		t.Fatalf("refusal %+v", refused)
 	}
 	cancel()
-	if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
-		t.Fatal(err)
+	for stopped := false; !stopped; {
+		select {
+		case <-got:
+		case last = <-cursors:
+		case err := <-done:
+			if err != nil && !errors.Is(err, context.Canceled) {
+				t.Fatal(err)
+			}
+			stopped = true
+		}
 	}
-
-	// From the last cursor, nothing old comes again.
-	var last string
 	for len(cursors) > 0 {
 		last = <-cursors
 	}
+
+	// From the last cursor, nothing old comes again.
 	if _, err := g.LsRemote(t, g.ForgeToken, "acme/widgets"); err != nil {
 		t.Fatal(err)
 	}
