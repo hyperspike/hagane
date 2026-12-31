@@ -254,19 +254,45 @@ cloud.google.com/go/longrunning v1.5.0 (go): Apache-2.0
 LICENSE: the same text as cel.dev/expr v0.25.3's, above.
 
 ==============================================================================
-cloud.google.com/go/monitoring v1.30.0 (go): Apache-2.0
+cloud.google.com/go/monitoring v1.31.0 (go): Apache-2.0
 ==============================================================================
 
 LICENSE: the same text as cel.dev/expr v0.25.3's, above.
 
 ==============================================================================
-cloud.google.com/go/storage v1.70.0 (go): Apache-2.0
+cloud.google.com/go/storage v1.72.0 (go): Apache-2.0
 ==============================================================================
 
 LICENSE: the same text as cel.dev/expr v0.25.3's, above.
 
 ==============================================================================
-connectrpc.com/connect v1.20.0 (go): Apache-2.0
+code.dny.dev/ssrf v0.3.0 (go): MIT
+==============================================================================
+
+// MIT License
+//
+// Copyright (c) 2022 Daniele Sluijters
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+==============================================================================
+connectrpc.com/connect v1.21.1 (go): Apache-2.0
 ==============================================================================
 
                                  Apache License
@@ -472,7 +498,7 @@ connectrpc.com/connect v1.20.0 (go): Apache-2.0
    limitations under the License.
 
 ==============================================================================
-cuelang.org/go v0.17.0 (go): Apache-2.0
+cuelang.org/go v0.18.1 (go): Apache-2.0
 ==============================================================================
 
 LICENSE: the same text as cel.dev/expr v0.25.3's, above.
@@ -511,7 +537,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-gitea.com/gitea/runner v1.0.8 (go): MIT
+gitea.com/gitea/runner v1.0.9-0.20260731160927-34bfa1915022 (go): MIT
 ==============================================================================
 
 Copyright (c) 2022 The Gitea Authors
@@ -1653,7 +1679,7 @@ github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.20 (go): Apache-2.0
 LICENSE.txt: the same text as cel.dev/expr v0.25.3's, above.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/service/glue v1.174.0 (go): Apache-2.0
+github.com/aws/aws-sdk-go-v2/service/glue v1.181.2 (go): Apache-2.0
 ==============================================================================
 
 LICENSE.txt: the same text as cel.dev/expr v0.25.3's, above.
@@ -2017,7 +2043,7 @@ github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/internal v1.2.0 (go): MI
 LICENSE.txt: the same text as github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azkeys v1.6.0's, above.
 
 ==============================================================================
-github.com/Azure/azure-sdk-for-go/sdk/storage/azblob v1.8.3 (go): MIT
+github.com/Azure/azure-sdk-for-go/sdk/storage/azblob v1.8.4 (go): MIT
 ==============================================================================
 
 LICENSE.txt: the same text as github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azkeys v1.6.0's, above.
@@ -2337,7 +2363,7 @@ github.com/blevesearch/zapx/v17 v17.2.5 (go): Apache-2.0
 LICENSE: the same text as cel.dev/expr v0.25.3's, above.
 
 ==============================================================================
-github.com/boombuler/barcode v1.1.1 (go): MIT
+github.com/boombuler/barcode v1.2.0 (go): MIT
 ==============================================================================
 
 The MIT License (MIT)
@@ -2363,7 +2389,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-github.com/bufbuild/protocompile v0.14.1 (go): Apache-2.0
+github.com/bufbuild/protocompile v0.14.2-0.20260824170637-a01cc8856977 (go): Apache-2.0
 ==============================================================================
 
                                  Apache License
@@ -2554,7 +2580,7 @@ github.com/bufbuild/protocompile v0.14.1 (go): Apache-2.0
       same "printed page" as the copyright notice for easier
       identification within third-party archives.
 
-   Copyright 2020-2024 Buf Technologies, Inc.
+   Copyright 2020-2026 Buf Technologies, Inc.
 
    Licensed under the Apache License, Version 2.0 (the "License");
    you may not use this file except in compliance with the License.
@@ -2689,7 +2715,7 @@ github.com/cncf/xds/go v0.0.0-20260202195803-dba9d589def2 (go): Apache-2.0
 LICENSE: the same text as cel.dev/expr v0.25.3's, above.
 
 ==============================================================================
-github.com/cockroachdb/apd/v3 v3.2.3 (go): Apache-2.0
+github.com/cockroachdb/apd/v3 v3.2.4-0.20261022180432-e9c7a71a8579 (go): Apache-2.0
 ==============================================================================
 
 Apache License
@@ -2895,7 +2921,7 @@ Apache License
    limitations under the License.
 
 ==============================================================================
-github.com/coder/websocket v1.8.15 (go): ISC
+github.com/coder/websocket v1.8.17 (go): ISC
 ==============================================================================
 
 Copyright (c) 2025 Coder
@@ -3348,7 +3374,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-github.com/crewjam/saml v0.6.3 (go): BSD-2-Clause
+github.com/crewjam/saml v0.6.5 (go): BSD-2-Clause
 ==============================================================================
 
 Copyright (c) 2015, Ross Kinder
@@ -3376,7 +3402,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-github.com/cyphar/filepath-securejoin v0.6.1 (go): MPL-2.0
+github.com/cyphar/filepath-securejoin v0.7.0 (go): MPL-2.0
 ==============================================================================
 
 ## COPYING ##
@@ -5241,7 +5267,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-github.com/goccy/go-yaml v1.17.1 (go): MIT
+github.com/goccy/go-yaml v1.19.3-0.20260407131736-edee2f91616c (go): MIT
 ==============================================================================
 
 MIT License
@@ -5628,19 +5654,13 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-github.com/GoogleCloudPlatform/opentelemetry-operations-go/detectors/gcp v1.38.0 (go): Apache-2.0
+github.com/GoogleCloudPlatform/opentelemetry-operations-go/exporter/metric v0.63.0 (go): Apache-2.0
 ==============================================================================
 
 LICENSE: the same text as cel.dev/expr v0.25.3's, above.
 
 ==============================================================================
-github.com/GoogleCloudPlatform/opentelemetry-operations-go/exporter/metric v0.61.0 (go): Apache-2.0
-==============================================================================
-
-LICENSE: the same text as cel.dev/expr v0.25.3's, above.
-
-==============================================================================
-github.com/GoogleCloudPlatform/opentelemetry-operations-go/internal/resourcemapping v0.61.0 (go): Apache-2.0
+github.com/GoogleCloudPlatform/opentelemetry-operations-go/internal/resourcemapping v0.63.0 (go): Apache-2.0
 ==============================================================================
 
 LICENSE: the same text as cel.dev/expr v0.25.3's, above.
@@ -6085,7 +6105,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
       the Mozilla Public License, v. 2.0.
 
 ==============================================================================
-github.com/hashicorp/hcl/v2 v2.25.0 (go): MPL-2.0
+github.com/hashicorp/hcl/v2 v2.26.0 (go): MPL-2.0
 ==============================================================================
 
 Copyright IBM Corp. 2014, 2026
@@ -7140,13 +7160,13 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-github.com/moby/buildkit v0.33.0 (go): Apache-2.0
+github.com/moby/buildkit v0.35.2 (go): Apache-2.0
 ==============================================================================
 
 LICENSE: the same text as cel.dev/expr v0.25.3's, above.
 
 ==============================================================================
-github.com/modelcontextprotocol/go-sdk v1.8.0 (go): Apache-2.0
+github.com/modelcontextprotocol/go-sdk v1.9.1 (go): Apache-2.0
 ==============================================================================
 
 The MCP project is undergoing a licensing transition from the MIT License to the Apache License, Version 2.0 ("Apache-2.0"). All new code and specification contributions to the project are licensed under Apache-2.0. Documentation contributions (excluding specifications) are licensed under CC-BY-4.0.
@@ -7421,7 +7441,7 @@ github.com/oapi-codegen/nethttp-middleware v1.3.1 (go): Apache-2.0
 LICENSE: the same text as cel.dev/expr v0.25.3's, above.
 
 ==============================================================================
-github.com/oapi-codegen/runtime v1.10.0 (go): Apache-2.0
+github.com/oapi-codegen/runtime v1.10.1 (go): Apache-2.0
 ==============================================================================
 
 LICENSE: the same text as cel.dev/expr v0.25.3's, above.
@@ -8478,7 +8498,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-github.com/russellhaering/goxmldsig v1.6.1 (go): Apache-2.0
+github.com/russellhaering/goxmldsig v1.6.2 (go): Apache-2.0
 ==============================================================================
 
 LICENSE: the same text as github.com/aws/smithy-go v1.32.0's, above.
@@ -8607,7 +8627,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ==============================================================================
-github.com/spiffe/go-spiffe/v2 v2.8.2 (go): Apache-2.0
+github.com/spiffe/go-spiffe/v2 v2.9.0 (go): Apache-2.0
 ==============================================================================
 
 LICENSE: the same text as cel.dev/expr v0.25.3's, above.
@@ -9170,7 +9190,7 @@ valkey-go
 Copyright 2024 Rueian (https://github.com/rueian)
 
 ==============================================================================
-github.com/vektah/gqlparser/v2 v2.5.64 (go): MIT
+github.com/vektah/gqlparser/v2 v2.5.67 (go): MIT
 ==============================================================================
 
 MIT License
@@ -9284,7 +9304,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-github.com/yuin/goldmark v1.8.7 (go): MIT
+github.com/yuin/goldmark v1.8.8 (go): MIT
 ==============================================================================
 
 MIT License
@@ -9310,7 +9330,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-github.com/zclconf/go-cty v1.19.0 (go): MIT
+github.com/zclconf/go-cty v1.20.1 (go): MIT
 ==============================================================================
 
 MIT License
@@ -9400,7 +9420,7 @@ go.opentelemetry.io/auto/sdk v1.2.2 (go): Apache-2.0
 LICENSE: the same text as cel.dev/expr v0.25.3's, above.
 
 ==============================================================================
-go.opentelemetry.io/contrib/detectors/gcp v1.46.0 (go): Apache-2.0
+go.opentelemetry.io/contrib/detectors/gcp v1.47.0 (go): Apache-2.0
 ==============================================================================
 
                                  Apache License
@@ -9639,64 +9659,64 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.73.0 (go): Apache-2.0
 ==============================================================================
 
-LICENSE: the same text as go.opentelemetry.io/contrib/detectors/gcp v1.46.0's, above.
+LICENSE: the same text as go.opentelemetry.io/contrib/detectors/gcp v1.47.0's, above.
 
 ==============================================================================
 go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.72.0 (go): Apache-2.0
 ==============================================================================
 
-LICENSE: the same text as go.opentelemetry.io/contrib/detectors/gcp v1.46.0's, above.
+LICENSE: the same text as go.opentelemetry.io/contrib/detectors/gcp v1.47.0's, above.
 
 ==============================================================================
 go.opentelemetry.io/otel v1.48.0 (go): Apache-2.0
 ==============================================================================
 
-LICENSE: the same text as go.opentelemetry.io/contrib/detectors/gcp v1.46.0's, above.
+LICENSE: the same text as go.opentelemetry.io/contrib/detectors/gcp v1.47.0's, above.
 
 ==============================================================================
 go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.48.0 (go): Apache-2.0
 ==============================================================================
 
-LICENSE: the same text as go.opentelemetry.io/contrib/detectors/gcp v1.46.0's, above.
+LICENSE: the same text as go.opentelemetry.io/contrib/detectors/gcp v1.47.0's, above.
 
 ==============================================================================
 go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.48.0 (go): Apache-2.0
 ==============================================================================
 
-LICENSE: the same text as go.opentelemetry.io/contrib/detectors/gcp v1.46.0's, above.
+LICENSE: the same text as go.opentelemetry.io/contrib/detectors/gcp v1.47.0's, above.
 
 ==============================================================================
 go.opentelemetry.io/otel/log v1.48.0 (go): Apache-2.0
 ==============================================================================
 
-LICENSE: the same text as go.opentelemetry.io/contrib/detectors/gcp v1.46.0's, above.
+LICENSE: the same text as go.opentelemetry.io/contrib/detectors/gcp v1.47.0's, above.
 
 ==============================================================================
 go.opentelemetry.io/otel/metric v1.48.0 (go): Apache-2.0
 ==============================================================================
 
-LICENSE: the same text as go.opentelemetry.io/contrib/detectors/gcp v1.46.0's, above.
+LICENSE: the same text as go.opentelemetry.io/contrib/detectors/gcp v1.47.0's, above.
 
 ==============================================================================
 go.opentelemetry.io/otel/sdk v1.48.0 (go): Apache-2.0
 ==============================================================================
 
-LICENSE: the same text as go.opentelemetry.io/contrib/detectors/gcp v1.46.0's, above.
+LICENSE: the same text as go.opentelemetry.io/contrib/detectors/gcp v1.47.0's, above.
 
 ==============================================================================
 go.opentelemetry.io/otel/sdk/metric v1.48.0 (go): Apache-2.0
 ==============================================================================
 
-LICENSE: the same text as go.opentelemetry.io/contrib/detectors/gcp v1.46.0's, above.
+LICENSE: the same text as go.opentelemetry.io/contrib/detectors/gcp v1.47.0's, above.
 
 ==============================================================================
 go.opentelemetry.io/otel/trace v1.48.0 (go): Apache-2.0
 ==============================================================================
 
-LICENSE: the same text as go.opentelemetry.io/contrib/detectors/gcp v1.46.0's, above.
+LICENSE: the same text as go.opentelemetry.io/contrib/detectors/gcp v1.47.0's, above.
 
 ==============================================================================
-go.opentelemetry.io/proto/otlp v1.11.0 (go): Apache-2.0
+go.opentelemetry.io/proto/otlp v1.11.1 (go): Apache-2.0
 ==============================================================================
 
 LICENSE: the same text as cel.dev/expr v0.25.3's, above.
@@ -10024,13 +10044,13 @@ Copyright 2025 The go-yaml Project Contributors
 http://www.apache.org/licenses/LICENSE-2.0
 
 ==============================================================================
-gocloud.dev v0.47.0 (go): Apache-2.0
+gocloud.dev v0.51.0 (go): Apache-2.0
 ==============================================================================
 
 LICENSE: the same text as cel.dev/expr v0.25.3's, above.
 
 ==============================================================================
-golang.org/x/crypto v0.61.0 (go): BSD-3-Clause
+golang.org/x/crypto v0.62.0 (go): BSD-3-Clause
 ==============================================================================
 
 Copyright 2009 The Go Authors.
@@ -10064,10 +10084,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 PATENTS: the same text as github.com/ProtonMail/go-crypto v1.5.2's, above.
 
 ==============================================================================
-golang.org/x/exp v0.0.0-20261113113407-e3970619a1a4 (go): BSD-3-Clause
+golang.org/x/exp v0.0.0-20261120130654-b6de8d37927a (go): BSD-3-Clause
 ==============================================================================
 
-LICENSE: the same text as golang.org/x/crypto v0.61.0's, above.
+LICENSE: the same text as golang.org/x/crypto v0.62.0's, above.
 
 PATENTS: the same text as github.com/ProtonMail/go-crypto v1.5.2's, above.
 
@@ -10075,7 +10095,7 @@ PATENTS: the same text as github.com/ProtonMail/go-crypto v1.5.2's, above.
 golang.org/x/image v0.49.0 (go): BSD-3-Clause
 ==============================================================================
 
-LICENSE: the same text as golang.org/x/crypto v0.61.0's, above.
+LICENSE: the same text as golang.org/x/crypto v0.62.0's, above.
 
 PATENTS: the same text as github.com/ProtonMail/go-crypto v1.5.2's, above.
 
@@ -10083,7 +10103,7 @@ PATENTS: the same text as github.com/ProtonMail/go-crypto v1.5.2's, above.
 golang.org/x/mod v0.44.0 (go): BSD-3-Clause
 ==============================================================================
 
-LICENSE: the same text as golang.org/x/crypto v0.61.0's, above.
+LICENSE: the same text as golang.org/x/crypto v0.62.0's, above.
 
 PATENTS: the same text as github.com/ProtonMail/go-crypto v1.5.2's, above.
 
@@ -10091,7 +10111,7 @@ PATENTS: the same text as github.com/ProtonMail/go-crypto v1.5.2's, above.
 golang.org/x/net v0.65.0 (go): BSD-3-Clause
 ==============================================================================
 
-LICENSE: the same text as golang.org/x/crypto v0.61.0's, above.
+LICENSE: the same text as golang.org/x/crypto v0.62.0's, above.
 
 PATENTS: the same text as github.com/ProtonMail/go-crypto v1.5.2's, above.
 
@@ -10099,13 +10119,13 @@ PATENTS: the same text as github.com/ProtonMail/go-crypto v1.5.2's, above.
 golang.org/x/oauth2 v0.38.0 (go): BSD-3-Clause
 ==============================================================================
 
-LICENSE: the same text as golang.org/x/crypto v0.61.0's, above.
+LICENSE: the same text as golang.org/x/crypto v0.62.0's, above.
 
 ==============================================================================
 golang.org/x/sync v0.25.0 (go): BSD-3-Clause
 ==============================================================================
 
-LICENSE: the same text as golang.org/x/crypto v0.61.0's, above.
+LICENSE: the same text as golang.org/x/crypto v0.62.0's, above.
 
 PATENTS: the same text as github.com/ProtonMail/go-crypto v1.5.2's, above.
 
@@ -10113,7 +10133,7 @@ PATENTS: the same text as github.com/ProtonMail/go-crypto v1.5.2's, above.
 golang.org/x/sys v0.51.0 (go): BSD-3-Clause
 ==============================================================================
 
-LICENSE: the same text as golang.org/x/crypto v0.61.0's, above.
+LICENSE: the same text as golang.org/x/crypto v0.62.0's, above.
 
 PATENTS: the same text as github.com/ProtonMail/go-crypto v1.5.2's, above.
 
@@ -10121,7 +10141,7 @@ PATENTS: the same text as github.com/ProtonMail/go-crypto v1.5.2's, above.
 golang.org/x/text v0.45.0 (go): BSD-3-Clause
 ==============================================================================
 
-LICENSE: the same text as golang.org/x/crypto v0.61.0's, above.
+LICENSE: the same text as golang.org/x/crypto v0.62.0's, above.
 
 PATENTS: the same text as github.com/ProtonMail/go-crypto v1.5.2's, above.
 
@@ -10129,7 +10149,7 @@ PATENTS: the same text as github.com/ProtonMail/go-crypto v1.5.2's, above.
 golang.org/x/time v0.16.0 (go): BSD-3-Clause
 ==============================================================================
 
-LICENSE: the same text as golang.org/x/crypto v0.61.0's, above.
+LICENSE: the same text as golang.org/x/crypto v0.62.0's, above.
 
 PATENTS: the same text as github.com/ProtonMail/go-crypto v1.5.2's, above.
 
@@ -10137,7 +10157,7 @@ PATENTS: the same text as github.com/ProtonMail/go-crypto v1.5.2's, above.
 golang.org/x/tools v0.54.0 (go): BSD-3-Clause
 ==============================================================================
 
-LICENSE: the same text as golang.org/x/crypto v0.61.0's, above.
+LICENSE: the same text as golang.org/x/crypto v0.62.0's, above.
 
 PATENTS: the same text as github.com/ProtonMail/go-crypto v1.5.2's, above.
 
