@@ -87,11 +87,13 @@ func TestLimits(t *testing.T) {
 		t.Errorf("%d refs, %d mentions", len(f.Refs), len(f.Mentions))
 	}
 	// The longest body, made to backtrack. CPU time, not the wall clock:
-	// a busy machine stretches the one but not the other.
+	// a busy machine stretches the one but not the other. Each takes a few
+	// milliseconds; a scan that reads the rest of the body from every place
+	// a reference may open took 600ms ("((a", no spaces) and more on CI.
 	for _, s := range []string{"a.", "((a", "@a.", "a/", "fixes ", "https://hagane.example/a/"} {
 		start := cpuTime(t)
 		Markdown(strings.Repeat(s, 65536/len(s)), base)
-		if d := cpuTime(t) - start; d > 2*time.Second {
+		if d := cpuTime(t) - start; d > 200*time.Millisecond {
 			t.Errorf("%q took %s of CPU", s, d)
 		}
 	}
