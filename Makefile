@@ -20,6 +20,11 @@ GRAPH_PG := hagane-graph-pg
 GRAPH_PG_IMAGE := hagane-graph-postgres:18
 GRAPH_PG_PORT ?= 55432
 GRAPH_TEST_DSN := postgres://codeboard:codeboard-dev@127.0.0.1:$(GRAPH_PG_PORT)/postgres?sslmode=disable
+# What make test-graph runs. CI's test job runs the rest (NON_GRAPH_PKGS), so
+# the graph's integration tests don't run twice on one runner; the other
+# packages that use the graph's database (graphsvc, server, ...) stay there.
+GRAPH_PKGS := ./internal/codeboard/... ./cmd/codeboard/... ./cmd/codeboard-shim/... ./cmd/hags/... ./cmd/hagsd/...
+NON_GRAPH_PKGS = $(filter-out $(shell go list $(GRAPH_PKGS)),$(shell go list ./...))
 # The tests' PostgreSQL: one long-lived server that every make test on this
 # machine shares (pgtest makes a database per test binary and per test), so
 # no run starts containers of its own. make test-pg still runs containers.
@@ -134,7 +139,7 @@ check-notices: ## Fail if what ships (hagane, hagane-reviewer, hags) has a licen
 
 .PHONY: test-graph
 test-graph: graph-db ## Run the code graph's tests, integration included, against make graph-db.
-	TEST_DATABASE_URL='$(GRAPH_TEST_DSN)' go test -race -count=1 ./internal/codeboard/... ./cmd/codeboard/... ./cmd/codeboard-shim/... ./cmd/hags/... ./cmd/hagsd/...
+	TEST_DATABASE_URL='$(GRAPH_TEST_DSN)' go test -race -count=1 -timeout $(TEST_TIMEOUT) $(GRAPH_PKGS)
 
 .PHONY: grammars
 grammars: ## Rebuild the code graph's tree-sitter grammar modules (needs clang with wasm32, the tree-sitter CLI and node).

@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -168,6 +169,20 @@ func (x *Exporter) export(ctx context.Context, d db.AuditLakesDueRow, res *Resul
 	defer func() {
 		_, _ = conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock(hashtextextended($1, 0))`, key)
 	}()
+	// d was read before the lock, and another replica may have run since:
+	// read it again. With the old pointer this run would write the version
+	// that replica committed, over it, then fail its commit and remove the
+	// file, leaving the pointer at nothing. Gone from the due list, the
+	// other replica has just done this run.
+	due, err := db.New(conn).AuditLakesDue(ctx, x.opt.Now().UTC())
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(due, func(f db.AuditLakesDueRow) bool { return f.EnterpriseID == d.EnterpriseID })
+	if i < 0 {
+		return nil
+	}
+	d = due[i]
 	r := &run{x: x, q: db.New(conn), d: d, shredded: map[string]bool{}}
 	if r.st, err = x.open(ctx, d); err != nil {
 		return err

@@ -117,7 +117,7 @@ func TestGradleCLI(t *testing.T) {
 	gradle := mavenTools(t, "gradle")
 	repo, h := mavenServer(t)
 	dir := t.TempDir()
-	repoBlock := `repositories { maven { url = uri("` + repo + `"); allowInsecureProtocol = true
+	repoBlock := `repositories { maven { url = uri("` + repo + `"); isAllowInsecureProtocol = true
     credentials { username = "token"; password = "` + fixture.TokenBob + `" } } }`
 	pub := filepath.Join(dir, "pub")
 	write(t, filepath.Join(pub, "settings.gradle.kts"), `rootProject.name = "gradle-cli"`+"\n")

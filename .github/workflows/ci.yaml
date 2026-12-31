@@ -64,9 +64,20 @@ jobs:
           path: hagane
       - run: make check-alerts
 
+  # internal/server, the largest package, has a runner of its own: with the
+  # rest beside it a runner ran out of room and was shut down mid-run.
   test:
+    name: test (${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: server
+            pkgs: ./internal/server
+          - part: rest
+            pkgs: $(filter-out github.com/hyperspike/hagane/internal/server,$(NON_GRAPH_PKGS))
     steps:
       - uses: actions/checkout@v7
         with:
@@ -75,10 +86,15 @@ jobs:
         with:
           node: 'false'
       # make test starts the shared PostgreSQL (make test-db) on the
-      # runner's Docker; the code graph's tests need make graph-db too,
-      # which they skip without only outside CI. No other run to wait for.
+      # runner's Docker. Packages outside the graph's own that use its
+      # database (graphsvc, server, ...) need make graph-db too: in CI they
+      # fail without it rather than skip. The graph's own packages are the
+      # graph job's. No other run to wait for.
       - run: make graph-db
-      - run: make test TEST_LOCK=
+      # Memory and disk once a minute, so a runner that dies says why.
+      - run: |
+          (while sleep 60; do echo "runner: $(date -u +%T) $(free -m | awk '/^Mem/ {print "mem used " $3 " of " $2 " MiB"}'), $(df -h / | awk 'NR==2 {print "disk used " $3 " of " $2}')"; done) &
+          make test TEST_LOCK= TEST_PKGS='${{ matrix.pkgs }}'
         env:
           TEST_DATABASE_URL: postgres://codeboard:codeboard-dev@127.0.0.1:55432/postgres?sslmode=disable
 

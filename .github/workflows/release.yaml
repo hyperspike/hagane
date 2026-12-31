@@ -57,10 +57,13 @@ jobs:
         with:
           path: hagane
       # gitdb is the build's named context "gitdb", as go.mod's replace
-      # directives expect beside Hagane.
+      # directives expect beside Hagane, at the commit gitdb.ref pins.
+      - id: gitdb
+        run: echo "ref=$(tr -d '[:space:]' < hagane/gitdb.ref)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
           repository: hyperspike/gitdb
+          ref: ${{ steps.gitdb.outputs.ref }}
           path: gitdb
       # Go cross-compiles; QEMU runs the reviewer's arm64 apk add.
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
