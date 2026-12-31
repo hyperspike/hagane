@@ -17,7 +17,7 @@ go,github.com/fsnotify/fsnotify,v1.10.1,BSD-3-Clause
 go,github.com/getkin/kin-openapi,v0.154.0,MIT
 go,github.com/go-git/gcfg,v1.5.1-0.20230307220236-3a3c6141e376,BSD-3-Clause
 go,github.com/go-git/go-billy/v5,v5.9.2,Apache-2.0
-go,github.com/go-git/go-git/v5,v5.19.4,Apache-2.0
+go,github.com/go-git/go-git/v5,v5.19.5,Apache-2.0
 go,github.com/go-logr/logr,v1.4.4,Apache-2.0
 go,github.com/go-logr/stdr,v1.2.2,Apache-2.0
 go,github.com/go-openapi/jsonpointer,v1.0.2,Apache-2.0
@@ -29,8 +29,8 @@ go,github.com/hashicorp/hcl/v2,v2.25.0,MPL-2.0
 go,github.com/hyperspike/hagane/client,v0.0.0,Apache-2.0
 go,github.com/jackc/pgpassfile,v1.0.0,MIT
 go,github.com/jackc/pgservicefile,v0.0.0-20240606120523-5a60cdf6a761,MIT
-go,github.com/jackc/pgx/v5,v5.13.0,MIT
-go,github.com/jackc/puddle/v2,v2.2.3,MIT
+go,github.com/jackc/pgx/v5,v5.14.1,MIT
+go,github.com/jackc/puddle/v2,v2.2.4,MIT
 go,github.com/jbenet/go-context,v0.0.0-20150711004518-d14ea06fba99,MIT
 go,github.com/jinzhu/inflection,v1.0.0,MIT
 go,github.com/kevinburke/ssh_config,v1.6.0,MIT
@@ -40,6 +40,7 @@ go,github.com/moby/buildkit,v0.33.0,Apache-2.0
 go,github.com/modelcontextprotocol/go-sdk,v1.8.0,Apache-2.0
 go,github.com/munnerz/goautoneg,v0.0.0-20191010083416-a7dc8b61c822,BSD-3-Clause
 go,github.com/oapi-codegen/runtime,v1.10.0,Apache-2.0
+go,github.com/pandatix/go-abnf,v0.5.5,MIT
 go,github.com/pgvector/pgvector-go,v0.4.1,MIT
 go,github.com/pjbgf/sha1cd,v0.8.0,Apache-2.0
 go,github.com/pkg/errors,v0.9.1,BSD-2-Clause
@@ -47,7 +48,7 @@ go,github.com/planetscale/vtprotobuf,v0.6.1-0.20240319094008-0393e58bdf10,BSD-3-
 go,github.com/pressly/goose/v3,v3.30.2,MIT
 go,github.com/prometheus/client_golang,v1.25.0,BSD-3-Clause
 go,github.com/prometheus/client_model,v0.6.3,Apache-2.0
-go,github.com/prometheus/common,v0.72.0,Apache-2.0
+go,github.com/prometheus/common,v0.75.0,Apache-2.0
 go,github.com/prometheus/procfs,v0.23.0,Apache-2.0
 go,github.com/ProtonMail/go-crypto,v1.5.2,BSD-3-Clause
 go,github.com/santhosh-tekuri/jsonschema/v6,v6.0.3,Apache-2.0
