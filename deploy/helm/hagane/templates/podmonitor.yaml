@@ -1,0 +1,13 @@
+{{- if .Values.podMonitor.enabled }}
+# Prometheus Operator: scrape /metrics on :9090.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ include "hagane.fullname" . }}
+  labels: {{- include "hagane.labels" (dict "root" . "name" "hagane") | nindent 4 }}{{ with .Values.podMonitor.labels }}{{ toYaml . | nindent 4 }}{{ end }}
+spec:
+  selector:
+    matchLabels: {{- include "hagane.selector" (dict "root" . "name" "hagane") | nindent 6 }}
+  podMetricsEndpoints:
+  - port: metrics
+{{- end }}

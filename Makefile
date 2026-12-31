@@ -183,6 +183,40 @@ image-postgres: ## Build the CloudNativePG Postgres image (pgvector, pgGraph) fo
 	docker buildx build --target cnpg $(if $(PLATFORMS),--platform $(PLATFORMS)) $(if $(PUSH),--push,--load) \
 		-t $(or $(IMAGE_PG),hagane-postgres:18) deploy/graph-postgres
 
+# The Helm chart (deploy/helm/hagane): Hagane alone, on a PostgreSQL, Valkey and gitdb that
+# exist already. Its version is the release's, without the v. HELM_SIGN_KEY signs it with the
+# key in HELM_KEYRING (a .prov beside the .tgz), which KEYS verifies.
+CHART_DIR := deploy/helm/hagane
+CHART_VERSION = $(patsubst v%,%,$(HAGANE_RELEASE))
+CHART_PACKAGE = dist/hagane-$(CHART_VERSION).tgz
+HELM_SIGN_KEY ?=
+HELM_KEYRING ?=
+HELM_PASSPHRASE_FILE ?=
+HELM_SIGN_FLAGS = $(if $(HELM_SIGN_KEY),--sign --key "$(HELM_SIGN_KEY)" --keyring "$(HELM_KEYRING)" $(if $(HELM_PASSPHRASE_FILE),--passphrase-file "$(HELM_PASSPHRASE_FILE)"))
+CHART_PAGES_URL ?= https://hyperspike.github.io/hagane
+
+.PHONY: chart-check
+chart-check: ## Lint the Helm chart and render it minimal and with every option on (ci/full-values.yaml).
+	helm lint $(CHART_DIR) --strict --set baseURL=https://git.example.com --set database.secret=hagane-db
+	helm lint $(CHART_DIR) --strict -f $(CHART_DIR)/ci/full-values.yaml
+	helm template hagane $(CHART_DIR) --set baseURL=https://git.example.com --set database.secret=hagane-db >/dev/null
+	helm template hagane $(CHART_DIR) -f $(CHART_DIR)/ci/full-values.yaml >/dev/null
+
+.PHONY: helm-package
+helm-package: ## Package the chart as dist/hagane-<version>.tgz (HAGANE_RELEASE=vX.Y.Z; HELM_SIGN_KEY, HELM_KEYRING, HELM_PASSPHRASE_FILE sign it).
+	@case "$(HAGANE_RELEASE)" in dev|"") echo "set HAGANE_RELEASE, e.g. HAGANE_RELEASE=v0.1.0" >&2; exit 1;; esac
+	@if [ -n "$(HELM_SIGN_KEY)" ] && [ -z "$(HELM_KEYRING)" ]; then echo "HELM_SIGN_KEY needs HELM_KEYRING" >&2; exit 1; fi
+	rm -f $(CHART_PACKAGE).prov
+	helm package $(CHART_DIR) --version $(CHART_VERSION) --app-version $(CHART_VERSION) -d dist $(HELM_SIGN_FLAGS)
+
+.PHONY: helm-verify
+helm-verify: ## Verify dist/hagane-<version>.tgz's signature against KEYS (HAGANE_RELEASE).
+	k=$$(mktemp) && trap 'rm -f "$$k"' EXIT && gpg --dearmor <KEYS >"$$k" && helm verify $(CHART_PACKAGE) --keyring "$$k"
+
+.PHONY: helm-index
+helm-index: ## Write the Helm repository GitHub Pages serves into dist/pages, from every release's chart (needs gh).
+	scripts/helm-index.sh dist/pages $(CHART_PAGES_URL)
+
 DEMO := docker compose -f deploy/compose/docker-compose.yml
 
 .PHONY: demo

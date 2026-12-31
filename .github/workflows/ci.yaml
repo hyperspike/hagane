@@ -3,8 +3,8 @@ name: ci
 # Every pull request and every push to main runs what landing on main used
 # to need locally: the spec lint, generate with no diff, the breaking-change
 # and policy checks against main, web-check, the licence check, the alert
-# rules, make test and make test-graph; and Trivy on the tree. scan.yaml
-# has gosec and hadolint.
+# rules, make test and make test-graph; and Trivy on the tree and the Helm
+# chart's check. scan.yaml has gosec and hadolint.
 #
 # Caches: each Go job restores its own build, module and test cache (the
 # setup action's job input) and saves it on main only (save-go), so a pull
@@ -147,6 +147,14 @@ jobs:
       - uses: ./hagane/.github/actions/save-go
         with:
           key: ${{ steps.setup.outputs.key }}
+
+  chart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: hagane
+      - run: make chart-check
 
   # Trivy on the tree (settings in trivy.yaml): vulnerable Go and npm
   # dependencies and committed secrets fail the build; Kubernetes, Helm and

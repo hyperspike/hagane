@@ -1,0 +1,23 @@
+{{- if .Values.networkPolicy.enabled }}
+# Ingress only: the web port from anywhere, metrics from the monitoring namespace, and the
+# authz and issuer ports from gitdb's. Egress stays open: webhooks, importers, OIDC providers.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "hagane.fullname" . }}
+  labels: {{- include "hagane.labels" (dict "root" . "name" "hagane") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "hagane.selector" (dict "root" . "name" "hagane") | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+  - ports: [{port: http}]
+  {{- with .Values.networkPolicy.monitoringNamespace }}
+  - from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: {{ . }}}}}]
+    ports: [{port: metrics}]
+  {{- end }}
+  {{- if .Values.gitdb.enabled }}
+  - from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: {{ .Values.networkPolicy.gitdbNamespace | default .Release.Namespace }}}}}]
+    ports: [{port: authz}, {port: issuer}]
+  {{- end }}
+{{- end }}

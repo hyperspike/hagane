@@ -1,0 +1,13 @@
+Hagane {{ include "hagane.version" . }} is installed as {{ include "hagane.fullname" . }}.
+
+It serves {{ .Values.baseURL }}{{ if not .Values.ingress.enabled }} once something routes there
+to the {{ include "hagane.fullname" . }} Service, port {{ .Values.service.port }}; to try it now:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "hagane.fullname" . }} 8080:{{ .Values.service.port }}{{ end }}.
+{{- if not .Values.gitdb.enabled }}
+
+gitdb is off (gitdb.enabled), so Hagane has nowhere to keep repositories.
+{{- end }}
+{{- if not (or .Values.secrets.bao.addr .Values.secrets.keySecret.name) }}
+
+No secret store (secrets.bao or secrets.keySecret): client and stream secrets can't be set.
+{{- end }}

@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "hagane.fullname" . }}
+  labels: {{- include "hagane.labels" (dict "root" . "name" "hagane") | nindent 4 }}
+  {{- with .Values.service.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  selector: {{- include "hagane.selector" (dict "root" . "name" "hagane") | nindent 4 }}
+  ports:
+  - {name: http, port: {{ .Values.service.port }}, targetPort: http}
+  - {name: metrics, port: 9090, targetPort: metrics}
+  {{- if .Values.gitdb.enabled }}
+  # gitdb's routers: the AuthzProvider and policy hook, and the issuer's JWKS.
+  - {name: authz, port: 9443, targetPort: authz}
+  - {name: issuer, port: 9444, targetPort: issuer}
+  {{- end }}

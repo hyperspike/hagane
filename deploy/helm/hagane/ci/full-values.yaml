@@ -1,0 +1,60 @@
+# Every option on, for make chart-check. Not an install: the names are placeholders.
+replicas: 2
+baseURL: https://git.example.com
+database:
+  secret: hagane-db
+  rootCA: {secret: pg-ca}
+migrate:
+  graphLogins:
+  - {group: app, user: codeboard_app, key: graph-app-password}
+  - {group: worker, user: codeboard_worker, key: graph-worker-password}
+graph:
+  enabled: true
+valkey:
+  url: valkeys://valkey:6379
+  passwordSecret: {name: valkey}
+  caSecret: {name: valkey-ca}
+gitdb:
+  enabled: true
+  addr: gitdb-router.gitdb:9443
+  gitURL: https://gitdb-router.gitdb
+  sshURL: ssh://git@git.example.com
+  forgeSecret: {name: hagane-gitdb}
+  authzTLSSecret: hagane-authz-tls
+blobs:
+  url: s3://hagane/blobs
+  s3:
+    endpoint: http://minio:9000
+    publicEndpoint: https://s3.example.com
+    pathStyle: true
+    region: us-east-1
+    credentialsSecret: {name: hagane-s3}
+secrets:
+  bao:
+    addr: https://openbao:8200
+    tokenSecret: {name: hagane-bao}
+    transitMount: transit
+    transitKey: hagane
+    caSecret: {name: bao-ca}
+  keySecret: {name: hagane-secrets-key}
+licence: {secret: hagane-licence}
+mail:
+  smtpSecret: {name: hagane-smtp}
+  from: Hagane <hagane@example.com>
+trustedProxies: 10.0.0.0/8
+otlpEndpoint: http://otel-collector:4318
+extraEnv:
+- {name: HAGANE_LICENCE_ENFORCE, value: "1"}
+extraEnvFrom:
+- secretRef: {name: hagane-extra}
+image:
+  pullSecrets: [ghcr]
+resources: {requests: {cpu: 100m, memory: 256Mi}}
+ingress:
+  enabled: true
+  className: nginx
+  tlsSecret: hagane-tls
+serviceAccount:
+  annotations: {eks.amazonaws.com/role-arn: "arn:aws:iam::123456789012:role/hagane"}
+podMonitor: {enabled: true}
+networkPolicy: {enabled: true, gitdbNamespace: gitdb}
