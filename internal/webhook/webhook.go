@@ -49,9 +49,12 @@ type Options struct {
 	// Wake, when set, wakes the worker when an event is recorded or a
 	// delivery asked for again (wake.Events, wake.Webhooks).
 	Wake *wake.Hub
-	// HTTP sends deliveries. Nil uses Client(AllowPrivate).
+	// HTTP sends deliveries. Nil uses Client(AllowPrivate, AllowedHosts).
 	HTTP         *http.Client
 	AllowPrivate bool
+	// AllowedHosts may be reached at private addresses even without
+	// AllowPrivate (egress.ClientAllowingHosts: a name, or name:port).
+	AllowedHosts []string
 	// Secrets opens the hooks' sealed secrets.
 	Secrets secrets.Sealer
 	// Batch is the most deliveries one tick sends (default 200), and
@@ -97,16 +100,21 @@ func New(pool *pgxpool.Pool, opt Options) *Worker {
 		opt.Now = time.Now
 	}
 	if opt.HTTP == nil {
-		opt.HTTP = Client(opt.AllowPrivate)
+		opt.HTTP = Client(opt.AllowPrivate, opt.AllowedHosts...)
 	}
 	return &Worker{pool: pool, opt: opt}
 }
 
 // Client is the HTTP client for webhooks (internal/egress): a 10s timeout,
 // no redirects, and unless allowPrivate no connections to private,
-// loopback or link-local addresses.
-func Client(allowPrivate bool) *http.Client {
-	return egress.Client(allowPrivate, 10*time.Second)
+// loopback or link-local addresses, but for the hosts allowed by name
+// (egress.ClientAllowingHosts). The address dialled is checked, so another
+// name can't resolve its way past it.
+func Client(allowPrivate bool, allowed ...string) *http.Client {
+	if allowPrivate {
+		return egress.Client(true, 10*time.Second)
+	}
+	return egress.ClientAllowingHosts(allowed, 10*time.Second)
 }
 
 // Run delivers when woken and every tick (wake.Idle while the notices

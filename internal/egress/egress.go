@@ -36,8 +36,10 @@ func ClientAllowing(allow []netip.Prefix, timeout time.Duration) *http.Client {
 
 // ClientAllowingHosts returns such a client that may also reach private
 // addresses for the named hosts alone, such as a SPIFFE bundle endpoint in
-// the same cluster. The name is the one in the URL; any other name stays
-// public only, even when it resolves to the same address.
+// the same cluster. An entry is a host name, any port, or host:port, that
+// port alone; names match without regard to case or a trailing dot. The
+// name is the one in the URL; any other name stays public only, even when
+// it resolves to the same address.
 func ClientAllowingHosts(hosts []string, timeout time.Duration) *http.Client {
 	c := client(Public, timeout)
 	if len(hosts) == 0 {
@@ -45,19 +47,40 @@ func ClientAllowingHosts(hosts []string, timeout time.Duration) *http.Client {
 	}
 	allowed := map[string]bool{}
 	for _, h := range hosts {
-		allowed[strings.ToLower(strings.TrimSuffix(h, "."))] = true
+		if host, port, err := net.SplitHostPort(h); err == nil {
+			allowed[net.JoinHostPort(hostKey(host), port)] = true
+		} else {
+			allowed[hostKey(h)] = true
+		}
 	}
 	open := &net.Dialer{Timeout: 10 * time.Second}
 	tr := c.Transport.(*http.Transport)
 	public := tr.DialContext
 	tr.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
-		host, _, err := net.SplitHostPort(address)
-		if err == nil && allowed[strings.ToLower(strings.TrimSuffix(host, "."))] {
+		host, port, err := net.SplitHostPort(address)
+		if err == nil && (allowed[hostKey(host)] || allowed[net.JoinHostPort(hostKey(host), port)]) {
 			return open.DialContext(ctx, network, address)
 		}
 		return public(ctx, network, address)
 	}
 	return c
+}
+
+// hostKey is a host name as ClientAllowingHosts matches it.
+func hostKey(h string) string {
+	return strings.ToLower(strings.TrimSuffix(strings.Trim(h, "[]"), "."))
+}
+
+// Hosts are the entries of a comma-separated list, such as an
+// environment variable for ClientAllowingHosts.
+func Hosts(list string) []string {
+	var out []string
+	for h := range strings.SplitSeq(list, ",") {
+		if h = strings.TrimSpace(h); h != "" {
+			out = append(out, h)
+		}
+	}
+	return out
 }
 
 // client checks each address dialled with may; nil allows all.

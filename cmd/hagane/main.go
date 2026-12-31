@@ -1434,7 +1434,8 @@ func serve(ctx context.Context, args []string) error {
 	if err := runBackups(ctx, pool, sigs, git, manifests, backupEvery, backupWindow); err != nil {
 		return err
 	}
-	go webhook.New(pool, webhook.Options{AllowPrivate: os.Getenv("HAGANE_WEBHOOK_ALLOW_PRIVATE") == "1", Secrets: seal, URL: base, Wake: wakes}).
+	go webhook.New(pool, webhook.Options{AllowPrivate: os.Getenv("HAGANE_WEBHOOK_ALLOW_PRIVATE") == "1",
+		AllowedHosts: egress.Hosts(os.Getenv("HAGANE_WEBHOOK_ALLOWED_HOSTS")), Secrets: seal, URL: base, Wake: wakes}).
 		Run(ctx, 2*time.Second)
 	var purger purge.Git = fakePurge{}
 	if g, ok := git.(*gitdb.Git); ok {
@@ -2313,11 +2314,5 @@ func spiffeHTTP() *http.Client {
 	if os.Getenv("HAGANE_SPIFFE_ALLOW_PRIVATE") == "1" {
 		return egress.Client(true, 15*time.Second)
 	}
-	var hosts []string
-	for h := range strings.SplitSeq(os.Getenv("HAGANE_SPIFFE_PRIVATE_HOSTS"), ",") {
-		if h = strings.TrimSpace(h); h != "" {
-			hosts = append(hosts, h)
-		}
-	}
-	return egress.ClientAllowingHosts(hosts, 15*time.Second)
+	return egress.ClientAllowingHosts(egress.Hosts(os.Getenv("HAGANE_SPIFFE_PRIVATE_HOSTS")), 15*time.Second)
 }
