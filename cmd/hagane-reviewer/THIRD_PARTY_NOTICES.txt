@@ -556,7 +556,7 @@ github.com/aws/aws-sdk-go-v2/service/sts v1.57.3 (go): Apache-2.0
 LICENSE.txt: the same text as cloud.google.com/go/auth v0.24.7's, above.
 
 ==============================================================================
-github.com/aws/smithy-go v1.32.0 (go): Apache-2.0
+github.com/aws/smithy-go v1.33.0 (go): Apache-2.0
 ==============================================================================
 
 
