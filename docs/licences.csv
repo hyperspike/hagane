@@ -231,10 +231,10 @@ go,google.golang.org/grpc,v1.86.0,Apache-2.0
 go,google.golang.org/protobuf,v1.36.12,BSD-3-Clause
 go,gopkg.in/warnings.v0,v0.1.2,BSD-2-Clause
 go,gopkg.in/yaml.v3,v3.0.1,MIT
-npm,@babel/helper-string-parser,7.29.17,MIT
-npm,@babel/helper-validator-identifier,7.29.17,MIT
-npm,@babel/parser,7.29.19,MIT
-npm,@babel/types,7.29.18,MIT
+npm,@babel/helper-string-parser,7.29.20,MIT
+npm,@babel/helper-validator-identifier,7.29.20,MIT
+npm,@babel/parser,7.29.21,MIT
+npm,@babel/types,7.29.20,MIT
 npm,@jridgewell/sourcemap-codec,1.6.0,MIT
 npm,@mermaid-js/core,13.0.0,MIT
 npm,@mermaid-js/diagram-agentflow,13.0.0,MIT
@@ -274,18 +274,18 @@ npm,@mermaid-js/diagram-zenuml,13.0.0,MIT
 npm,@mermaid-js/mermaid-base,13.0.0,MIT
 npm,@mermaid-js/shared,13.0.0,MIT
 npm,@types/trusted-types,2.0.7,MIT
-npm,@vue/compiler-core,3.5.47,MIT
-npm,@vue/compiler-dom,3.5.47,MIT
-npm,@vue/compiler-sfc,3.5.47,MIT
-npm,@vue/compiler-ssr,3.5.47,MIT
+npm,@vue/compiler-core,3.5.48,MIT
+npm,@vue/compiler-dom,3.5.48,MIT
+npm,@vue/compiler-sfc,3.5.48,MIT
+npm,@vue/compiler-ssr,3.5.48,MIT
 npm,@vue/devtools-api,6.6.4,MIT
-npm,@vue/reactivity,3.5.47,MIT
-npm,@vue/runtime-core,3.5.47,MIT
-npm,@vue/runtime-dom,3.5.47,MIT
-npm,@vue/server-renderer,3.5.47,MIT
-npm,@vue/shared,3.5.47,MIT
+npm,@vue/reactivity,3.5.48,MIT
+npm,@vue/runtime-core,3.5.48,MIT
+npm,@vue/runtime-dom,3.5.48,MIT
+npm,@vue/server-renderer,3.5.48,MIT
+npm,@vue/shared,3.5.48,MIT
 npm,csstype,3.2.4,MIT
-npm,dompurify,3.5.1,(MPL-2.0 OR Apache-2.0)
+npm,dompurify,3.5.2,(MPL-2.0 OR Apache-2.0)
 npm,entities,7.0.1,BSD-2-Clause
 npm,estree-walker,2.0.2,MIT
 npm,magic-string,0.30.21,MIT
@@ -296,5 +296,5 @@ npm,openapi-typescript-helpers,0.1.0,MIT
 npm,picocolors,1.1.1,ISC
 npm,postcss,8.5.35,MIT
 npm,source-map-js,1.3.0,BSD-3-Clause
-npm,vue,3.5.47,MIT
+npm,vue,3.5.48,MIT
 npm,vue-router,4.6.5,MIT

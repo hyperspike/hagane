@@ -10291,7 +10291,7 @@ LICENSE: the same text as go.yaml.in/yaml/v3 v3.0.6's, above.
 NOTICE: the same text as go.yaml.in/yaml/v3 v3.0.6's, above.
 
 ==============================================================================
-@babel/helper-string-parser 7.29.17 (npm): MIT
+@babel/helper-string-parser 7.29.20 (npm): MIT
 ==============================================================================
 
 MIT License
@@ -10318,13 +10318,13 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-@babel/helper-validator-identifier 7.29.17 (npm): MIT
+@babel/helper-validator-identifier 7.29.20 (npm): MIT
 ==============================================================================
 
-LICENSE: the same text as @babel/helper-string-parser 7.29.17's, above.
+LICENSE: the same text as @babel/helper-string-parser 7.29.20's, above.
 
 ==============================================================================
-@babel/parser 7.29.19 (npm): MIT
+@babel/parser 7.29.21 (npm): MIT
 ==============================================================================
 
 Copyright (C) 2012-2014 by various contributors (see AUTHORS)
@@ -10348,10 +10348,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-@babel/types 7.29.18 (npm): MIT
+@babel/types 7.29.20 (npm): MIT
 ==============================================================================
 
-LICENSE: the same text as @babel/helper-string-parser 7.29.17's, above.
+LICENSE: the same text as @babel/helper-string-parser 7.29.20's, above.
 
 ==============================================================================
 @jridgewell/sourcemap-codec 1.6.0 (npm): MIT
@@ -10626,7 +10626,7 @@ LICENSE: the same text as @mermaid-js/core 13.0.0's, above.
 LICENSE: the same text as github.com/AzureAD/microsoft-authentication-library-for-go v1.10.1's, above.
 
 ==============================================================================
-@vue/compiler-core 3.5.47 (npm): MIT
+@vue/compiler-core 3.5.48 (npm): MIT
 ==============================================================================
 
 The MIT License (MIT)
@@ -10652,22 +10652,22 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-@vue/compiler-dom 3.5.47 (npm): MIT
+@vue/compiler-dom 3.5.48 (npm): MIT
 ==============================================================================
 
-LICENSE: the same text as @vue/compiler-core 3.5.47's, above.
+LICENSE: the same text as @vue/compiler-core 3.5.48's, above.
 
 ==============================================================================
-@vue/compiler-sfc 3.5.47 (npm): MIT
+@vue/compiler-sfc 3.5.48 (npm): MIT
 ==============================================================================
 
-LICENSE: the same text as @vue/compiler-core 3.5.47's, above.
+LICENSE: the same text as @vue/compiler-core 3.5.48's, above.
 
 ==============================================================================
-@vue/compiler-ssr 3.5.47 (npm): MIT
+@vue/compiler-ssr 3.5.48 (npm): MIT
 ==============================================================================
 
-LICENSE: the same text as @vue/compiler-core 3.5.47's, above.
+LICENSE: the same text as @vue/compiler-core 3.5.48's, above.
 
 ==============================================================================
 @vue/devtools-api 6.6.4 (npm): MIT
@@ -10676,34 +10676,34 @@ LICENSE: the same text as @vue/compiler-core 3.5.47's, above.
 (No licence file in the package; its licence is MIT.)
 
 ==============================================================================
-@vue/reactivity 3.5.47 (npm): MIT
+@vue/reactivity 3.5.48 (npm): MIT
 ==============================================================================
 
-LICENSE: the same text as @vue/compiler-core 3.5.47's, above.
+LICENSE: the same text as @vue/compiler-core 3.5.48's, above.
 
 ==============================================================================
-@vue/runtime-core 3.5.47 (npm): MIT
+@vue/runtime-core 3.5.48 (npm): MIT
 ==============================================================================
 
-LICENSE: the same text as @vue/compiler-core 3.5.47's, above.
+LICENSE: the same text as @vue/compiler-core 3.5.48's, above.
 
 ==============================================================================
-@vue/runtime-dom 3.5.47 (npm): MIT
+@vue/runtime-dom 3.5.48 (npm): MIT
 ==============================================================================
 
-LICENSE: the same text as @vue/compiler-core 3.5.47's, above.
+LICENSE: the same text as @vue/compiler-core 3.5.48's, above.
 
 ==============================================================================
-@vue/server-renderer 3.5.47 (npm): MIT
+@vue/server-renderer 3.5.48 (npm): MIT
 ==============================================================================
 
-LICENSE: the same text as @vue/compiler-core 3.5.47's, above.
+LICENSE: the same text as @vue/compiler-core 3.5.48's, above.
 
 ==============================================================================
-@vue/shared 3.5.47 (npm): MIT
+@vue/shared 3.5.48 (npm): MIT
 ==============================================================================
 
-LICENSE: the same text as @vue/compiler-core 3.5.47's, above.
+LICENSE: the same text as @vue/compiler-core 3.5.48's, above.
 
 ==============================================================================
 csstype 3.2.4 (npm): MIT
@@ -10730,7 +10730,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-dompurify 3.5.1 (npm): (MPL-2.0 OR Apache-2.0)
+dompurify 3.5.2 (npm): (MPL-2.0 OR Apache-2.0)
 ==============================================================================
 
 LICENSE: the same text as cel.dev/expr v0.25.3's, above.
@@ -11291,10 +11291,10 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-vue 3.5.47 (npm): MIT
+vue 3.5.48 (npm): MIT
 ==============================================================================
 
-LICENSE: the same text as @vue/compiler-core 3.5.47's, above.
+LICENSE: the same text as @vue/compiler-core 3.5.48's, above.
 
 ==============================================================================
 vue-router 4.6.5 (npm): MIT
