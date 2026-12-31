@@ -5,19 +5,19 @@
   "type": "module",
   "description": "Spec tooling (Redocly, openapi-typescript) and the SPA (Vue 3, vue-router, openapi-fetch; built by Vite). Versions are pinned and were at least a week old when chosen (.npmrc min-release-age).",
   "devDependencies": {
-    "@primer/octicons": "19.43.0",
-    "@redocly/cli": "2.91.0",
-    "@vitejs/plugin-vue": "6.1.1",
+    "@primer/octicons": "19.44.0",
+    "@redocly/cli": "2.98.0",
+    "@vitejs/plugin-vue": "6.1.2",
     "openapi-typescript": "7.13.0",
-    "typescript": "5.9.3",
-    "vite": "8.4.2",
-    "vue-tsc": "3.4.1"
+    "typescript": "7.1.2",
+    "vite": "8.4.5",
+    "vue-tsc": "3.4.4"
   },
   "dependencies": {
-    "dompurify": "3.5.1",
+    "dompurify": "3.5.2",
     "mermaid": "13.0.0",
     "openapi-fetch": "0.17.0",
-    "vue": "3.5.47",
-    "vue-router": "4.6.5"
+    "vue": "3.5.48",
+    "vue-router": "5.7.6"
   }
 }
