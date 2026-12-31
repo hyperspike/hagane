@@ -69,8 +69,25 @@ func TestExtractAndIngestThisRepository(t *testing.T) {
 		t.Fatalf("ingest of this repository: %+v", r)
 	}
 	start := time.Now()
-	if _, err := codegraph.NewMaintainer(f.db.Graph).RunOnce(context.Background()); err != nil {
-		t.Fatal(err)
+	// Until graph.maintenance() folds the ingest in, every read replays it,
+	// and replaying this repository's edges overfills pgGraph's mutation
+	// buffer (SQLSTATE 54000, "Graph is in read-only mode"). A pass defers
+	// maintenance while a writer holds the tables, so pass until one folds.
+	worker := codegraph.NewMaintainer(f.db.Graph)
+	t.Cleanup(worker.Close)
+	for pass := 1; ; pass++ {
+		res, err := worker.RunOnce(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Maintained {
+			break
+		}
+		if pass == 60 || !res.Deferred {
+			t.Fatalf("pass %d didn't maintain the graph: %+v", pass, res)
+		}
+		t.Logf("pass %d: maintenance deferred (%s)", pass, res.DeferredFor)
+		time.Sleep(time.Second)
 	}
 	t.Logf("analytics of %d nodes in %s", r.NodesWritten, time.Since(start))
 	ref := codegraph.GraphRef{RepoID: testdb.RepoID("acme/platform/payments")}
