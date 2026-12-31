@@ -3,12 +3,14 @@ package miniotest
 
 import (
 	"context"
+	"errors"
 	"os"
 	"testing"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/smithy-go"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 
@@ -67,7 +69,18 @@ func start(t testing.TB, env map[string]string) (blobstore.S3Options, *s3.Client
 		Credentials: aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) {
 			return aws.Credentials{AccessKeyID: "hagane", SecretAccessKey: "hagane-secret"}, nil
 		})})
-	if _, err := raw.CreateBucket(ctx, &s3.CreateBucketInput{Bucket: aws.String(Bucket)}); err != nil {
+	// MinIO says it is ready (/minio/health/ready) before it has finished
+	// initializing, and on a busy machine it then refuses requests with
+	// XMinioServerNotInitialized for a while: try again until it takes one.
+	for try := 0; ; try++ {
+		_, err = raw.CreateBucket(ctx, &s3.CreateBucketInput{Bucket: aws.String(Bucket)})
+		var api smithy.APIError
+		if err == nil || try == 120 || !errors.As(err, &api) || api.ErrorCode() != "XMinioServerNotInitialized" {
+			break
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 	return blobstore.S3Options{URL: "s3://" + Bucket + "/" + Prefix, PathStyle: true, Endpoint: ep,
