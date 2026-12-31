@@ -56,7 +56,7 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 	GOBIN=/out go install -trimpath -ldflags='-s -w' code.forgejo.org/forgejo/runner/v13@${FORGEJO_RUNNER_VERSION} \
 	&& mv /out/runner /out/forgejo-runner
 
-FROM alpine:3.24
+FROM alpine:3.25
 RUN apk add --no-cache ca-certificates 'git>=2.45' postgresql17-client curl jq openssl
 COPY --from=build /out/ /usr/local/bin/
 COPY LICENSE NOTICE internal/notices/THIRD_PARTY_NOTICES.txt /usr/share/doc/hagane/
