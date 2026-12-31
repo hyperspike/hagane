@@ -68,9 +68,14 @@ for (const [mod, { version, dir }] of [...mods].sort(([a], [b]) => a.localeCompa
 const lock = npm ? JSON.parse(readFileSync('package-lock.json', 'utf8')) : { packages: {} }
 for (const [key, p] of Object.entries(lock.packages).sort(([a], [b]) => a.localeCompare(b))) {
   if (!key || p.dev || p.devOptional) continue
+  // A platform build (os or cpu set: lightningcss-linux-x64-gnu, fsevents)
+  // is left out whether or not it is installed here, so the record is the
+  // same on every machine. They are native binaries of build tools, not in
+  // the bundle.
+  if (p.os || p.cpu) continue
   const name = key.slice(key.lastIndexOf('node_modules/') + 'node_modules/'.length)
   if (!existsSync(key)) {
-    if (p.optional) continue // a platform build not installed here
+    if (p.optional) continue // an optional package not installed here
     throw new Error(`${key} isn't installed: run npm ci`)
   }
   const licence = overrides.get(name) ?? (typeof p.license === 'string' ? p.license : 'Unknown')
