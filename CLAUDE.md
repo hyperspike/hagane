@@ -44,13 +44,3 @@ and `git add` scoped away from `.claude/` (stage explicit paths).
   sessions' work. To bound how much work something does, measure CPU time
   (`internal/refs`'s `cpuTime`) or count operations.
 - Never use a fixed port: listen on `127.0.0.1:0`.
-
-## Landing on main
-
-`main` has no remote and isn't checked out anywhere. It moves only by
-fast-forward (`git update-ref refs/heads/main <new> <old>`), only when the
-user has said to land that work, and only after every other landing session
-has confirmed a hold on main. Before landing: rebase onto main, recheck the
-migration number against main and the other branches (goose refuses one
-numbered below the database's version), `GOWORK=off make generate` with no
-diff, `make lint`, `make web-check`, and `make test`.
