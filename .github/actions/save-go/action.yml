@@ -1,0 +1,20 @@
+name: save-go
+description: >-
+  Saves the job's Go build, module and test caches (setup's output key), on a
+  push to main only: pull requests read main's caches and never write their
+  own, so they don't crowd main's out of the repository's quota. The last
+  step of a job that ran setup with a job name.
+inputs:
+  key:
+    description: setup's key output.
+    required: true
+runs:
+  using: composite
+  steps:
+    - if: github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.key != ''
+      uses: actions/cache/save@v6
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+        key: ${{ inputs.key }}

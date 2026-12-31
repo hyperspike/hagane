@@ -1,15 +1,31 @@
 name: setup
 description: >-
   gitdb beside Hagane, as go.mod's replace directives expect (../gitdb), then
-  Go and Node. Check Hagane out to the path "hagane" first. gitdb is pinned
-  to the commit in hagane/gitdb.ref, so a merge on gitdb's main (a
-  dependency bump that raises its minimum versions, say) can't turn
-  Hagane's CI red; move the pin, and tidy go.mod against it, in one
-  commit. Once gitdb is required by its tag, the gitdb checkout goes.
+  Go, with this job's own build, module and test caches restored, and Node.
+  Check Hagane out to the path "hagane" first. gitdb is pinned to the commit
+  in hagane/gitdb.ref, so a merge on gitdb's main (a dependency bump that
+  raises its minimum versions, say) can't turn Hagane's CI red; move the
+  pin, and tidy go.mod against it, in one commit. Once gitdb is required by
+  its tag, the gitdb checkout goes.
+
+  setup-go's own cache is one key for every job, so only the first job to
+  finish saved it and the rest built from scratch; each job has its own here,
+  as in gitdb. The job saves it itself, on main only (the save step at the end
+  of each job in ci.yaml), so pull requests read main's caches without
+  filling the repository's quota. Go's test cache is in the build cache: a
+  pull request reruns the packages its change reaches, as make test does on a
+  laptop, and takes the rest from main.
 inputs:
+  job:
+    description: The cache's name, one per job. Empty uses setup-go's shared cache.
+    default: ''
   node:
     description: Set up Node and run npm ci
     default: 'true'
+outputs:
+  key:
+    description: The key to save the Go cache under at the end of the job (empty without job).
+    value: ${{ steps.key.outputs.key }}
 runs:
   using: composite
   steps:
@@ -24,10 +40,33 @@ runs:
     - uses: actions/setup-go@v7
       with:
         go-version-file: hagane/go.mod
+        cache: ${{ inputs.job == '' }}
         cache-dependency-path: |
           hagane/go.sum
           hagane/tools/go.sum
           gitdb/go.sum
+    - id: key
+      if: inputs.job != ''
+      shell: bash
+      run: |
+        job="go-${{ runner.os }}-${{ runner.arch }}-$(go env GOVERSION)-${{ inputs.job }}"
+        prefix="$job-${{ hashFiles('hagane/go.sum', 'hagane/tools/go.sum', 'hagane/client/go.sum', 'gitdb/go.sum') }}"
+        echo "job=$job" >> "$GITHUB_OUTPUT"
+        echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+        echo "key=$prefix-${{ github.sha }}" >> "$GITHUB_OUTPUT"
+    # The key ends in the commit, so every push to main saves a fresh cache; a
+    # restore takes the newest one with the same go.sum, else this job's newest
+    # on the same Go (Go trims build-cache entries unused for five days).
+    - if: inputs.job != ''
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: |
+          ${{ steps.key.outputs.prefix }}-
+          ${{ steps.key.outputs.job }}-
     - if: inputs.node == 'true'
       uses: actions/setup-node@v7
       with:
