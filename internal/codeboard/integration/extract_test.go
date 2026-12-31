@@ -59,6 +59,10 @@ func TestExtractAndIngestThisRepository(t *testing.T) {
 		}
 	}
 	f := newGraphFixture(t)
+	// The reads below cover the whole of this repository (130k nodes), which
+	// on a busy four-CPU CI runner can pass DefaultQueryTimeout. This test is
+	// about what they answer, not how fast.
+	f.graphs.QueryTimeout = 10 * time.Minute
 	r := f.ingest(t, f.writer, codegraph.IngestInput{Repo: "codeboard", Ref: "main", Extractor: extract.Version,
 		Commit: c1, Full: true, Files: res.Files})
 	if r.EdgesUnresolved != 0 || r.FieldsRedacted != 0 || r.NodesWritten < 1000 {
