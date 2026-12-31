@@ -300,3 +300,57 @@ func TestVerifyProof(t *testing.T) {
 		t.Fatalf("an expired key: %v", err)
 	}
 }
+
+// TestPublishedKeys: the instance key's versions are published, the orgs'
+// own aren't; their armored OpenPGP forms come one after another and import
+// as one key ring, and one that isn't the key its fingerprint names is left
+// out, with an error.
+func TestPublishedKeys(t *testing.T) {
+	t.Parallel()
+	armored := func(comment string) (string, string) {
+		e, err := openpgp.NewEntity("gitdb", comment, "", &packet.Config{Algorithm: packet.PubKeyAlgoEdDSA})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b bytes.Buffer
+		w, _ := armor.Encode(&b, openpgp.PublicKeyType, nil)
+		if err := e.Serialize(w); err != nil {
+			t.Fatal(err)
+		}
+		_ = w.Close()
+		return b.String(), strings.ToUpper(hex.EncodeToString(e.PrimaryKey.Fingerprint))
+	}
+	v1, fp1 := armored("")
+	v2, fp2 := armored("")
+	org, fpOrg := armored("acme")
+	fks := []ForgeKey{
+		{PublicKey: "ssh-ed25519 AAAA1", OpenPGPFingerprint: fp1, OpenPGPPublicKey: v1},
+		{PublicKey: "ssh-ed25519 AAAA2\n", OpenPGPFingerprint: fp2, OpenPGPPublicKey: v2},
+		{PublicKey: "ssh-ed25519 AAAAorg", OpenPGPFingerprint: fpOrg, OpenPGPPublicKey: org, Org: 7},
+		{PublicKey: "ssh-ed25519 AAAA3"},
+	}
+	pub := Published(fks)
+	if len(pub) != 3 || pub[2].PublicKey != "ssh-ed25519 AAAA3" {
+		t.Fatalf("published %+v", pub)
+	}
+	if got := AuthorizedKeys(pub); got != "ssh-ed25519 AAAA1\nssh-ed25519 AAAA2\nssh-ed25519 AAAA3\n" {
+		t.Fatalf("authorized keys %q", got)
+	}
+	b, err := ArmoredKeys(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	el, err := openpgp.ReadArmoredKeyRing(bytes.NewReader(b))
+	if err != nil || len(el) != 1 {
+		// ReadArmoredKeyRing reads the first armored block only.
+		t.Fatalf("the first key: %d %v", len(el), err)
+	}
+	if strings.Count(string(b), "-----BEGIN PGP PUBLIC KEY BLOCK-----") != 2 || !strings.HasPrefix(string(b), v1[:20]) ||
+		!strings.HasSuffix(string(b), "-----END PGP PUBLIC KEY BLOCK-----\n") {
+		t.Fatalf("armored keys:\n%s", b)
+	}
+	none, err := ArmoredKeys([]ForgeKey{{OpenPGPFingerprint: fp2, OpenPGPPublicKey: v1}, {OpenPGPFingerprint: fp1, OpenPGPPublicKey: "junk"}})
+	if len(none) != 0 || err == nil || !strings.Contains(err.Error(), "isn't "+fp2) {
+		t.Fatalf("mismatched keys: %q %v", none, err)
+	}
+}

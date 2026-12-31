@@ -558,6 +558,9 @@ permissions:
   attestations.keys.read:
     resource: anyone
     description: See the public keys Hagane signs attestations with.
+  forge.signingkeys.read:
+    resource: anyone
+    description: See the public keys gitdb signs the commits Hagane makes with.
   meta.read:
     resource: anyone
     description: See the server's version and maintenance mode.

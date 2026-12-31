@@ -13305,6 +13305,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/signing-key.gpg": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the forge's OpenPGP signing keys
+         * @description The OpenPGP public keys that the commits Hagane makes are signed with
+         *     (merges, squashes, rebases, web edits, reverts and tags), as one
+         *     ASCII-armored key block for `gpg --import`, or for Argo CD's GPG keys
+         *     to check a source's commits. gitdb makes and signs these commits, not
+         *     Hagane, so this lists every version of gitdb's instance key: after a
+         *     rotation the new version signs, and the old ones stay here, so what
+         *     they signed still verifies. The keys of gitdb orgs that have their own
+         *     are not listed. Gitea serves the same at `/api/v1/signing-key.gpg`.
+         *
+         *     404 when gitdb signs nothing, or when its routers' signing token may
+         *     not sign, which certifying a key as OpenPGP needs (gitdb's
+         *     docs/ops/keys-and-certificates.md, *Commit signing keys*). Hagane can't tell which
+         *     format gitdb's nodes sign in: with `signing_format: ssh` the keys are
+         *     still listed here, but the signatures are SSH ones, checked with
+         *     `/signing-key.pub`.
+         */
+        get: operations["getSigningKeyGpg"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/signing-key.pub": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the forge's SSH signing keys
+         * @description The SSH public keys that the commits Hagane makes are signed with,
+         *     when gitdb signs in SSH's format (its default): every version of
+         *     gitdb's instance key, one `ssh-ed25519 ...` line each, the form git's
+         *     `gpg.ssh.allowedSignersFile` takes after a principal and
+         *     `namespaces="git"`. As for `/signing-key.gpg`, the old versions stay
+         *     listed after a rotation, and gitdb orgs' own keys are not. 404 when
+         *     gitdb signs nothing.
+         */
+        get: operations["getSigningKeySsh"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/meta": {
         parameters: {
             query?: never;
@@ -51238,6 +51298,56 @@ export interface operations {
                     "application/json": components["schemas"]["AttestationKeyList"];
                 };
             };
+            429: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getSigningKeyGpg: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The armored public keys. */
+            200: {
+                headers: {
+                    /** @description `public, max-age=60`: a rotation shows within a few minutes. */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pgp-keys": string;
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            429: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getSigningKeySsh: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The public keys, one authorized-keys line each. */
+            200: {
+                headers: {
+                    /** @description `public, max-age=60`: a rotation shows within a few minutes. */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
             429: components["responses"]["ErrorResponse"];
             default: components["responses"]["ErrorResponse"];
         };

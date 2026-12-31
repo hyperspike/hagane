@@ -13823,6 +13823,50 @@
     }
   },
   {
+    "name": "get_signing_key_gpg",
+    "title": "Get the forge's OpenPGP signing keys",
+    "description": "Get the forge's OpenPGP signing keys. The OpenPGP public keys that the commits Hagane makes are signed with\n(merges, squashes, rebases, web edits, reverts and tags), as one\nASCII-armored key block for `gpg --import`, or for Argo CD's GPG keys\nto check a source's commits. gitdb makes and signs these commits, not\nHagane, so this lists every version of gitdb's instance key: after a\nrotation the new version signs, and the old ones stay here, so what\nthey signed still verifies. The keys of gitdb orgs that have their own\nare not listed. Gitea serves the same at `/api/v1/signing-key.gpg`.\n\n404 when gitdb signs nothing, or when its routers' signing token may\nnot sign, which certifying a key as OpenPGP needs (gitdb's\ndocs/ops/keys-and-certificates.md, *Commit signing keys*). Hagane can't tell which\nformat gitdb's nodes sign in: with `signing_format: ssh` the keys are\nstill listed here, but the signatures are SSH ones, checked with\n`/signing-key.pub`.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {},
+      "id": "getSigningKeyGpg",
+      "method": "GET",
+      "path": "/signing-key.gpg"
+    }
+  },
+  {
+    "name": "get_signing_key_ssh",
+    "title": "Get the forge's SSH signing keys",
+    "description": "Get the forge's SSH signing keys. The SSH public keys that the commits Hagane makes are signed with,\nwhen gitdb signs in SSH's format (its default): every version of\ngitdb's instance key, one `ssh-ed25519 ...` line each, the form git's\n`gpg.ssh.allowedSignersFile` takes after a principal and\n`namespaces=\"git\"`. As for `/signing-key.gpg`, the old versions stay\nlisted after a rotation, and gitdb orgs' own keys are not. 404 when\ngitdb signs nothing.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {},
+      "id": "getSigningKeySsh",
+      "method": "GET",
+      "path": "/signing-key.pub"
+    }
+  },
+  {
     "name": "get_team",
     "title": "Get a team",
     "description": "Get a team.",

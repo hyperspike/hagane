@@ -1204,6 +1204,10 @@ paths:
     $ref: paths/identity-providers.yaml
   /attestations/keys:
     $ref: paths/attestation-keys.yaml
+  /signing-key.gpg:
+    $ref: paths/signing-key-gpg.yaml
+  /signing-key.pub:
+    $ref: paths/signing-key-pub.yaml
   /meta:
     $ref: paths/meta.yaml
   /rate_limit:

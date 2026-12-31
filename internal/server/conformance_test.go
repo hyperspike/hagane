@@ -35,9 +35,11 @@ type conformance struct {
 	errs    []string
 }
 
-// The audit export's JSON lines are, to the validator, a string.
+// The audit export's JSON lines, and the forge's armored OpenPGP keys,
+// are to the validator a string.
 func init() {
 	openapi3filter.RegisterBodyDecoder("application/x-ndjson", openapi3filter.PlainBodyDecoder)
+	openapi3filter.RegisterBodyDecoder("application/pgp-keys", openapi3filter.PlainBodyDecoder)
 }
 
 // specRouter is the spec's router and the shared default response's
