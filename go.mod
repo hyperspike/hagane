@@ -30,7 +30,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/kms v1.66.0
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.3
 	github.com/aws/aws-sdk-go-v2/service/sts v1.57.3
-	github.com/aws/smithy-go v1.32.0
+	github.com/aws/smithy-go v1.33.0
 	github.com/beevik/etree v1.8.1
 	github.com/blevesearch/bleve/v2 v2.6.4
 	github.com/blevesearch/bleve_index_api v1.4.1
