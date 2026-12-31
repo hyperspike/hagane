@@ -1,6 +1,6 @@
 # Enterprise requirements: gap analysis (2026-12-20)
 
-**Method:** web research across GitHub Enterprise Cloud and Server, GitLab Ultimate and Dedicated, Bitbucket Data Center, Azure DevOps and EU regulation. **Baseline already planned** (README §4.9):
+**Method:** web research across GitHub Enterprise Cloud and Server, GitLab Ultimate and Dedicated, Bitbucket Data Center, Azure DevOps and EU regulation. **Baseline already planned** (architecture §4.9):
 - audit log with SIEM streaming;
 - SCIM and OIDC, SSO enforcement;
 - token governance and IP allowlists;
@@ -32,7 +32,7 @@ Regulatory dates come from secondary sources; verify them against EUR-Lex.
 | 13 | **FIPS 140-3** | GitLab FIPS builds. Dedicated for Gov is FedRAMP Moderate ([FedRAMP](https://www.fedramp.gov/marketplace/products/FR2411959145/)) | US federal and many banks | Go's native FIPS 140-3 module (Go 1.24+) in every Go service. Configurable algorithm allowlists (SSH key types, signature algorithms, TLS). Check the git binary's crypto on gitdb nodes. |
 | 14 | **Licensing, seats, usage metering** | Universal. Bots and agents usually don't take seats but are metered | Procurement, true-ups, chargeback | Define the **billable principal** (humans yes; bots and agents metered, not seated). **Usage events from day one:** CI minutes, storage, agent runs, LLM tokens through the gateway, registry egress. Offline licence files for self-hosted. |
 | 15 | **Consistent backup and DR** | GHES backup service ("a replica is not a backup"), GitLab Geo, Bitbucket smart mirrors ([GH](https://docs.github.com/en/enterprise-server/admin/backing-up-and-restoring-your-instance/about-the-backup-service-for-github-enterprise-server)) | Contractual RPO/RTO; DORA requires tested recovery | **Point-in-time restore that is consistent across Hagane's Postgres, gitdb (Postgres plus nodes), Codeboard and S3.** gitdb already has backup and restore; design the cross-service consistency point now. Publish RPO/RTO per tier. |
-| 16 | **"Internal" visibility** | GH public, internal (enterprise-wide) and private. Enterprises can disable public repos and forking | Innersource without public exposure | **Conflicts with our decision of no `internal`** (README §4.4). See note below. |
+| 16 | **"Internal" visibility** | GH public, internal (enterprise-wide) and private. Enterprises can disable public repos and forking | Innersource without public exposure | **Conflicts with our decision of no `internal`** (architecture §4.4). See note below. |
 
 **Decided (2026-12-20):** the Tier 1 list is accepted. The enterprise is the tenant, `internal` visibility is in, and legal hold beats crypto-shred.
 

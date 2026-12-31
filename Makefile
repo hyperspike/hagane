@@ -307,6 +307,3 @@ build: web ## Build bin/hagane, with the SPA, the CLI's bin/hags and bin/hagsd, 
 build-onnx: web ## Build bin/hagane able to embed in process (HAGANE_ONNX_MODEL_DIR): cgo, the onnx tag, and onnxruntime 1.31's shared library at run time.
 	CGO_ENABLED=1 go build -tags onnx -o bin/hagane ./cmd/hagane
 
-.PHONY: docs
-docs: ## Build the docs site (needs mdbook).
-	$(MAKE) -C docs docs

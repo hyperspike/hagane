@@ -1,6 +1,6 @@
 # Inventory: events, webhooks and activity (Forgejo v17.0.4)
 
-Paths are relative to Forgejo v17.0.4. This is the starting point for Hagane's **event catalogue** (README §4.5). The audit catalogue is separate (see `enterprise.md`).
+Paths are relative to Forgejo v17.0.4. This is the starting point for Hagane's **event catalogue** (architecture §4.5). The audit catalogue is separate (see `enterprise.md`).
 
 ## Event sources and consumers
 `services/notify/notifier.go` defines **52** `Notifier` methods. Nine consumers register:
@@ -131,7 +131,7 @@ The feed is denormalised, filtered for reads by visibility, fanned out per watch
   - The HMAC secret is stored in plaintext.
   - Target tokens (Telegram, Matrix, SourceHut) sit in URLs or metadata.
   - Stored request bodies are visible to hook admins.
-  - **Hagane:** secrets are encrypted with per-org keys (README §4.9) and redacted in the delivery history.
+  - **Hagane:** secrets are encrypted with per-org keys (architecture §4.9) and redacted in the delivery history.
 - **Signatures:**
   - Today: plain HMAC with no timestamp, so replays are possible, and SHA1 is still sent.
   - **Hagane:**

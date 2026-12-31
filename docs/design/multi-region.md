@@ -17,7 +17,7 @@ Each region is a `Hagane` resource in that region's Kubernetes cluster, run by t
 
 This is active-passive for writes and active-active for git reads. Writes from every region, which mean forwarding the API's writes to the primary, are later work (Not doing, below).
 
-A multi-region cell is still one cell. Data residency is still one cell per jurisdiction (README §9, "region-pinned cells"). The regions of one cell are meant to be inside one residency area, such as `eu-west-1` and `eu-central-1`.
+A multi-region cell is still one cell. Data residency is still one cell per jurisdiction (architecture §9, "region-pinned cells"). The regions of one cell are meant to be inside one residency area, such as `eu-west-1` and `eu-central-1`.
 
 ## Background
 

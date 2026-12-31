@@ -80,7 +80,7 @@ The Hyperspike repos already have a pattern:
 - **Decided: rewrite, copy nothing.** The look is recreated, so Hagane's licence stays a free choice.
 
 ## Scope
-Forgejo is large: 543 API operations and about 40 service packages. **v1 cuts are confirmed as deferrals: every item below is wanted later.** The OCI registry will be a separate scalable service, like gitdb (README §4.8).
+Forgejo is large: 543 API operations and about 40 service packages. **v1 cuts are confirmed as deferrals: every item below is wanted later.** The OCI registry will be a separate scalable service, like gitdb (architecture §4.8).
 - **Packages registry:** Forgejo supports about 20 formats. Defer, and use an external OCI registry first.
 - **Projects, ForgeFed federation, Pages:** defer.
 - **Wiki:** as a repo plus markdown.

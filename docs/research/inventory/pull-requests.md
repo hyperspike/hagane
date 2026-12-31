@@ -232,7 +232,7 @@ Someone without write may push to a head branch when all three hold:
 | LFS push before merge | Validate LFS object pointers. |
 | CODEOWNERS, PR and merge templates | Read a blob at a ref, on the default branch. |
 
-**gitdb API additions this implies** (beyond README §4.1):
+**gitdb API additions this implies** (beyond architecture §4.1):
 - `OperationService.Replay` (rebase).
 - `CommitService.PatchID` / `CompareDiffIdentity` (stale-review detection).
 - `BlameService.BlameReverse`.

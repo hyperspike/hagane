@@ -1,6 +1,6 @@
 # Codeboard: research notes (2026-12-20)
 
-Source: `/Users/dan/code/hyperspike/codeboard` (moved from `voucher/codeboard`). Its graph engine is moving into Hagane (README §8, 2026-12-22). Go module `vouchersecurity.com/codeboard`. Apache-2.0. Copyright Voucher Security; it is a fork of Team Memory. Dan wholly owns Voucher Security, so ownership is not a constraint.
+Source: `/Users/dan/code/hyperspike/codeboard` (moved from `voucher/codeboard`). Its graph engine is moving into Hagane (architecture §8, 2026-12-22). Go module `vouchersecurity.com/codeboard`. Apache-2.0. Copyright Voucher Security; it is a fork of Team Memory. Dan wholly owns Voucher Security, so ownership is not a constraint.
 
 ## Components
 It is one binary with these roles:
@@ -49,4 +49,4 @@ What a server-side ingester needs:
 6. A UI split or embed.
 7. Dropping or limiting `code_blobs` in favour of gitdb reads.
 
-The UI is weak. Its portal is to be retired and its features rebuilt inside the forge (see the README §4.5).
+The UI is weak. Its portal is to be retired and its features rebuilt inside the forge (see the architecture §4.5).

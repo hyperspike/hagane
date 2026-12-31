@@ -9,7 +9,7 @@
 - an authz and audit table;
 - breaking-change and policy gates.
 
-**Answer: yes.** The pipeline runs in a few seconds with `make all`. Getting there surfaced a set of conventions, which are listed in the "Conventions" section below. They go into README §4.3.
+**Answer: yes.** The pipeline runs in a few seconds with `make all`. Getting there surfaced a set of conventions, which are listed in the "Conventions" section below. They go into architecture §4.3.
 
 ## What's here
 
@@ -149,7 +149,7 @@ After those fixes the generated code is 99.9k lines, compiles, and passes `go ve
 
 **Three tests run the tool list, reads, writes, problems and the whole approval flow through a real MCP client session.** The gateway is under 200 lines, so it doesn't need Codeboard's MCP server. Codeboard's server can mount it, or call the same API.
 
-## Conventions to adopt (going into README §4.3)
+## Conventions to adopt (going into architecture §4.3)
 1. OpenAPI 3.0.3, with files per domain under `spec/`, bundled by Redocly. The bundle is committed and is the base for breaking and policy diffs.
 2. **Every operation declares:**
    - `x-permission`: a name from `permissions.yaml`;
@@ -170,5 +170,5 @@ After those fixes the generated code is 99.9k lines, compiles, and passes `go ve
 ## Still open
 All five follow-ups from the first pass are settled: defaults, problem conformance, scopes, approvals and MCP. What's left:
 - **Approval delivery:** notifications, elicitation in MCP clients, and enterprise policy that tightens `allow` to `approve` per org.
-- **Who mints tokens** (README §8, the token issuer), and whether fine-grained tokens are limited to repos only, or to orgs as well.
+- **Who mints tokens** (architecture §8, the token issuer), and whether fine-grained tokens are limited to repos only, or to orgs as well.
 - **Next step:** spike 3 (page-shaped gitdb RPCs) uses this toolchain, and S2 starts from this layout. *Done 2026-12-20: the toolchain is promoted to the repo root (module `github.com/hyperspike/hagane`, with the client at `client/`). This copy stays as the spike's record.*

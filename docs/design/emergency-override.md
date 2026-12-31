@@ -1,6 +1,6 @@
 # Emergency override (roadmap #10)
 
-A rule that blocks the fix for an outage, such as a required check that can't run or a review nobody can give tonight, today means editing the ruleset, which then stays edited. Forgejo gives instance admins `force_merge` and lets them bypass protections, silently. Hagane decided for v1 to replace both with one emergency override (README §4.9): only people the enterprise trusts with it, never bots or agents, with a written reason, for a set time, always audited, and org owners told.
+A rule that blocks the fix for an outage, such as a required check that can't run or a review nobody can give tonight, today means editing the ruleset, which then stays edited. Forgejo gives instance admins `force_merge` and lets them bypass protections, silently. Hagane decided for v1 to replace both with one emergency override (architecture §4.9): only people the enterprise trusts with it, never bots or agents, with a written reason, for a set time, always audited, and org owners told.
 
 ## Decisions
 

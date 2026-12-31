@@ -380,9 +380,9 @@ Not yet: body edit history, dependencies, pins and org-wide labels ([roadmap](do
 
 ## Where the design lives
 
-- Architecture: [docs/README.md](docs/README.md) (§4.2–§4.7 for Hagane). The research and the Forgejo feature inventory are in [docs/research/](docs/research/).
+- Architecture: [docs/design/architecture.md](docs/design/architecture.md) (§4.2–§4.7 for Hagane). The research and the Forgejo feature inventory are in [docs/research/](docs/research/).
 - Spikes: [docs/spikes/](docs/spikes/), starting with the spec toolchain. `make help` lists the build targets.
-- Docs site: `make -C docs docs` (needs mdbook).
+- Docs site: [docs.hyperspike.io/hagane](https://docs.hyperspike.io/hagane/), built from `docs/` by [hyperspike/docs](https://github.com/hyperspike/docs); the landing page is [docs/README.md](docs/README.md).
 - gitdb public API: `gitdb/docs/milestones/m5-public-api.md`.
 
 ## Still open

@@ -145,4 +145,4 @@ Paths are relative to Forgejo v17.0.4. The proto is `code.forgejo.org/forgejo/ac
   - Constant-time secret comparison.
   - Request-key recovery bound to the runner.
   - Length-prefixed HMAC artifact URLs.
-- **Add** the trusted-workflow policy (README §5, ForgeAgent): bot-authored pushes and PRs run only default-branch workflows, on agent runners, with no secrets.
+- **Add** the trusted-workflow policy (architecture §5, ForgeAgent): bot-authored pushes and PRs run only default-branch workflows, on agent runners, with no secrets.

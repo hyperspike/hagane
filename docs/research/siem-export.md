@@ -6,7 +6,7 @@ This also answers the read-and-clone audit volume problem (enterprise.md #8). Gi
 
 ## Shape
 
-- **Source:** the same outbox and audit consumers as push delivery (README §4.5). The exporter is one more cursor-based consumer.
+- **Source:** the same outbox and audit consumers as push delivery (architecture §4.5). The exporter is one more cursor-based consumer.
 - **Tables:** one Iceberg namespace per enterprise tenant.
 
   | Table | Contents | Volume |
@@ -71,7 +71,7 @@ For customers without a lake. We host the tables in our bucket, in the tenant's 
   - Compaction rewrites files, but the originals stay under Object Lock until their retention ends.
 - **Retention:**
   - Retention is snapshot expiry plus partition drop, driven by the hierarchical retention policy.
-  - **Legal hold blocks expiry** (and crypto-shred: README §8).
+  - **Legal hold blocks expiry** (and crypto-shred: architecture §8).
 - **GDPR erasure versus immutable audit:**
   - Rows hold **pseudonymous principal ids**.
   - A separate `principals` mapping table (id → username, email) is the only place personal data lives, and erasure deletes or shreds the mapping.

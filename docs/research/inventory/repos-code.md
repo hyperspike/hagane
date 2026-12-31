@@ -166,7 +166,7 @@ Paths are relative to Forgejo v17.0.4. Items marked "(unverified)" come from the
 - **Math and mermaid:** emitted as `code.language-*` blocks and rendered client-side. Mermaid is sandboxed in an iframe (unverified).
 
 ## What this needs from gitdb
-(These are added to README §4.1.)
+(These are added to architecture §4.1.)
 - **Repo admin:**
   - CreateRepo(object_format, default_branch), DeleteRepo, ForkRepo (pool), SetHEAD, CreateWiki, RepoSize.
   - **Repos addressed by ID**, so renames and transfers are metadata-only.
@@ -191,7 +191,7 @@ Paths are relative to Forgejo v17.0.4. Items marked "(unverified)" come from the
    - No `file://`.
    - Disable `protocol.file`, `ext::` and upload-pack hooks.
 3. **Option injection:** refnames and paths are always dynamic arguments, validated with `check-ref-format`.
-4. **Credentials:** mirror credentials and keys are encrypted at rest (per-org keys, README §4.9), and URLs are redacted in logs.
+4. **Credentials:** mirror credentials and keys are encrypted at rest (per-org keys, architecture §4.9), and URLs are redacted in logs.
 5. **Raw content** is served from the user-content origin, with `nosniff` and a sandbox CSP.
 6. **Write paths:**
    - Path cleaning and blocking `.git/`.
@@ -200,5 +200,5 @@ Paths are relative to Forgejo v17.0.4. Items marked "(unverified)" come from the
    - Quota on LFS, attachments and blobs.
 7. **Private forks** inherit visibility. LFS objects are authorized per repo even when stored once.
 8. **Sanitizer:** anchored class regexes, camo HMAC, and no links created inside `<a>` or code.
-9. **Commit identity:** decide whether the author can be spoofed versus the committer, and how instance signing works. This is also the place for **agent trailers** (README §4.9).
+9. **Commit identity:** decide whether the author can be spoofed versus the committer, and how instance signing works. This is also the place for **agent trailers** (architecture §4.9).
 10. **Rename and transfer:** taking over an old name's redirect is deliberate, and audited.

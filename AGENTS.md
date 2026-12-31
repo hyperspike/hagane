@@ -95,7 +95,6 @@ make proto-breaking   # buf breaking check against BASE_REF (default: main)
 make policy           # specgen -base check: fails if permissions, agent modes, audit, roles, or scopes loosened
 make runners          # Build forgejo-runner and gitea-runner into bin/runners for TestRealRunners
 make demo             # Docker Compose stack on :8090 (EMBEDDINGS=1 adds Ollama)
-make docs             # Build mdbook docs site
 ```
 
 ## API-First Workflow & Spec Conventions
@@ -220,8 +219,8 @@ Other HTTP mounts wired in `cmd/hagane/main.go`:
 
 - [CLAUDE.md](CLAUDE.md) — Working alongside other sessions in `.claude/worktrees/`, running and writing tests, and landing on `main`.
 - [README.md](README.md) — Current feature-by-feature status, setup, env vars, and operational details.
-- [docs/README.md](docs/README.md) — Architecture draft and settled design decisions (§4.2–§4.9, §8).
+- [docs/design/architecture.md](docs/design/architecture.md) — Architecture draft and settled design decisions (§4.2–§4.9, §8).
 - [docs/roadmap.md](docs/roadmap.md) — Current gaps and build order.
-- [docs/SUMMARY.md](docs/SUMMARY.md) — Index of all guides, designs, research docs, Forgejo feature inventory, and spikes.
+- [docs/README.md](docs/README.md) — Landing page of the published docs (docs.hyperspike.io/hagane): guides, installation, verifying releases.
 - Key designs in `docs/design/`: `s4-actions.md`, `s5-graph.md`, `search.md`, `activity.md`, `collaboration.md`, `stacks.md`, `importers.md`, `lfs.md`, `registry.md`, `confidential-issues.md`, `tool-compat.md`, `daily-use.md`.
 - Security research: `docs/research/ui-security.md`, `docs/research/enterprise.md`, `docs/research/siem-export.md`.

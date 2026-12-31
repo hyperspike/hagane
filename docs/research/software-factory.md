@@ -71,4 +71,4 @@ Source: `forge-operator/docs/design/software-factory*.md` (main). Supporting mat
   - microVMs outside the cluster (#850);
   - budgets.
 
-The native rewrite of each item is in `../README.md` §5.
+The native rewrite of each item is in [the architecture](../design/architecture.md) §5.
