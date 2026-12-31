@@ -2,17 +2,26 @@ name: release
 
 # A tag vX.Y.Z publishes Hagane X.Y.Z:
 #   - ghcr.io/hyperspike/hagane (deploy/image) and hagane-reviewer
-#     (deploy/reviewer), for linux/amd64 and linux/arm64;
-#   - ghcr.io/hyperspike/hagane-postgres:18 and :18-X.Y.Z, the CNPG image
-#     forge-operator's Clusters run (deploy/graph-postgres, target cnpg),
-#     built on each architecture's own runner, since pgGraph compiles there;
-#   - every image with an SBOM and SLSA provenance, signed keyless with
-#     cosign and verified;
+#     (deploy/reviewer) as :X.Y.Z, and ghcr.io/hyperspike/hagane-postgres as
+#     :18 and :18-X.Y.Z, the CNPG image forge-operator's Clusters run
+#     (deploy/graph-postgres, target cnpg), for linux/amd64 and linux/arm64.
+#     Each platform builds on its own native runner, so nothing runs under
+#     QEMU (pgGraph compiles with Rust there), and pushes by digest; images
+#     then joins them into multi-arch indexes, signs those keyless with
+#     cosign and verifies them. Every image has an SBOM and SLSA provenance;
+#   - every image scanned with Trivy on both platforms (settings in
+#     trivy.yaml): a fixed HIGH or CRITICAL vulnerability stops the release
+#     before the chart and the GitHub release;
+#   - the Helm chart (deploy/helm/hagane), signed with the Hyperspike chart
+#     key (a .prov checked against KEYS; the org secrets HELM_SIGNING_KEY and
+#     HELM_SIGNING_PASSPHRASE), to oci://ghcr.io/hyperspike/charts/hagane,
+#     signed keyless with cosign and attested;
 #   - a GitHub release with hags and hagsd (make cli-dist): the tarballs,
-#     .deb, .rpm, the Homebrew formula and SHA256SUMS, and the images by
-#     digest.
+#     .deb, .rpm, the Homebrew formula and SHA256SUMS; the images by digest,
+#     the chart and its .prov, and the Trivy report. pages.yaml then adds the
+#     chart to the Helm repository at https://hyperspike.github.io/hagane.
 # HAGANE_UPGRADES_FROM, the oldest release this one upgrades from, is the
-# repository variable of that name (empty: from any).
+# repository variable of that name (empty: from any). As in gitdb.
 on:
   push:
     tags: ['v*']
@@ -37,21 +46,31 @@ jobs:
       - id: v
         run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
 
-  images:
+  build:
     needs: version
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+    name: build (${{ matrix.image.name }}, ${{ matrix.arch }})
+    timeout-minutes: 120
     permissions:
       contents: read
       packages: write
-      id-token: write
     strategy:
+      fail-fast: true
       matrix:
-        include:
+        arch: [amd64, arm64]
+        image:
           - name: hagane
-            file: deploy/image/Dockerfile
+            file: hagane/deploy/image/Dockerfile
+            context: hagane
+            target: ''
           - name: hagane-reviewer
-            file: deploy/reviewer/Dockerfile
+            file: hagane/deploy/reviewer/Dockerfile
+            context: hagane
+            target: ''
+          - name: hagane-postgres
+            file: hagane/deploy/graph-postgres/Dockerfile
+            context: hagane/deploy/graph-postgres
+            target: cnpg
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -65,10 +84,7 @@ jobs:
           repository: hyperspike/gitdb
           ref: ${{ steps.gitdb.outputs.ref }}
           path: gitdb
-      # Go cross-compiles; QEMU runs the reviewer's arm64 apk add.
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
-      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
         with:
           registry: ghcr.io
@@ -77,73 +93,34 @@ jobs:
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
-          context: hagane
-          file: hagane/${{ matrix.file }}
+          context: ${{ matrix.image.context }}
+          file: ${{ matrix.image.file }}
+          target: ${{ matrix.image.target }}
           build-contexts: gitdb=gitdb
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/${{ matrix.arch }}
           build-args: |
             HAGANE_RELEASE=${{ needs.version.outputs.version }}
             HAGANE_UPGRADES_FROM=${{ vars.HAGANE_UPGRADES_FROM }}
-          tags: ${{ env.REGISTRY }}/${{ matrix.name }}:${{ needs.version.outputs.version }}
+          outputs: type=image,name=${{ env.REGISTRY }}/${{ matrix.image.name }},push-by-digest=true,name-canonical=true,push=true
+          # The layers of the last release: pgGraph's Rust build, the Go
+          # module download and npm ci are reused when their inputs haven't
+          # changed.
+          cache-from: type=gha,scope=release-${{ matrix.image.name }}-${{ matrix.arch }}
+          cache-to: type=gha,scope=release-${{ matrix.image.name }}-${{ matrix.arch }},mode=max
           sbom: true
           provenance: mode=max
-          push: true
-      - name: Sign and verify
-        env:
-          REF: ${{ env.REGISTRY }}/${{ matrix.name }}@${{ steps.build.outputs.digest }}
-        run: |
-          cosign sign --yes "$REF"
-          cosign verify --certificate-identity-regexp '^https://github.com/hyperspike/hagane/.github/workflows/' \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$REF" >/dev/null
-          echo "${{ env.REGISTRY }}/${{ matrix.name }}:${{ needs.version.outputs.version }}@${{ steps.build.outputs.digest }}" > "image-${{ matrix.name }}.txt"
+      - run: echo "${{ steps.build.outputs.digest }}" > "digest-${{ matrix.image.name }}-${{ matrix.arch }}"
       - uses: actions/upload-artifact@v7
         with:
-          name: image-${{ matrix.name }}
-          path: image-${{ matrix.name }}.txt
+          name: digest-${{ matrix.image.name }}-${{ matrix.arch }}
+          path: digest-${{ matrix.image.name }}-${{ matrix.arch }}
+          if-no-files-found: error
+          retention-days: 1
 
-  postgres:
-    needs: version
-    timeout-minutes: 120
-    permissions:
-      contents: read
-      packages: write
-    strategy:
-      matrix:
-        include:
-          - platform: linux/amd64
-            runner: ubuntu-latest
-          - platform: linux/arm64
-            runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - id: build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
-        with:
-          context: deploy/graph-postgres
-          target: cnpg
-          platforms: ${{ matrix.platform }}
-          outputs: type=image,name=${{ env.REGISTRY }}/hagane-postgres,push-by-digest=true,name-canonical=true,push=true
-          sbom: true
-          provenance: mode=max
-      - name: Record the digest
-        run: |
-          mkdir -p digests
-          echo "${{ steps.build.outputs.digest }}" > "digests/${{ strategy.job-index }}"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: postgres-digest-${{ strategy.job-index }}
-          path: digests/*
-
-  postgres-index:
-    needs: [version, postgres]
+  images:
+    needs: [version, build]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
@@ -151,7 +128,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          pattern: postgres-digest-*
+          pattern: digest-*
           path: digests
           merge-multiple: true
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
@@ -163,21 +140,171 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: One index for both architectures, signed and verified
         env:
-          IMAGE: ${{ env.REGISTRY }}/hagane-postgres
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          srcs=()
-          for f in digests/*; do srcs+=("$IMAGE@$(cat "$f")"); done
-          docker buildx imagetools create -t "$IMAGE:18" -t "$IMAGE:18-$VERSION" "${srcs[@]}"
-          digest=$(docker buildx imagetools inspect "$IMAGE:18-$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
-          cosign sign --yes "$IMAGE@$digest"
-          cosign verify --certificate-identity-regexp '^https://github.com/hyperspike/hagane/.github/workflows/' \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$IMAGE@$digest" >/dev/null
-          echo "$IMAGE:18-$VERSION@$digest" > image-hagane-postgres.txt
+          for name in hagane hagane-reviewer hagane-postgres; do
+            image="$REGISTRY/$name"
+            tags=(-t "$image:$VERSION")
+            tag=$VERSION
+            if [ "$name" = hagane-postgres ]; then tags=(-t "$image:18" -t "$image:18-$VERSION"); tag=18-$VERSION; fi
+            docker buildx imagetools create "${tags[@]}" \
+              "$image@$(cat "digests/digest-$name-amd64")" "$image@$(cat "digests/digest-$name-arm64")"
+            digest=$(docker buildx imagetools inspect "$image:$tag" --format '{{json .Manifest}}' | jq -r .digest)
+            cosign sign --yes "$image@$digest"
+            cosign verify --certificate-identity-regexp '^https://github.com/hyperspike/hagane/.github/workflows/' \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com "$image@$digest" >/dev/null
+            echo "$image:$tag@$digest" >> images.txt
+          done
+          cat images.txt
       - uses: actions/upload-artifact@v7
         with:
-          name: image-hagane-postgres
-          path: image-hagane-postgres.txt
+          name: images
+          path: images.txt
+
+  scan:
+    needs: images
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-trivy
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: images
+      - name: Scan every image on every platform
+        run: |
+          status=0
+          while read -r ref; do
+            for platform in linux/amd64 linux/arm64; do
+              echo "=== $ref ($platform)" | tee -a trivy.txt
+              trivy image --quiet --platform "$platform" --scanners vuln,secret "$ref" 2>&1 | tee -a trivy.txt || status=1
+            done
+          done < images.txt
+          exit "$status"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: trivy
+          path: trivy.txt
+
+  # Signing and publishing the chart are separate jobs, as in gitdb: the job
+  # holding the signing key can only read the repository, and the job that
+  # can write packages never sees the key.
+  chart-sign:
+    needs: [version, scan]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # helm --keyring takes a legacy binary keyring, so the armored key is
+      # dearmored into a temporary directory, removed as soon as the chart is
+      # signed. A release fails rather than publish an unsigned chart.
+      - name: Package and sign the chart
+        env:
+          HELM_SIGNING_KEY: ${{ secrets.HELM_SIGNING_KEY }}
+          HELM_SIGNING_PASSPHRASE: ${{ secrets.HELM_SIGNING_PASSPHRASE }}
+        run: |
+          if [ -z "$HELM_SIGNING_KEY" ] || [ -z "$HELM_SIGNING_PASSPHRASE" ]; then
+            echo "::error::HELM_SIGNING_KEY and HELM_SIGNING_PASSPHRASE must be set to sign the chart (see docs/signing.md)"
+            exit 1
+          fi
+          keydir=$(mktemp -d)
+          trap 'rm -rf "$keydir"' EXIT
+          printf '%s\n' "$HELM_SIGNING_KEY" | gpg --dearmor >"$keydir/secring.gpg"
+          printf '%s' "$HELM_SIGNING_PASSPHRASE" >"$keydir/passphrase"
+          uid=$(gpg --show-keys --with-colons "$keydir/secring.gpg" | awk -F: '$1 == "uid" { print $10; exit }')
+          make helm-package HAGANE_RELEASE="$GITHUB_REF_NAME" \
+            HELM_SIGN_KEY="$uid" HELM_KEYRING="$keydir/secring.gpg" HELM_PASSPHRASE_FILE="$keydir/passphrase"
+      - name: Verify the chart against KEYS
+        run: make helm-verify HAGANE_RELEASE="$GITHUB_REF_NAME"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: chart-package
+          path: dist/hagane-*.tgz*
+          if-no-files-found: error
+          retention-days: 1
+
+  chart:
+    needs: [version, chart-sign]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: chart-package
+          path: dist
+      # The package only crossed jobs, but check that what is pushed is what
+      # was signed.
+      - name: Verify the chart against KEYS
+        run: make helm-verify HAGANE_RELEASE="$GITHUB_REF_NAME"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
+      # cosign and the attestation push read Docker's credentials, which helm
+      # registry login doesn't write.
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # helm push sends the .prov next to the chart as its provenance layer.
+      - name: Push and sign the chart
+        id: push
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
+          helm push "dist/hagane-$VERSION.tgz" oci://ghcr.io/hyperspike/charts 2>&1 | tee push.log
+          digest=$(sed -n 's/^Digest: //p' push.log)
+          [ -n "$digest" ] || { echo "::error::no digest from helm push"; exit 1; }
+          cosign sign --yes "ghcr.io/hyperspike/charts/hagane@$digest"
+          echo "ghcr.io/hyperspike/charts/hagane:$VERSION@$digest" > chart.txt
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      # GHCR makes a new package private, and GITHUB_TOKEN can't change that,
+      # so a first push leaves helm install failing for anyone not logged in.
+      # Check as an anonymous user would.
+      - name: The chart can be pulled anonymously
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          repo=hyperspike/charts/hagane
+          if ! token=$(curl -fsS "https://ghcr.io/token?scope=repository:${repo}:pull" | jq -er .token) ||
+             ! curl -fsS -o /dev/null -H "Authorization: Bearer ${token}" \
+               -H "Accept: application/vnd.oci.image.manifest.v1+json" \
+               "https://ghcr.io/v2/${repo}/manifests/${VERSION}"; then
+            echo "::error::ghcr.io/${repo} is not public: set its visibility to public in the package settings, then re-run this job."
+            exit 1
+          fi
+      - name: Attest the chart on ghcr.io
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/hyperspike/charts/hagane
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+      - name: Attest the chart package
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/hagane-*.tgz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: chart
+          path: |
+            chart.txt
+            dist/hagane-*.tgz*
 
   cli:
     needs: version
@@ -202,15 +329,27 @@ jobs:
           path: hagane/dist/cli/${{ needs.version.outputs.version }}/*
 
   release:
-    needs: [version, images, postgres-index, cli]
+    needs: [version, images, scan, chart, cli]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v8
         with:
+          name: cli
+          path: out/cli
+      - uses: actions/download-artifact@v8
+        with:
+          name: images
           path: out
-          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: trivy
+          path: out
+      - uses: actions/download-artifact@v8
+        with:
+          name: chart
+          path: out
       - name: The GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -226,11 +365,14 @@ jobs:
             --certificate-oidc-issuer https://token.actions.githubusercontent.com <image>
           ```
 
+          The Helm chart is also signed with the Hyperspike chart key (`.prov` beside the `.tgz`):
+          `helm repo add hagane https://hyperspike.github.io/hagane`, then install with
+          `--verify --keyring <KEYS dearmored>`. See https://docs.hyperspike.io/hagane/signing/.
+
           NOTES
-          while read -r ref; do printf -- '- \x60%s\x60\n' "$ref"; done < <(cat out/image-*.txt) >> notes.md
-          cat out/image-*.txt > out/images.txt
-          rm out/image-*.txt
+          while read -r ref; do printf -- '- \x60%s\x60\n' "$ref"; done < <(cat out/images.txt out/chart.txt) >> notes.md
           pre=()
           case "$VERSION" in *-*) pre=(--prerelease) ;; esac
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --title "Hagane $VERSION" --notes-file notes.md --generate-notes "${pre[@]}" out/*
+            --title "Hagane $VERSION" --notes-file notes.md --generate-notes "${pre[@]}" \
+            out/cli/* out/images.txt out/chart.txt out/trivy.txt out/dist/hagane-*.tgz out/dist/hagane-*.tgz.prov
