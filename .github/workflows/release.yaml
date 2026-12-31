@@ -1,0 +1,233 @@
+name: release
+
+# A tag vX.Y.Z publishes Hagane X.Y.Z:
+#   - ghcr.io/hyperspike/hagane (deploy/image) and hagane-reviewer
+#     (deploy/reviewer), for linux/amd64 and linux/arm64;
+#   - ghcr.io/hyperspike/hagane-postgres:18 and :18-X.Y.Z, the CNPG image
+#     forge-operator's Clusters run (deploy/graph-postgres, target cnpg),
+#     built on each architecture's own runner, since pgGraph compiles there;
+#   - every image with an SBOM and SLSA provenance, signed keyless with
+#     cosign and verified;
+#   - a GitHub release with hags and hagsd (make cli-dist): the tarballs,
+#     .deb, .rpm, the Homebrew formula and SHA256SUMS, and the images by
+#     digest.
+# HAGANE_UPGRADES_FROM, the oldest release this one upgrades from, is the
+# repository variable of that name (empty: from any).
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GOWORK: 'off'
+  REGISTRY: ghcr.io/hyperspike
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+  images:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    strategy:
+      matrix:
+        include:
+          - name: hagane
+            file: deploy/image/Dockerfile
+          - name: hagane-reviewer
+            file: deploy/reviewer/Dockerfile
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: hagane
+      # gitdb is the build's named context "gitdb", as go.mod's replace
+      # directives expect beside Hagane.
+      - uses: actions/checkout@v7
+        with:
+          repository: hyperspike/gitdb
+          path: gitdb
+      # Go cross-compiles; QEMU runs the reviewer's arm64 apk add.
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: hagane
+          file: hagane/${{ matrix.file }}
+          build-contexts: gitdb=gitdb
+          platforms: linux/amd64,linux/arm64
+          build-args: |
+            HAGANE_RELEASE=${{ needs.version.outputs.version }}
+            HAGANE_UPGRADES_FROM=${{ vars.HAGANE_UPGRADES_FROM }}
+          tags: ${{ env.REGISTRY }}/${{ matrix.name }}:${{ needs.version.outputs.version }}
+          sbom: true
+          provenance: mode=max
+          push: true
+      - name: Sign and verify
+        env:
+          REF: ${{ env.REGISTRY }}/${{ matrix.name }}@${{ steps.build.outputs.digest }}
+        run: |
+          cosign sign --yes "$REF"
+          cosign verify --certificate-identity-regexp '^https://github.com/hyperspike/hagane/.github/workflows/' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$REF" >/dev/null
+          echo "${{ env.REGISTRY }}/${{ matrix.name }}:${{ needs.version.outputs.version }}@${{ steps.build.outputs.digest }}" > "image-${{ matrix.name }}.txt"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: image-${{ matrix.name }}
+          path: image-${{ matrix.name }}.txt
+
+  postgres:
+    needs: version
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-latest
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: deploy/graph-postgres
+          target: cnpg
+          platforms: ${{ matrix.platform }}
+          outputs: type=image,name=${{ env.REGISTRY }}/hagane-postgres,push-by-digest=true,name-canonical=true,push=true
+          sbom: true
+          provenance: mode=max
+      - name: Record the digest
+        run: |
+          mkdir -p digests
+          echo "${{ steps.build.outputs.digest }}" > "digests/${{ strategy.job-index }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: postgres-digest-${{ strategy.job-index }}
+          path: digests/*
+
+  postgres-index:
+    needs: [version, postgres]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: postgres-digest-*
+          path: digests
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: One index for both architectures, signed and verified
+        env:
+          IMAGE: ${{ env.REGISTRY }}/hagane-postgres
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          srcs=()
+          for f in digests/*; do srcs+=("$IMAGE@$(cat "$f")"); done
+          docker buildx imagetools create -t "$IMAGE:18" -t "$IMAGE:18-$VERSION" "${srcs[@]}"
+          digest=$(docker buildx imagetools inspect "$IMAGE:18-$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
+          cosign sign --yes "$IMAGE@$digest"
+          cosign verify --certificate-identity-regexp '^https://github.com/hyperspike/hagane/.github/workflows/' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$IMAGE@$digest" >/dev/null
+          echo "$IMAGE:18-$VERSION@$digest" > image-hagane-postgres.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: image-hagane-postgres
+          path: image-hagane-postgres.txt
+
+  cli:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: hagane
+      - uses: ./hagane/.github/actions/setup
+        with:
+          node: 'false'
+      - name: make cli-dist
+        working-directory: hagane
+        run: |
+          make cli-dist HAGANE_RELEASE='${{ needs.version.outputs.version }}' \
+            CLI_DIST_URL='https://github.com/hyperspike/hagane' \
+            CLI_DOWNLOAD_URL='https://github.com/hyperspike/hagane/releases/download/${{ github.ref_name }}' \
+            CLI_MAINTAINER='${{ vars.CLI_MAINTAINER || 'Hyperspike <https://github.com/hyperspike/hagane>' }}'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cli
+          path: hagane/dist/cli/${{ needs.version.outputs.version }}/*
+
+  release:
+    needs: [version, images, postgres-index, cli]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: out
+          merge-multiple: true
+      - name: The GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          cat > notes.md <<'NOTES'
+          ## Images
+
+          Signed keyless by this repository's release workflow. Verify one with:
+
+          ```
+          cosign verify --certificate-identity-regexp "^https://github.com/hyperspike/hagane/.github/workflows/" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com <image>
+          ```
+
+          NOTES
+          while read -r ref; do printf -- '- \x60%s\x60\n' "$ref"; done < <(cat out/image-*.txt) >> notes.md
+          cat out/image-*.txt > out/images.txt
+          rm out/image-*.txt
+          pre=()
+          case "$VERSION" in *-*) pre=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --title "Hagane $VERSION" --notes-file notes.md --generate-notes "${pre[@]}" out/*

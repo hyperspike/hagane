@@ -253,7 +253,7 @@ CLI_MAINTAINER ?= Hyperspike <packages@hagane.example>
 
 .PHONY: cli-dist
 cli-dist: ## Build hags and hagsd for linux and darwin (amd64, arm64) into dist/cli/CLI_VERSION: tarballs, .deb, .rpm, a Homebrew formula under CLI_DIST_URL, SHA256SUMS.
-	CLI_VERSION='$(CLI_VERSION)' CLI_DIST_URL='$(CLI_DIST_URL)' CLI_MAINTAINER='$(CLI_MAINTAINER)' scripts/cli-dist.sh
+	CLI_VERSION='$(CLI_VERSION)' CLI_DIST_URL='$(CLI_DIST_URL)' CLI_DOWNLOAD_URL='$(CLI_DOWNLOAD_URL)' CLI_MAINTAINER='$(CLI_MAINTAINER)' scripts/cli-dist.sh
 
 .PHONY: build
 build: web ## Build bin/hagane, with the SPA, the CLI's bin/hags and bin/hagsd, the reviewer's bin/hagane-reviewer, and the code graph's bin/codeboard and bin/codeboard-shim.

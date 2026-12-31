@@ -44,3 +44,14 @@ and `git add` scoped away from `.claude/` (stage explicit paths).
   sessions' work. To bound how much work something does, measure CPU time
   (`internal/refs`'s `cpuTime`) or count operations.
 - Never use a fixed port: listen on `127.0.0.1:0`.
+
+## Landing
+
+Work lands on GitHub (`hyperspike/hagane`) through a pull request from a
+branch: push the branch, open the pull request, and leave the merge to Dan.
+CI (`.github/workflows/ci.yaml`) runs what landing used to need locally
+(the spec lint, generate with no diff, breaking and policy against main,
+web-check, the licence check, `make test`, `make test-graph`), so don't
+move `main` by hand and don't push to it. Before opening one, rebase onto
+`origin/main` and recheck the migration number against main and the open
+pull requests: goose refuses one numbered below the database's version.

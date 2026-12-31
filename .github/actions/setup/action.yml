@@ -1,0 +1,33 @@
+name: setup
+description: >-
+  gitdb beside Hagane, as go.mod's replace directives expect (../gitdb), then
+  Go and Node. Check Hagane out to the path "hagane" first. Once gitdb is
+  required by its tag, the gitdb checkout goes.
+inputs:
+  node:
+    description: Set up Node and run npm ci
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v7
+      with:
+        repository: hyperspike/gitdb
+        path: gitdb
+    - uses: actions/setup-go@v7
+      with:
+        go-version-file: hagane/go.mod
+        cache-dependency-path: |
+          hagane/go.sum
+          hagane/tools/go.sum
+          gitdb/go.sum
+    - if: inputs.node == 'true'
+      uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        cache: npm
+        cache-dependency-path: hagane/package-lock.json
+    - if: inputs.node == 'true'
+      shell: bash
+      working-directory: hagane
+      run: npm ci --ignore-scripts && touch node_modules

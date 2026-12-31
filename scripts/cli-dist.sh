@@ -7,7 +7,7 @@
 #   - hags_<v>_<arch>.deb and hags-<v>-1.<arch>.rpm for linux (nfpm,
 #     packaging/nfpm.yaml), installing /usr/bin/hags and /usr/bin/hagsd;
 #   - hags.rb, the Homebrew formula (packaging/homebrew/hags.rb.tmpl), its
-#     URLs under $CLI_DIST_URL/<v>/;
+#     URLs under $CLI_DOWNLOAD_URL, by default $CLI_DIST_URL/<v>/;
 #   - SHA256SUMS of all of them.
 # Nothing is published: copy the directory to $CLI_DIST_URL/<v>/ for that.
 set -euo pipefail
@@ -59,7 +59,7 @@ for platform in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
 done
 
 sum() { shasum -a 256 "$out/$1" | cut -d' ' -f1; }
-sed -e "s|@VERSION@|$v|g" -e "s|@URL@|$CLI_DIST_URL/$v|g" -e "s|@HOMEPAGE@|$CLI_DIST_URL|g" \
+sed -e "s|@VERSION@|$v|g" -e "s|@URL@|${CLI_DOWNLOAD_URL:-$CLI_DIST_URL/$v}|g" -e "s|@HOMEPAGE@|$CLI_DIST_URL|g" \
 	-e "s|@SHA256_DARWIN_ARM64@|$(sum "hags_${v}_darwin_arm64.tar.gz")|" \
 	-e "s|@SHA256_DARWIN_AMD64@|$(sum "hags_${v}_darwin_amd64.tar.gz")|" \
 	-e "s|@SHA256_LINUX_ARM64@|$(sum "hags_${v}_linux_arm64.tar.gz")|" \
