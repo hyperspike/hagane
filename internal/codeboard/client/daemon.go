@@ -155,8 +155,13 @@ func (d *Daemon) Run(ctx context.Context) error {
 	logger.Info("client daemon started", "pid", os.Getpid(), "socket", d.Paths.Socket, "version", d.Version,
 		"linger", d.Linger.String(), "watch", len(d.config.Watch), "supervised", d.Supervised)
 
+	// conns.Add happens in the accept loop, so shutting down waits for that
+	// loop to end (accepting) before conns.Wait: a WaitGroup's Add must not
+	// race its Wait.
 	var conns sync.WaitGroup
+	accepting := make(chan struct{})
 	go func() {
+		defer close(accepting)
 		for {
 			c, err := ln.AcceptUnix()
 			if err != nil {
@@ -188,6 +193,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 
 	logger.Info("client daemon stopping", "reason", reason)
 	_ = ln.Close() // removes the socket: new shims start another daemon or run in process
+	<-accepting
 	d.shared.Watchers.Drain(2 * time.Minute)
 	cancel() // ends the sessions: their shims see the connection close and exit
 	done := make(chan struct{})
