@@ -443,10 +443,32 @@ var validatorSpec = sync.OnceValues(func() (*openapi3.T, error) {
 	return spec, nil
 })
 
+// validators holds one validator per prefix and bodyless, built once per
+// process. Each one's router compiles a regexp for every path in the spec,
+// about 20 MB, and New makes four. The tests make a server for each test,
+// and before this kept every server's routers alive: 11 GB by the end of
+// internal/server's tests. A validator holds no server's state, so one can
+// serve them all.
+var validators sync.Map // validatorKey → func(http.Handler) http.Handler
+
+type validatorKey struct {
+	prefix   string
+	bodyless bool
+}
+
 // validator checks requests against the spec (patterns, lengths, enums,
 // required fields), which the strict server's binding does not. With
 // bodyless it leaves the body unread, and unchecked.
 func validator(prefix string, bodyless bool) func(http.Handler) http.Handler {
+	k := validatorKey{prefix, bodyless}
+	if v, ok := validators.Load(k); ok {
+		return v.(func(http.Handler) http.Handler)
+	}
+	v, _ := validators.LoadOrStore(k, newValidator(prefix, bodyless))
+	return v.(func(http.Handler) http.Handler)
+}
+
+func newValidator(prefix string, bodyless bool) func(http.Handler) http.Handler {
 	spec, err := validatorSpec()
 	if err != nil {
 		panic(err)
