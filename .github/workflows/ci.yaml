@@ -75,8 +75,12 @@ jobs:
         with:
           node: 'false'
       # make test starts the shared PostgreSQL (make test-db) on the
-      # runner's Docker. There is no other run to wait for.
+      # runner's Docker; the code graph's tests need make graph-db too,
+      # which they skip without only outside CI. No other run to wait for.
+      - run: make graph-db
       - run: make test TEST_LOCK=
+        env:
+          TEST_DATABASE_URL: postgres://codeboard:codeboard-dev@127.0.0.1:55432/postgres?sslmode=disable
 
   graph:
     runs-on: ubuntu-latest

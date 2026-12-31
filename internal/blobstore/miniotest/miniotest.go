@@ -54,7 +54,7 @@ func start(t testing.TB, env map[string]string) (blobstore.S3Options, *s3.Client
 		testcontainers.WithEnv(map[string]string{"MINIO_ROOT_USER": "hagane", "MINIO_ROOT_PASSWORD": "hagane-secret"}),
 		testcontainers.WithEnv(env),
 		testcontainers.WithExposedPorts("9000/tcp"),
-		testcontainers.WithWaitStrategy(wait.ForHTTP("/minio/health/live").WithPort("9000/tcp").WithStartupTimeout(2*time.Minute)))
+		testcontainers.WithWaitStrategy(wait.ForHTTP("/minio/health/ready").WithPort("9000/tcp").WithStartupTimeout(2*time.Minute)))
 	testcontainers.CleanupContainer(t, ctr)
 	if err != nil {
 		t.Skipf("no MinIO: %v", err)
