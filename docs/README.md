@@ -18,6 +18,8 @@ refs live in PostgreSQL.
 
 ## Operating
 
+- [Dogfooding](dogfood.md): the plan for building Hagane on Hagane
+
 - [Upgrading](guides/upgrades.md), and [maintenance mode](guides/maintenance.md)
 - [Backups and restore](guides/backup-restore.md)
 - [Installing without internet access](guides/air-gapped.md)
