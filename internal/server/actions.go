@@ -112,7 +112,12 @@ type trigger struct {
 	names     []string
 	chain     int
 	filterRef string
-	payload   map[string]any // github.event, when not a pull request's
+	payload   map[string]any // github.event
+	// pull is a pull request as hagane_actions_pull reads it, when that's
+	// how its trigger was found; author is its author, whose trust a
+	// fork's runs take when someone else labeled or edited it.
+	pull   *actionsPull
+	author uuid.UUID
 	// agent is an agent_task's agent; started, when set, takes the id of
 	// the one run made (the first workflow that matches, by path).
 	agent   string
@@ -202,6 +207,21 @@ func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.A
 		ts = []trigger{{event: "pull_request", action: strings.TrimPrefix(ev.Type, "pull."), ref: "refs/heads/" + p.Pull.Head.Ref,
 			sha: p.Pull.Head.Sha, before: p.Pull.Base.Sha, number: p.Pull.Number, headRef: p.Pull.Head.Ref, baseRef: p.Pull.Base.Ref,
 			byJob: job}}
+	case "pull.edited", "pull.ready_for_review", "pull.converted_to_draft", "issue.labeled", "issue.unlabeled":
+		// pull_request's other types, which run only where a workflow's
+		// types: names them (detect.go). A label on a pull request is an
+		// issue event, as its conversation is an issue; GitHub's is a
+		// pull_request event, as here.
+		t, isPull, err := s.pullChanged(ctx, ev)
+		switch {
+		case err != nil:
+			return err
+		case !isPull:
+			return s.triggerIssue(ctx, svc, ev) // an issue's label
+		case t == nil:
+			return nil
+		}
+		ts = []trigger{*t}
 	case "release.published":
 		var p struct {
 			Release api.Release `json:"release"`
@@ -249,6 +269,17 @@ func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.A
 		return err
 	}
 	who := actions.Actor{Kind: ev.ActorKind, Writes: a.Writes, Trusted: a.Trusted}
+	trustee := ev.ActorID // whose trust a fork's pull request runs with
+	if t := ts[0]; t.author != uuid.Nil && t.author != ev.ActorID && a.Fork {
+		// A label, an edit or a draft's change by someone who may write
+		// doesn't vouch for a fork's head: its runs take its author's
+		// trust, as its pushes' do.
+		b, err := s.store.Queries().ActionsActor(ctx, db.ActionsActorParams{Repo: ev.RepoID, Actor: t.author, Number: t.number})
+		if err != nil {
+			return err
+		}
+		who.Writes, who.Trusted, trustee = b.Writes, b.Trusted, t.author
+	}
 	if ts[0].event == "push" && ts[0].ref == "refs/heads/"+ev.DefaultBranch {
 		if err := s.rebuildSchedules(ctx, key, ev, ts[0].sha); err != nil {
 			return err
@@ -262,6 +293,9 @@ func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.A
 		// pull_request job by that ref (and fails one with any other). A
 		// fork's head is mirrored when it's read; a same-repo head here.
 		t.ref = pullRef(t.number)
+		if t.payload, err = s.pullPayload(ctx, ev, *t); err != nil {
+			return err
+		}
 		if !t.fork {
 			if err := s.mirrorRef(ctx, key, t.number, key, t.before, t.sha); err != nil {
 				return err
@@ -274,14 +308,14 @@ func (s *Server) triggerEvent(ctx context.Context, svc *actions.Service, ev db.A
 		}
 		// workflow_policy's fork_approval: first_time trusts a fork's poster
 		// once a pull request of theirs has merged here.
-		if t.fork && !who.Writes && !who.Trusted && ev.ActorID != uuid.Nil {
+		if t.fork && !who.Writes && !who.Trusted && trustee != uuid.Nil {
 			pol, err := s.runPolicy(ctx, ev.RepoID, ev.DefaultBranch, "refs/heads/"+t.baseRef)
 			if err != nil {
 				return err
 			}
 			if pol.ForkApproval == "first_time" {
 				if who.Trusted, err = s.store.Queries().ActionsContributed(ctx, db.ActionsContributedParams{Repo: ev.RepoID,
-					Actor: ev.ActorID}); err != nil {
+					Actor: trustee}); err != nil {
 					return err
 				}
 			}
@@ -417,11 +451,6 @@ func (s *Server) triggerRuns(ctx context.Context, svc *actions.Service, ev db.Ac
 		gh.RefName, gh.RefType = strings.TrimPrefix(ref, "refs/tags/"), "tag"
 	case strings.HasPrefix(ref, "refs/pull/"):
 		gh.RefName = strings.TrimPrefix(ref, "refs/pull/") // as GitHub has it: N/merge
-	}
-	if t.number != 0 {
-		pr := map[string]any{"number": t.number, "head": map[string]any{"ref": t.headRef, "sha": t.sha},
-			"base": map[string]any{"ref": t.baseRef, "sha": t.before}}
-		gh.Event = map[string]any{"number": t.number, "action": t.action, "pull_request": pr}
 	}
 	if t.payload != nil {
 		gh.Event = t.payload

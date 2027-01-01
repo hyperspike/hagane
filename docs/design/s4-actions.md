@@ -80,7 +80,7 @@ The **trigger worker** is a consumer of the event outbox (00035), like webhooks,
 
 1. **Events:**
    - `push` and `create`/`delete` (from 00044's push events)
-   - `pull_request` (opened, synchronize, reopened, closed, labeled and so on) and `pull_request_target`
+   - `pull_request` and `pull_request_target`: opened, synchronize and reopened by default; labeled, unlabeled, edited, ready_for_review and converted_to_draft where `types:` names them (#23). A label on a pull request is its `pull_request` event, not `issues`. A fork's run for a label or an edit takes its author's trust, not the labeler's. `github.event` is GitHub's shape: the pull request's number, title, state, draft, user, labels, head and base with their repos, and `repository`, `sender` and, for a label, `label`. `github.head_ref` and `base_ref` are set. Hagane fires no other type (closed among them), and the workflow linter warns on those.
    - `merge_group` (00089: a merge queue's candidates, for whoever queued them)
    - `pull_request_review` and `pull_request_review_comment`
    - `issues` and `issue_comment`

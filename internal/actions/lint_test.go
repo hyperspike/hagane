@@ -72,6 +72,17 @@ func TestLintGood(t *testing.T) {
 	}
 }
 
+// TestLintPullRequestTypes: the pull_request types Hagane fires (#23) draw
+// no warning; policy.yaml's are among them.
+func TestLintPullRequestTypes(t *testing.T) {
+	t.Parallel()
+	src := "on:\n  pull_request:\n    types: [opened, synchronize, reopened, labeled, unlabeled, edited, ready_for_review, converted_to_draft]\n" +
+		"jobs:\n  a:\n    runs-on: linux\n    steps:\n      - run: echo ${{ contains(github.event.pull_request.labels.*.name, 'security-review') }} ${{ github.base_ref }}\n"
+	if ps := Lint(".github/workflows/policy.yaml", []byte(src), LintOptions{Dir: ".github/workflows"}); len(ps) > 0 {
+		t.Fatalf("problems for types Hagane fires: %+v", ps)
+	}
+}
+
 // TestLintNewEvents checks the events 00288 added aren't called unfired.
 func TestLintNewEvents(t *testing.T) {
 	t.Parallel()
@@ -104,6 +115,10 @@ func TestLint(t *testing.T) {
 		{"both filters", "", "on:\n  push:\n    branches: [a]\n    branches-ignore: [b]\n" + job, "3:5 error filter: can't both"},
 		{"bad type", "", "on:\n  pull_request:\n    types: [opend]\n" + job, "3:13 error filter: pull_request has no type opend; did you mean opened?"},
 		{"never type", "", "on:\n  issues:\n    types: [pinned]\n" + job, "3:13 warning filter: no issues event of type pinned"},
+		{"never pull_request type", "", "on:\n  pull_request:\n    types: [labeled, closed]\n" + job,
+			"3:22 warning filter: no pull_request event of type closed"},
+		{"never pull_request_target type", "", "on:\n  pull_request_target:\n    types: [assigned]\n" + job,
+			"3:13 warning filter: no pull_request_target event of type assigned"},
 		{"workflow_run", "", "on:\n  workflow_run:\n    types: [completed]\n" + job, "2:3 warning filter: needs workflows:"},
 		{"cron", "", "on:\n  schedule:\n    - cron: '61 * * * *'\n" + job, "3:13 error cron: isn't a cron"},
 		{"bad pattern", "", "on:\n  push:\n    branches: ['[']\n" + job, "3:16 error filter: isn't a pattern"},
