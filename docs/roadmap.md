@@ -65,7 +65,7 @@ Who else has each one is in the [gap document](research/forge-gaps.md).
 | Confidential comments (P3) | S | Done (00193) |
 | Release notifications, download counts | S | Done (D6, 00268) ([everyday](design/everyday.md)) |
 | Translations | M | Plumbing done (D14): one catalogue for Go and the SPA, a pseudo-locale, every email and the SPA's shell through it; the rest of the SPA moves page by page, languages when a customer asks ([everyday](design/everyday.md)) |
-| OAuth apps, for Woodpecker (T3) | M | When someone asks |
+| OAuth apps, for Woodpecker (T3) | M | OAuth apps done (00002): Hagane is an OpenID provider for Argo CD, tested with go-oidc ([guide](guides/oauth-apps.md)); Woodpecker itself untried ([tool compat §5](design/tool-compat.md)) |
 | A CLI for users | M | Done (D13): `hags`, with `hagsd` the Codeboard client daemon renamed (Dan, 2026-12-27) [guide](guides/hags.md) |
 | GraphQL | – | Never: REST and MCP are enough (decided 2026-12-24) |
 | In-app chat, with attachments | L | Threads, channels, direct messages and retention done (#19); attachments everywhere (00201), agents in chat (CH5: 00215, 00219, 00220) and the inbox for chat (CH4: 00212, 00230, 00231) done |

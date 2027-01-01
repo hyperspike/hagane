@@ -215,6 +215,8 @@ The enterprise's owners also keep **bots of the enterprise's own** (`/api/v1/ent
 - **forgejo-release:** `url: https://forge.example/compat/gitea`; the job needs `repo.releases.write`.
 - **Flux** can't be given a path. Set `HAGANE_GITEA_HOST=gitea.forge.example`, a second name for the same server, and give the `gitea` provider `address: https://gitea.forge.example/{owner}/{repo}`.
 
+**OAuth apps** (00002, [guide](docs/guides/oauth-apps.md)). Hagane is an OAuth 2.0 and OpenID Connect provider: the enterprise's owners (or forge-operator's bot) register apps at `/api/v1/enterprises/{enterprise}/oauth-apps`, and an org's at `/api/v1/orgs/{org}/oauth-apps`, with exact redirect addresses and a secret shown once. People sign in to them at `/login/oauth/authorize`, with a consent page unless the enterprise trusts the app; codes are single-use, PKCE is required of public apps, refresh tokens rotate and a reused one revokes them all. ID tokens come from Hagane's issuer (`https://<hagane>`, discovery at `/.well-known/openid-configuration`), with `groups` the person's orgs and `<org>:<team>` teams, for Argo CD's RBAC. Woodpecker is untried.
+
 **Transfers.** A repo moves to another org of its enterprise in two steps, as in gitdb:
 - its admin offers it (`POST /api/v1/repos/{owner}/{repo}/transfer` with `{"new_owner": "beta"}`), and can withdraw the offer (`DELETE` on the same path);
 - the new org's owners (`org.transfers.respond`) see the offer (`GET /api/v1/orgs/{org}/transfers`) and accept or decline it (`POST .../transfers/{id}/accept` or `/reject`). An offerer who may accept for the new org completes the transfer in one call.

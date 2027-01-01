@@ -82,15 +82,15 @@ Hagane's git proxy exchanges an API token for a five-minute git token, as it doe
 
 ## 5. OAuth apps, for Woodpecker
 
-Woodpecker signs people in through the forge and then acts as them. Hagane has no OAuth server; the spec only names its addresses. It needs:
+Woodpecker signs people in through the forge and then acts as them; Argo CD only signs them in. Hagane is an OAuth 2.0 authorization server and OpenID Connect provider for both (built 2027-01, migration 00002; set-up in [the guide](../guides/oauth-apps.md)):
 
-- apps registered by an org's owners, with exact redirect addresses and a hashed secret;
-- a consent page;
-- codes used once, with PKCE where the client offers it. Woodpecker doesn't, so its secret is required;
-- access tokens of an hour, and refresh tokens replaced at each use, where reuse revokes them all;
-- both listed and revocable with a person's other tokens.
+- **Apps** are the enterprise's or an org's, managed by their owners (`enterprise.oauthapps.*`, `org.oauthapps.*`) or their bots (`enterprise:oauth-apps`, `org:oauth-apps`). A name is its owner's only one, since forge-operator adopts an app by name. Redirect addresses are exact: `https`, or `http` on loopback. A confidential app's secret is shown once and kept hashed. Only the enterprise's apps may be `trusted`, which skips the consent page.
+- **Authorize** (`/login/oauth/authorize`) takes a person's browser session only: no bots, agents or impersonation. An org's app meets the org's single sign-on and IP allowlist. Consent is remembered per person, app and scopes. An unknown client or address is a page, never a redirect.
+- **Codes** are used once, last 60 seconds, and are bound to the app, the address, the PKCE challenge and the nonce. PKCE (S256) is required of public apps and checked whenever it's sent; Woodpecker sends none, so its secret is required. A code presented again revokes what it issued.
+- **Tokens** (`/login/oauth/token`, `/oauth/token`, and Gitea's `/login/oauth/access_token`): an access token of an hour, a credential of the person narrowed to the granted API scopes (OpenID Connect's alone grant nothing but userinfo); a refresh token replaced at each use, where reuse revokes the chain; and, with `openid`, an ID token. They're listed and revocable as the person's apps (Settings › Sessions), not among their API tokens, and turning an app away revokes them.
+- **OpenID Connect:** Hagane's issuer signs the ID tokens, with `aud` the client id and `typ` `id_token+jwt`, which `issuer.Verify` refuses, so no ID token passes as a gitdb or other Hagane token. Client ids are UUIDs, never one of Hagane's audiences. `groups` is the person's orgs and `<org>:<team>` per team. Discovery lists the endpoints beside the `issuer` and `jwks_uri` gitdb reads.
 
-This is security-sensitive and useful beyond Woodpecker, so it's a slice of its own.
+Left: Woodpecker itself (untried), Gitea's app-management endpoints, and `hgoauth_` secrets in secret scanning.
 
 ## 6. Slices
 
@@ -99,7 +99,7 @@ This is security-sensitive and useful beyond Woodpecker, so it's a slice of its 
 | **T0** (built) | API tokens as git passwords | `git clone` and `git push` work with a personal or a bot's token, within its repos, and stop when it's revoked | S |
 | **T1** (built) | The compatible API, for Renovate | Stock Renovate opens, updates and automerges a pull request, and keeps its dashboard issue | M |
 | **T2** (built) | Argo CD, Flux, forgejo-release | Each project's own client passes against it; a job publishes a release | S |
-| **T3** | OAuth apps, then Woodpecker | Stock Woodpecker signs someone in, runs a pipeline on a push and reports its status | M |
+| **T3** (OAuth apps built; Woodpecker untried) | OAuth apps, then Woodpecker | Stock Woodpecker signs someone in, runs a pipeline on a push and reports its status. Argo CD's sign-in is tested with go-oidc and x/oauth2 | M |
 | **T4** | tea: repos, issues, pull requests, releases | The everyday commands work. Administration isn't served | S |
 
 T1 and T2 are tested with the real tools, when asked for:

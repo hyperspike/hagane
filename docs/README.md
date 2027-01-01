@@ -14,6 +14,7 @@ refs live in PostgreSQL.
 - [Installation](installation.md): installing Hagane on Kubernetes with Helm, and upgrading it.
 - [Verifying releases](signing.md): checking the images' and the chart's signatures.
 - [The command line, hags](guides/hags.md): working with Hagane from a terminal.
+- [OAuth apps](guides/oauth-apps.md): signing in to Argo CD and other tools with Hagane.
 
 ## Operating
 
