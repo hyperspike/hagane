@@ -36,7 +36,11 @@ type env struct {
 func newEnv(t *testing.T) *env { return newEnvWith(t, actions.Options{}) }
 
 // newEnvWith is newEnv with o, whose URL is the test server's.
-func newEnvWith(t *testing.T, o actions.Options) *env {
+func newEnvWith(t *testing.T, o actions.Options) *env { return newEnvAt(t, o, nil) }
+
+// newEnvAt is newEnvWith with the URL Hagane gives out (its signed URLs')
+// made from the test server's by public, if it's not nil.
+func newEnvAt(t *testing.T, o actions.Options, public func(url string) string) *env {
 	t.Helper()
 	d := pgtest.Shared(t).NewDB(t)
 	if err := fixture.Seed(ctx, d.Super, specmeta.Scopes); err != nil {
@@ -47,6 +51,9 @@ func newEnvWith(t *testing.T, o actions.Options) *env {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handler.ServeHTTP(w, r) }))
 	t.Cleanup(ts.Close)
 	o.URL = ts.URL
+	if public != nil {
+		o.URL = public(ts.URL)
+	}
 	svc := actions.NewService(st, o)
 	mux := http.NewServeMux()
 	mux.Handle(actions.Prefix+"/", svc.Handler())

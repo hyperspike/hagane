@@ -226,7 +226,7 @@ func jobsOf(content []byte, git *model.GithubContext, class, trust string, g Gra
 		}
 		j := Job{Key: key, Name: name, Payload: payload, RunsOn: job.RunsOn(), Class: class,
 			Needs: job.Needs(), If: strings.TrimSpace(job.If.Value), Permissions: perms,
-			IDToken: idToken, Timeout: timeoutOf(job.TimeoutMinutes), Concurrency: cc}
+			IDToken: idToken, Timeout: timeoutOf(job.TimeoutMinutes), Concurrency: cc, FailFast: job.FailFast()}
 		if j.Environment, j.EnvironmentURL, err = job.Environment(); err != nil {
 			return nil, fmt.Errorf("job %s: %w", id, err)
 		}

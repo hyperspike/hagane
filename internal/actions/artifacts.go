@@ -72,13 +72,17 @@ var mediaType = regexp.MustCompile(`^[a-z0-9.+-]+/[a-z0-9.+-]+$`)
 // it as a bearer credential; Hagane looks it up by hash. So it's signed
 // with a key made for it and thrown away: its signature is 32 random
 // bytes, the token's secret.
+//
+// BuildKit's type=gha cache (go-actions-cache) refuses a token without
+// ac, nbf and exp, and one past its exp. Hagane ends the token with its
+// task, so exp is only that bound: the longest a task runs, and an hour.
 func runtimeToken(task, run, job int64, repo string, now time.Time) (string, []byte) {
 	ac, _ := json.Marshal([]map[string]any{{"Scope": repo, "Permission": 2}})
 	claims, _ := json.Marshal(map[string]any{
 		"scp":    fmt.Sprintf("Actions.Results:%d:%d", run, job),
 		"TaskID": task, "RunID": run, "JobID": job,
 		"ac":  string(ac),
-		"iat": now.Unix(), "nbf": now.Unix(),
+		"iat": now.Unix(), "nbf": now.Unix(), "exp": now.Add(MaxTimeout*time.Minute + time.Hour).Unix(),
 	})
 	enc := base64.RawURLEncoding
 	signed := enc.EncodeToString([]byte(`{"alg":"HS256","typ":"JWT"}`)) + "." + enc.EncodeToString(claims)

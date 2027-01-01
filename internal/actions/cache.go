@@ -40,9 +40,9 @@ const (
 	DefaultCacheQuota = 10 << 30
 	// CacheUnused is how long an entry no run restores is kept.
 	CacheUnused = 7 * 24 * time.Hour
-	// maxCacheChunk is the most one uploaded chunk takes; the client's
-	// are 32 MiB.
-	maxCacheChunk = 64 << 20
+	// maxCacheChunk is the most one uploaded chunk takes: @actions/cache's
+	// are 32 MiB, and CACHE_UPLOAD_CHUNK_SIZE takes them to 128 MiB.
+	maxCacheChunk = 128 << 20
 	// maxCacheKeys is the most keys one lookup tries (GitHub's 10).
 	maxCacheKeys = 10
 )
@@ -60,11 +60,18 @@ func (s *Service) cacheRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+cacheAPI+"archives/{id}", s.cacheDownload) // and HEAD
 }
 
-// cacheError is the error body the runners' cache servers send.
+// cacheError is the error body: the runners' cache servers' error, and
+// GitHub's message, which the clients report. A 409 has GitHub's typeKey
+// too: go-actions-cache (BuildKit's type=gha) takes a save that finds its
+// key made already as done only by it, and fails the build otherwise.
 func cacheError(w http.ResponseWriter, status int, msg string) {
+	body := map[string]string{"error": msg, "message": msg}
+	if status == http.StatusConflict {
+		body["typeKey"] = "ArtifactCacheItemAlreadyExistsException"
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
+	_ = json.NewEncoder(w).Encode(body)
 }
 
 // cacheJSON writes v, its URLs' & as they are, as the runners' servers do.
@@ -166,7 +173,7 @@ func (s *Service) cacheReserve(w http.ResponseWriter, r *http.Request, t runtime
 	case res.Problem == "exists":
 		// The client takes it as another job making the entry, and
 		// skips its save.
-		cacheError(w, http.StatusConflict, "the cache entry "+req.Key+" exists, or is being made")
+		cacheError(w, http.StatusConflict, "the cache entry "+req.Key+" already exists, or is being made")
 	case res.Problem == "too_big":
 		cacheError(w, http.StatusRequestEntityTooLarge, "the entry is larger than the repository's cache quota")
 	case res.Problem != "":
@@ -208,7 +215,7 @@ func (s *Service) cacheUpload(w http.ResponseWriter, r *http.Request, t runtimeT
 		return
 	}
 	if size > maxCacheChunk {
-		cacheError(w, http.StatusRequestEntityTooLarge, "a chunk is at most 64 MiB")
+		cacheError(w, http.StatusRequestEntityTooLarge, "a chunk is at most 128 MiB")
 		return
 	}
 	if r.ContentLength >= 0 && r.ContentLength != size {

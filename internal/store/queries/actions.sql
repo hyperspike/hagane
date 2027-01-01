@@ -263,6 +263,9 @@ SELECT hagane_artifact_remove(sqlc.arg(repo)::uuid, sqlc.arg(id)::bigint)::text[
 -- name: ActionsJobStepNames :exec
 SELECT hagane_actions_job_step_names(sqlc.arg(job)::bigint, sqlc.arg(names)::text[]);
 
+-- name: ActionsJobFailFast :exec
+SELECT hagane_actions_job_fail_fast(sqlc.arg(job)::bigint);
+
 -- name: ActionsJobTimeout :exec
 SELECT hagane_actions_job_timeout(sqlc.arg(job)::bigint, sqlc.arg(minutes)::int);
 

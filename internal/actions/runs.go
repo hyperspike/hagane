@@ -84,6 +84,10 @@ type Job struct {
 	// StepNames are its steps' names for the run page when Payload's
 	// wouldn't do: a locked job's, whose uses: are commits.
 	StepNames []string
+	// FailFast says it's one of a matrix whose strategy.fail-fast is on
+	// (the default): when it fails, its siblings still queued or running
+	// are cancelled, as on GitHub.
+	FailFast bool
 }
 
 // MaxTimeout is the most minutes a job runs (and its default), as on
@@ -186,6 +190,11 @@ func addJob(ctx context.Context, q *db.Queries, run int64, j Job, c called, now 
 		if err := q.ActionsJobConcurrency(ctx, db.ActionsJobConcurrencyParams{Job: jid, Grp: j.Concurrency.Group,
 			Cancel: j.Concurrency.CancelInProgress, Now: now}); err != nil {
 			return 0, fmt.Errorf("actions: job %s: %w", j.Key, err)
+		}
+	}
+	if j.FailFast {
+		if err := q.ActionsJobFailFast(ctx, jid); err != nil {
+			return 0, fmt.Errorf("actions: job %s's fail-fast: %w", j.Key, err)
 		}
 	}
 	if j.Timeout > 0 && j.Timeout < MaxTimeout {

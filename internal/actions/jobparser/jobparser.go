@@ -84,6 +84,9 @@ func Parse(content []byte, options ...ParseOption) ([]*SingleWorkflow, error) {
 				}
 			}
 			job.RawRunsOn = encodeRunsOn(runsOn)
+			if job.Strategy.FailFastString, err = evaluator.interpolate(job.Strategy.FailFastString); err != nil {
+				return nil, fmt.Errorf("interpolate fail-fast for job %q: %w", id, err)
+			}
 			if err := evaluator.EvaluateYamlNode(&job.RawContinueOnError); err != nil {
 				return nil, fmt.Errorf("evaluate continue-on-error for job %q: %w", id, err)
 			}
