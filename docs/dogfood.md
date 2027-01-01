@@ -78,8 +78,13 @@ merges. On Hagane:
     (`internal/actions/trust.go`). They would run main's workflows with no secrets, on agent
     runners only, and agent runners must not have Docker.
   - So the sessions use a separate user-kind account, for example a local account. It gets one
-    token per session, expiring within 7 days. Its permissions: contents read, branches write,
-    pulls create, labels write. Nothing to merge and no commit statuses.
+    token per session, expiring within 7 days. The tokens are made by hand in the web UI, since
+    `createUserToken` is web-only and `hags auth login` would keep one device signed in for a
+    year.
+  - Its permissions: contents read, branches write, pulls create. Nothing to merge, no commit
+    statuses, and no label permissions: with `repo.labels.write` a session could rename a label
+    on its own pull request to `security-review`, and `repo.pulls.triage` would let it apply that
+    label outright.
   - The alternative is a Hagane change that lets a repository's `workflow_policy` run named bots
     at trusted level on standard runners. It isn't built.
 - **A ruleset on `main`** with no bypass actors:
@@ -90,10 +95,16 @@ merges. On Hagane:
   - stale reviews dismissed;
   - review threads resolved;
   - required approvals 0, because Dan's merge is the review.
+  - Required workflows must be pinned to a commit or a tag, so every CI change means updating
+    the rule. They also run alongside the repository's own copy, so CI runs twice unless that
+    copy is turned off (untested).
 - **A second ruleset on `main`** with only the `update` rule, and Dan as its only bypass actor.
   That makes merging Dan's alone.
-- **`workflow_policy`:** approval for untrusted forks, and approval for agents' changes under
-  `.github/**`, `.forgejo/**` and `spec/permissions.yaml`.
+- **A ruleset on `v*` tags** refusing creation, update, deletion and force pushes, with Dan as
+  the only bypass. `repo.branches.write` also lets the sessions push tags, the mirror carries
+  every tag to GitHub, and GitHub's `release.yaml` publishes any `v*`.
+- **Forks and agents:** untrusted forks always wait for approval; that isn't a setting. A
+  ruleset's `workflow_policy` holds only agent approval and its paths, for agent-trust runs.
 - **Secrets:** a session's pull request runs its own `.forgejo/workflows` at trusted level, with
   the repository's secrets and no approval. Keep CI on Hagane free of secrets: the release
   secrets stay on GitHub.
@@ -108,8 +119,12 @@ A runner for Hagane's CI is not an agent runner
 
 - **What runs the jobs:** forgejo-runner or gitea-runner, with `ubuntu-latest` mapped to a full
   image.
-- **Tools in that image:** make, jq, gpg, helm, the Docker CLI and buildx.
-- **A Docker daemon:** the tests start PostgreSQL and the graph's database as containers.
+- **Tools on the runner:** make, Go, Node on the PATH, gcc (`go test -race`), `free`, helm, the
+  Docker CLI and buildx. jq and gpg are only needed by the release.
+- **A Docker daemon on the host:** the tests start PostgreSQL and the graph's database as
+  containers, publish them on 127.0.0.1 and bind-mount the checkout. So Docker-in-Docker as a
+  job service doesn't work. What works is the runner's host backend on a dedicated machine,
+  preferably ephemeral, taking one job at a time, as Hagane's own runner tests do.
 - **Runner settings:** `ACTIONS_CACHE_URL` and `HAGANE_BLOB_URL`.
 - **Keep Docker off agent runners.** Docker access undoes the isolation agent runs rely on, so
   these runners never take agent-class jobs.
@@ -123,8 +138,14 @@ decisions, so it isn't handed to an agent.
 2. Set up the runners.
 3. Import hyperspike/hagane and gitdb from GitHub.
 4. Create the sessions' account and the rulesets.
-5. Set up the push mirror to GitHub. Try it on a scratch repository first: its token needs the
-   `workflow` scope.
+5. Set up the push mirror to GitHub. Try it on a scratch repository first.
+   - Its token needs the `workflow` scope.
+   - Set `prune: false`, or it deletes Dependabot's branches and any tag made on GitHub during
+     an outage.
+   - GitHub's ruleset on main requires pull requests and signatures with no bypass, so it would
+     refuse the mirror's push: split it first.
+   - Every session branch reaches GitHub, where `on: push` workflows get secrets. Move the Helm
+     signing secrets into an environment only `v*` tags can use.
 6. Dry-run `.forgejo/workflows` on a scratch copy, and match the check names to the ruleset.
 7. Take a base backup and run a restore drill.
 8. Change CLAUDE.md, then move.
@@ -134,7 +155,9 @@ publishing.
 
 **If the instance breaks:** it hosts its own source, so a bad release could leave it unable to
 build its own fix. The GitHub mirror and GitHub's CI are the way back. Build the fix there and
-roll the instance forward. The runbook is part of
+roll the instance forward. Going back to the previous binary works only if no migration raised
+`min_binary`; otherwise restore from backup or roll forward. Several recovery steps need a
+passkey in the browser. The runbook is part of
 [#29](https://github.com/hyperspike/hagane/issues/29).
 
 ## Staying on GitHub for now
