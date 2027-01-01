@@ -1009,7 +1009,7 @@ func (q *Queries) ListProjectItems(ctx context.Context, arg ListProjectItemsPara
 }
 
 const listProjectRepos = `-- name: ListProjectRepos :many
-SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, r.importing, r.import_generation, r.is_template, r.restore_incomplete_at, r.wiki_enabled, r.wiki_gitdb_id, r.private_vulnerability_reporting, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
+SELECT r.id, r.enterprise_id, r.org_id, r.name, r.description, r.visibility, r.default_branch, r.object_format, r.archived, r.version, r.created_at, r.updated_at, r.deleted_at, r.gitdb_id, r.deleted_with_org, r.properties, r.topics, r.fork_of, r.fork_root, r.importing, r.import_generation, r.is_template, r.restore_incomplete_at, r.wiki_enabled, r.wiki_gitdb_id, r.private_vulnerability_reporting, r.actions_access, r.actions_access_agents, o.login AS owner_login, o.gitdb_org, o.personal_principal_id AS owner_user
 FROM project_repos l JOIN repos r ON r.id = l.repo_id JOIN orgs o ON o.id = r.org_id
 WHERE l.project_id = $1 AND r.deleted_at IS NULL AND r.name COLLATE "C" > $2::text
 ORDER BY r.name COLLATE "C"
@@ -1049,6 +1049,8 @@ type ListProjectReposRow struct {
 	WikiEnabled                   bool
 	WikiGitdbID                   *int64
 	PrivateVulnerabilityReporting bool
+	ActionsAccess                 string
+	ActionsAccessAgents           bool
 	OwnerLogin                    string
 	GitdbOrg                      string
 	OwnerUser                     *uuid.UUID
@@ -1091,6 +1093,8 @@ func (q *Queries) ListProjectRepos(ctx context.Context, arg ListProjectReposPara
 			&i.WikiEnabled,
 			&i.WikiGitdbID,
 			&i.PrivateVulnerabilityReporting,
+			&i.ActionsAccess,
+			&i.ActionsAccessAgents,
 			&i.OwnerLogin,
 			&i.GitdbOrg,
 			&i.OwnerUser,

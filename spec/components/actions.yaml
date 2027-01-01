@@ -444,6 +444,29 @@ ActionsTrust:
     user: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
     granted_by: {$ref: '../openapi.yaml#/components/schemas/PrincipalRef'}
     created_at: {type: string, format: date-time}
+ActionsAccess:
+  type: object
+  description: |
+    Which other repos' Actions jobs may read this one with their job's
+    token (docs/design/s4-actions.md §5.1): clone and fetch it, and read
+    it through the API, never write it. A public repo is readable to any
+    job but an agent's; a private, limited or internal one only to the
+    org's other repos' jobs, and only with access_level organization,
+    within each job's own read permissions. An untrusted fork pull
+    request's run reads only public repos. An agent's run reads another
+    repo only where agents is on, and never one that hides files from
+    agents.
+  required: [access_level]
+  properties:
+    access_level:
+      type: string
+      enum: [none, organization]
+      x-enum-varnames: [ActionsAccessNone, ActionsAccessOrganization]
+      description: 'none: only public, to any job. organization: the org''s other repos'' jobs too.'
+    agents:
+      type: boolean
+      description: "Agents' runs may read it as other jobs may; off by default. Always in a response; a PUT without it keeps it as it is."
+      x-go-type-skip-optional-pointer: false
 ActionsTrustPage:
   type: object
   required: [items]

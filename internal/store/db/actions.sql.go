@@ -12,6 +12,35 @@ import (
 	"github.com/google/uuid"
 )
 
+const actionsAccess = `-- name: ActionsAccess :many
+SELECT access_level::text AS access_level, agents::boolean AS agents FROM hagane_actions_access($1::uuid)
+`
+
+type ActionsAccessRow struct {
+	AccessLevel string
+	Agents      bool
+}
+
+func (q *Queries) ActionsAccess(ctx context.Context, repo uuid.UUID) ([]ActionsAccessRow, error) {
+	rows, err := q.db.Query(ctx, actionsAccess, repo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActionsAccessRow{}
+	for rows.Next() {
+		var i ActionsAccessRow
+		if err := rows.Scan(&i.AccessLevel, &i.Agents); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const actionsActor = `-- name: ActionsActor :one
 SELECT writes::boolean AS writes, trusted::boolean AS trusted, fork::boolean AS fork
 FROM hagane_actions_actor($1::uuid, $2::uuid, $3::bigint)
@@ -727,6 +756,37 @@ func (q *Queries) ActionsCreateRun(ctx context.Context, arg ActionsCreateRunPara
 	return items, nil
 }
 
+const actionsCrossRead = `-- name: ActionsCrossRead :one
+SELECT hagane_actions_cross_read($1::uuid, $2::uuid, $3::text, $4::text,
+  $5::text, $6::text, $7::timestamptz)::boolean AS recorded
+`
+
+type ActionsCrossReadParams struct {
+	Credential uuid.UUID
+	Repo       uuid.UUID
+	Via        string
+	Operation  string
+	SourceIp   string
+	UserAgent  string
+	At         time.Time
+}
+
+// Audits a job's token's read of another repo (00007).
+func (q *Queries) ActionsCrossRead(ctx context.Context, arg ActionsCrossReadParams) (bool, error) {
+	row := q.db.QueryRow(ctx, actionsCrossRead,
+		arg.Credential,
+		arg.Repo,
+		arg.Via,
+		arg.Operation,
+		arg.SourceIp,
+		arg.UserAgent,
+		arg.At,
+	)
+	var recorded bool
+	err := row.Scan(&recorded)
+	return recorded, err
+}
+
 const actionsDelete = `-- name: ActionsDelete :one
 SELECT coalesce(hagane_actions_delete($1::text, $2::uuid, $3::uuid,
   $4::text)::text, '')::text AS deleted
@@ -920,6 +980,43 @@ func (q *Queries) ActionsGit(ctx context.Context, arg ActionsGitParams) (Actions
 		&i.RepoID,
 		&i.RepoGitdb,
 		&i.RepoPath,
+		&i.Perms,
+	)
+	return i, err
+}
+
+const actionsGitCross = `-- name: ActionsGitCross :one
+SELECT credential_id::uuid AS credential_id, repo_id::uuid AS repo_id, repo_gitdb::bigint AS repo_gitdb, perms::text[] AS perms
+FROM hagane_actions_git_cross($1::bytea, $2::text, $3::text, $4::timestamptz)
+`
+
+type ActionsGitCrossParams struct {
+	Secret []byte
+	Owner  string
+	Name   string
+	Now    time.Time
+}
+
+type ActionsGitCrossRow struct {
+	CredentialID uuid.UUID
+	RepoID       uuid.UUID
+	RepoGitdb    int64
+	Perms        []string
+}
+
+// A job's token on another repo's git URL (00007).
+func (q *Queries) ActionsGitCross(ctx context.Context, arg ActionsGitCrossParams) (ActionsGitCrossRow, error) {
+	row := q.db.QueryRow(ctx, actionsGitCross,
+		arg.Secret,
+		arg.Owner,
+		arg.Name,
+		arg.Now,
+	)
+	var i ActionsGitCrossRow
+	err := row.Scan(
+		&i.CredentialID,
+		&i.RepoID,
+		&i.RepoGitdb,
 		&i.Perms,
 	)
 	return i, err
@@ -3899,6 +3996,23 @@ func (q *Queries) ScalerToken(ctx context.Context, arg ScalerTokenParams) (Scale
 		&i.LifetimeSeconds,
 	)
 	return i, err
+}
+
+const setActionsAccess = `-- name: SetActionsAccess :one
+SELECT hagane_set_actions_access($1::uuid, $2::text, $3::boolean)::text AS problem
+`
+
+type SetActionsAccessParams struct {
+	Repo   uuid.UUID
+	Level  string
+	Agents *bool
+}
+
+func (q *Queries) SetActionsAccess(ctx context.Context, arg SetActionsAccessParams) (string, error) {
+	row := q.db.QueryRow(ctx, setActionsAccess, arg.Repo, arg.Level, arg.Agents)
+	var problem string
+	err := row.Scan(&problem)
+	return problem, err
 }
 
 const taskEvent = `-- name: TaskEvent :one

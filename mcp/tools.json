@@ -7505,6 +7505,51 @@
     }
   },
   {
+    "name": "get_actions_access",
+    "title": "Get which other repos' Actions jobs may read this one",
+    "description": "Get which other repos' Actions jobs may read this one. A job's token reads its own repo as its permissions say. It reads another repo, and never writes one, when that repo is public, or is in the job's org and has access_level organization; an untrusted fork pull request's run reads public repos only, and an agent's run reads no other repo unless it also has agents. Every such read is audited (actions.repo.read).",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "description": "User or org login.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "repo"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "owner": {
+          "in": "path",
+          "name": "owner"
+        },
+        "repo": {
+          "in": "path",
+          "name": "repo"
+        }
+      },
+      "id": "getActionsAccess",
+      "method": "GET",
+      "path": "/repos/{owner}/{repo}/actions/access"
+    }
+  },
+  {
     "name": "get_agent",
     "title": "Get an agent",
     "description": "Get an agent.",

@@ -2933,6 +2933,8 @@ type Repo struct {
 	WikiEnabled                   bool
 	WikiGitdbID                   *int64
 	PrivateVulnerabilityReporting bool
+	ActionsAccess                 string
+	ActionsAccessAgents           bool
 }
 
 type RepoGrant struct {

@@ -1,0 +1,48 @@
+parameters:
+  - {$ref: '../openapi.yaml#/components/parameters/OwnerParam'}
+  - {$ref: '../openapi.yaml#/components/parameters/RepoParam'}
+get:
+  operationId: getActionsAccess
+  summary: Get which other repos' Actions jobs may read this one
+  description: >-
+    A job's token reads its own repo as its permissions say. It reads another repo, and never writes one, when that repo is
+    public, or is in the job's org and has access_level organization; an untrusted fork pull request's run reads public repos
+    only, and an agent's run reads no other repo unless it also has agents. Every such read is audited (actions.repo.read).
+  tags: [actions]
+  x-permission: repo.actions.read
+  x-surface: both
+  x-agent: allow
+  x-agent-taint: none
+  responses:
+    '200':
+      description: The setting.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ActionsAccess'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+put:
+  operationId: setActionsAccess
+  summary: Choose which other repos' Actions jobs may read this one
+  description: >-
+    For the repo's admins. organization lets the job tokens of the org's other repos clone and read it (within each job's own
+    read permissions); agents lets agents' runs do so too, and read it when it's public.
+  tags: [actions]
+  x-permission: repo.settings.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: actions.access.set}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/ActionsAccess'}
+  responses:
+    '200':
+      description: The setting.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ActionsAccess'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

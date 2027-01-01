@@ -163,6 +163,11 @@ func (s *Server) lfsTx(r *http.Request, c lfsCaller, owner, name, perm string, f
 		if err != nil {
 			return err
 		}
+		if c.cred != nil && c.cred.Job && perm == lfsRead {
+			if err := s.auditCrossRead(ctx, r, c.cred, uuid.MustParse(repo.ID), "lfs", "read"); err != nil {
+				return lfsFail(http.StatusServiceUnavailable, "Hagane can't record this read now.")
+			}
+		}
 		return c.run(ctx, repo, perms, perm, f)
 	})
 }

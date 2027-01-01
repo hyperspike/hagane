@@ -180,6 +180,21 @@ Notes:
 - *As built (A3):* audit names the bot and the run, not the run's actor as on-behalf-of. Git doesn't take the token directly: Hagane serves git by proxy and exchanges a job token, request by request, for a short git token of the bot scoped to the repo, so the job never holds a credential gitdb accepts. `id-token` grants nothing until A6.
 - It's sent to the runner once, in `Task.secrets`/`context.token`. The **request-key recovery** path re-issues it, bound to the runner and the key, as Forgejo does.
 
+#### 5.1.1 Reading other repos (#24, 00007)
+
+A workflow often checks out a second repo: Hagane's own `setup` action checks out `hyperspike/gitdb`. GitHub lets `GITHUB_TOKEN` read public repos, and a private one whose "Actions access" setting lets in the org's repos. Hagane does the same, read-only:
+
+- **The rule** is one store function, `hagane_job_cross_repos_perms(task, permissions, repos)`, used by the API (`hagane_effective_repo_perms`, `…repos_perms`), by git (`hagane_actions_git_cross` for the proxy's exchange, `hagane_gitdb_check` for gitdb's question about the Actions bot) and by Git LFS. A job's token reads another repo, while its task runs, when:
+  - the repo is **public**: the read role's permissions, as anyone has them; or
+  - the repo is in the **job's org** and its admins set `access_level: organization` (`PUT /repos/{owner}/{repo}/actions/access`, `repo.settings.write`, audited `actions.access.set`): the read role's permissions **within the job's own** (`permissions: {}` reads nothing there, `contents: read` clones).
+  - An **untrusted** fork pull request's run reads public repos only. `trusted`, `fork` (a trusted author's fork) and `default` runs read both.
+  - An **agent's** run (trust `agent`) reads another repo, public or not, only where its admins also set `agents: true` (default off), and never one that hides files from agents (`hagane_agent_hidden_of`).
+  - Never a write: the permissions are the read role's, the git token Hagane signs names only that repo with `max_role: read`, and a push is 403.
+- **It narrows what was there.** Through the API, a job's token used to read what the Actions bot saw by visibility: public, `limited`, and every `internal` repo of its enterprise, whatever its run's trust. It now reads only what the rule allows. Over git it read nothing but its own repo.
+- **Every read is audited**, in the read repo's enterprise and org, so its owners see who reads it: `actions.repo.read`, with `via` (`git`, `api` or `lfs`), the operation (the git service, the API operation, `read` for LFS), the reading repo (`source`), the run, job, attempt, task and trust, and `access` (`public` or `organization`). The API writes it outside the request's transaction (a read's is read-only) before the handler runs; a read that can't be recorded is refused (503). Git records each exchange, so a clone is two or three records. Listing repos with a job's token is filtered by the same rule but not audited per repo.
+- Changing the setting tells gitdb to ask again (trigger `repos_actions_access_authz`). It travels with the org export (`actions_access`, `actions_access_agents` in `repo.json`).
+- Not done: an enterprise-wide level (GitHub's `enterprise`) and the `user` level. The setting is only what a job's token may read; it doesn't change where Hagane itself looks up reusable workflows.
+
 ### 5.2 The runtime token
 
 The runtime token (artifacts, and the cache scope) is an HS256 JWT keyed from a sealed per-enterprise secret, valid only while the task runs, with Forgejo's claims (`scp`, task, run and job ids, `ac`).
