@@ -415,6 +415,17 @@ func (s *Service) task(ctx context.Context, r runner, id int64) (*runnerv1.Task,
 	} else if err := json.Unmarshal(p, &event); err != nil {
 		return nil, internal(ctx, "a task's event", err)
 	}
+	// A pull request's branches, as GitHub has them for pull_request and
+	// pull_request_target: the event's (the trigger's pullPayload).
+	var headRef, baseRef string
+	if t.Event == "pull_request" || t.Event == "pull_request_target" {
+		if pr, ok := event["pull_request"].(map[string]any); ok {
+			head, _ := pr["head"].(map[string]any)
+			base, _ := pr["base"].(map[string]any)
+			headRef, _ = head["ref"].(string)
+			baseRef, _ = base["ref"].(string)
+		}
+	}
 	gh := map[string]any{
 		"event":                       event,
 		"event_name":                  t.Event,
@@ -425,8 +436,8 @@ func (s *Service) task(ctx context.Context, r runner, id int64) (*runnerv1.Task,
 		"ref":                         t.Ref,
 		"ref_name":                    refName,
 		"ref_type":                    refType,
-		"head_ref":                    "",
-		"base_ref":                    "",
+		"head_ref":                    headRef,
+		"base_ref":                    baseRef,
 		"run_id":                      strconv.FormatInt(t.RunID, 10),
 		"run_number":                  strconv.FormatInt(t.RunNumber, 10),
 		"run_attempt":                 strconv.Itoa(int(t.Attempt)),

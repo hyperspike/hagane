@@ -446,6 +446,10 @@ FROM hagane_actions_run_cause(sqlc.arg(repo)::uuid, sqlc.arg(run)::bigint);
 -- name: ActionsIssue :one
 SELECT coalesce(hagane_actions_issue(sqlc.arg(enterprise)::uuid, sqlc.arg(seq)::bigint), 'null')::jsonb AS issue;
 
+-- name: ActionsPull :one
+-- A pull request, for its pull_request runs' github.event (00005).
+SELECT coalesce(hagane_actions_pull(sqlc.arg(repo)::uuid, sqlc.arg(number)::bigint, sqlc.arg(actor)::uuid), 'null')::jsonb AS pull;
+
 -- name: ActionsRepoPath :one
 SELECT coalesce(hagane_actions_repo_path(sqlc.arg(repo)::uuid), '')::text;
 

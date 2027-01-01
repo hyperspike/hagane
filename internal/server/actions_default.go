@@ -206,7 +206,7 @@ func (s *Server) actionsRepoURL(ctx context.Context, repo uuid.UUID) (string, er
 // spaces it out, and keeps at most 64 KiB (00064).
 const maxEventJSON = 40 << 10
 
-// fitPayload shortens an issue's and comment's texts, and drops what an
+// fitPayload shortens an issue's, a comment's and a pull request's texts, and drops what an
 // edit changed, until the event fits a run.
 func fitPayload(p map[string]any) {
 	size := func() int { b, _ := json.Marshal(p); return len(b) }
@@ -215,7 +215,7 @@ func fitPayload(p map[string]any) {
 	}
 	delete(p, "changes")
 	for lim := maxEventJSON / 2; lim > 0 && size() > maxEventJSON; lim /= 2 {
-		for _, k := range []string{"issue", "comment"} {
+		for _, k := range []string{"issue", "comment", "pull_request"} {
 			if o, ok := p[k].(map[string]any); ok {
 				if b, ok := o["body"].(string); ok && len(b) > lim {
 					for b = b[:lim]; !utf8.ValidString(b); b = b[:len(b)-1] {

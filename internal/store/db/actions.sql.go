@@ -1270,6 +1270,24 @@ func (q *Queries) ActionsPolicyRepo(ctx context.Context, repo uuid.UUID) ([]Acti
 	return items, nil
 }
 
+const actionsPull = `-- name: ActionsPull :one
+SELECT coalesce(hagane_actions_pull($1::uuid, $2::bigint, $3::uuid), 'null')::jsonb AS pull
+`
+
+type ActionsPullParams struct {
+	Repo   uuid.UUID
+	Number int64
+	Actor  uuid.UUID
+}
+
+// A pull request, for its pull_request runs' github.event (00005).
+func (q *Queries) ActionsPull(ctx context.Context, arg ActionsPullParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, actionsPull, arg.Repo, arg.Number, arg.Actor)
+	var pull []byte
+	err := row.Scan(&pull)
+	return pull, err
+}
+
 const actionsPut = `-- name: ActionsPut :one
 SELECT coalesce(hagane_actions_put($1::text, $2::uuid, $3::uuid, $4::text,
   $5::text, $6::timestamptz)::text, '')::text AS made

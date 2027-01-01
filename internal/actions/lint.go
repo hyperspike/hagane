@@ -346,10 +346,17 @@ var (
 		"check_suite":   {"completed", "requested", "rerequested"},
 	}
 	noTypes = map[string][]string{"issues": {"transferred", "pinned", "unpinned"},
-		"check_run": {"requested_action"}, "check_suite": {"requested", "rerequested"}}
+		"check_run": {"requested_action"}, "check_suite": {"requested", "rerequested"},
+		// Hagane fires opened, synchronize, reopened, labeled, unlabeled,
+		// edited, ready_for_review and converted_to_draft (server/actions.go).
+		"pull_request": {"assigned", "unassigned", "closed", "locked", "unlocked", "review_requested", "review_request_removed",
+			"auto_merge_enabled", "auto_merge_disabled", "milestoned", "demilestoned", "enqueued", "dequeued"}}
 )
 
-func init() { eventTypes["pull_request_target"] = eventTypes["pull_request"] }
+func init() {
+	eventTypes["pull_request_target"] = eventTypes["pull_request"]
+	noTypes["pull_request_target"] = noTypes["pull_request"]
+}
 
 func (l *linter) on(key, n *yaml.Node) {
 	l.events = map[string]*yaml.Node{}
