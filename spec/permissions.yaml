@@ -209,6 +209,12 @@ permissions:
   org.bots.write:
     resource: org
     description: Create, change and delete the org's bots, and mint and revoke their tokens.
+  org.oauthapps.read:
+    resource: org
+    description: See the org's OAuth apps (never their secrets).
+  org.oauthapps.write:
+    resource: org
+    description: Register, change and delete the org's OAuth apps, and give them new client secrets.
   org.agents.read:
     resource: org
     description: See the org's agents and whom they act for.
@@ -514,6 +520,14 @@ permissions:
   enterprise.bots.write:
     resource: enterprise
     description: Create, change and delete the enterprise's own bots, and mint and revoke their tokens.
+  enterprise.oauthapps.read:
+    resource: enterprise
+    description: See the enterprise's OAuth apps (never their secrets).
+  enterprise.oauthapps.write:
+    resource: enterprise
+    description: >-
+      Register, change and delete the enterprise's OAuth apps, trusted ones too, and give them new client secrets. A
+      trusted app signs anyone in without asking them.
   enterprise.properties.read:
     resource: enterprise
     description: See the enterprise's custom repository properties.
@@ -720,6 +734,22 @@ scopes:
     permissions: [enterprise.security.read, enterprise.security.write, enterprise.vulnerabilities.read, enterprise.ssf.read, enterprise.ssf.write]
   enterprise:imports:
     permissions: [enterprise.imports.read, enterprise.imports.write]
+  enterprise:oauth-apps:
+    permissions: [enterprise.oauthapps.read, enterprise.oauthapps.write]
+  org:oauth-apps:
+    permissions: [org.oauthapps.read, org.oauthapps.write]
+  # OpenID Connect's scopes (docs/guides/oauth-apps.md): what an OAuth app
+  # learns about the person, in the ID token and from userinfo. They grant
+  # no permission in the API: an access token with only these calls
+  # userinfo and nothing else.
+  openid:
+    permissions: []
+  profile:
+    permissions: []
+  email:
+    permissions: []
+  groups:
+    permissions: []
   enterprise:limits:
     permissions: [enterprise.ratelimits.read, enterprise.ratelimits.write]
   enterprise:keys:
@@ -841,7 +871,7 @@ roles:
                     org.tokenpolicy.read, org.tokenpolicy.write,
                     org.tokenapprovals.read, org.tokenapprovals.write, org.agentbudgets.read, org.agentbudgets.write, org.agentmodels.read, org.agentmodels.write,
                     org.projects.admin, org.security.read, org.security.write, org.vulnerabilities.read, org.channels.admin, org.export,
-                    org.agenthidden.read, org.agenthidden.write, org.storage.read]
+                    org.agenthidden.read, org.agenthidden.write, org.storage.read, org.oauthapps.read, org.oauthapps.write]
   project:
     # Held on a project: granted to people and teams, an org's members'
     # base role, and admin for the org's owners and a user's own.
@@ -876,4 +906,4 @@ roles:
                     enterprise.licence.read, enterprise.keys.read, enterprise.keys.write, enterprise.health.read, enterprise.storage.read, enterprise.storage.write,
                     enterprise.impersonation.read, enterprise.impersonation.write,
                     enterprise.impersonation.act, enterprise.abuse.read, enterprise.abuse.write,
-                    enterprise.passkeys.read, enterprise.passkeys.write]
+                    enterprise.passkeys.read, enterprise.passkeys.write, enterprise.oauthapps.read, enterprise.oauthapps.write]

@@ -853,6 +853,7 @@ type Credential struct {
 	RotatedFrom       *uuid.UUID
 	DeviceGrantID     *uuid.UUID
 	SvidKid           *string
+	OauthTokenID      *uuid.UUID
 }
 
 type DeletedBranch struct {
@@ -1961,6 +1962,78 @@ type Notification struct {
 type NotificationCursor struct {
 	EnterpriseID uuid.UUID
 	Seq          int64
+}
+
+type OauthApp struct {
+	ID              uuid.UUID
+	EnterpriseID    uuid.UUID
+	OrgID           *uuid.UUID
+	Name            string
+	RedirectUris    []string
+	Confidential    bool
+	Trusted         bool
+	SecretHash      []byte
+	SecretCreatedAt *time.Time
+	CreatedBy       *uuid.UUID
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	DeletedAt       *time.Time
+}
+
+type OauthCode struct {
+	CodeHash      []byte
+	AppID         uuid.UUID
+	PrincipalID   uuid.UUID
+	RedirectUri   string
+	Scopes        []string
+	Permissions   []string
+	Nonce         string
+	CodeChallenge string
+	AuthTime      time.Time
+	CreatedAt     time.Time
+	ExpiresAt     time.Time
+	UsedAt        *time.Time
+	TokenID       *uuid.UUID
+}
+
+type OauthGrant struct {
+	AppID       uuid.UUID
+	PrincipalID uuid.UUID
+	Scopes      []string
+	GrantedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type OauthRequest struct {
+	ID            uuid.UUID
+	AppID         uuid.UUID
+	PrincipalID   uuid.UUID
+	SessionID     uuid.UUID
+	RedirectUri   string
+	Scopes        []string
+	Permissions   []string
+	State         string
+	Nonce         string
+	CodeChallenge string
+	CreatedAt     time.Time
+	ExpiresAt     time.Time
+}
+
+type OauthToken struct {
+	ID               uuid.UUID
+	AppID            uuid.UUID
+	PrincipalID      uuid.UUID
+	Scopes           []string
+	Permissions      []string
+	AuthTime         time.Time
+	RefreshHash      []byte
+	PrevRefreshHash  []byte
+	CredentialID     *uuid.UUID
+	CreatedAt        time.Time
+	RefreshedAt      time.Time
+	RefreshExpiresAt time.Time
+	RevokedAt        *time.Time
+	RevokeReason     string
 }
 
 type Org struct {

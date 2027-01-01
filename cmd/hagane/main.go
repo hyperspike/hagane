@@ -1108,7 +1108,7 @@ func serve(ctx context.Context, args []string) error {
 	// instance's own keys, under the instance sealer.
 	keys := kms.NewKeyring(base0, db.New(pool), kms.ProvidersFromEnv(base0))
 	var seal secrets.Sealer = keys
-	is := issuer.New(pool, issuer.Options{URL: base, Keys: issuerKeys(base0, pool)})
+	is := issuer.New(pool, issuer.Options{URL: base, Keys: issuerKeys(base0, pool), Discovery: server.OIDCDiscovery(base)})
 	if err := is.Init(ctx); err != nil {
 		return err
 	}
@@ -1356,6 +1356,12 @@ func serve(ctx context.Context, args []string) error {
 	mux.Handle("/mcp", srv.MCPAuth(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return gw }, nil)))
 	// Outside agents' workload authorization grants (docs/design/wag.md).
 	mux.Handle(server.OAuthTokenPath, srv.OAuthToken())
+	// OAuth apps (docs/guides/oauth-apps.md): Hagane as an OpenID provider.
+	// The token endpoint is the one above, at Gitea's paths too.
+	mux.Handle(server.OAuthLoginTokenPath, srv.OAuthToken())
+	mux.Handle(server.OAuthAccessTokenPath, srv.OAuthToken())
+	mux.Handle(server.OAuthAuthorizePath, srv.OAuthAuthorize())
+	mux.Handle(server.OAuthUserinfoPath, srv.OAuthUserinfo())
 	// hags signing in from a browser (RFC 8628).
 	mux.Handle(server.DeviceCodePath, srv.DeviceCode())
 	mux.Handle("/.well-known/oauth-authorization-server", srv.OAuthMetadata())

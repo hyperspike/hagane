@@ -1,0 +1,62 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/EnterpriseParam'
+  - $ref: '../openapi.yaml#/components/parameters/OAuthClientIDParam'
+get:
+  operationId: getEnterpriseOAuthApp
+  summary: Get an OAuth app
+  tags: [oauth]
+  x-permission: enterprise.oauthapps.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The app (never its secret).
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OAuthApp'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+patch:
+  operationId: updateEnterpriseOAuthApp
+  summary: Change an OAuth app
+  description: |
+    Its name, redirect addresses and whether it is trusted. The client_id
+    and the client secret stay as they are. Codes already sent to an
+    address no longer listed stop working.
+  tags: [oauth]
+  x-permission: enterprise.oauthapps.write
+  x-surface: both
+  x-agent: deny
+  x-step-up: true
+  x-passkey: required
+  x-passkey-service: allow
+  x-audit: {event: oauth.app.updated}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: '../openapi.yaml#/components/schemas/UpdateOAuthApp'}
+  responses:
+    '200':
+      description: The app as changed.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OAuthApp'}
+    '400': {$ref: '../openapi.yaml#/components/responses/BadRequestResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '409': {$ref: '../openapi.yaml#/components/responses/ConflictResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+delete:
+  operationId: deleteEnterpriseOAuthApp
+  summary: Delete an OAuth app
+  description: Everyone's grants to it go, and every token it was issued stops working at once.
+  tags: [oauth]
+  x-permission: enterprise.oauthapps.write
+  x-surface: both
+  x-agent: deny
+  x-step-up: true
+  x-audit: {event: oauth.app.deleted}
+  responses:
+    '204': {description: Deleted.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

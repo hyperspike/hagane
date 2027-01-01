@@ -195,6 +195,17 @@ tags:
     description: Exporting an org whole, the way out (docs/design/org-export.md)
   - name: webhooks
     description: Webhooks, the event outbox's consumer
+  - name: oauth
+    description: |
+      OAuth apps (docs/design/tool-compat.md §5): Hagane as an OAuth 2.0 and
+      OpenID Connect provider, so tools such as Argo CD and Woodpecker sign
+      people in through it. Apps are the enterprise's or an org's, and an
+      app's name is its owner's only one of that name (409 otherwise).
+      Discovery, at /.well-known/openid-configuration, names the
+      authorization endpoint /login/oauth/authorize, the token endpoint
+      /login/oauth/token (also served at /oauth/token and
+      /login/oauth/access_token) and the userinfo endpoint
+      /login/oauth/userinfo.
   - name: actions
     description: Actions, the runners that run workflows
   - name: pulls
@@ -1875,6 +1886,182 @@ paths:
       responses:
         '204':
           description: Revoked.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/oauth-apps:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+    get:
+      operationId: listOrgOAuthApps
+      summary: List the org's OAuth apps
+      tags:
+        - oauth
+      x-permission: org.oauthapps.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of apps, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthAppPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createOrgOAuthApp
+      summary: Register an OAuth app of the org
+      description: |
+        An app that signs people in through Hagane (OAuth 2.0 with OpenID
+        Connect) and acts as them, within the scopes they grant it. Its
+        client_id is generated; a confidential app's client secret is in the
+        response, this once, and is kept only as a hash.
+        People who sign in through it must meet the org's SSO and IP
+        allowlist, and are always asked to let it in: an org's app can't be
+        trusted (400). 400 too when a redirect address isn't https (or http on
+        a loopback host), or is listed twice.
+      tags:
+        - oauth
+      x-permission: org.oauthapps.write
+      x-surface: both
+      x-agent: deny
+      x-step-up: true
+      x-audit:
+        event: oauth.app.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOAuthApp'
+      responses:
+        '201':
+          description: The app, and its client secret if it has one.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthAppCreated'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/oauth-apps/{client_id}:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/OAuthClientIDParam'
+    get:
+      operationId: getOrgOAuthApp
+      summary: Get an OAuth app
+      tags:
+        - oauth
+      x-permission: org.oauthapps.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The app (never its secret).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthApp'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateOrgOAuthApp
+      summary: Change an OAuth app
+      description: |
+        Its name, redirect addresses and whether it is trusted. The client_id
+        and the client secret stay as they are. Codes already sent to an
+        address no longer listed stop working.
+      tags:
+        - oauth
+      x-permission: org.oauthapps.write
+      x-surface: both
+      x-agent: deny
+      x-step-up: true
+      x-audit:
+        event: oauth.app.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateOAuthApp'
+      responses:
+        '200':
+          description: The app as changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthApp'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteOrgOAuthApp
+      summary: Delete an OAuth app
+      description: Everyone's grants to it go, and every token it was issued stops working at once.
+      tags:
+        - oauth
+      x-permission: org.oauthapps.write
+      x-surface: both
+      x-agent: deny
+      x-step-up: true
+      x-audit:
+        event: oauth.app.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /orgs/{org}/oauth-apps/{client_id}/secret:
+    parameters:
+      - $ref: '#/components/parameters/OrgParam'
+      - $ref: '#/components/parameters/OAuthClientIDParam'
+    post:
+      operationId: regenerateOrgOAuthAppSecret
+      summary: Give an OAuth app a new client secret
+      description: |
+        The new secret is in the response, this once, and is kept only as a
+        hash. The old one stops working at once; tokens already issued keep
+        working. 400 for a public app, which has no secret.
+      tags:
+        - oauth
+      x-permission: org.oauthapps.write
+      x-surface: both
+      x-agent: deny
+      x-step-up: true
+      x-audit:
+        event: oauth.app.secret.regenerated
+      responses:
+        '200':
+          description: The new secret.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthAppSecret'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
         default:
@@ -9893,6 +10080,187 @@ paths:
       responses:
         '204':
           description: Revoked.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/oauth-apps:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+    get:
+      operationId: listEnterpriseOAuthApps
+      summary: List the enterprise's OAuth apps
+      tags:
+        - oauth
+      x-permission: enterprise.oauthapps.read
+      x-surface: both
+      x-agent: allow
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of apps, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthAppPage'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      operationId: createEnterpriseOAuthApp
+      summary: Register an enterprise OAuth app
+      description: |
+        An app that signs people in through Hagane (OAuth 2.0 with OpenID
+        Connect) and acts as them, within the scopes they grant it. Its
+        client_id is generated; a confidential app's client secret is in the
+        response, this once, and is kept only as a hash.
+        `trusted` skips the consent page, for the enterprise's own tools (such
+        as Argo CD). 400 when a redirect address isn't https (or http on a
+        loopback host), or is listed twice.
+      tags:
+        - oauth
+      x-permission: enterprise.oauthapps.write
+      x-surface: both
+      x-agent: deny
+      x-step-up: true
+      x-passkey: required
+      x-passkey-service: allow
+      x-audit:
+        event: oauth.app.created
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOAuthApp'
+      responses:
+        '201':
+          description: The app, and its client secret if it has one.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthAppCreated'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/oauth-apps/{client_id}:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/OAuthClientIDParam'
+    get:
+      operationId: getEnterpriseOAuthApp
+      summary: Get an OAuth app
+      tags:
+        - oauth
+      x-permission: enterprise.oauthapps.read
+      x-surface: both
+      x-agent: allow
+      responses:
+        '200':
+          description: The app (never its secret).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthApp'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: updateEnterpriseOAuthApp
+      summary: Change an OAuth app
+      description: |
+        Its name, redirect addresses and whether it is trusted. The client_id
+        and the client secret stay as they are. Codes already sent to an
+        address no longer listed stop working.
+      tags:
+        - oauth
+      x-permission: enterprise.oauthapps.write
+      x-surface: both
+      x-agent: deny
+      x-step-up: true
+      x-passkey: required
+      x-passkey-service: allow
+      x-audit:
+        event: oauth.app.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateOAuthApp'
+      responses:
+        '200':
+          description: The app as changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthApp'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        '409':
+          $ref: '#/components/responses/ConflictResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      operationId: deleteEnterpriseOAuthApp
+      summary: Delete an OAuth app
+      description: Everyone's grants to it go, and every token it was issued stops working at once.
+      tags:
+        - oauth
+      x-permission: enterprise.oauthapps.write
+      x-surface: both
+      x-agent: deny
+      x-step-up: true
+      x-audit:
+        event: oauth.app.deleted
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /enterprises/{enterprise}/oauth-apps/{client_id}/secret:
+    parameters:
+      - $ref: '#/components/parameters/EnterpriseParam'
+      - $ref: '#/components/parameters/OAuthClientIDParam'
+    post:
+      operationId: regenerateEnterpriseOAuthAppSecret
+      summary: Give an OAuth app a new client secret
+      description: |
+        The new secret is in the response, this once, and is kept only as a
+        hash. The old one stops working at once; tokens already issued keep
+        working. 400 for a public app, which has no secret.
+      tags:
+        - oauth
+      x-permission: enterprise.oauthapps.write
+      x-surface: both
+      x-agent: deny
+      x-step-up: true
+      x-passkey: required
+      x-passkey-service: allow
+      x-audit:
+        event: oauth.app.secret.regenerated
+      responses:
+        '200':
+          description: The new secret.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthAppSecret'
+        '400':
+          $ref: '#/components/responses/BadRequestResponse'
         '404':
           $ref: '#/components/responses/NotFoundResponse'
         default:
@@ -30660,6 +31028,136 @@ paths:
           $ref: '#/components/responses/NotFoundResponse'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /user/oauth-grants:
+    get:
+      operationId: listUserOAuthGrants
+      summary: List the apps you let sign you in
+      description: |
+        Each OAuth app you let in (or that is trusted and signed you in), with
+        the scopes it holds. Its tokens aren't in your personal tokens.
+      tags:
+        - oauth
+      x-permission: user.tokens.read
+      x-surface: both
+      x-agent: deny
+      responses:
+        '200':
+          description: Your grants, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthGrantList'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/oauth-grants/{client_id}:
+    parameters:
+      - $ref: '#/components/parameters/OAuthClientIDParam'
+    delete:
+      operationId: revokeUserOAuthGrant
+      summary: Revoke an app's access to you
+      description: |
+        Its access and refresh tokens stop working at once, and it must ask
+        you again (unless it is trusted) before it can sign you in.
+      tags:
+        - oauth
+      x-permission: user.tokens.write
+      x-surface: both
+      x-agent: deny
+      x-audit:
+        event: oauth.grant.revoked
+      responses:
+        '204':
+          description: Revoked.
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/oauth-authorizations/{authorization_id}:
+    parameters:
+      - $ref: '#/components/parameters/OAuthAuthorizationIDParam'
+    get:
+      operationId: getOAuthAuthorization
+      summary: See an app that asks to sign you in
+      description: |
+        The consent page's question: /login/oauth/authorize, for an app that
+        isn't trusted and that you haven't yet let in with these scopes, keeps
+        the request and sends your browser to the SPA with its id. Only the
+        session it was made for sees it. 404 when there is none waiting:
+        requests last 10 minutes.
+      tags:
+        - oauth
+      x-permission: user.tokens.read
+      x-surface: ui
+      x-agent: deny
+      responses:
+        '200':
+          description: The request waiting.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthAuthorization'
+        '401':
+          $ref: '#/components/responses/UnauthorizedResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/oauth-authorizations/{authorization_id}/approve:
+    parameters:
+      - $ref: '#/components/parameters/OAuthAuthorizationIDParam'
+    post:
+      operationId: approveOAuthAuthorization
+      summary: Let an app sign you in
+      description: |
+        Remembers that you let the app in with these scopes, so it isn't asked
+        again, and makes a code, used once within 60 seconds, for the app's
+        redirect address. The app's tokens act as you, within the scopes.
+        Revoke the app in your settings to end them.
+      tags:
+        - oauth
+      x-permission: user.tokens.write
+      x-surface: ui
+      x-agent: deny
+      x-audit:
+        event: oauth.grant.approved
+      responses:
+        '200':
+          description: Where to send the browser, with the code.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthAuthorizationDecision'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /user/oauth-authorizations/{authorization_id}/deny:
+    parameters:
+      - $ref: '#/components/parameters/OAuthAuthorizationIDParam'
+    post:
+      operationId: denyOAuthAuthorization
+      summary: Turn away an app that asks to sign you in
+      description: The request ends, and the app is told access_denied.
+      tags:
+        - oauth
+      x-permission: user.tokens.write
+      x-surface: ui
+      x-agent: deny
+      x-audit:
+        event: oauth.grant.denied
+      responses:
+        '200':
+          description: Where to send the browser, with the error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthAuthorizationDecision'
+        '404':
+          $ref: '#/components/responses/NotFoundResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /approvals/{approval_id}:
     parameters:
       - $ref: '#/components/parameters/ApprovalIDParam'
@@ -30837,6 +31335,12 @@ components:
             org:secrets: Set and remove orgs' Actions secrets and variables.
             org:security: See and change orgs' IP allowlists, token policies and approvals, and their security findings and members' freezes.
             enterprise:security: See the enterprise's security findings and detection rules, and decide, tune and freeze.
+            enterprise:oauth-apps: See and manage the enterprise's OAuth apps and their client secrets.
+            org:oauth-apps: See and manage the OAuth apps of orgs you own, and their client secrets.
+            openid: 'Sign you in (OpenID Connect): an ID token, and userinfo. Grants nothing in the API.'
+            profile: Your login and name, in the ID token and userinfo. Grants nothing in the API.
+            email: Your email address, in the ID token and userinfo. Grants nothing in the API.
+            groups: Your orgs, and your teams as <org>:<team>, in the ID token and userinfo. Grants nothing in the API.
     session:
       type: apiKey
       in: cookie
@@ -31069,6 +31573,21 @@ components:
       name: device_id
       in: path
       required: true
+      schema:
+        type: string
+        format: uuid
+    OAuthClientIDParam:
+      name: client_id
+      in: path
+      required: true
+      description: The OAuth app's client_id.
+      schema:
+        $ref: '#/components/schemas/OAuthClientID'
+    OAuthAuthorizationIDParam:
+      name: authorization_id
+      in: path
+      required: true
+      description: The id /login/oauth/authorize gave the consent page.
       schema:
         type: string
         format: uuid
@@ -44111,6 +44630,274 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/UserDevice'
+    OAuthClientID:
+      type: string
+      description: |
+        The app's client_id: generated by Hagane, never chosen, a lowercase
+        UUID. No audience Hagane signs its own tokens for has this shape, so an
+        ID token (aud = client_id) never passes as one of them.
+      pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+    OAuthRedirectURI:
+      type: string
+      maxLength: 2048
+      description: |
+        Where a code is sent: https, or http on a loopback host (127.0.0.1,
+        [::1] or localhost, RFC 8252), such as the Argo CD CLI's
+        http://localhost:8085/auth/callback. Matched exactly, with no
+        wildcards and no fragment.
+    OAuthApp:
+      type: object
+      required:
+        - client_id
+        - name
+        - redirect_uris
+        - confidential
+        - trusted
+        - created_at
+        - updated_at
+      properties:
+        client_id:
+          $ref: '#/components/schemas/OAuthClientID'
+        name:
+          type: string
+          description: The name people are shown when they are asked to let it in.
+        org:
+          type: string
+          description: The org it belongs to; absent for one of the enterprise's own.
+        redirect_uris:
+          type: array
+          items:
+            $ref: '#/components/schemas/OAuthRedirectURI'
+        confidential:
+          type: boolean
+          description: |
+            A confidential app (a server) authenticates with its client
+            secret. A public one (a CLI, a single-page app) has none, and must
+            use PKCE (S256).
+        trusted:
+          type: boolean
+          description: |
+            People are not asked to let it in: signing in is enough. Only the
+            enterprise's own apps may be trusted.
+        secret_created_at:
+          type: string
+          format: date-time
+          description: When its client secret was made; absent for a public app.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    OAuthAppCreated:
+      type: object
+      description: The app as made, and its client secret, this once.
+      required:
+        - client_id
+        - name
+        - redirect_uris
+        - confidential
+        - trusted
+        - created_at
+        - updated_at
+      properties:
+        client_id:
+          $ref: '#/components/schemas/OAuthClientID'
+        name:
+          type: string
+        org:
+          type: string
+          description: The org it belongs to; absent for one of the enterprise's own.
+        redirect_uris:
+          type: array
+          items:
+            $ref: '#/components/schemas/OAuthRedirectURI'
+        confidential:
+          type: boolean
+        trusted:
+          type: boolean
+        secret_created_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        client_secret:
+          type: string
+          description: |
+            A confidential app's client secret. It is kept only as a hash: this
+            is the one time it is shown. Absent for a public app.
+    OAuthAppPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OAuthApp'
+        next_cursor:
+          type: string
+          nullable: true
+    CreateOAuthApp:
+      type: object
+      required:
+        - name
+        - redirect_uris
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        redirect_uris:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            $ref: '#/components/schemas/OAuthRedirectURI'
+        confidential:
+          type: boolean
+          default: true
+          description: False for a public app, which has no secret and must use PKCE. It can't be changed later.
+          x-go-type-skip-optional-pointer: false
+        trusted:
+          type: boolean
+          default: false
+          description: Skip the consent page. Only the enterprise's own apps may be trusted; 400 on an org's.
+    UpdateOAuthApp:
+      type: object
+      description: What to change; the client_id and the client secret stay as they are.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          x-go-type-skip-optional-pointer: false
+        redirect_uris:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            $ref: '#/components/schemas/OAuthRedirectURI'
+          x-go-type-skip-optional-pointer: false
+        trusted:
+          type: boolean
+          description: Only the enterprise's own apps may be trusted; 400 on an org's.
+          x-go-type-skip-optional-pointer: false
+    OAuthAppSecret:
+      type: object
+      required:
+        - client_id
+        - client_secret
+        - secret_created_at
+      properties:
+        client_id:
+          $ref: '#/components/schemas/OAuthClientID'
+        client_secret:
+          type: string
+          description: The new client secret, kept only as a hash; this is the one time it is shown. The old one no longer works.
+        secret_created_at:
+          type: string
+          format: date-time
+    OAuthAppOwner:
+      type: object
+      description: Whose app it is.
+      required:
+        - kind
+        - login
+      properties:
+        kind:
+          type: string
+          enum:
+            - enterprise
+            - org
+        login:
+          type: string
+          description: The enterprise's slug, or the org's login.
+    OAuthAuthorization:
+      type: object
+      description: An app asking to sign you in, which you let in or turn away.
+      required:
+        - id
+        - client_id
+        - name
+        - owner
+        - redirect_uri
+        - scopes
+        - expires_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        client_id:
+          $ref: '#/components/schemas/OAuthClientID'
+        name:
+          type: string
+          description: The app's name.
+        owner:
+          $ref: '#/components/schemas/OAuthAppOwner'
+        redirect_uri:
+          type: string
+          description: 'Where you are sent back: one of the app''s own.'
+        scopes:
+          type: array
+          items:
+            type: string
+          description: The scopes it asks for.
+        expires_at:
+          type: string
+          format: date-time
+          description: When the request stops waiting.
+    OAuthAuthorizationDecision:
+      type: object
+      required:
+        - redirect_to
+      properties:
+        redirect_to:
+          type: string
+          description: |
+            Where to send the browser: the app's redirect address with a code
+            and the state (let in), or with error=access_denied (turned away).
+    OAuthGrant:
+      type: object
+      description: An app you let sign you in, and what it may do.
+      required:
+        - client_id
+        - name
+        - owner
+        - scopes
+        - granted_at
+      properties:
+        client_id:
+          $ref: '#/components/schemas/OAuthClientID'
+        name:
+          type: string
+        owner:
+          $ref: '#/components/schemas/OAuthAppOwner'
+        scopes:
+          type: array
+          items:
+            type: string
+          description: The scopes you granted it.
+        granted_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+          description: To the minute; absent when its tokens haven't been used.
+    OAuthGrantList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OAuthGrant'
     AuthenticatedUser:
       type: object
       required:

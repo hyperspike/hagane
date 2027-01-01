@@ -398,14 +398,25 @@ func (s *Server) OAuthToken() http.Handler {
 			}
 			return
 		case "refresh_token":
-			if s.takeGrantBudget(w, r, "") {
+			if !s.takeGrantBudget(w, r, "") {
+				return
+			}
+			// hags' own, or an OAuth app's (oauth.go).
+			if _, _, basic := r.BasicAuth(); !basic && form.Get("client_id") == deviceClient {
 				s.refreshToken(w, r)
+			} else {
+				s.oauthAppToken(w, r, "refresh_token")
+			}
+			return
+		case authCodeGrant:
+			if s.takeGrantBudget(w, r, "") {
+				s.oauthAppToken(w, r, authCodeGrant)
 			}
 			return
 		case jwtBearer:
 		default:
 			oauthError(w, http.StatusBadRequest, "unsupported_grant_type", "The grants served are "+jwtBearer+" (a workload authorization grant), "+
-				deviceCodeGrant+" and refresh_token (hags signing in).")
+				deviceCodeGrant+" and refresh_token (hags signing in), and authorization_code and refresh_token (OAuth apps).")
 			return
 		}
 		if s.wag == nil {
@@ -646,9 +657,12 @@ func (s *Server) OAuthMetadata() http.Handler {
 		writeMetadata(w, map[string]any{
 			"issuer":                                 s.baseURL,
 			"token_endpoint":                         s.baseURL + OAuthTokenPath,
-			"grant_types_supported":                  []string{jwtBearer, deviceCodeGrant, "refresh_token"},
+			"authorization_endpoint":                 s.baseURL + OAuthAuthorizePath,
+			"response_types_supported":               []string{"code"},
+			"code_challenge_methods_supported":       []string{"S256"},
+			"grant_types_supported":                  []string{jwtBearer, deviceCodeGrant, authCodeGrant, "refresh_token"},
 			"device_authorization_endpoint":          s.baseURL + DeviceCodePath,
-			"token_endpoint_auth_methods_supported":  []string{"none"},
+			"token_endpoint_auth_methods_supported":  []string{"none", "client_secret_basic", "client_secret_post"},
 			"authorization_grant_profiles_supported": []string{"urn:ietf:params:oauth:grant-profile:wag"},
 			"scopes_supported":                       scopeNames(),
 		})

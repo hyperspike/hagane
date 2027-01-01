@@ -1,0 +1,17 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OAuthClientIDParam'
+delete:
+  operationId: revokeUserOAuthGrant
+  summary: Revoke an app's access to you
+  description: |
+    Its access and refresh tokens stop working at once, and it must ask
+    you again (unless it is trusted) before it can sign you in.
+  tags: [oauth]
+  x-permission: user.tokens.write
+  x-surface: both
+  x-agent: deny
+  x-audit: {event: oauth.grant.revoked}
+  responses:
+    '204': {description: Revoked.}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

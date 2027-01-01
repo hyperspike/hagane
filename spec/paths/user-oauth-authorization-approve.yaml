@@ -1,0 +1,23 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OAuthAuthorizationIDParam'
+post:
+  operationId: approveOAuthAuthorization
+  summary: Let an app sign you in
+  description: |
+    Remembers that you let the app in with these scopes, so it isn't asked
+    again, and makes a code, used once within 60 seconds, for the app's
+    redirect address. The app's tokens act as you, within the scopes.
+    Revoke the app in your settings to end them.
+  tags: [oauth]
+  x-permission: user.tokens.write
+  x-surface: ui
+  x-agent: deny
+  x-audit: {event: oauth.grant.approved}
+  responses:
+    '200':
+      description: Where to send the browser, with the code.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OAuthAuthorizationDecision'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -158,3 +158,47 @@ func getJSON(t *testing.T, url string, v any) {
 		t.Fatal(err)
 	}
 }
+
+// TestTypes: a token of another type, such as an OpenID Connect ID token
+// for an OAuth app, never passes Verify, whatever its audience; and
+// discovery's extra fields never replace the issuer or its keys.
+func TestTypes(t *testing.T) {
+	t.Parallel()
+	d := pgtest.Shared(t).NewDB(t)
+	mux := http.NewServeMux()
+	ts := httptest.NewServer(mux)
+	t.Cleanup(ts.Close)
+	is := issuer.New(d.App, issuer.Options{URL: ts.URL, Discovery: map[string]any{"issuer": "https://evil.example",
+		"jwks_uri": "https://evil.example/jwks", "userinfo_endpoint": ts.URL + "/userinfo"}})
+	if err := is.Init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	is.Register(mux)
+	var disc map[string]any
+	getJSON(t, ts.URL+"/.well-known/openid-configuration", &disc)
+	if disc["issuer"] != ts.URL || disc["jwks_uri"] != ts.URL+"/.well-known/jwks.json" || disc["userinfo_endpoint"] != ts.URL+"/userinfo" {
+		t.Fatalf("discovery: %v", disc)
+	}
+
+	jwtTok, _, err := is.Sign(ctx, issuer.Token{Subject: "s", Audience: "gitdb", TTL: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := is.Verify(ctx, jwtTok, "gitdb", nil); err != nil {
+		t.Fatalf("a JWT: %v", err)
+	}
+	idt, _, err := is.Sign(ctx, issuer.Token{Subject: "s", Audience: "gitdb", TTL: time.Minute, Type: issuer.IDTokenType})
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := jwt.ParseSigned(idt, []jose.SignatureAlgorithm{jose.ES256})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if typ := parsed.Headers[0].ExtraHeaders[jose.HeaderType]; typ != issuer.IDTokenType {
+		t.Fatalf("typ %v", typ)
+	}
+	if _, err := is.Verify(ctx, idt, "gitdb", nil); err == nil {
+		t.Fatal("an ID token passed Verify")
+	}
+}

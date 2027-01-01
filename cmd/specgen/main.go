@@ -213,7 +213,9 @@ func flattenScopes(doc *openapi3.T, cat catalogue, bad func(string, ...any)) map
 		return perms
 	}
 	for name := range cat.Scopes {
-		perms := resolve(name, 0)
+		// Not nil: an OpenID Connect scope grants no permission, which is
+		// an empty list (token_scopes.permissions is NOT NULL), never all.
+		perms := append([]string{}, resolve(name, 0)...)
 		sort.Strings(perms)
 		out[name] = slices.Compact(perms)
 	}
@@ -709,7 +711,8 @@ func dir(p string) string {
 // policyDiff reports changes to x-permission, x-agent, x-surface and x-audit
 // against a base bundle. oasdiff treats extensions as opaque, so a change
 // that loosens access is not an API break to it; here it fails the build
-// until a reviewer accepts it (in CI, a security-review label).
+// until a reviewer accepts it (in CI, the security-review label on the pull
+// request: .github/workflows/policy.yaml).
 func loadCatalogue(path string) (catalogue, error) {
 	var cat catalogue
 	raw, err := os.ReadFile(path)

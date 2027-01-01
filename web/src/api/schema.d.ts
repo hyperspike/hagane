@@ -882,6 +882,93 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/oauth-apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        /** List the org's OAuth apps */
+        get: operations["listOrgOAuthApps"];
+        put?: never;
+        /**
+         * Register an OAuth app of the org
+         * @description An app that signs people in through Hagane (OAuth 2.0 with OpenID
+         *     Connect) and acts as them, within the scopes they grant it. Its
+         *     client_id is generated; a confidential app's client secret is in the
+         *     response, this once, and is kept only as a hash.
+         *     People who sign in through it must meet the org's SSO and IP
+         *     allowlist, and are always asked to let it in: an org's app can't be
+         *     trusted (400). 400 too when a redirect address isn't https (or http on
+         *     a loopback host), or is listed twice.
+         */
+        post: operations["createOrgOAuthApp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/oauth-apps/{client_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description The OAuth app's client_id. */
+                client_id: components["parameters"]["OAuthClientIDParam"];
+            };
+            cookie?: never;
+        };
+        /** Get an OAuth app */
+        get: operations["getOrgOAuthApp"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete an OAuth app
+         * @description Everyone's grants to it go, and every token it was issued stops working at once.
+         */
+        delete: operations["deleteOrgOAuthApp"];
+        options?: never;
+        head?: never;
+        /**
+         * Change an OAuth app
+         * @description Its name, redirect addresses and whether it is trusted. The client_id
+         *     and the client secret stay as they are. Codes already sent to an
+         *     address no longer listed stop working.
+         */
+        patch: operations["updateOrgOAuthApp"];
+        trace?: never;
+    };
+    "/orgs/{org}/oauth-apps/{client_id}/secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description The OAuth app's client_id. */
+                client_id: components["parameters"]["OAuthClientIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give an OAuth app a new client secret
+         * @description The new secret is in the response, this once, and is kept only as a
+         *     hash. The old one stops working at once; tokens already issued keep
+         *     working. 400 for a public app, which has no secret.
+         */
+        post: operations["regenerateOrgOAuthAppSecret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/agents": {
         parameters: {
             query?: never;
@@ -5438,6 +5525,95 @@ export interface paths {
         post?: never;
         /** Revoke an enterprise bot's token */
         delete: operations["revokeEnterpriseBotToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/oauth-apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        /** List the enterprise's OAuth apps */
+        get: operations["listEnterpriseOAuthApps"];
+        put?: never;
+        /**
+         * Register an enterprise OAuth app
+         * @description An app that signs people in through Hagane (OAuth 2.0 with OpenID
+         *     Connect) and acts as them, within the scopes they grant it. Its
+         *     client_id is generated; a confidential app's client secret is in the
+         *     response, this once, and is kept only as a hash.
+         *     `trusted` skips the consent page, for the enterprise's own tools (such
+         *     as Argo CD). 400 when a redirect address isn't https (or http on a
+         *     loopback host), or is listed twice.
+         */
+        post: operations["createEnterpriseOAuthApp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/oauth-apps/{client_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description The OAuth app's client_id. */
+                client_id: components["parameters"]["OAuthClientIDParam"];
+            };
+            cookie?: never;
+        };
+        /** Get an OAuth app */
+        get: operations["getEnterpriseOAuthApp"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete an OAuth app
+         * @description Everyone's grants to it go, and every token it was issued stops working at once.
+         */
+        delete: operations["deleteEnterpriseOAuthApp"];
+        options?: never;
+        head?: never;
+        /**
+         * Change an OAuth app
+         * @description Its name, redirect addresses and whether it is trusted. The client_id
+         *     and the client secret stay as they are. Codes already sent to an
+         *     address no longer listed stop working.
+         */
+        patch: operations["updateEnterpriseOAuthApp"];
+        trace?: never;
+    };
+    "/enterprises/{enterprise}/oauth-apps/{client_id}/secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description The OAuth app's client_id. */
+                client_id: components["parameters"]["OAuthClientIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give an OAuth app a new client secret
+         * @description The new secret is in the response, this once, and is kept only as a
+         *     hash. The old one stops working at once; tokens already issued keep
+         *     working. 400 for a public app, which has no secret.
+         */
+        post: operations["regenerateEnterpriseOAuthAppSecret"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -17442,6 +17618,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/user/oauth-grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the apps you let sign you in
+         * @description Each OAuth app you let in (or that is trusted and signed you in), with
+         *     the scopes it holds. Its tokens aren't in your personal tokens.
+         */
+        get: operations["listUserOAuthGrants"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/oauth-grants/{client_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The OAuth app's client_id. */
+                client_id: components["parameters"]["OAuthClientIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke an app's access to you
+         * @description Its access and refresh tokens stop working at once, and it must ask
+         *     you again (unless it is trusted) before it can sign you in.
+         */
+        delete: operations["revokeUserOAuthGrant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/oauth-authorizations/{authorization_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id /login/oauth/authorize gave the consent page. */
+                authorization_id: components["parameters"]["OAuthAuthorizationIDParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * See an app that asks to sign you in
+         * @description The consent page's question: /login/oauth/authorize, for an app that
+         *     isn't trusted and that you haven't yet let in with these scopes, keeps
+         *     the request and sends your browser to the SPA with its id. Only the
+         *     session it was made for sees it. 404 when there is none waiting:
+         *     requests last 10 minutes.
+         */
+        get: operations["getOAuthAuthorization"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/oauth-authorizations/{authorization_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id /login/oauth/authorize gave the consent page. */
+                authorization_id: components["parameters"]["OAuthAuthorizationIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Let an app sign you in
+         * @description Remembers that you let the app in with these scopes, so it isn't asked
+         *     again, and makes a code, used once within 60 seconds, for the app's
+         *     redirect address. The app's tokens act as you, within the scopes.
+         *     Revoke the app in your settings to end them.
+         */
+        post: operations["approveOAuthAuthorization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/oauth-authorizations/{authorization_id}/deny": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id /login/oauth/authorize gave the consent page. */
+                authorization_id: components["parameters"]["OAuthAuthorizationIDParam"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn away an app that asks to sign you in
+         * @description The request ends, and the app is told access_denied.
+         */
+        post: operations["denyOAuthAuthorization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/approvals/{approval_id}": {
         parameters: {
             query?: never;
@@ -23058,6 +23355,150 @@ export interface components {
         };
         UserDeviceList: {
             items: components["schemas"]["UserDevice"][];
+        };
+        /**
+         * @description The app's client_id: generated by Hagane, never chosen, a lowercase
+         *     UUID. No audience Hagane signs its own tokens for has this shape, so an
+         *     ID token (aud = client_id) never passes as one of them.
+         */
+        OAuthClientID: string;
+        /**
+         * @description Where a code is sent: https, or http on a loopback host (127.0.0.1,
+         *     [::1] or localhost, RFC 8252), such as the Argo CD CLI's
+         *     http://localhost:8085/auth/callback. Matched exactly, with no
+         *     wildcards and no fragment.
+         */
+        OAuthRedirectURI: string;
+        OAuthApp: {
+            client_id: components["schemas"]["OAuthClientID"];
+            /** @description The name people are shown when they are asked to let it in. */
+            name: string;
+            /** @description The org it belongs to; absent for one of the enterprise's own. */
+            org?: string;
+            redirect_uris: components["schemas"]["OAuthRedirectURI"][];
+            /**
+             * @description A confidential app (a server) authenticates with its client
+             *     secret. A public one (a CLI, a single-page app) has none, and must
+             *     use PKCE (S256).
+             */
+            confidential: boolean;
+            /**
+             * @description People are not asked to let it in: signing in is enough. Only the
+             *     enterprise's own apps may be trusted.
+             */
+            trusted: boolean;
+            /**
+             * Format: date-time
+             * @description When its client secret was made; absent for a public app.
+             */
+            secret_created_at?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description The app as made, and its client secret, this once. */
+        OAuthAppCreated: {
+            client_id: components["schemas"]["OAuthClientID"];
+            name: string;
+            /** @description The org it belongs to; absent for one of the enterprise's own. */
+            org?: string;
+            redirect_uris: components["schemas"]["OAuthRedirectURI"][];
+            confidential: boolean;
+            trusted: boolean;
+            /** Format: date-time */
+            secret_created_at?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            /**
+             * @description A confidential app's client secret. It is kept only as a hash: this
+             *     is the one time it is shown. Absent for a public app.
+             */
+            client_secret?: string;
+        };
+        OAuthAppPage: {
+            items: components["schemas"]["OAuthApp"][];
+            next_cursor?: string | null;
+        };
+        CreateOAuthApp: {
+            name: string;
+            redirect_uris: components["schemas"]["OAuthRedirectURI"][];
+            /**
+             * @description False for a public app, which has no secret and must use PKCE. It can't be changed later.
+             * @default true
+             */
+            confidential: boolean;
+            /**
+             * @description Skip the consent page. Only the enterprise's own apps may be trusted; 400 on an org's.
+             * @default false
+             */
+            trusted: boolean;
+        };
+        /** @description What to change; the client_id and the client secret stay as they are. */
+        UpdateOAuthApp: {
+            name?: string;
+            redirect_uris?: components["schemas"]["OAuthRedirectURI"][];
+            /** @description Only the enterprise's own apps may be trusted; 400 on an org's. */
+            trusted?: boolean;
+        };
+        OAuthAppSecret: {
+            client_id: components["schemas"]["OAuthClientID"];
+            /** @description The new client secret, kept only as a hash; this is the one time it is shown. The old one no longer works. */
+            client_secret: string;
+            /** Format: date-time */
+            secret_created_at: string;
+        };
+        /** @description Whose app it is. */
+        OAuthAppOwner: {
+            /** @enum {string} */
+            kind: "enterprise" | "org";
+            /** @description The enterprise's slug, or the org's login. */
+            login: string;
+        };
+        /** @description An app asking to sign you in, which you let in or turn away. */
+        OAuthAuthorization: {
+            /** Format: uuid */
+            id: string;
+            client_id: components["schemas"]["OAuthClientID"];
+            /** @description The app's name. */
+            name: string;
+            owner: components["schemas"]["OAuthAppOwner"];
+            /** @description Where you are sent back: one of the app's own. */
+            redirect_uri: string;
+            /** @description The scopes it asks for. */
+            scopes: string[];
+            /**
+             * Format: date-time
+             * @description When the request stops waiting.
+             */
+            expires_at: string;
+        };
+        OAuthAuthorizationDecision: {
+            /**
+             * @description Where to send the browser: the app's redirect address with a code
+             *     and the state (let in), or with error=access_denied (turned away).
+             */
+            redirect_to: string;
+        };
+        /** @description An app you let sign you in, and what it may do. */
+        OAuthGrant: {
+            client_id: components["schemas"]["OAuthClientID"];
+            name: string;
+            owner: components["schemas"]["OAuthAppOwner"];
+            /** @description The scopes you granted it. */
+            scopes: string[];
+            /** Format: date-time */
+            granted_at: string;
+            /**
+             * Format: date-time
+             * @description To the minute; absent when its tokens haven't been used.
+             */
+            last_used_at?: string;
+        };
+        OAuthGrantList: {
+            items: components["schemas"]["OAuthGrant"][];
         };
         AuthenticatedUser: {
             login: string;
@@ -29328,6 +29769,10 @@ export interface components {
         SessionIDParam: string;
         LocalInvitationIDParam: string;
         DeviceIDParam: string;
+        /** @description The OAuth app's client_id. */
+        OAuthClientIDParam: components["schemas"]["OAuthClientID"];
+        /** @description The id /login/oauth/authorize gave the consent page. */
+        OAuthAuthorizationIDParam: string;
         /** @description The code the device shows, with or without its hyphen, in either case. */
         UserCodeParam: string;
         TokenIDParam: string;
@@ -31160,6 +31605,173 @@ export interface operations {
                 };
                 content?: never;
             };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listOrgOAuthApps: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of apps, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthAppPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createOrgOAuthApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOAuthApp"];
+            };
+        };
+        responses: {
+            /** @description The app, and its client secret if it has one. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthAppCreated"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOrgOAuthApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description The OAuth app's client_id. */
+                client_id: components["parameters"]["OAuthClientIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The app (never its secret). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthApp"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteOrgOAuthApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description The OAuth app's client_id. */
+                client_id: components["parameters"]["OAuthClientIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateOrgOAuthApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description The OAuth app's client_id. */
+                client_id: components["parameters"]["OAuthClientIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateOAuthApp"];
+            };
+        };
+        responses: {
+            /** @description The app as changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthApp"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    regenerateOrgOAuthAppSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["OrgParam"];
+                /** @description The OAuth app's client_id. */
+                client_id: components["parameters"]["OAuthClientIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new secret. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthAppSecret"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
@@ -38393,6 +39005,179 @@ export interface operations {
                 };
                 content?: never;
             };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listEnterpriseOAuthApps: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of apps, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthAppPage"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    createEnterpriseOAuthApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOAuthApp"];
+            };
+        };
+        responses: {
+            /** @description The app, and its client secret if it has one. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthAppCreated"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getEnterpriseOAuthApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description The OAuth app's client_id. */
+                client_id: components["parameters"]["OAuthClientIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The app (never its secret). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthApp"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    deleteEnterpriseOAuthApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description The OAuth app's client_id. */
+                client_id: components["parameters"]["OAuthClientIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    updateEnterpriseOAuthApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description The OAuth app's client_id. */
+                client_id: components["parameters"]["OAuthClientIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateOAuthApp"];
+            };
+        };
+        responses: {
+            /** @description The app as changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthApp"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    regenerateEnterpriseOAuthAppSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The enterprise's slug. */
+                enterprise: components["parameters"]["EnterpriseParam"];
+                /** @description The OAuth app's client_id. */
+                client_id: components["parameters"]["OAuthClientIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new secret. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthAppSecret"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };
@@ -57445,6 +58230,127 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    listUserOAuthGrants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your grants, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthGrantList"];
+                };
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    revokeUserOAuthGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The OAuth app's client_id. */
+                client_id: components["parameters"]["OAuthClientIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getOAuthAuthorization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id /login/oauth/authorize gave the consent page. */
+                authorization_id: components["parameters"]["OAuthAuthorizationIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request waiting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthAuthorization"];
+                };
+            };
+            401: components["responses"]["UnauthorizedResponse"];
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    approveOAuthAuthorization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id /login/oauth/authorize gave the consent page. */
+                authorization_id: components["parameters"]["OAuthAuthorizationIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where to send the browser, with the code. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthAuthorizationDecision"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    denyOAuthAuthorization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id /login/oauth/authorize gave the consent page. */
+                authorization_id: components["parameters"]["OAuthAuthorizationIDParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where to send the browser, with the error. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthAuthorizationDecision"];
+                };
             };
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
