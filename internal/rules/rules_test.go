@@ -2,6 +2,7 @@ package rules
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -254,5 +255,39 @@ func TestRequiredEvidenceRule(t *testing.T) {
 			{Name: "Plan", Writers: []EvidenceWriter{{Kind: WriterUser, Name: "alice"}}}}})
 	if len(m.Evidence) != 2 || !m.Evidence[0].Signed || len(m.Evidence[0].Writers) != 2 || m.Evidence[1].Name != "Plan" {
 		t.Errorf("merge: %+v", m)
+	}
+}
+
+// TestStatusCheckSource (#28): a context in the shape of an Actions job's
+// is Actions' unless set otherwise, and merging keeps Actions' if either
+// rule has it.
+func TestStatusCheckSource(t *testing.T) {
+	t.Parallel()
+	for c, want := range map[string]string{
+		"CI / test (pull_request)": SourceActions, "CI / test (1.24) (push)": SourceActions, "ci": SourceAny,
+		"ci/build": SourceAny, "CI / test": SourceAny, "buildkite/pipeline (pr)": SourceAny,
+		"CI / " + strings.Repeat("x", 250): SourceActions, // cut at 255, losing its event
+	} {
+		if got := DefaultSource(c); got != want {
+			t.Errorf("%q: %s, want %s", c, got, want)
+		}
+	}
+	const job = "CI / test (push)"
+	anyJob := StatusCheckParams{Contexts: []string{job, "ci"}, Sources: map[string]string{job: SourceAny}}
+	if anyJob.Source(job) != SourceAny || anyJob.Source("ci") != SourceAny {
+		t.Fatalf("set sources: %s, %s", anyJob.Source(job), anyJob.Source("ci"))
+	}
+	if m := anyJob.Merge(StatusCheckParams{Contexts: []string{job}}); m.Source(job) != SourceActions {
+		t.Fatalf("merged with a default: %s", m.Source(job))
+	}
+	if anyJob.Source(job) != SourceAny {
+		t.Fatal("Merge changed its receiver's sources")
+	}
+	if m := (StatusCheckParams{Contexts: []string{"ci"}}).Merge(anyJob); m.Source(job) != SourceAny {
+		t.Fatalf("a context merged in kept its source: %s", m.Source(job))
+	}
+	_, ps := ParseRules(EncodeRules([]string{RequiredStatusChecks}, Params{StatusChecks: &anyJob}))
+	if ps.StatusChecks == nil || ps.StatusChecks.Source(job) != SourceAny {
+		t.Fatalf("stored %+v", ps.StatusChecks)
 	}
 }

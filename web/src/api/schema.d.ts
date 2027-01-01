@@ -17887,6 +17887,11 @@ export interface components {
         RequiredStatusCheck: {
             /** @description A commit status's context. */
             context: string;
+            /**
+             * @description Which statuses satisfy it. actions: only those Hagane Actions wrote for a job (CommitStatus.source), so a token that may post statuses can't pass it. any: any status in the context, as from outside CI. Left out, actions for a context in the shape of an Actions job's ("<workflow> / <job> (<event>)") and any for others; responses give the one that applies.
+             * @enum {string}
+             */
+            source?: "actions" | "any";
         };
         /** @description A workflow file of a repository in the same enterprise, at a pinned ref. Who sets the rule must be able to read it; its contents are then run in every repo the rule applies to. */
         RequiredWorkflow: {
@@ -17945,6 +17950,11 @@ export interface components {
              * @description The check run this is the status of (getCheckRun), when it is one's.
              */
             check_run_id?: string;
+            /**
+             * @description Where it came from. actions: Hagane Actions, for one of the repo's jobs. api: posted through createCommitStatus or a check run (creator says by whom), or imported. A required status check in the shape of an Actions job's context counts only actions statuses (RequiredStatusCheck.source).
+             * @enum {string}
+             */
+            source: "actions" | "api";
             /** Format: date-time */
             created_at: string;
         };

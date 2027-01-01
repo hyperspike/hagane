@@ -129,7 +129,7 @@ func combined(rows []db.CommitStatus) api.StatusState {
 
 func statusAPI(r db.CommitStatus, by map[uuid.UUID]api.PrincipalRef) api.CommitStatus {
 	out := api.CommitStatus{Id: r.ID, Sha: r.Sha, Context: r.Context, State: api.StatusState(r.State), Description: r.Description,
-		TargetUrl: r.TargetUrl, CreatedAt: r.CreatedAt}
+		TargetUrl: r.TargetUrl, Source: api.CommitStatusSource(r.Source), CreatedAt: r.CreatedAt}
 	if r.CreatorID != nil {
 		c := refOf(by, r.CreatorID)
 		out.Creator = c
@@ -150,12 +150,45 @@ func idsOf(ids ...*uuid.UUID) []uuid.UUID {
 	return out
 }
 
+// checkStates are a commit's latest status in each context: of all, and
+// of those Actions wrote, which alone satisfy a required status check
+// whose source is Actions' (rules.StatusCheckParams.Source).
+type checkStates struct {
+	latest, actions map[string]string
+	seq             map[string]int64 // latest's
+}
+
+func newCheckStates() *checkStates {
+	return &checkStates{latest: map[string]string{}, actions: map[string]string{}, seq: map[string]int64{}}
+}
+
+// add is the latest status in a context from a source.
+func (c *checkStates) add(context, source, state string, seq int64) {
+	if source == string(api.StatusFromActions) {
+		c.actions[context] = state
+	}
+	if n, ok := c.seq[context]; !ok || seq > n {
+		c.latest[context], c.seq[context] = state, seq
+	}
+}
+
+// from are the states that may satisfy a check from source.
+func (c *checkStates) from(source string) map[string]string {
+	if source == rules.SourceActions {
+		return c.actions
+	}
+	return c.latest
+}
+
 // missingChecks are a required_status_checks rule's contexts that
-// haven't succeeded on a head, given its latest state by context.
-func missingChecks(p *rules.StatusCheckParams, latest map[string]string) []string {
+// haven't succeeded on a head.
+func missingChecks(p *rules.StatusCheckParams, states *checkStates) []string {
 	var missing []string
 	for _, c := range p.Contexts {
-		switch st, ok := latest[c]; {
+		src := p.Source(c)
+		switch st, ok := states.from(src)[c]; {
+		case !ok && src == rules.SourceActions && states.latest[c] != "":
+			missing = append(missing, c+" hasn't reported from Actions")
 		case !ok:
 			missing = append(missing, c+" hasn't reported")
 		case st != "success":

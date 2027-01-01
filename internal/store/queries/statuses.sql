@@ -10,6 +10,13 @@ SELECT DISTINCT ON (context) * FROM commit_statuses
 WHERE repo_id = sqlc.arg(repo_id) AND sha = sqlc.arg(sha)
 ORDER BY context, seq DESC;
 
+-- name: LatestCommitStatusesBySource :many
+-- A commit's latest status in each context from each source (actions,
+-- api): what required status checks read, since some count only Actions'.
+SELECT DISTINCT ON (context, source) context, source, state, seq FROM commit_statuses
+WHERE repo_id = sqlc.arg(repo_id) AND sha = sqlc.arg(sha)
+ORDER BY context, source, seq DESC;
+
 -- name: CountCommitStatuses :one
 -- How many statuses a commit has had, in all contexts: a cap on them.
 SELECT count(*) FROM commit_statuses WHERE repo_id = sqlc.arg(repo_id) AND sha = sqlc.arg(sha);

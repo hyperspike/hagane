@@ -777,6 +777,7 @@ type CommitStatus struct {
 	OnBehalfOf  *uuid.UUID
 	CreatedAt   time.Time
 	CheckRunID  *uuid.UUID
+	Source      string
 }
 
 type Conversation struct {

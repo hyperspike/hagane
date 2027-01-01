@@ -32726,6 +32726,15 @@ components:
           minLength: 1
           maxLength: 255
           description: A commit status's context.
+        source:
+          type: string
+          enum:
+            - actions
+            - any
+          x-enum-varnames:
+            - CheckFromActions
+            - CheckFromAny
+          description: 'Which statuses satisfy it. actions: only those Hagane Actions wrote for a job (CommitStatus.source), so a token that may post statuses can''t pass it. any: any status in the context, as from outside CI. Left out, actions for a context in the shape of an Actions job''s ("<workflow> / <job> (<event>)") and any for others; responses give the one that applies.'
     RequiredWorkflow:
       type: object
       required:
@@ -32850,6 +32859,7 @@ components:
         - state
         - description
         - target_url
+        - source
         - created_at
       properties:
         id:
@@ -32871,6 +32881,15 @@ components:
           type: string
           format: uuid
           description: The check run this is the status of (getCheckRun), when it is one's.
+        source:
+          type: string
+          enum:
+            - actions
+            - api
+          x-enum-varnames:
+            - StatusFromActions
+            - StatusFromAPI
+          description: 'Where it came from. actions: Hagane Actions, for one of the repo''s jobs. api: posted through createCommitStatus or a check run (creator says by whom), or imported. A required status check in the shape of an Actions job''s context counts only actions statuses (RequiredStatusCheck.source).'
         created_at:
           type: string
           format: date-time

@@ -33,7 +33,7 @@ const createCommitStatus = `-- name: CreateCommitStatus :one
 INSERT INTO commit_statuses (repo_id, sha, context, state, description, target_url, creator_id, on_behalf_of, created_at)
 VALUES ($1, $2, $3, $4, $5, $6,
   $7, $8, $9)
-RETURNING id, seq, repo_id, sha, context, state, description, target_url, creator_id, on_behalf_of, created_at, check_run_id
+RETURNING id, seq, repo_id, sha, context, state, description, target_url, creator_id, on_behalf_of, created_at, check_run_id, source
 `
 
 type CreateCommitStatusParams struct {
@@ -74,12 +74,13 @@ func (q *Queries) CreateCommitStatus(ctx context.Context, arg CreateCommitStatus
 		&i.OnBehalfOf,
 		&i.CreatedAt,
 		&i.CheckRunID,
+		&i.Source,
 	)
 	return i, err
 }
 
 const latestCommitStatuses = `-- name: LatestCommitStatuses :many
-SELECT DISTINCT ON (context) id, seq, repo_id, sha, context, state, description, target_url, creator_id, on_behalf_of, created_at, check_run_id FROM commit_statuses
+SELECT DISTINCT ON (context) id, seq, repo_id, sha, context, state, description, target_url, creator_id, on_behalf_of, created_at, check_run_id, source FROM commit_statuses
 WHERE repo_id = $1 AND sha = $2
 ORDER BY context, seq DESC
 `
@@ -112,6 +113,52 @@ func (q *Queries) LatestCommitStatuses(ctx context.Context, arg LatestCommitStat
 			&i.OnBehalfOf,
 			&i.CreatedAt,
 			&i.CheckRunID,
+			&i.Source,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const latestCommitStatusesBySource = `-- name: LatestCommitStatusesBySource :many
+SELECT DISTINCT ON (context, source) context, source, state, seq FROM commit_statuses
+WHERE repo_id = $1 AND sha = $2
+ORDER BY context, source, seq DESC
+`
+
+type LatestCommitStatusesBySourceParams struct {
+	RepoID uuid.UUID
+	Sha    string
+}
+
+type LatestCommitStatusesBySourceRow struct {
+	Context string
+	Source  string
+	State   string
+	Seq     int64
+}
+
+// A commit's latest status in each context from each source (actions,
+// api): what required status checks read, since some count only Actions'.
+func (q *Queries) LatestCommitStatusesBySource(ctx context.Context, arg LatestCommitStatusesBySourceParams) ([]LatestCommitStatusesBySourceRow, error) {
+	rows, err := q.db.Query(ctx, latestCommitStatusesBySource, arg.RepoID, arg.Sha)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LatestCommitStatusesBySourceRow{}
+	for rows.Next() {
+		var i LatestCommitStatusesBySourceRow
+		if err := rows.Scan(
+			&i.Context,
+			&i.Source,
+			&i.State,
+			&i.Seq,
 		); err != nil {
 			return nil, err
 		}

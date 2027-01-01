@@ -374,7 +374,7 @@ const createRunStatus = `-- name: CreateRunStatus :one
 INSERT INTO commit_statuses (repo_id, sha, context, state, description, target_url, creator_id, on_behalf_of, created_at, check_run_id)
 VALUES ($1, $2, $3, $4, $5, $6,
   $7, $8, $9, $10)
-RETURNING id, seq, repo_id, sha, context, state, description, target_url, creator_id, on_behalf_of, created_at, check_run_id
+RETURNING id, seq, repo_id, sha, context, state, description, target_url, creator_id, on_behalf_of, created_at, check_run_id, source
 `
 
 type CreateRunStatusParams struct {
@@ -418,6 +418,7 @@ func (q *Queries) CreateRunStatus(ctx context.Context, arg CreateRunStatusParams
 		&i.OnBehalfOf,
 		&i.CreatedAt,
 		&i.CheckRunID,
+		&i.Source,
 	)
 	return i, err
 }

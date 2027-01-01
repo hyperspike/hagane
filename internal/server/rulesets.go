@@ -74,7 +74,8 @@ func prParamsAPI(p rules.PullRequestParams) *api.PullRequestRuleParameters {
 func checkParamsAPI(p rules.StatusCheckParams) *api.PullRequestRuleParameters {
 	out := &api.PullRequestRuleParameters{StrictRequiredStatusChecksPolicy: p.Strict}
 	for _, c := range p.Contexts {
-		out.RequiredStatusChecks = append(out.RequiredStatusChecks, api.RequiredStatusCheck{Context: c})
+		out.RequiredStatusChecks = append(out.RequiredStatusChecks, api.RequiredStatusCheck{Context: c,
+			Source: api.RequiredStatusCheckSource(p.Source(c))})
 	}
 	return out
 }
@@ -84,6 +85,12 @@ func checkParams(p api.PullRequestRuleParameters) rules.StatusCheckParams {
 	for _, c := range p.RequiredStatusChecks {
 		if !slices.Contains(out.Contexts, c.Context) {
 			out.Contexts = append(out.Contexts, c.Context)
+		}
+		if c.Source != "" && (string(c.Source) == rules.SourceActions || out.Sources[c.Context] == "") {
+			if out.Sources == nil {
+				out.Sources = map[string]string{}
+			}
+			out.Sources[c.Context] = string(c.Source) // named twice: actions if either is
 		}
 	}
 	return out

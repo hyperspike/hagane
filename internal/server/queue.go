@@ -261,14 +261,10 @@ func (s *Server) workQueue(ctx context.Context, es []db.QueueStateRow) error {
 	sets := repoRulesets(rows)
 	repo, ref := rules.Repo{Name: first.Repo, DefaultBranch: first.DefaultBranch}, fullRef(first.BaseRef)
 	qr := rules.Queue(sets, repo, ref)
-	var contexts []string
+	var checks rules.StatusCheckParams
 	for _, r := range rules.PullRequests(sets, repo, ref) {
 		if r.Checks != nil && !r.Evaluate {
-			for _, c := range r.Checks.Contexts {
-				if !slices.Contains(contexts, c) {
-					contexts = append(contexts, c)
-				}
-			}
+			checks = checks.Merge(*r.Checks)
 		}
 	}
 	var workflows []string
@@ -318,7 +314,7 @@ func (s *Server) workQueue(ctx context.Context, es []db.QueueStateRow) error {
 				batch = append(batch, e)
 			}
 		}
-		return s.testBatch(ctx, key, batch, contexts, workflows)
+		return s.testBatch(ctx, key, batch, checks, workflows)
 	}
 	return s.buildBatch(ctx, key, live, qr.Params)
 }
@@ -421,7 +417,7 @@ func queueStatus(statuses map[string]string, context string) string {
 // testBatch lands the longest prefix of a batch whose candidate passed the
 // required checks and required workflows, once that's known: a failed entry (or one timed out)
 // leaves the queue, and those after it are batched again.
-func (s *Server) testBatch(ctx context.Context, key RepoKey, es []db.QueueStateRow, contexts, workflows []string) error {
+func (s *Server) testBatch(ctx context.Context, key RepoKey, es []db.QueueStateRow, checks rules.StatusCheckParams, workflows []string) error {
 	qs := s.store.Queries()
 	now := s.now()
 	shas := make([]string, len(es))
@@ -432,12 +428,12 @@ func (s *Server) testBatch(ctx context.Context, key RepoKey, es []db.QueueStateR
 	if err != nil {
 		return err
 	}
-	latest := map[string]map[string]string{}
+	latest := map[string]*checkStates{}
 	for _, r := range rows {
 		if latest[r.Sha] == nil {
-			latest[r.Sha] = map[string]string{}
+			latest[r.Sha] = newCheckStates()
 		}
-		latest[r.Sha][r.Context] = r.State
+		latest[r.Sha].add(r.Context, r.Source, r.State, r.Seq)
 	}
 	// Required workflows go by their runs, not statuses, as for a merge.
 	ran := map[string]map[string]string{}
@@ -457,8 +453,12 @@ func (s *Server) testBatch(ctx context.Context, key RepoKey, es []db.QueueStateR
 	failed, failReason, passed := -1, "", -1
 	for n, e := range es {
 		pending, bad := false, ""
-		for _, c := range contexts {
-			switch st := queueStatus(latest[e.CandidateSha], c); st {
+		states := latest[e.CandidateSha]
+		if states == nil {
+			states = newCheckStates()
+		}
+		for _, c := range checks.Contexts {
+			switch st := queueStatus(states.from(checks.Source(c)), c); st {
 			case "success":
 			case "failure", "error":
 				bad = c + " is " + st
