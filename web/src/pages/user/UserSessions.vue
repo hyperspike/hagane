@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Your settings › Sessions: where you're signed in, and signing out one of
-// them or every other one; and the devices hags signed in in a browser.
+// them or every other one; the devices hags signed in in a browser; and the
+// OAuth apps you let sign you in.
 import { computed, ref } from "vue";
 import { api } from "@/api/client";
 import ErrorState from "@/components/ErrorState.vue";
@@ -16,6 +17,8 @@ const round = ref(0);
 const sessions = useLoad(() => `${session.user?.login}#sessions#${round.value}`, () => call(api.GET("/user/sessions")));
 const devices = useLoad(() => `${session.user?.login}#devices#${round.value}`, () => call(api.GET("/user/devices")));
 const liveDevices = computed(() => devices.data?.items.filter((d) => d.state === "signed_in") ?? []);
+const apps = useLoad(() => `${session.user?.login}#oauth-grants#${round.value}`, () => call(api.GET("/user/oauth-grants")));
+const revokeApp = (id: string) => run(() => done(api.DELETE("/user/oauth-grants/{client_id}", { params: { path: { client_id: id } } })));
 const revokeDevice = (id: string) => run(() => done(api.DELETE("/user/devices/{device_id}", { params: { path: { device_id: id } } })));
 const others = computed(() => sessions.data?.items.filter((s) => !s.current).length ?? 0);
 /** The session about to be signed out, or "others". */
@@ -129,6 +132,35 @@ const revokeOthers = () => run(() => done(api.DELETE("/user/sessions")));
           </button>
           <span v-else class="field-row">
             <button type="button" class="btn btn-small btn-danger" :disabled="busy" @click="revokeDevice(d.id)">Sign it out</button>
+            <button type="button" class="btn btn-small" @click="confirming = ''">Cancel</button>
+          </span>
+        </li>
+      </ul>
+    </section>
+    <section class="box" aria-labelledby="ua-h">
+      <header class="box-header head">
+        <h3 id="ua-h" class="h">Apps</h3>
+      </header>
+      <p class="small secondary pad">The apps you let sign you in, such as Argo CD. Turning one away signs it out and asks you again next time.</p>
+      <ErrorState v-if="apps.error" :error="apps.error" />
+      <Loading v-else-if="!apps.data" />
+      <p v-else-if="!apps.data.items.length" class="small secondary pad">You haven't let an app in.</p>
+      <ul v-else class="list">
+        <li v-for="a in apps.data.items" :key="a.client_id" class="box-row row">
+          <Icon name="globe" class="muted" />
+          <div class="grow">
+            <p>
+              <strong>{{ a.name }}</strong>
+              <span class="small secondary"> ({{ a.owner.kind === "org" ? `the organization ${a.owner.login}` : "your enterprise" }})</span>
+            </p>
+            <p class="small secondary">Let in <RelTime :at="a.granted_at" /> · {{ a.scopes.join(", ") }}</p>
+            <p v-if="a.last_used_at" class="small secondary">Last used <RelTime :at="a.last_used_at" /></p>
+          </div>
+          <button v-if="confirming !== a.client_id" type="button" class="btn btn-small" :aria-label="`Turn ${a.name} away`" @click="confirming = a.client_id">
+            Turn away
+          </button>
+          <span v-else class="field-row">
+            <button type="button" class="btn btn-small btn-danger" :disabled="busy" @click="revokeApp(a.client_id)">Turn it away</button>
             <button type="button" class="btn btn-small" @click="confirming = ''">Cancel</button>
           </span>
         </li>

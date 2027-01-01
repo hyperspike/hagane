@@ -17,6 +17,7 @@ export const router = createRouter({
     { path: "/chat/hagane", name: "chat-hagane", component: () => import("@/pages/chat/HaganePage.vue") },
     { path: "/chat/:id", name: "chat-conversation", component: () => import("@/pages/chat/ConversationPage.vue") },
     { path: "/device", name: "device", component: () => import("@/pages/DevicePage.vue") },
+    { path: "/oauth/authorize/:id", name: "oauth-authorize", component: () => import("@/pages/OAuthAuthorizePage.vue") },
     { path: "/approvals", name: "approvals", component: () => import("@/pages/ApprovalsPage.vue") },
     { path: "/approvals/:id", name: "approval", component: () => import("@/pages/ApprovalPage.vue") },
     {
