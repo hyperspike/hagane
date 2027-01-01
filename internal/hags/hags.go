@@ -33,11 +33,15 @@ import (
 const Usage = `usage: hags <command> [flags]
 
   issue list|view|create|close|reopen|comment|evidence
-  pr list|view|create|merge|checkout|evidence
+  pr list|view|create|merge|checkout|checks|comment|review|edit|diff|evidence
+    with no NUMBER, view, merge, checks, comment, review, edit and diff
+    take the current branch's open pull request
+    checks exits 1 when one fails, 8 while one is pending
     evidence list|view|publish|download|delete|verify NUMBER [NAME]
-  run list|view
+  run list|view|rerun
   workflow lint [--ref REF] [FILE]...
-  release list|view|create
+  release list|view|create|upload
+    create TAG [FILE]... and upload TAG FILE... attach files
   repo view
   project list|view|item-add
   chat list|read|send
@@ -174,6 +178,14 @@ func number(pos []string, what string) (int64, error) {
 	return n, nil
 }
 
+// path is a file named on the command line, from the call's directory.
+func (c *cmd) path(p string) string {
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(c.Dir, p)
+	}
+	return p
+}
+
 // text is a body flag's text: itself, a file's, or stdin's for "-".
 func (c *cmd) text(v, file string) (*string, error) {
 	switch {
@@ -181,11 +193,7 @@ func (c *cmd) text(v, file string) (*string, error) {
 		s := string(c.Stdin)
 		return &s, nil
 	case file != "":
-		p := file
-		if !filepath.IsAbs(p) {
-			p = filepath.Join(c.Dir, p)
-		}
-		b, err := os.ReadFile(p) //nolint:gosec // G304: the user's own file, named on their command line
+		b, err := os.ReadFile(c.path(file)) //nolint:gosec // G304: the user's own file, named on their command line
 		if err != nil {
 			return nil, err
 		}
@@ -266,10 +274,14 @@ func (c *cmd) raw(method, path string, q url.Values, body any, token string) (in
 		u += "?" + q.Encode()
 	}
 	var rd io.Reader
+	ctype := "application/json"
 	switch b := body.(type) {
 	case nil:
 	case []byte:
 		rd = bytes.NewReader(b)
+	case fileBody:
+		// A file's bytes, as long as they take: no timeout but the call's.
+		rd, ctype, hc.Timeout = b, "application/octet-stream", 0
 	default:
 		j, err := json.Marshal(b)
 		if err != nil {
@@ -284,7 +296,10 @@ func (c *cmd) raw(method, path string, q url.Values, body any, token string) (in
 	req.Header.Set("Authorization", "Bearer "+client.Bearer(c.ctx, token))
 	req.Header.Set("Accept", "application/json")
 	if rd != nil {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", ctype)
+	}
+	if f, ok := body.(fileBody); ok {
+		req.ContentLength = f.size
 	}
 	if c.ua != "" {
 		req.Header.Set("User-Agent", c.ua)
@@ -310,6 +325,12 @@ func (c *cmd) raw(method, path string, q url.Values, body any, token string) (in
 		return resp.StatusCode, raw, e
 	}
 	return resp.StatusCode, raw, nil
+}
+
+// fileBody is a request body sent as it is, not as JSON: a file's bytes.
+type fileBody struct {
+	io.Reader
+	size int64
 }
 
 // repoPath is /repos/owner/name for --repo, HAGANE_REPO or the remote.
@@ -599,8 +620,11 @@ func (c *cmd) prList(args []string) error {
 	return tw.Flush()
 }
 
-func (c *cmd) pull(args []string, name string, extra func(*flag.FlagSet)) (hagane.Pull, string, error) {
-	fs := c.flags(name, true, name == "pr view")
+// pull parses a pull request command's flags and fetches the one it
+// names, or the current branch's open one when it names none (as gh
+// does), returning it and its API path. asJSON gives it --json.
+func (c *cmd) pull(args []string, name string, asJSON bool, extra func(*flag.FlagSet)) (hagane.Pull, string, error) {
+	fs := c.flags(name, true, asJSON)
 	if extra != nil {
 		extra(fs)
 	}
@@ -608,12 +632,16 @@ func (c *cmd) pull(args []string, name string, extra func(*flag.FlagSet)) (hagan
 	if err != nil {
 		return hagane.Pull{}, "", err
 	}
-	n, err := number(pos, "pull request")
+	rp, err := c.repoPath()
 	if err != nil {
 		return hagane.Pull{}, "", err
 	}
-	rp, err := c.repoPath()
-	if err != nil {
+	var n int64
+	if len(pos) == 0 && name != "pr checkout" {
+		if n, err = c.branchPull(rp); err != nil {
+			return hagane.Pull{}, "", err
+		}
+	} else if n, err = number(pullRef(pos), "pull request"); err != nil {
 		return hagane.Pull{}, "", err
 	}
 	var p hagane.Pull
@@ -622,7 +650,7 @@ func (c *cmd) pull(args []string, name string, extra func(*flag.FlagSet)) (hagan
 }
 
 func (c *cmd) prView(args []string) error {
-	p, _, err := c.pull(args, "pr view", nil)
+	p, _, err := c.pull(args, "pr view", true, nil)
 	if err != nil {
 		return err
 	}
@@ -704,7 +732,7 @@ func (c *cmd) prCreate(args []string) error {
 func (c *cmd) prMerge(args []string) error {
 	var method, approval string
 	var del bool
-	p, path, err := c.pull(args, "pr merge", func(fs *flag.FlagSet) {
+	p, path, err := c.pull(args, "pr merge", false, func(fs *flag.FlagSet) {
 		fs.StringVar(&method, "method", "", "merge, squash, rebase or fast_forward (default: the repository's)")
 		fs.BoolVar(&del, "delete-branch", false, "delete the head branch after")
 		fs.StringVar(&approval, "approval", "", "an agent's: the approval a person gave its merge")
@@ -741,7 +769,7 @@ func (c *cmd) prMerge(args []string) error {
 
 func (c *cmd) prCheckout(args []string) error {
 	remote := "origin"
-	p, _, err := c.pull(args, "pr checkout", func(fs *flag.FlagSet) {
+	p, _, err := c.pull(args, "pr checkout", false, func(fs *flag.FlagSet) {
 		fs.StringVar(&remote, "remote", "origin", "the git remote to fetch from")
 	})
 	if err != nil {
@@ -809,6 +837,9 @@ func (c *cmd) runList(args []string) error {
 
 func (c *cmd) runView(args []string) error {
 	fs := c.flags("run view", true, true)
+	log := fs.Bool("log", false, "print its jobs' logs")
+	logFailed := fs.Bool("log-failed", false, "print its failed jobs' logs")
+	job := fs.Int64("job", 0, "with --log, only this job's (its id, from --json)")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -829,23 +860,32 @@ func (c *cmd) runView(args []string) error {
 	if err := c.do(http.MethodGet, fmt.Sprintf("%s/actions/runs/%d/jobs", rp, n), nil, nil, &jobs); err != nil {
 		return err
 	}
-	if c.json {
+	if *log || *logFailed {
+		if err := c.jobLogs(rp, jobs.Items, *job, *logFailed); err != nil {
+			return err
+		}
+	} else if c.json {
 		return c.printJSON(map[string]any{"run": r, "jobs": jobs.Items})
+	} else {
+		c.printRun(r, jobs.Items)
 	}
+	if r.Status == hagane.RunFailure {
+		return exitError(1)
+	}
+	return nil
+}
+
+func (c *cmd) printRun(r hagane.WorkflowRun, jobs []hagane.WorkflowJob) {
 	fmt.Fprintf(c.Stdout, "%s #%d\n%s · %s on %s at %.7s · attempt %d\n", r.Name, r.Number, r.Status, r.Event, strings.TrimPrefix(r.Ref, "refs/heads/"), r.Sha, r.Attempt)
 	if r.Error != nil && *r.Error != "" {
 		fmt.Fprintln(c.Stdout, "Error:", *r.Error)
 	}
 	tw := c.table()
-	for _, j := range jobs.Items {
-		fmt.Fprintf(tw, "  %s\t%s\n", j.Name, j.Status)
+	for _, j := range jobs {
+		fmt.Fprintf(tw, "  %s\t%s\t%d\n", j.Name, j.Status, j.Id)
 	}
 	_ = tw.Flush()
 	fmt.Fprintf(c.Stdout, "\n%s\n", c.page("actions/runs", r.Number))
-	if r.Status == hagane.RunFailure {
-		return exitError(1)
-	}
-	return nil
 }
 
 // --- releases ----------------------------------------------------------
@@ -925,9 +965,11 @@ func (c *cmd) releaseView(args []string) error {
 
 func (c *cmd) releaseCreate(args []string) error {
 	fs := c.flags("release create", true, false)
-	title := fs.String("title", "", "the title (default: the tag)")
+	title := fs.String("title", "", "the title (default: the tag, or the generated notes')")
 	notes := fs.String("notes", "", "the notes (- for stdin)")
 	notesFile := fs.String("notes-file", "", "read the notes from a file (- for stdin)")
+	generate := fs.Bool("generate-notes", false, "write the notes from the pull requests merged since the release before (after --notes' own)")
+	since := fs.String("notes-start-tag", "", "with --generate-notes, the tag to start after")
 	target := fs.String("target", "", "the branch or commit to tag, when the tag doesn't exist yet")
 	draft := fs.Bool("draft", false, "keep it a draft")
 	pre := fs.Bool("prerelease", false, "mark it a pre-release")
@@ -935,8 +977,14 @@ func (c *cmd) releaseCreate(args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(pos) != 1 {
-		return errors.New("give one tag")
+	if len(pos) < 1 {
+		return errors.New("give a tag, and any files to attach")
+	}
+	tag, files := pos[0], pos[1:]
+	for _, f := range files { // before anything is made
+		if _, err := os.Stat(c.path(f)); err != nil {
+			return err
+		}
 	}
 	b, err := c.text(*notes, *notesFile)
 	if err != nil {
@@ -946,7 +994,31 @@ func (c *cmd) releaseCreate(args []string) error {
 	if err != nil {
 		return err
 	}
-	in := hagane.CreateRelease{Tag: pos[0], Body: b, Draft: draft, Prerelease: pre}
+	if *generate {
+		q := url.Values{"tag": {tag}}
+		if *target != "" {
+			q.Set("target", *target)
+		}
+		if *since != "" {
+			q.Set("since", *since)
+		}
+		var gen hagane.ReleaseNotes
+		if err := c.do(http.MethodGet, rp+"/releases/notes", q, nil, &gen); err != nil {
+			return err
+		}
+		body := gen.Body
+		if b != nil && strings.TrimSpace(*b) != "" {
+			body = strings.TrimRight(*b, "\n") + "\n\n" + gen.Body
+		}
+		b = &body
+		if *title == "" && gen.Title != "" {
+			*title = gen.Title
+		}
+	}
+	// With files, it's made a draft, they're added, and then it's
+	// published: no one sees it without them.
+	asDraft := *draft || len(files) > 0
+	in := hagane.CreateRelease{Tag: tag, Body: b, Draft: &asDraft, Prerelease: pre}
 	if *title != "" {
 		in.Title = title
 	}
@@ -956,6 +1028,17 @@ func (c *cmd) releaseCreate(args []string) error {
 	var r hagane.Release
 	if err := c.do(http.MethodPost, rp+"/releases", nil, in, &r); err != nil {
 		return err
+	}
+	for _, f := range files {
+		if _, err := c.uploadAsset(rp, r, f, false); err != nil {
+			return fmt.Errorf("%w (the release %s is left a draft)", err, r.Tag)
+		}
+	}
+	if asDraft && !*draft {
+		no := false
+		if err := c.do(http.MethodPatch, rp+"/releases/"+r.Id.String(), nil, hagane.UpdateRelease{Draft: &no}, &r); err != nil {
+			return fmt.Errorf("publishing it: %w (the release %s is left a draft)", err, r.Tag)
+		}
 	}
 	base, _ := c.base()
 	fmt.Fprintf(c.Stdout, "%s/%s/%s/releases/tag/%s\n", base, c.owner, c.name, url.PathEscape(r.Tag))

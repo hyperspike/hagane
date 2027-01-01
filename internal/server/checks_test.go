@@ -24,6 +24,13 @@ func TestCheckRuns(t *testing.T) {
 		Rules: []client.RulesetRule{{Type: client.RequiredStatusChecks, Parameters: &client.PullRequestRuleParameters{
 			RequiredStatusChecks: &[]client.RequiredStatusCheck{{Context: "lint"}}}}}})
 	want(t, "the ruleset", rs, err, 201)
+	// Anyone who reads the code sees which checks main requires.
+	rf, err := reader.GetRulesForRefWithResponse(ctx, "acme", "widgets", &client.GetRulesForRefParams{Ref: "main"})
+	want(t, "main's rules", rf, err, 200)
+	if len(rf.JSON200.Rules) != 1 || rf.JSON200.Rules[0].Parameters == nil || rf.JSON200.Rules[0].Parameters.RequiredStatusChecks == nil ||
+		len(*rf.JSON200.Rules[0].Parameters.RequiredStatusChecks) != 1 || (*rf.JSON200.Rules[0].Parameters.RequiredStatusChecks)[0].Context != "lint" {
+		t.Fatalf("main's rules: %s", rf.Body)
+	}
 	pr, err := bob.CreatePullWithResponse(ctx, "acme", "widgets", client.CreatePull{Title: "Add w", Head: "feature/x", Base: "main"})
 	want(t, "open", pr, err, 201)
 	head := pr.JSON201.Head.Sha
