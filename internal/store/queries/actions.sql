@@ -99,6 +99,22 @@ SELECT bot::uuid AS bot, bot_login::text AS bot_login, bot_gitdb::bigint AS bot_
   repo_id::uuid AS repo_id, repo_gitdb::bigint AS repo_gitdb, repo_path::text AS repo_path, perms::text[] AS perms
 FROM hagane_actions_git(sqlc.arg(secret)::bytea, sqlc.arg(now)::timestamptz);
 
+-- name: ActionsGitCross :one
+-- A job's token on another repo's git URL (00007).
+SELECT credential_id::uuid AS credential_id, repo_id::uuid AS repo_id, repo_gitdb::bigint AS repo_gitdb, perms::text[] AS perms
+FROM hagane_actions_git_cross(sqlc.arg(secret)::bytea, sqlc.arg(owner)::text, sqlc.arg(name)::text, sqlc.arg(now)::timestamptz);
+
+-- name: ActionsCrossRead :one
+-- Audits a job's token's read of another repo (00007).
+SELECT hagane_actions_cross_read(sqlc.arg(credential)::uuid, sqlc.arg(repo)::uuid, sqlc.arg(via)::text, sqlc.arg(operation)::text,
+  sqlc.arg(source_ip)::text, sqlc.arg(user_agent)::text, sqlc.arg(at)::timestamptz)::boolean AS recorded;
+
+-- name: ActionsAccess :many
+SELECT access_level::text AS access_level, agents::boolean AS agents FROM hagane_actions_access(sqlc.arg(repo)::uuid);
+
+-- name: SetActionsAccess :one
+SELECT hagane_set_actions_access(sqlc.arg(repo)::uuid, sqlc.arg(level)::text, sqlc.narg(agents)::boolean)::text AS problem;
+
 -- name: ActionsBotGitdb :exec
 SELECT hagane_actions_bot_gitdb(sqlc.arg(bot)::uuid, sqlc.arg(gitdb_id)::bigint, sqlc.arg(issuer)::text);
 

@@ -232,6 +232,8 @@ The org's own. Self-hosted runners, by registration; their tokens are not export
 | `created_at` | |
 | `fork_of` | `org/name` of the repo it was forked from |
 | `wiki_enabled` | whether its wiki is on |
+| `actions_access` | `none` or `organization`: whether the org's other repos' Actions jobs may read it (`getActionsAccess`) |
+| `actions_access_agents` | whether agents' runs may read it too |
 | `last_number` | the highest issue or pull request number ever used, deleted ones too: the next is one more |
 | `grants` | people granted the repo directly: `{login, role}` |
 

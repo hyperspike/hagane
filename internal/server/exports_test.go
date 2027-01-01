@@ -315,7 +315,7 @@ func (h exportHarness) seedEveryday() {
 			'8 hours', true, false, $5, $4, $4)`,
 		`INSERT INTO webhooks (enterprise_id, repo_id, url, secret, events, active, format, created_by, created_at, updated_at)
 		VALUES ($1, $3, 'https://hooks.slack.com/services/T0/B0/hunter2-slack', 'hgs1:', '{push}', true, 'slack', $5, $4, $4)`,
-		`UPDATE repos SET wiki_enabled = false WHERE id = $9`,
+		`UPDATE repos SET wiki_enabled = false, actions_access = 'organization', actions_access_agents = true WHERE id = $9`,
 		// Slack and Jira, bound to their credentials, which an export leaves out.
 		`INSERT INTO slack_workspaces (org_id, team_id, team_name, bot_token, installed_by, installed_at) VALUES ($2, 'T0ACME', 'Acme', 'hunter2-xoxb', $5, $4)`,
 		`INSERT INTO jira_connections (org_id, enterprise_id, site_url, cloud_id, client_id, secret, created_by, created_at, seq, next_at)
@@ -564,6 +564,11 @@ func TestOrgExport(t *testing.T) {
 	u.json(t, "repos/widgets/repo.json", &wwidgets)
 	if wsite["wiki_enabled"] != false || wwidgets["wiki_enabled"] != true {
 		t.Errorf("wiki_enabled: site %v, widgets %v", wsite["wiki_enabled"], wwidgets["wiki_enabled"])
+	}
+	if wsite["actions_access"] != "organization" || wsite["actions_access_agents"] != true || wwidgets["actions_access"] != "none" ||
+		wwidgets["actions_access_agents"] != false {
+		t.Errorf("actions_access: site %v %v, widgets %v %v", wsite["actions_access"], wsite["actions_access_agents"],
+			wwidgets["actions_access"], wwidgets["actions_access_agents"])
 	}
 	if b := string(u["repos/widgets/wiki.bundle"]); !strings.HasPrefix(b, "# v2 git bundle") || !strings.Contains(b, "refs/heads/main") {
 		t.Errorf("wiki bundle: %q", b)

@@ -9803,6 +9803,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/actions/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get which other repos' Actions jobs may read this one
+         * @description A job's token reads its own repo as its permissions say. It reads another repo, and never writes one, when that repo is public, or is in the job's org and has access_level organization; an untrusted fork pull request's run reads public repos only, and an agent's run reads no other repo unless it also has agents. Every such read is audited (actions.repo.read).
+         */
+        get: operations["getActionsAccess"];
+        /**
+         * Choose which other repos' Actions jobs may read this one
+         * @description For the repo's admins. organization lets the job tokens of the org's other repos clone and read it (within each job's own read permissions); agents lets agents' runs do so too, and read it when it's public.
+         */
+        put: operations["setActionsAccess"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/actions/trusted": {
         parameters: {
             query?: never;
@@ -19612,6 +19640,26 @@ export interface components {
             policies?: number;
             /** @description The secrets and variables its entries grant agent runs, entry by entry, when it counts. */
             agent_inputs?: components["schemas"]["AgentInputGrant"][];
+        };
+        /**
+         * @description Which other repos' Actions jobs may read this one with their job's
+         *     token (docs/design/s4-actions.md §5.1): clone and fetch it, and read
+         *     it through the API, never write it. A public repo is readable to any
+         *     job but an agent's; a private, limited or internal one only to the
+         *     org's other repos' jobs, and only with access_level organization,
+         *     within each job's own read permissions. An untrusted fork pull
+         *     request's run reads only public repos. An agent's run reads another
+         *     repo only where agents is on, and never one that hides files from
+         *     agents.
+         */
+        ActionsAccess: {
+            /**
+             * @description none: only public, to any job. organization: the org's other repos' jobs too.
+             * @enum {string}
+             */
+            access_level: "none" | "organization";
+            /** @description Agents' runs may read it as other jobs may; off by default. Always in a response; a PUT without it keeps it as it is. */
+            agents?: boolean;
         };
         SetActionsPolicy: {
             /** @description A repo of the org, by name; empty for none. */
@@ -46158,6 +46206,63 @@ export interface operations {
                 };
                 content?: never;
             };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    getActionsAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The setting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionsAccess"];
+                };
+            };
+            404: components["responses"]["NotFoundResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    setActionsAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User or org login. */
+                owner: components["parameters"]["OwnerParam"];
+                repo: components["parameters"]["RepoParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActionsAccess"];
+            };
+        };
+        responses: {
+            /** @description The setting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionsAccess"];
+                };
+            };
+            400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
             default: components["responses"]["ErrorResponse"];
         };

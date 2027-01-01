@@ -54,6 +54,9 @@ type Credential struct {
 	Perms []string
 	// Repos limits a fine-grained token to these repo ids.
 	Repos []string
+	// Job says it's an Actions job's token (actions.JobTokenPrefix),
+	// whose reads of repos other than its own are audited.
+	Job bool
 	// DormantDays is how long it had gone unused, when that was 30 days or
 	// more before this use.
 	DormantDays int
@@ -325,6 +328,9 @@ func (s *Server) authorize(f StrictHandlerFunc, operationID string) StrictHandle
 			}
 			perms, err := onPull(ctx, meta, r, a.RepoID, a.Effective, a.Held)
 			if err != nil {
+				return nil, err
+			}
+			if err := s.auditCrossRead(ctx, r, cred, a.RepoID, "api", meta.ID); err != nil {
 				return nil, err
 			}
 			row, err := s.getRepo(ctx, a.RepoID)

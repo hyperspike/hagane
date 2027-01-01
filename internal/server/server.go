@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	middleware "github.com/oapi-codegen/nethttp-middleware"
 
+	"github.com/hyperspike/hagane/internal/actions"
 	"github.com/hyperspike/hagane/internal/api"
 	"github.com/hyperspike/hagane/internal/attest/attestkey"
 	"github.com/hyperspike/hagane/internal/auditlake"
@@ -551,6 +552,7 @@ func (s *Server) lookup(ctx context.Context, secret string) (*Principal, *Creden
 	c := &Credential{ID: row.CredentialID.String(), Kind: row.CredentialKind, Principal: p.ID, Perms: row.Permissions,
 		AuthenticatedAt: row.AuthenticatedAt, Provider: row.ProviderSlug, StepUpPending: row.StepUpPending,
 		StepUpMaxAge: time.Duration(row.StepUpMaxAge) * time.Second,
+		Job:          strings.HasPrefix(secret, actions.JobTokenPrefix),
 		DBSC: dbscBinding{Enabled: row.DbscEnabled, Bound: row.DbscBound, Cookie: row.DbscCookieHash,
 			Expires: row.DbscCookieExpires, Prev: row.DbscPrevHash, PrevExpires: row.DbscPrevExpires}}
 	// Use keeps a session from going idle and tells admins a token is

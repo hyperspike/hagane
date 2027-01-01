@@ -147,6 +147,24 @@ func (e AbuseTargetKind) Valid() bool {
 	}
 }
 
+// Defines values for ActionsAccessAccessLevel.
+const (
+	ActionsAccessNone         ActionsAccessAccessLevel = "none"
+	ActionsAccessOrganization ActionsAccessAccessLevel = "organization"
+)
+
+// Valid indicates whether the value is a known member of the ActionsAccessAccessLevel enum.
+func (e ActionsAccessAccessLevel) Valid() bool {
+	switch e {
+	case ActionsAccessNone:
+		return true
+	case ActionsAccessOrganization:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ActionsCacheTier.
 const (
 	Isolated ActionsCacheTier = "isolated"
@@ -8323,6 +8341,26 @@ type AcceptTransfer struct {
 	// Teams The org's teams to give a role on the repository.
 	Teams *[]TransferTeam `json:"teams,omitempty"`
 }
+
+// ActionsAccess Which other repos' Actions jobs may read this one with their job's
+// token (docs/design/s4-actions.md §5.1): clone and fetch it, and read
+// it through the API, never write it. A public repo is readable to any
+// job but an agent's; a private, limited or internal one only to the
+// org's other repos' jobs, and only with access_level organization,
+// within each job's own read permissions. An untrusted fork pull
+// request's run reads only public repos. An agent's run reads another
+// repo only where agents is on, and never one that hides files from
+// agents.
+type ActionsAccess struct {
+	// AccessLevel none: only public, to any job. organization: the org's other repos' jobs too.
+	AccessLevel ActionsAccessAccessLevel `json:"access_level"`
+
+	// Agents Agents' runs may read it as other jobs may; off by default. Always in a response; a PUT without it keeps it as it is.
+	Agents *bool `json:"agents,omitempty"`
+}
+
+// ActionsAccessAccessLevel none: only public, to any job. organization: the org's other repos' jobs too.
+type ActionsAccessAccessLevel string
 
 // ActionsCache An entry a job saved with actions/cache. Runs of trust trusted and default save trusted entries; fork pull requests' and agents' runs save isolated ones, which no trusted run restores.
 type ActionsCache struct {
@@ -26565,6 +26603,9 @@ type UpdateRepositoryJSONRequestBody = UpdateRepository
 // DecideRepoAbuseReportJSONRequestBody defines body for DecideRepoAbuseReport for application/json ContentType.
 type DecideRepoAbuseReportJSONRequestBody = DecideAbuseReport
 
+// SetActionsAccessJSONRequestBody defines body for SetActionsAccess for application/json ContentType.
+type SetActionsAccessJSONRequestBody = ActionsAccess
+
 // LintWorkflowJSONRequestBody defines body for LintWorkflow for application/json ContentType.
 type LintWorkflowJSONRequestBody = LintWorkflow
 
@@ -33228,6 +33269,31 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /repos/{owner}/{repo}/abuse-reports/{report_id}/escalate (the `EscalateRepoAbuseReport` operationId).
 	EscalateRepoAbuseReport(ctx context.Context, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetActionsAccess Get which other repos' Actions jobs may read this one
+	//
+	// A job's token reads its own repo as its permissions say. It reads another repo, and never writes one, when that repo is public, or is in the job's org and has access_level organization; an untrusted fork pull request's run reads public repos only, and an agent's run reads no other repo unless it also has agents. Every such read is audited (actions.repo.read).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/access (the `GetActionsAccess` operationId).
+	GetActionsAccess(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetActionsAccessWithBody Choose which other repos' Actions jobs may read this one
+	//
+	// For the repo's admins. organization lets the job tokens of the org's other repos clone and read it (within each job's own read permissions); agents lets agents' runs do so too, and read it when it's public.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/actions/access (the `SetActionsAccess` operationId).
+	SetActionsAccessWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetActionsAccess Choose which other repos' Actions jobs may read this one
+	//
+	// For the repo's admins. organization lets the job tokens of the org's other repos clone and read it (within each job's own read permissions); agents lets agents' runs do so too, and read it when it's public.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/actions/access (the `SetActionsAccess` operationId).
+	SetActionsAccess(ctx context.Context, owner OwnerParam, repo RepoParam, body SetActionsAccessJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteArtifact Delete an artifact
 	//
@@ -51365,6 +51431,61 @@ func (c *Client) DecideRepoAbuseReport(ctx context.Context, owner OwnerParam, re
 // Corresponds with POST /repos/{owner}/{repo}/abuse-reports/{report_id}/escalate (the `EscalateRepoAbuseReport` operationId).
 func (c *Client) EscalateRepoAbuseReport(ctx context.Context, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewEscalateRepoAbuseReportRequest(c.Server, owner, repo, reportId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetActionsAccess Get which other repos' Actions jobs may read this one
+//
+// A job's token reads its own repo as its permissions say. It reads another repo, and never writes one, when that repo is public, or is in the job's org and has access_level organization; an untrusted fork pull request's run reads public repos only, and an agent's run reads no other repo unless it also has agents. Every such read is audited (actions.repo.read).
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/access (the `GetActionsAccess` operationId).
+func (c *Client) GetActionsAccess(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetActionsAccessRequest(c.Server, owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetActionsAccessWithBody Choose which other repos' Actions jobs may read this one
+//
+// For the repo's admins. organization lets the job tokens of the org's other repos clone and read it (within each job's own read permissions); agents lets agents' runs do so too, and read it when it's public.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/actions/access (the `SetActionsAccess` operationId).
+func (c *Client) SetActionsAccessWithBody(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetActionsAccessRequestWithBody(c.Server, owner, repo, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetActionsAccess Choose which other repos' Actions jobs may read this one
+//
+// For the repo's admins. organization lets the job tokens of the org's other repos clone and read it (within each job's own read permissions); agents lets agents' runs do so too, and read it when it's public.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /repos/{owner}/{repo}/actions/access (the `SetActionsAccess` operationId).
+func (c *Client) SetActionsAccess(ctx context.Context, owner OwnerParam, repo RepoParam, body SetActionsAccessJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetActionsAccessRequest(c.Server, owner, repo, body)
 	if err != nil {
 		return nil, err
 	}
@@ -87213,6 +87334,101 @@ func NewEscalateRepoAbuseReportRequest(server string, owner OwnerParam, repo Rep
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewGetActionsAccessRequest constructs an http.Request for the GetActionsAccess method
+func NewGetActionsAccessRequest(server string, owner OwnerParam, repo RepoParam) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/access"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetActionsAccessRequest calls the generic SetActionsAccess builder with application/json body
+func NewSetActionsAccessRequest(server string, owner OwnerParam, repo RepoParam, body SetActionsAccessJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetActionsAccessRequestWithBody(server, owner, repo, "application/json", bodyReader)
+}
+
+// NewSetActionsAccessRequestWithBody constructs an http.Request for the SetActionsAccess method, with any body, and a specified content type
+func NewSetActionsAccessRequestWithBody(server string, owner OwnerParam, repo RepoParam, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "owner", owner, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/repos/" + pathParam0 + "/" + pathParam1 + "/actions/access"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -124828,6 +125044,33 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /repos/{owner}/{repo}/abuse-reports/{report_id}/escalate (the `EscalateRepoAbuseReport` operationId).
 	EscalateRepoAbuseReportWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reportId AbuseReportIDParam, reqEditors ...RequestEditorFn) (*EscalateRepoAbuseReportResponse, error)
 
+	// GetActionsAccessWithResponse Get which other repos' Actions jobs may read this one
+	//
+	// A job's token reads its own repo as its permissions say. It reads another repo, and never writes one, when that repo is public, or is in the job's org and has access_level organization; an untrusted fork pull request's run reads public repos only, and an agent's run reads no other repo unless it also has agents. Every such read is audited (actions.repo.read).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /repos/{owner}/{repo}/actions/access (the `GetActionsAccess` operationId).
+	GetActionsAccessWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*GetActionsAccessResponse, error)
+
+	// SetActionsAccessWithBodyWithResponse Choose which other repos' Actions jobs may read this one
+	//
+	// For the repo's admins. organization lets the job tokens of the org's other repos clone and read it (within each job's own read permissions); agents lets agents' runs do so too, and read it when it's public.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/actions/access (the `SetActionsAccess` operationId).
+	SetActionsAccessWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetActionsAccessResponse, error)
+
+	// SetActionsAccessWithResponse Choose which other repos' Actions jobs may read this one
+	//
+	// For the repo's admins. organization lets the job tokens of the org's other repos clone and read it (within each job's own read permissions); agents lets agents' runs do so too, and read it when it's public.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /repos/{owner}/{repo}/actions/access (the `SetActionsAccess` operationId).
+	SetActionsAccessWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body SetActionsAccessJSONRequestBody, reqEditors ...RequestEditorFn) (*SetActionsAccessResponse, error)
+
 	// DeleteArtifactWithResponse Delete an artifact
 	//
 	// Before it expires. Jobs of its run still running no longer see it.
@@ -158994,6 +159237,123 @@ func (r EscalateRepoAbuseReportResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r EscalateRepoAbuseReportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetActionsAccessResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ActionsAccess
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetActionsAccessResponse) GetJSON200() *ActionsAccess {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetActionsAccessResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetActionsAccessResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetActionsAccessResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetActionsAccessResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetActionsAccessResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetActionsAccessResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetActionsAccessResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ActionsAccess
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequestResponse
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetActionsAccessResponse) GetJSON200() *ActionsAccess {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetActionsAccessResponse) GetApplicationproblemJSON400() *BadRequestResponse {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetActionsAccessResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetActionsAccessResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetActionsAccessResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetActionsAccessResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetActionsAccessResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetActionsAccessResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -200024,6 +200384,51 @@ func (c *ClientWithResponses) EscalateRepoAbuseReportWithResponse(ctx context.Co
 	return ParseEscalateRepoAbuseReportResponse(rsp)
 }
 
+// GetActionsAccessWithResponse Get which other repos' Actions jobs may read this one
+//
+// A job's token reads its own repo as its permissions say. It reads another repo, and never writes one, when that repo is public, or is in the job's org and has access_level organization; an untrusted fork pull request's run reads public repos only, and an agent's run reads no other repo unless it also has agents. Every such read is audited (actions.repo.read).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /repos/{owner}/{repo}/actions/access (the `GetActionsAccess` operationId).
+func (c *ClientWithResponses) GetActionsAccessWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, reqEditors ...RequestEditorFn) (*GetActionsAccessResponse, error) {
+	rsp, err := c.GetActionsAccess(ctx, owner, repo, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetActionsAccessResponse(rsp)
+}
+
+// SetActionsAccessWithBodyWithResponse Choose which other repos' Actions jobs may read this one
+//
+// For the repo's admins. organization lets the job tokens of the org's other repos clone and read it (within each job's own read permissions); agents lets agents' runs do so too, and read it when it's public.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/actions/access (the `SetActionsAccess` operationId).
+func (c *ClientWithResponses) SetActionsAccessWithBodyWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetActionsAccessResponse, error) {
+	rsp, err := c.SetActionsAccessWithBody(ctx, owner, repo, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetActionsAccessResponse(rsp)
+}
+
+// SetActionsAccessWithResponse Choose which other repos' Actions jobs may read this one
+//
+// For the repo's admins. organization lets the job tokens of the org's other repos clone and read it (within each job's own read permissions); agents lets agents' runs do so too, and read it when it's public.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /repos/{owner}/{repo}/actions/access (the `SetActionsAccess` operationId).
+func (c *ClientWithResponses) SetActionsAccessWithResponse(ctx context.Context, owner OwnerParam, repo RepoParam, body SetActionsAccessJSONRequestBody, reqEditors ...RequestEditorFn) (*SetActionsAccessResponse, error) {
+	rsp, err := c.SetActionsAccess(ctx, owner, repo, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetActionsAccessResponse(rsp)
+}
+
 // DeleteArtifactWithResponse Delete an artifact
 //
 // Before it expires. Jobs of its run still running no longer see it.
@@ -231548,6 +231953,93 @@ func ParseEscalateRepoAbuseReportResponse(rsp *http.Response) (*EscalateRepoAbus
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetActionsAccessResponse parses an HTTP response from a GetActionsAccessWithResponse call
+func ParseGetActionsAccessResponse(rsp *http.Response) (*GetActionsAccessResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetActionsAccessResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ActionsAccess
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetActionsAccessResponse parses an HTTP response from a SetActionsAccessWithResponse call
+func ParseSetActionsAccessResponse(rsp *http.Response) (*SetActionsAccessResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetActionsAccessResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ActionsAccess
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest ErrorResponse

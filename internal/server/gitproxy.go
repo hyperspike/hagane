@@ -127,7 +127,7 @@ func (s *Server) GitProxy(target *url.URL, rt http.RoundTripper) http.Handler {
 				http.Error(w, agentHiddenGit, http.StatusForbidden)
 				return
 			}
-			tok, code := s.exchangeJobToken(r.Context(), secret, owner+"/"+repo, service == "git-receive-pack")
+			tok, code := s.exchangeJobToken(r, secret, owner, repo, service)
 			if code != 0 {
 				if code == http.StatusUnauthorized {
 					w.Header().Set("WWW-Authenticate", `Basic realm="hagane"`)
@@ -300,13 +300,18 @@ func (s *Server) exchangeAPIToken(r *http.Request, secret, owner, name string, p
 }
 
 // exchangeJobToken is the bot's git token for a job's token, used on
-// path; push asks to write. A status is returned instead when the token
-// isn't a running task's (401) or isn't for path (404), or Hagane can't
-// sign (503).
-func (s *Server) exchangeJobToken(ctx context.Context, secret, path string, push bool) (string, int) {
+// owner/repo for service; git-receive-pack asks to write. Another repo
+// than the job's own is read-only, where hagane_job_cross_repos_perms
+// lets the job read it, and audited (actions.repo.read). A status is
+// returned instead when the token isn't a running task's (401), may not
+// read the repo (404) or write it (403), or Hagane can't sign or audit
+// (503).
+func (s *Server) exchangeJobToken(r *http.Request, secret, owner, repo, service string) (string, int) {
+	ctx := r.Context()
 	if s.issuer == nil {
 		return "", http.StatusServiceUnavailable
 	}
+	push := service == "git-receive-pack"
 	q := s.store.Queries()
 	row, err := q.ActionsGit(ctx, db.ActionsGitParams{Secret: hashSecret(secret), Now: s.now()})
 	if store.NotFound(err) {
@@ -316,10 +321,31 @@ func (s *Server) exchangeJobToken(ctx context.Context, secret, path string, push
 		slog.ErrorContext(ctx, "git proxy: a job token", "err", err)
 		return "", http.StatusInternalServerError
 	}
-	if !strings.EqualFold(row.RepoPath, path) || row.RepoGitdb == 0 {
+	gitdbRepo := row.RepoGitdb
+	canPush := slices.Contains(row.Perms, "repo.branches.write")
+	if !strings.EqualFold(row.RepoPath, owner+"/"+repo) {
+		// Another repo: only to read, and only as the job may.
+		x, err := q.ActionsGitCross(ctx, db.ActionsGitCrossParams{Secret: hashSecret(secret), Owner: owner, Name: repo, Now: s.now()})
+		if store.NotFound(err) || err == nil && (!slices.Contains(x.Perms, "repo.contents.read") || x.RepoGitdb == 0) {
+			return "", http.StatusNotFound
+		}
+		if err != nil {
+			slog.ErrorContext(ctx, "git proxy: a job token on another repo", "err", err)
+			return "", http.StatusInternalServerError
+		}
+		if push {
+			return "", http.StatusForbidden
+		}
+		if _, err := q.ActionsCrossRead(context.WithoutCancel(ctx), db.ActionsCrossReadParams{Credential: x.CredentialID, Repo: x.RepoID,
+			Via: "git", Operation: service, SourceIp: sourceIP(r), UserAgent: r.UserAgent(), At: s.now()}); err != nil {
+			slog.ErrorContext(ctx, "git proxy: auditing a job token's read of another repo", "err", err)
+			return "", http.StatusServiceUnavailable
+		}
+		gitdbRepo, canPush = x.RepoGitdb, false
+	}
+	if gitdbRepo == 0 {
 		return "", http.StatusNotFound
 	}
-	canPush := slices.Contains(row.Perms, "repo.branches.write")
 	if push && !canPush {
 		return "", http.StatusForbidden
 	}
@@ -327,7 +353,7 @@ func (s *Server) exchangeJobToken(ctx context.Context, secret, path string, push
 		slog.ErrorContext(ctx, "git proxy: the Actions bot in gitdb", "err", err)
 		return "", http.StatusServiceUnavailable
 	}
-	scope := map[string]any{"repos": []int64{row.RepoGitdb}}
+	scope := map[string]any{"repos": []int64{gitdbRepo}}
 	if !canPush {
 		scope["max_role"] = "read"
 	}

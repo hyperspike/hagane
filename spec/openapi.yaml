@@ -945,6 +945,8 @@ paths:
     $ref: paths/repo-caches.yaml
   /repos/{owner}/{repo}/actions/caches/{cache_id}:
     $ref: paths/repo-cache.yaml
+  /repos/{owner}/{repo}/actions/access:
+    $ref: paths/repo-actions-access.yaml
   /repos/{owner}/{repo}/actions/trusted:
     $ref: paths/repo-actions-trusted.yaml
   /repos/{owner}/{repo}/actions/trusted/{login}:
@@ -2757,6 +2759,8 @@ components:
       $ref: components/code.yaml#/LfsLock
     ActionsPolicy:
       $ref: components/actions.yaml#/ActionsPolicy
+    ActionsAccess:
+      $ref: components/actions.yaml#/ActionsAccess
     SetActionsPolicy:
       $ref: components/actions.yaml#/SetActionsPolicy
     AgentInputGrant:
