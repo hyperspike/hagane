@@ -1173,6 +1173,24 @@ func (e CommitChangeEncoding) Valid() bool {
 	}
 }
 
+// Defines values for CommitStatusSource.
+const (
+	StatusFromAPI     CommitStatusSource = "api"
+	StatusFromActions CommitStatusSource = "actions"
+)
+
+// Valid indicates whether the value is a known member of the CommitStatusSource enum.
+func (e CommitStatusSource) Valid() bool {
+	switch e {
+	case StatusFromAPI:
+		return true
+	case StatusFromActions:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CommitVerificationKind.
 const (
 	VerifyGPG CommitVerificationKind = "gpg"
@@ -4239,6 +4257,24 @@ func (e RepositoryObjectFormat) Valid() bool {
 	case RepositoryObjectFormatSha1:
 		return true
 	case RepositoryObjectFormatSha256:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RequiredStatusCheckSource.
+const (
+	CheckFromActions RequiredStatusCheckSource = "actions"
+	CheckFromAny     RequiredStatusCheckSource = "any"
+)
+
+// Valid indicates whether the value is a known member of the RequiredStatusCheckSource enum.
+func (e RequiredStatusCheckSource) Valid() bool {
+	switch e {
+	case CheckFromActions:
+		return true
+	case CheckFromAny:
 		return true
 	default:
 		return false
@@ -10454,9 +10490,15 @@ type CommitStatus struct {
 	Description string             `json:"description"`
 	Id          openapi_types.UUID `json:"id"`
 	Sha         string             `json:"sha"`
-	State       StatusState        `json:"state"`
-	TargetUrl   string             `json:"target_url"`
+
+	// Source Where it came from. actions: Hagane Actions, for one of the repo's jobs. api: posted through createCommitStatus or a check run (creator says by whom), or imported. A required status check in the shape of an Actions job's context counts only actions statuses (RequiredStatusCheck.source).
+	Source    CommitStatusSource `json:"source"`
+	State     StatusState        `json:"state"`
+	TargetUrl string             `json:"target_url"`
 }
+
+// CommitStatusSource Where it came from. actions: Hagane Actions, for one of the repo's jobs. api: posted through createCommitStatus or a check run (creator says by whom), or imported. A required status check in the shape of an Actions job's context counts only actions statuses (RequiredStatusCheck.source).
+type CommitStatusSource string
 
 // CommitVerification Whether a signed commit's signature checks out; only signed commits carry it.
 type CommitVerification struct {
@@ -18800,7 +18842,13 @@ type RequiredEvidence struct {
 type RequiredStatusCheck struct {
 	// Context A commit status's context.
 	Context string `json:"context"`
+
+	// Source Which statuses satisfy it. actions: only those Hagane Actions wrote for a job (CommitStatus.source), so a token that may post statuses can't pass it. any: any status in the context, as from outside CI. Left out, actions for a context in the shape of an Actions job's ("<workflow> / <job> (<event>)") and any for others; responses give the one that applies.
+	Source *RequiredStatusCheckSource `json:"source,omitempty"`
 }
+
+// RequiredStatusCheckSource Which statuses satisfy it. actions: only those Hagane Actions wrote for a job (CommitStatus.source), so a token that may post statuses can't pass it. any: any status in the context, as from outside CI. Left out, actions for a context in the shape of an Actions job's ("<workflow> / <job> (<event>)") and any for others; responses give the one that applies.
+type RequiredStatusCheckSource string
 
 // RequiredWorkflow A workflow file of a repository in the same enterprise, at a pinned ref. Who sets the rule must be able to read it; its contents are then run in every repo the rule applies to.
 type RequiredWorkflow struct {

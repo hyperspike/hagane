@@ -476,7 +476,7 @@ func (q *Queries) QueueState(ctx context.Context) ([]QueueStateRow, error) {
 }
 
 const queueStatuses = `-- name: QueueStatuses :many
-SELECT sha::text AS sha, context::text AS context, state::text AS state
+SELECT sha::text AS sha, context::text AS context, state::text AS state, source::text AS source, seq::bigint AS seq
 FROM hagane_queue_statuses($1::uuid, $2::text[])
 `
 
@@ -489,6 +489,8 @@ type QueueStatusesRow struct {
 	Sha     string
 	Context string
 	State   string
+	Source  string
+	Seq     int64
 }
 
 func (q *Queries) QueueStatuses(ctx context.Context, arg QueueStatusesParams) ([]QueueStatusesRow, error) {
@@ -500,7 +502,13 @@ func (q *Queries) QueueStatuses(ctx context.Context, arg QueueStatusesParams) ([
 	items := []QueueStatusesRow{}
 	for rows.Next() {
 		var i QueueStatusesRow
-		if err := rows.Scan(&i.Sha, &i.Context, &i.State); err != nil {
+		if err := rows.Scan(
+			&i.Sha,
+			&i.Context,
+			&i.State,
+			&i.Source,
+			&i.Seq,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

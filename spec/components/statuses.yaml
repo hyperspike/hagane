@@ -12,7 +12,7 @@ CreateCommitStatus:
     target_url: {type: string, maxLength: 2048, description: 'Where to see the details: an http or https URL.'}
 CommitStatus:
   type: object
-  required: [id, sha, context, state, description, target_url, created_at]
+  required: [id, sha, context, state, description, target_url, source, created_at]
   properties:
     id: {type: string, format: uuid}
     sha: {type: string}
@@ -22,6 +22,11 @@ CommitStatus:
     target_url: {type: string}
     creator: {$ref: 'issues.yaml#/PrincipalRef'}
     check_run_id: {type: string, format: uuid, description: 'The check run this is the status of (getCheckRun), when it is one''s.'}
+    source:
+      type: string
+      enum: [actions, api]
+      x-enum-varnames: [StatusFromActions, StatusFromAPI]
+      description: 'Where it came from. actions: Hagane Actions, for one of the repo''s jobs. api: posted through createCommitStatus or a check run (creator says by whom), or imported. A required status check in the shape of an Actions job''s context counts only actions statuses (RequiredStatusCheck.source).'
     created_at: {type: string, format: date-time}
 CombinedStatus:
   type: object

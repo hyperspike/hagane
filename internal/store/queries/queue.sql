@@ -40,7 +40,7 @@ SELECT entry_id::uuid AS entry_id, repo_id::uuid AS repo_id, owner::text AS owne
 FROM hagane_queue_state();
 
 -- name: QueueStatuses :many
-SELECT sha::text AS sha, context::text AS context, state::text AS state
+SELECT sha::text AS sha, context::text AS context, state::text AS state, source::text AS source, seq::bigint AS seq
 FROM hagane_queue_statuses(sqlc.arg(repo_id)::uuid, sqlc.arg(shas)::text[]);
 
 -- name: QueueRemove :exec

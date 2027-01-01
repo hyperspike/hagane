@@ -127,3 +127,86 @@ func TestStatusChecks(t *testing.T) {
 		t.Fatalf("%d status.created audit records", audited)
 	}
 }
+
+// TestStatusSource (#28): a required status check in the shape of an
+// Actions job's context counts only the statuses Actions wrote, unless
+// its rule says any source will do; other contexts count any status.
+func TestStatusSource(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	alice, bob := h.as(fixture.TokenAlice), h.as(fixture.TokenBob)
+	const job, mirror, outside = "CI / test (pull_request)", "GitHub / test (push)", "woodpecker/build"
+	cond := client.RulesetConditions{RefName: client.PatternCondition{Include: []string{"~DEFAULT_BRANCH"}}}
+	rs, err := alice.CreateRepoRulesetWithResponse(ctx, "acme", "widgets", client.CreateRuleset{Name: "ci", Conditions: cond,
+		Rules: []client.RulesetRule{{Type: client.RequiredStatusChecks, Parameters: &client.PullRequestRuleParameters{
+			RequiredStatusChecks: &[]client.RequiredStatusCheck{{Context: job}, {Context: mirror, Source: ptr(client.CheckFromAny)},
+				{Context: outside}}}}}})
+	want(t, "the ruleset", rs, err, 201)
+	got := map[string]client.RequiredStatusCheckSource{}
+	for _, c := range *rs.JSON201.Rules[0].Parameters.RequiredStatusChecks {
+		if c.Source != nil {
+			got[c.Context] = *c.Source
+		}
+	}
+	if got[job] != client.CheckFromActions || got[mirror] != client.CheckFromAny || got[outside] != client.CheckFromAny {
+		t.Fatalf("sources %v", got)
+	}
+	bad, err := alice.CreateRepoRulesetWithResponse(ctx, "acme", "widgets", client.CreateRuleset{Name: "bad", Conditions: cond,
+		Rules: []client.RulesetRule{{Type: client.RequiredStatusChecks, Parameters: &client.PullRequestRuleParameters{
+			RequiredStatusChecks: &[]client.RequiredStatusCheck{{Context: job, Source: ptr(client.RequiredStatusCheckSource("anyone"))}}}}}})
+	want(t, "an unknown source", bad, err, 400)
+
+	cr, err := bob.CreatePullWithResponse(ctx, "acme", "widgets", client.CreatePull{Title: "Add w", Head: "feature/x", Base: "main"})
+	want(t, "open", cr, err, 201)
+	head := cr.JSON201.Head.Sha
+	blockers := func() (string, bool) {
+		t.Helper()
+		r, err := bob.GetPullWithResponse(ctx, "acme", "widgets", 1)
+		want(t, "get", r, err, 200)
+		var msgs []string
+		if r.JSON200.MergeBlockers != nil {
+			for _, b := range *r.JSON200.MergeBlockers {
+				msgs = append(msgs, b.Message)
+			}
+		}
+		return strings.Join(msgs, " "), r.JSON200.ViewerCan.Merge
+	}
+	for _, c := range []string{job, mirror, outside} {
+		r, err := bob.CreateCommitStatusWithResponse(ctx, "acme", "widgets", head, client.CreateCommitStatus{State: client.StatusSuccess, Context: ptr(c)})
+		want(t, c, r, err, 201)
+		if r.JSON201.Source != client.StatusFromAPI {
+			t.Fatalf("%s's source %q", c, r.JSON201.Source)
+		}
+	}
+	if m, can := blockers(); can || m != "Required checks: "+job+" hasn't reported from Actions." {
+		t.Fatalf("on posted statuses: %q, can merge %v", m, can)
+	}
+	// Actions' failure, then its success, decide it, whatever is posted after.
+	actions := func(state string) {
+		t.Helper()
+		if _, err := h.srv.DB.Super.Exec(ctx, `INSERT INTO commit_statuses (repo_id, sha, context, state, created_at, source)
+			VALUES ($1, $2, $3, $4, now(), 'actions')`, fixture.RepoWidgets, head, job, state); err != nil {
+			t.Fatal(err)
+		}
+	}
+	actions("failure")
+	if m, can := blockers(); can || !strings.Contains(m, job+" is failure") {
+		t.Fatalf("on Actions' failure: %q, can merge %v", m, can)
+	}
+	r, err := bob.CreateCommitStatusWithResponse(ctx, "acme", "widgets", head, client.CreateCommitStatus{State: client.StatusSuccess, Context: ptr(job)})
+	want(t, "over Actions' failure", r, err, 201)
+	if m, can := blockers(); can || !strings.Contains(m, job+" is failure") {
+		t.Fatalf("posted over Actions' failure: %q, can merge %v", m, can)
+	}
+	actions("success")
+	if m, can := blockers(); !can {
+		t.Fatalf("on Actions' success: %q", m)
+	}
+	cs, err := bob.GetCombinedStatusWithResponse(ctx, "acme", "widgets", head)
+	want(t, "combined", cs, err, 200)
+	for _, s := range cs.JSON200.Statuses {
+		if s.Context == job && s.Source != client.StatusFromActions {
+			t.Fatalf("the job's latest %+v", s)
+		}
+	}
+}

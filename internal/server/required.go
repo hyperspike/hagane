@@ -223,7 +223,7 @@ func (s *Server) mergeBlockers(ctx context.Context, sc scope, i db.Issue, p db.P
 		}
 	}
 	var owners *codeowners.File
-	var statuses map[string]string // the head's latest state by context
+	var statuses *checkStates // the head's
 	out := []api.MergeBlocker{}
 	for _, pr := range prs {
 		add := func(kind api.MergeBlockerKind, msg string) {
@@ -232,13 +232,13 @@ func (s *Server) mergeBlockers(ctx context.Context, sc scope, i db.Issue, p db.P
 		}
 		if pr.Checks != nil {
 			if statuses == nil {
-				rows, err := q(ctx).LatestCommitStatuses(ctx, db.LatestCommitStatusesParams{RepoID: sc.rid, Sha: head})
+				rows, err := q(ctx).LatestCommitStatusesBySource(ctx, db.LatestCommitStatusesBySourceParams{RepoID: sc.rid, Sha: head})
 				if err != nil {
 					return nil, internalError(err)
 				}
-				statuses = map[string]string{}
+				statuses = newCheckStates()
 				for _, r := range rows {
-					statuses[r.Context] = r.State
+					statuses.add(r.Context, r.Source, r.State, r.Seq)
 				}
 			}
 			if missing := missingChecks(pr.Checks, statuses); len(missing) > 0 {

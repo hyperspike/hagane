@@ -727,6 +727,7 @@ Commit statuses, in the order they were set.
 | `creator` |  |
 | `on_behalf_of` |  |
 | `created_at` |  |
+| `source` | `actions` (Hagane Actions wrote it for a job) or `api`; an import writes every one as `api` |
 
 ## `repos/<name>/checks.jsonl`
 

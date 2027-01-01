@@ -158,6 +158,17 @@ func TestActionsTrigger(t *testing.T) {
 	if canMerge() {
 		t.Fatal("mergeable before CI")
 	}
+	// A token that may post statuses can't pass the job's check by posting
+	// its context (#28): only Actions' statuses count for it.
+	fake, err := bob.CreateCommitStatusWithResponse(ctx, "acme", "widgets", head, client.CreateCommitStatus{State: client.StatusSuccess,
+		Context: &ctxName})
+	want(t, "a posted status in the job's context", fake, err, 201)
+	if fake.JSON201.Source != client.StatusFromAPI {
+		t.Fatalf("a posted status's source %q", fake.JSON201.Source)
+	}
+	if canMerge() {
+		t.Fatal("mergeable on a posted status in an Actions job's context")
+	}
 
 	// A runner runs what's queued: both runs' builds first, then the
 	// tests, then the reports.

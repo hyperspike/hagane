@@ -15,8 +15,11 @@ package rules
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // Op is what is being done to a ref.
@@ -722,16 +725,69 @@ type PullRequestParams struct {
 type StatusCheckParams struct {
 	// Contexts are the statuses that must succeed on the head.
 	Contexts []string `json:"required_status_checks"`
+	// Sources are the sources set for contexts (SourceActions, SourceAny);
+	// one not here takes DefaultSource's.
+	Sources map[string]string `json:"required_status_check_sources,omitempty"`
 	// Strict needs the head up to date with the base (none of its commits
 	// missing), so the checks ran on what will merge.
 	Strict bool `json:"strict_required_status_checks_policy"`
 }
 
-// Merge combines params: every context, strict if either is.
+// A required status check's sources: which statuses satisfy it.
+const (
+	// SourceActions: only those Hagane Actions wrote for a job.
+	SourceActions = "actions"
+	// SourceAny: any status in the context.
+	SourceAny = "any"
+)
+
+// actionsContext is the shape of an Actions job's status context,
+// "<workflow> / <job> (<event>)" (hagane_actions_status).
+var actionsContext = regexp.MustCompile(`^.+ / .+ \([a-z_]+\)$`)
+
+// ActionsShaped: context could be an Actions job's. Actions cuts one to
+// 255 characters, losing the event, so a cut one with a " / " is too.
+func ActionsShaped(context string) bool {
+	return actionsContext.MatchString(context) || (utf8.RuneCountInString(context) >= 255 && strings.Contains(context, " / "))
+}
+
+// DefaultSource is a context's source when its rule doesn't set one:
+// Actions' for one in the shape of an Actions job's, so a token that may
+// post statuses can't pass a job's check by posting its context; any for
+// others, as outside CI's.
+func DefaultSource(context string) string {
+	if ActionsShaped(context) {
+		return SourceActions
+	}
+	return SourceAny
+}
+
+// Source is the source that satisfies context.
+func (p StatusCheckParams) Source(context string) string {
+	if s := p.Sources[context]; s != "" {
+		return s
+	}
+	return DefaultSource(context)
+}
+
+// Merge combines params: every context, Actions' source if either's is,
+// strict if either is.
 func (p StatusCheckParams) Merge(o StatusCheckParams) StatusCheckParams {
+	p.Sources = maps.Clone(p.Sources)
+	set := func(c, src string) {
+		if p.Sources == nil {
+			p.Sources = map[string]string{}
+		}
+		p.Sources[c] = src
+	}
 	for _, c := range o.Contexts {
 		if !slices.Contains(p.Contexts, c) {
 			p.Contexts = append(p.Contexts, c)
+			if src, ok := o.Sources[c]; ok {
+				set(c, src)
+			}
+		} else if o.Source(c) == SourceActions && p.Source(c) != SourceActions {
+			set(c, SourceActions)
 		}
 	}
 	p.Strict = p.Strict || o.Strict
