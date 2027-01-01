@@ -1,0 +1,83 @@
+name: setup
+description: >-
+  Hagane's copy of .github/actions/setup, for the workflows in
+  .forgejo/workflows: gitdb beside Hagane, as go.mod's replace directives
+  expect (../gitdb), then Go, with this job's own build, module and test
+  caches restored, and Node. Check Hagane out to the path "hagane" first.
+  gitdb is pinned to the commit in hagane/gitdb.ref, as on GitHub.
+
+  The one difference is where gitdb comes from. It still lives on GitHub,
+  and the job token is Hagane's, which reads no repository but the job's
+  own (issue #24), so gitdb is fetched from github.com without a token:
+  it is public. actions/checkout can't do that, because it always sends a
+  token (its token input is required, and defaults to the job's), and
+  Hagane's job token has no business going to GitHub. Once gitdb moves to
+  Hagane and #24 lets a job token read it, this becomes an actions/checkout
+  of hyperspike/gitdb again, as in .github/actions/setup.
+
+  The caches work as in .github/actions/setup: each job restores its own,
+  and save-go saves it on main only. On Hagane they are Hagane's cache
+  service (the runner's ACTIONS_CACHE_URL); #25 tracks cache@v6 against it.
+inputs:
+  job:
+    description: The cache's name, one per job. Empty uses setup-go's shared cache.
+    default: ''
+  node:
+    description: Set up Node and run npm ci
+    default: 'true'
+outputs:
+  key:
+    description: The key to save the Go cache under at the end of the job (empty without job).
+    value: ${{ steps.key.outputs.key }}
+runs:
+  using: composite
+  steps:
+    # A shallow fetch of the pinned commit alone: GitHub serves any
+    # reachable commit by its id (uploadpack.allowReachableSHA1InWant).
+    - name: gitdb from github.com
+      shell: bash
+      run: |
+        set -euo pipefail
+        ref=$(tr -d '[:space:]' < hagane/gitdb.ref)
+        rm -rf gitdb
+        git init -q gitdb
+        git -C gitdb fetch -q --depth 1 https://github.com/hyperspike/gitdb.git "$ref"
+        git -C gitdb -c advice.detachedHead=false checkout -q FETCH_HEAD
+        echo "gitdb at $(git -C gitdb rev-parse HEAD)"
+    - uses: actions/setup-go@v7
+      with:
+        go-version-file: hagane/go.mod
+        cache: ${{ inputs.job == '' }}
+        cache-dependency-path: |
+          hagane/go.sum
+          hagane/tools/go.sum
+          gitdb/go.sum
+    - id: key
+      if: inputs.job != ''
+      shell: bash
+      run: |
+        job="go-${{ runner.os }}-${{ runner.arch }}-$(go env GOVERSION)-${{ inputs.job }}"
+        prefix="$job-${{ hashFiles('hagane/go.sum', 'hagane/tools/go.sum', 'hagane/client/go.sum', 'gitdb/go.sum') }}"
+        echo "job=$job" >> "$GITHUB_OUTPUT"
+        echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+        echo "key=$prefix-${{ github.sha }}" >> "$GITHUB_OUTPUT"
+    - if: inputs.job != ''
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: |
+          ${{ steps.key.outputs.prefix }}-
+          ${{ steps.key.outputs.job }}-
+    - if: inputs.node == 'true'
+      uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        cache: npm
+        cache-dependency-path: hagane/package-lock.json
+    - if: inputs.node == 'true'
+      shell: bash
+      working-directory: hagane
+      run: npm ci --ignore-scripts && touch node_modules
