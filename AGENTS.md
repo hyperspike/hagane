@@ -117,7 +117,7 @@ Rules enforced by `redocly.yaml` and `cmd/specgen`:
 - `Update*` schemas use pointer fields so callers can explicitly send `false` or `""`.
 - Errors use RFC 9457 / 7807 `application/problem+json` (Redocly rule `operation-4xx-problem-details-rfc7807`).
 - Every HTTP status a handler can return must be declared in the spec (or listed in the shared `ErrorResponse`'s `x-statuses`). Test-time conformance checks fail on undeclared statuses or schema mismatches.
-- **Policy regression gate:** `make policy` fails if `x-permission`, `x-agent`, `x-audit`, a built-in role, or an OAuth scope becomes looser than `BASE_REF`. Never weaken these casually.
+- **Policy regression gate:** `make policy` fails if `x-permission`, `x-agent`, `x-audit`, a built-in role, or an OAuth scope becomes looser than `BASE_REF`. Never weaken these casually. In CI (`.github/workflows/policy.yaml`) a reviewer accepts an intended loosening with the `security-review` label on the pull request; never add that label yourself.
 - **Breaking changes:** `make breaking` (`oasdiff`) and `make proto-breaking` (`buf`) check compatibility against `BASE_REF`.
 
 ## Code Generation Map

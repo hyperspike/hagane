@@ -1,0 +1,64 @@
+name: policy
+
+# make policy against the pull request's base: it fails when an operation's
+# x-permission, x-agent or x-audit, a role or a scope got looser than on
+# main (cmd/specgen's policyDiff). A loosening can be what the change is for
+# (a new permission for the owner roles, say), so a reviewer accepts it by
+# putting the security-review label on the pull request: the check then
+# still runs and lists every loosening in its log and the job summary, and
+# passes. It is a workflow of its own so that adding or taking off the label
+# reruns this check alone, not the whole of ci.yaml.
+#
+# The label stays on through later pushes, and accepts whatever they loosen
+# too: take it off and put it back to accept a new push, after reading what
+# this check lists for it.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: policy-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: hagane
+
+env:
+  GOWORK: 'off'
+
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: hagane
+          fetch-depth: 0
+      - id: setup
+        uses: ./hagane/.github/actions/setup
+        with:
+          job: spec
+      - name: No looser policy than the base, or the security-review label
+        env:
+          BASE_REF: origin/${{ github.base_ref }}
+          ACCEPTED: ${{ contains(github.event.pull_request.labels.*.name, 'security-review') }}
+        run: |
+          set -o pipefail
+          if make policy BASE_REF="$BASE_REF" 2>&1 | tee "$RUNNER_TEMP/policy.txt"; then
+            exit 0
+          fi
+          if [ "$ACCEPTED" != true ]; then
+            echo "::error::policy loosened; a reviewer accepts it with the security-review label"
+            exit 1
+          fi
+          {
+            echo '### Policy loosening accepted by the security-review label'
+            echo '```'
+            grep '^policy ' "$RUNNER_TEMP/policy.txt" || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning::policy loosened, accepted by the security-review label"

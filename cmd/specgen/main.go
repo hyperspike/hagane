@@ -711,7 +711,8 @@ func dir(p string) string {
 // policyDiff reports changes to x-permission, x-agent, x-surface and x-audit
 // against a base bundle. oasdiff treats extensions as opaque, so a change
 // that loosens access is not an API break to it; here it fails the build
-// until a reviewer accepts it (in CI, a security-review label).
+// until a reviewer accepts it (in CI, the security-review label on the pull
+// request: .github/workflows/policy.yaml).
 func loadCatalogue(path string) (catalogue, error) {
 	var cat catalogue
 	raw, err := os.ReadFile(path)
