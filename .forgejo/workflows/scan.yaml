@@ -1,0 +1,126 @@
+name: scan
+
+# Hagane's copy of .github/workflows/scan.yaml (see .forgejo/workflows/
+# ci.yaml's header for why there are two, and what the runner needs).
+#
+# Static scans beside ci.yaml, as in gitdb:
+#   - hadolint on each Dockerfile (settings in .hadolint.yaml); a finding
+#     fails the job. The code graph's extractor tests carry Dockerfiles of
+#     their own as fixtures, which aren't linted. On Hagane it runs
+#     hadolint's image, the one hadolint-action v3.5.0 is built on, with
+#     the action's default failure threshold: the action is a Docker
+#     action, which needs more of the runner than one docker run does.
+#   - gosec, its SARIF uploaded to the repository's findings
+#     (uploadGraphFindings, POST /repos/{owner}/{repo}/graph/findings), in
+#     place of codeql-action/upload-sarif, which has no endpoint on Hagane.
+#     Each finding is placed in the branch's code graph, where the pull
+#     request's review shows what it added. It reports and never fails:
+#     hundreds of its findings (G115 integer conversions, G304 file paths
+#     from variables) are reviewed patterns, not bugs, and gosec can't be
+#     told which. An instance without the graph service, a branch with no
+#     graph yet, and a token that may not upload (a fork's pull request)
+#     skip the upload with a warning.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scan-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GOWORK: 'off'
+  GOSEC_VERSION: v2.31.0
+  HADOLINT_IMAGE: ghcr.io/hadolint/hadolint:v2.15.1-debian@sha256:9a3944b7fddcb947d1ffd90829ac1a6e5c30479223358f249d8b96c7d0019e27
+
+jobs:
+  hadolint:
+    name: hadolint (${{ matrix.dockerfile }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dockerfile:
+          - deploy/image/Dockerfile
+          - deploy/reviewer/Dockerfile
+          - deploy/graph-postgres/Dockerfile
+          - deploy/compose/Dockerfile
+    steps:
+      - uses: actions/checkout@v7
+      - name: hadolint
+        env:
+          DOCKERFILE: ${{ matrix.dockerfile }}
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src "$HADOLINT_IMAGE" \
+            hadolint --config .hadolint.yaml --failure-threshold info "$DOCKERFILE"
+
+  gosec:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      security-events: write
+    defaults:
+      run:
+        working-directory: hagane
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: hagane
+      - id: setup
+        uses: ./hagane/.forgejo/actions/setup
+        with:
+          job: gosec
+          node: 'false'
+      - name: gosec
+        run: |
+          go run "github.com/securego/gosec/v2/cmd/gosec@$GOSEC_VERSION" \
+            -no-fail -exclude-generated -exclude-dir=docs -exclude-dir=third_party \
+            -fmt sarif -out gosec.sarif ./...
+      # The findings are the branch's: a pull request's head branch, else
+      # the pushed one. root is the checkout, for SARIF that names files by
+      # absolute file: URIs; paths are the module's, under hagane/.
+      - name: Upload the findings
+        env:
+          TOKEN: ${{ github.token }}
+          API: ${{ github.api_url }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          jq -n --arg ref "$BRANCH" --arg sha "$SHA" --arg root "$PWD" --slurpfile sarif gosec.sarif \
+            '{ref: $ref, commit_id: $sha, root: $root, sarif: $sarif[0]}' > "$RUNNER_TEMP/findings.json"
+          code=$(curl -sS -o "$RUNNER_TEMP/findings-out.json" -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+            --data-binary "@$RUNNER_TEMP/findings.json" "$API/repos/$REPO/graph/findings")
+          case "$code" in
+          200)
+            jq -r '.tools[]? | "\(.tool): \(.stored) stored, \(.introduced) introduced, \(.fixed) fixed"' "$RUNNER_TEMP/findings-out.json"
+            ;;
+          404)
+            # graph_not_built: no graph service on the instance, or none
+            # built for the branch yet. Anything else is a real 404.
+            if [ "$(jq -r '.code // empty' "$RUNNER_TEMP/findings-out.json" 2>/dev/null)" = graph_not_built ]; then
+              echo "::warning::no code graph for $BRANCH on this instance; gosec's findings weren't uploaded"
+              exit 0
+            fi
+            cat "$RUNNER_TEMP/findings-out.json"
+            exit 1
+            ;;
+          401|403)
+            echo "::warning::this job's token may not upload findings (HTTP $code); gosec's findings weren't uploaded"
+            ;;
+          *)
+            echo "::error::uploading gosec's findings: HTTP $code"
+            cat "$RUNNER_TEMP/findings-out.json"
+            exit 1
+            ;;
+          esac
+      - uses: ./hagane/.github/actions/save-go
+        with:
+          key: ${{ steps.setup.outputs.key }}

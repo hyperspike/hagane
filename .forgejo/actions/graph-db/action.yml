@@ -1,0 +1,60 @@
+name: graph-db
+description: >-
+  Hagane's copy of .github/actions/graph-db, for the workflows in
+  .forgejo/workflows: the code graph's PostgreSQL (deploy/graph-postgres:
+  pgvector and pgGraph) for make graph-db, built with BuildKit's layer
+  cache, loaded as hagane-graph-postgres:18, the name make graph-db looks
+  for. Main writes the cache; pull requests read it.
+
+  The cache is an image in Hagane's own OCI registry (BuildKit's
+  type=registry), not GitHub's Actions cache (type=gha): Hagane serves only
+  the v1 cache API, and BuildKit's gha cache has never been tried against
+  it. If #25 makes type=gha work on Hagane, this can go back to the GitHub
+  copy. The
+  job logs in with its own token, as docs/guides/registry.md has it: reads
+  need only the job's default permissions, the write on main needs the
+  job's packages: write. A job whose login is refused (a fork's pull
+  request, say) builds without the cache, from scratch: slower, not wrong.
+inputs:
+  registry:
+    description: Hagane's registry host (the HAGANE_REGISTRY variable). Empty is github.server_url's host.
+    default: ''
+  token:
+    description: The job's token, to log in to the registry with.
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: cache
+      shell: bash
+      env:
+        REGISTRY: ${{ inputs.registry }}
+        SERVER_URL: ${{ github.server_url }}
+        REPO: ${{ github.repository }}
+        TOKEN: ${{ inputs.token }}
+        WRITE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      run: |
+        set -euo pipefail
+        host=${REGISTRY:-${SERVER_URL#*://}}
+        host=${host%%/*}
+        # OCI names are lower case; Hagane ignores case in them.
+        ref=$(printf '%s/%s/cache:graph-postgres' "$host" "$REPO" | tr '[:upper:]' '[:lower:]')
+        if printf '%s' "$TOKEN" | docker login "$host" -u job --password-stdin; then
+          echo "from=type=registry,ref=$ref" >> "$GITHUB_OUTPUT"
+          if [ "$WRITE" = true ]; then
+            # mode=max keeps the Rust builder stage's layers too: the final
+            # image only copies graph.so out of it, and that copy can't be
+            # reused without them.
+            echo "to=type=registry,ref=$ref,mode=max" >> "$GITHUB_OUTPUT"
+          fi
+        else
+          echo "::warning::couldn't log in to $host; building the graph's PostgreSQL without its cache"
+        fi
+    - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+    - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+      with:
+        context: hagane/deploy/graph-postgres
+        tags: hagane-graph-postgres:18
+        load: true
+        cache-from: ${{ steps.cache.outputs.from }}
+        cache-to: ${{ steps.cache.outputs.to }}

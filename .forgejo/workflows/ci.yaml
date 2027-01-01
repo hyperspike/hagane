@@ -1,0 +1,198 @@
+name: ci
+
+# Hagane's copy of .github/workflows/ci.yaml, for Hagane building Hagane
+# (docs/dogfood.md). Hagane reads .forgejo/workflows before
+# .github/workflows (internal/actions/detect.go), and GitHub never reads
+# this directory, so each forge runs its own copy. Keep the two in step:
+# the jobs, their names and the make targets are the same, and the
+# differences are only these.
+#   - setup and graph-db are .forgejo/actions' copies: gitdb comes from
+#     github.com without a token (#24 lets it come from Hagane once gitdb
+#     moves), and the graph's image cache is in Hagane's registry
+#     (type=registry; HAGANE_REGISTRY, a repository variable, names its
+#     host, else the server's own).
+#   - The pull request's base branch is read from the event as well as
+#     github.base_ref, which Hagane sends empty until #23.
+#   - The test and graph jobs hold packages: write, for main's write of the
+#     graph image's cache.
+#
+# The runner: ubuntu-latest must run the job on the runner's host, not in
+# a job container, because make test-db, make graph-db, check-alerts and
+# hadolint start containers on the host's Docker and reach them on
+# 127.0.0.1 or bind-mount the checkout into them. The host needs bash,
+# git, curl, jq, make, a C toolchain (test-graph runs -race), Helm, Node (for
+# the JavaScript actions), procps (free), the Docker CLI with buildx, and a
+# Docker daemon with room for PostgreSQL and the graph's database. It is a
+# CI runner, never an agent-class one: Docker access undoes the isolation
+# agent runs rely on. The runner guide is #29.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: hagane
+
+env:
+  GOWORK: 'off'
+
+jobs:
+  spec:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: hagane
+          fetch-depth: 0
+      - id: setup
+        uses: ./hagane/.forgejo/actions/setup
+        with:
+          job: spec
+      - run: make lint
+      - run: make check-generated
+      - name: No breaking change against main
+        if: github.event_name == 'pull_request'
+        run: make breaking BASE_REF=origin/${{ github.base_ref || github.event.pull_request.base.ref }}
+      - uses: ./hagane/.github/actions/save-go
+        with:
+          key: ${{ steps.setup.outputs.key }}
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: hagane
+      - id: setup
+        uses: ./hagane/.forgejo/actions/setup
+        with:
+          job: web
+      - run: make web-check
+      - uses: ./hagane/.github/actions/save-go
+        with:
+          key: ${{ steps.setup.outputs.key }}
+
+  notices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: hagane
+      - id: setup
+        uses: ./hagane/.forgejo/actions/setup
+        with:
+          job: notices
+      - run: make check-notices
+      - uses: ./hagane/.github/actions/save-go
+        with:
+          key: ${{ steps.setup.outputs.key }}
+
+  alerts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: hagane
+      - run: make check-alerts
+
+  # internal/server, the largest package, has a runner of its own: with the
+  # rest beside it a runner ran out of room and was shut down mid-run.
+  test:
+    name: test (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: server
+            pkgs: ./internal/server
+          - part: rest
+            pkgs: $(filter-out github.com/hyperspike/hagane/internal/server,$(NON_GRAPH_PKGS))
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: hagane
+      - id: setup
+        uses: ./hagane/.forgejo/actions/setup
+        with:
+          job: test-${{ matrix.part }}
+          node: 'false'
+      # make test starts the shared PostgreSQL (make test-db) on the
+      # runner's Docker. Packages outside the graph's own that use its
+      # database (graphsvc, server, ...) need make graph-db too: in CI they
+      # fail without it rather than skip. The graph's own packages are the
+      # graph job's. The graph-db action loads its image from the cache, so
+      # make graph-db only starts it.
+      - uses: ./hagane/.forgejo/actions/graph-db
+        with:
+          registry: ${{ vars.HAGANE_REGISTRY }}
+          token: ${{ github.token }}
+      - run: make graph-db
+      # Memory and disk once a minute, so a runner that dies says why.
+      - run: |
+          (while sleep 60; do echo "runner: $(date -u +%T) $(free -m | awk '/^Mem/ {print "mem used " $3 " of " $2 " MiB"}'), $(df -h / | awk 'NR==2 {print "disk used " $3 " of " $2}')"; done) &
+          make test TEST_LOCK= TEST_PKGS='${{ matrix.pkgs }}'
+        env:
+          TEST_DATABASE_URL: postgres://codeboard:codeboard-dev@127.0.0.1:55432/postgres?sslmode=disable
+      - uses: ./hagane/.github/actions/save-go
+        with:
+          key: ${{ steps.setup.outputs.key }}
+
+  graph:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: hagane
+      - id: setup
+        uses: ./hagane/.forgejo/actions/setup
+        with:
+          job: graph
+          node: 'false'
+      - uses: ./hagane/.forgejo/actions/graph-db
+        with:
+          registry: ${{ vars.HAGANE_REGISTRY }}
+          token: ${{ github.token }}
+      - run: make test-graph
+      - uses: ./hagane/.github/actions/save-go
+        with:
+          key: ${{ steps.setup.outputs.key }}
+
+  chart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: hagane
+      - run: make chart-check
+
+  # Trivy on the tree (settings in trivy.yaml): vulnerable Go and npm
+  # dependencies and committed secrets fail the build; Kubernetes, Helm and
+  # Dockerfile misconfigurations are reported only. As in gitdb.
+  trivy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: hagane
+      - uses: ./hagane/.github/actions/setup-trivy
+      - name: Vulnerabilities and secrets
+        run: trivy fs --scanners vuln,secret .
+      - name: Misconfigurations (report only)
+        run: trivy fs --scanners misconfig --exit-code 0 .
