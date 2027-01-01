@@ -22,6 +22,7 @@ refs live in PostgreSQL.
 
 - [Upgrading](guides/upgrades.md), and [maintenance mode](guides/maintenance.md)
 - [Backups and restore](guides/backup-restore.md)
+- [Recovering a Hagane that hosts its own source](guides/self-hosting-recovery.md)
 - [Installing without internet access](guides/air-gapped.md)
 - [Support bundles](guides/support-bundle.md)
 - [The licence](guides/licence.md)
@@ -31,6 +32,7 @@ refs live in PostgreSQL.
 - [OIDC federation](guides/actions-oidc.md)
 - [Artifacts](guides/actions-artifacts.md) and [the cache](guides/actions-cache.md)
 - [Autoscaling runners](guides/runner-autoscaling.md)
+- [Runners for Hagane's own CI](guides/ci-runners.md): Docker-capable, standard class
 - [Checking a workflow](guides/actions-lint.md) and [workflow lockfiles](guides/actions-lockfiles.md)
 - [Deployments](guides/deployments.md)
 
@@ -39,6 +41,9 @@ refs live in PostgreSQL.
 - [Git LFS storage](guides/lfs.md)
 - [The OCI registry](guides/registry.md)
 - [Approval rules](guides/approval-rules.md)
+- [Protecting a repository](guides/protecting-a-repo.md): hyperspike/hagane's rulesets, roles and
+  sessions, with [a script](scripts/dogfood-settings.sh)
+- [Pushing a mirror to GitHub](guides/push-mirror.md)
 - [The org export format](reference/export-format.md)
 
 ## Design
