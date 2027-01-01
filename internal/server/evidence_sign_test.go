@@ -165,9 +165,10 @@ func TestEvidenceSigned(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		offline := cosignOffline(t, cosign, "verify-blob-attestation")
 		args := func(blob string) []string {
-			return []string{"verify-blob-attestation", "--key", filepath.Join(dir, "hagane.pub"), "--bundle", filepath.Join(dir, "bundle.json"),
-				"--type", "https://hagane.dev/evidence/v1", "--rekor-threshold=0", "--timestamp-threshold=0", filepath.Join(dir, blob)}
+			return append(append([]string{"verify-blob-attestation", "--key", filepath.Join(dir, "hagane.pub"), "--bundle", filepath.Join(dir, "bundle.json"),
+				"--type", "https://hagane.dev/evidence/v1"}, offline...), filepath.Join(dir, blob))
 		}
 		if out, err := exec.CommandContext(ctx, cosign, args("body.md")...).CombinedOutput(); err != nil {
 			t.Errorf("cosign verify-blob-attestation: %v\n%s", err, out)

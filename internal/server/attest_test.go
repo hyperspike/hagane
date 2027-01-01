@@ -401,8 +401,8 @@ func TestAttestations(t *testing.T) {
 	if err := os.WriteFile(keyFile, pemKey, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(ctx, cosign, "verify-attestation", "--key", keyFile, "--type", "slsaprovenance1", "--rekor-threshold=0", "--timestamp-threshold=0",
-		"--allow-http-registry", "--registry-username", "whoever", "--registry-password", fixture.TokenBob, host+"/"+ociW+"@"+d)
+	cmd := exec.CommandContext(ctx, cosign, append(append([]string{"verify-attestation", "--key", keyFile, "--type", "slsaprovenance1"}, cosignOffline(t, cosign, "verify-attestation")...),
+		"--allow-http-registry", "--registry-username", "whoever", "--registry-password", fixture.TokenBob, host+"/"+ociW+"@"+d)...)
 	cmd.Env = append(os.Environ(), "HOME="+dir, "DOCKER_CONFIG="+dir, "TUF_ROOT="+filepath.Join(dir, "tuf"))
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -419,6 +419,19 @@ func TestAttestations(t *testing.T) {
 	if out, err := exec.CommandContext(ctx, cosign, cmd.Args[1:]...).CombinedOutput(); err == nil {
 		t.Errorf("cosign verified with another key:\n%s", out)
 	}
+}
+
+// cosignOffline is the flags that have cosign's sub verify a signature
+// by key alone, with no transparency log entry or signed timestamp: since
+// v3.1.7 --rekor-threshold=0 --timestamp-threshold=0, before it
+// --insecure-ignore-tlog (and signed timestamps are off by default).
+func cosignOffline(t *testing.T, cosign, sub string) []string {
+	t.Helper()
+	help, _ := exec.CommandContext(t.Context(), cosign, sub, "--help").CombinedOutput()
+	if strings.Contains(string(help), "--rekor-threshold") {
+		return []string{"--rekor-threshold=0", "--timestamp-threshold=0"}
+	}
+	return []string{"--insecure-ignore-tlog=true"}
 }
 
 func lastLines(s string, n int) string {
