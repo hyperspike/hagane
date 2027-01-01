@@ -6,6 +6,7 @@ import (
 
 	"github.com/hyperspike/hagane/client"
 	"github.com/hyperspike/hagane/internal/fixture"
+	"github.com/hyperspike/hagane/internal/server/servertest"
 	"github.com/hyperspike/hagane/internal/store"
 )
 
@@ -90,5 +91,89 @@ func TestOperatorToken(t *testing.T) {
 
 	if _, err := store.MintOperatorToken(ctx, h.srv.DB.Super, "nope", at); err == nil {
 		t.Fatal("a token for an enterprise that doesn't exist")
+	}
+}
+
+// forge-operator manages the enterprise's OAuth apps (Argo CD's, a
+// trusted one) as its bot: with the token `hagane operator-token` mints,
+// and with its JWT-SVID once bound, both carrying no scopes (all an
+// enterprise owner may), and while the enterprise requires passkeys
+// (x-passkey-service: allow). An org's bot made an owner is still asked
+// for a passkey; an enterprise bot that isn't an owner is refused.
+//
+// The handlers answer 501 until they land (phase 2 of T3): reaching one
+// is what shows the operator was let through authorization.
+func TestOperatorOAuthApps(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	alice := h.as(fixture.TokenAlice)
+	k1 := newSigner(t, "k1")
+	b := bundleOf(t, k1)
+	td, err := alice.CreateTrustDomainWithResponse(ctx, "acme", client.CreateTrustDomain{Name: "acme.example", Bundle: &b})
+	want(t, "trust a domain", td, err, 201)
+	ob, err := alice.CreateBotWithResponse(ctx, "acme", client.CreateBot{Login: "org-ci"})
+	want(t, "an org's bot", ob, err, 201)
+	ot, err := alice.CreateBotTokenWithResponse(ctx, "acme", "org-ci", client.CreateWorkloadToken{})
+	want(t, "its token", ot, err, 201)
+	h.super(`INSERT INTO enterprise_members (enterprise_id, principal_id, role_id)
+		SELECT $1, p.id, r.id FROM principals p, roles r WHERE p.login = 'org-ci'
+		AND r.enterprise_id IS NULL AND r.level = 'enterprise' AND r.name = 'owner'`, fixture.EnterpriseAcme)
+
+	op, err := store.MintOperatorToken(ctx, h.srv.DB.Super, "acme", time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ci, err := h.as(op).CreateEnterpriseBotWithResponse(ctx, "acme", client.CreateBot{Login: "ci"})
+	want(t, "an enterprise bot", ci, err, 201)
+	ct, err := h.as(op).CreateEnterpriseBotTokenWithResponse(ctx, "acme", "ci", client.CreateWorkloadToken{})
+	want(t, "its token", ct, err, 201)
+	// Bound as forge-operator binds itself: the ID alone, no scopes.
+	const id = "spiffe://acme.example/forge-operator/hagane/forge/hagane"
+	u, err := h.as(op).UpdateEnterpriseBotWithResponse(ctx, "acme", store.OperatorLogin, client.UpdateBot{SpiffeId: ptr(id)})
+	want(t, "bind the operator's bot", u, err, 200)
+	if u.JSON200.SpiffePermissions != nil {
+		t.Fatalf("the operator's SVIDs are narrowed to %v", *u.JSON200.SpiffePermissions)
+	}
+
+	h.session(fixture.Alice, "s-alice", 2*time.Hour)
+	pa := h.pk("s-alice")
+	key := newSoftKey(t)
+	pa.register(key, "key", nil)
+	pa.passkeyed("require", 200, key, "PATCH", "/enterprises/acme/passkey-policy", map[string]any{"mode": "required"})
+
+	const cid = "00000000-0000-4000-8000-000000000000"
+	calls := []struct {
+		method, path string
+		body         any
+	}{
+		{"GET", "/enterprises/acme/oauth-apps", nil},
+		{"POST", "/enterprises/acme/oauth-apps", map[string]any{"name": "Argo CD", "trusted": true,
+			"redirect_uris": []string{"https://argocd.example/auth/callback", "http://localhost:8085/auth/callback"}}},
+		{"GET", "/enterprises/acme/oauth-apps/" + cid, nil},
+		{"PATCH", "/enterprises/acme/oauth-apps/" + cid, map[string]any{"name": "Argo CD"}},
+		{"POST", "/enterprises/acme/oauth-apps/" + cid + "/secret", nil},
+		{"DELETE", "/enterprises/acme/oauth-apps/" + cid, nil},
+	}
+	svid := k1.svid(t, id, servertest.SPIFFEAudience, fixture.Now.Add(5*time.Minute))
+	for _, c := range calls {
+		for who, tok := range map[string]string{"token": op, "SVID": svid} {
+			if st, out := h.token(tok, c.method, c.path, c.body); st != 501 || out["code"] != "not_implemented" {
+				t.Errorf("the operator's %s: %s %s: %d %v", who, c.method, c.path, st, out)
+			}
+		}
+	}
+	for _, c := range calls[1:] {
+		if c.method == "DELETE" || c.method == "GET" {
+			continue // not passkey-gated
+		}
+		st, out := h.token(ot.JSON201.Token, c.method, c.path, c.body)
+		if st != 403 || out["code"] != "passkey_required" {
+			t.Errorf("an org's bot that owns the enterprise: %s %s: %d %v", c.method, c.path, st, out)
+		}
+	}
+	for _, c := range calls {
+		if st, out := h.token(ct.JSON201.Token, c.method, c.path, c.body); st != 403 {
+			t.Errorf("an enterprise bot that isn't an owner: %s %s: %d %v", c.method, c.path, st, out)
+		}
 	}
 }

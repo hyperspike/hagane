@@ -111,7 +111,7 @@ Turning the policy off, shortening the grace or turning off the two-person rule 
 
 `required`:
 - sign-in and access policy: `setEnterpriseIPAllowlist`, `setOrgIPAllowlist`, `setEnterpriseTokenPolicy`, `setOrgTokenPolicy`, `rotateEnterpriseIdpSamlKey`
-- new ways to authenticate: `createTrustDomain`, `updateTrustDomain`, `createAgentIssuer`, `addEnterpriseSSHCertificateAuthority`, `createEnterpriseBotToken`
+- new ways to authenticate: `createTrustDomain`, `updateTrustDomain`, `createAgentIssuer`, `addEnterpriseSSHCertificateAuthority`, `createEnterpriseBotToken`; and the enterprise's OAuth apps, which sign people in, trusted ones without asking them: `createEnterpriseOAuthApp`, `updateEnterpriseOAuthApp`, `regenerateEnterpriseOAuthAppSecret` (all `x-passkey-service: allow`, for forge-operator)
 - the record: `createAuditStream`, `updateAuditStream`, `updateSignalSettings`
 - roles: `createRole`, `updateRole`, `deleteRole`; and `setOrgMember` when it gives the owner role (handler check)
 - lifting a freeze: `unfreezeEnterpriseMember`, `unfreezeEnterpriseMemberCredential`, `unfreezeOrgMember`, `unfreezeOrgMemberCredential`

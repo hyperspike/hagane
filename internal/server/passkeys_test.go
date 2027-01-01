@@ -762,6 +762,10 @@ func TestPasskeyGatedOperations(t *testing.T) {
 		"inviteLocalAccount": "two-person", "resetLocalAccount": "two-person", "updateLocalAccountPolicy": "two-person",
 		"setLocalPassword": "required", "confirmLocalTotp": "required", "createLocalRecoveryCodes": "required", "deleteLocalPassword": "required",
 		"disableLocalAccount": "required", "deleteLocalAccount": "required", "enableLocalAccount": "two-person",
+
+		// OAuth apps (docs/design/tool-compat.md §5): the enterprise's sign
+		// people in, trusted ones without asking them.
+		"createEnterpriseOAuthApp": "required", "updateEnterpriseOAuthApp": "required", "regenerateEnterpriseOAuthAppSecret": "required",
 	}
 	got := map[string]string{}
 	for id, op := range specmeta.Operations {

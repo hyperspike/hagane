@@ -1,0 +1,19 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OAuthAuthorizationIDParam'
+post:
+  operationId: denyOAuthAuthorization
+  summary: Turn away an app that asks to sign you in
+  description: The request ends, and the app is told access_denied.
+  tags: [oauth]
+  x-permission: user.tokens.write
+  x-surface: ui
+  x-agent: deny
+  x-audit: {event: oauth.grant.denied}
+  responses:
+    '200':
+      description: Where to send the browser, with the error.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OAuthAuthorizationDecision'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

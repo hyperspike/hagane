@@ -1,0 +1,24 @@
+parameters:
+  - $ref: '../openapi.yaml#/components/parameters/OAuthAuthorizationIDParam'
+get:
+  operationId: getOAuthAuthorization
+  summary: See an app that asks to sign you in
+  description: |
+    The consent page's question: /login/oauth/authorize, for an app that
+    isn't trusted and that you haven't yet let in with these scopes, keeps
+    the request and sends your browser to the SPA with its id. Only the
+    session it was made for sees it. 404 when there is none waiting:
+    requests last 10 minutes.
+  tags: [oauth]
+  x-permission: user.tokens.read
+  x-surface: ui
+  x-agent: deny
+  responses:
+    '200':
+      description: The request waiting.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OAuthAuthorization'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

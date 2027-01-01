@@ -195,6 +195,13 @@ tags:
     description: Exporting an org whole, the way out (docs/design/org-export.md)
   - name: webhooks
     description: Webhooks, the event outbox's consumer
+  - name: oauth
+    description: |
+      OAuth apps (docs/design/tool-compat.md §5): Hagane as an OAuth 2.0 and
+      OpenID Connect provider, so tools such as Argo CD and Woodpecker sign
+      people in through it. Apps are the enterprise's or an org's; the
+      authorization, token and userinfo endpoints are at /login/oauth, and
+      discovery at /.well-known/openid-configuration.
   - name: actions
     description: Actions, the runners that run workflows
   - name: pulls
@@ -266,6 +273,12 @@ paths:
     $ref: paths/org-bot-tokens.yaml
   /orgs/{org}/bots/{login}/tokens/{token_id}:
     $ref: paths/org-bot-token.yaml
+  /orgs/{org}/oauth-apps:
+    $ref: paths/org-oauth-apps.yaml
+  /orgs/{org}/oauth-apps/{client_id}:
+    $ref: paths/org-oauth-app.yaml
+  /orgs/{org}/oauth-apps/{client_id}/secret:
+    $ref: paths/org-oauth-app-secret.yaml
   /orgs/{org}/agents:
     $ref: paths/org-agents.yaml
   /orgs/{org}/agent-budgets:
@@ -612,6 +625,12 @@ paths:
     $ref: paths/enterprise-bot-tokens.yaml
   /enterprises/{enterprise}/bots/{login}/tokens/{token_id}:
     $ref: paths/enterprise-bot-token.yaml
+  /enterprises/{enterprise}/oauth-apps:
+    $ref: paths/enterprise-oauth-apps.yaml
+  /enterprises/{enterprise}/oauth-apps/{client_id}:
+    $ref: paths/enterprise-oauth-app.yaml
+  /enterprises/{enterprise}/oauth-apps/{client_id}/secret:
+    $ref: paths/enterprise-oauth-app-secret.yaml
   /enterprises/{enterprise}/properties:
     $ref: paths/enterprise-properties.yaml
   /enterprises/{enterprise}/properties/{property}:
@@ -1498,6 +1517,16 @@ paths:
     $ref: paths/user-device-authorization-approve.yaml
   /user/device-authorizations/{user_code}/deny:
     $ref: paths/user-device-authorization-deny.yaml
+  /user/oauth-grants:
+    $ref: paths/user-oauth-grants.yaml
+  /user/oauth-grants/{client_id}:
+    $ref: paths/user-oauth-grant.yaml
+  /user/oauth-authorizations/{authorization_id}:
+    $ref: paths/user-oauth-authorization.yaml
+  /user/oauth-authorizations/{authorization_id}/approve:
+    $ref: paths/user-oauth-authorization-approve.yaml
+  /user/oauth-authorizations/{authorization_id}/deny:
+    $ref: paths/user-oauth-authorization-deny.yaml
   /approvals/{approval_id}:
     $ref: paths/approval.yaml
   /approvals/{approval_id}/approve:
@@ -1594,6 +1623,12 @@ components:
             org:secrets: Set and remove orgs' Actions secrets and variables.
             org:security: See and change orgs' IP allowlists, token policies and approvals, and their security findings and members' freezes.
             enterprise:security: See the enterprise's security findings and detection rules, and decide, tune and freeze.
+            enterprise:oauth-apps: See and manage the enterprise's OAuth apps and their client secrets.
+            org:oauth-apps: See and manage the OAuth apps of orgs you own, and their client secrets.
+            openid: 'Sign you in (OpenID Connect): an ID token, and userinfo. Grants nothing in the API.'
+            profile: 'Your login and name, in the ID token and userinfo. Grants nothing in the API.'
+            email: 'Your email address, in the ID token and userinfo. Grants nothing in the API.'
+            groups: 'Your orgs, and your teams as <org>:<team>, in the ID token and userinfo. Grants nothing in the API.'
     session:
       type: apiKey
       in: cookie
@@ -1758,6 +1793,18 @@ components:
       name: device_id
       in: path
       required: true
+      schema: {type: string, format: uuid}
+    OAuthClientIDParam:
+      name: client_id
+      in: path
+      required: true
+      description: The OAuth app's client_id.
+      schema: {$ref: '#/components/schemas/OAuthClientID'}
+    OAuthAuthorizationIDParam:
+      name: authorization_id
+      in: path
+      required: true
+      description: The id /login/oauth/authorize gave the consent page.
       schema: {type: string, format: uuid}
     UserCodeParam:
       name: user_code
@@ -3380,6 +3427,32 @@ components:
       $ref: components/users.yaml#/UserDevice
     UserDeviceList:
       $ref: components/users.yaml#/UserDeviceList
+    OAuthClientID:
+      $ref: components/oauth-apps.yaml#/OAuthClientID
+    OAuthRedirectURI:
+      $ref: components/oauth-apps.yaml#/OAuthRedirectURI
+    OAuthApp:
+      $ref: components/oauth-apps.yaml#/OAuthApp
+    OAuthAppCreated:
+      $ref: components/oauth-apps.yaml#/OAuthAppCreated
+    OAuthAppPage:
+      $ref: components/oauth-apps.yaml#/OAuthAppPage
+    CreateOAuthApp:
+      $ref: components/oauth-apps.yaml#/CreateOAuthApp
+    UpdateOAuthApp:
+      $ref: components/oauth-apps.yaml#/UpdateOAuthApp
+    OAuthAppSecret:
+      $ref: components/oauth-apps.yaml#/OAuthAppSecret
+    OAuthAppOwner:
+      $ref: components/oauth-apps.yaml#/OAuthAppOwner
+    OAuthAuthorization:
+      $ref: components/oauth-apps.yaml#/OAuthAuthorization
+    OAuthAuthorizationDecision:
+      $ref: components/oauth-apps.yaml#/OAuthAuthorizationDecision
+    OAuthGrant:
+      $ref: components/oauth-apps.yaml#/OAuthGrant
+    OAuthGrantList:
+      $ref: components/oauth-apps.yaml#/OAuthGrantList
     AuthenticatedUser:
       $ref: components/users.yaml#/AuthenticatedUser
     Meta:

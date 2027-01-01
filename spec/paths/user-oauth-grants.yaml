@@ -1,0 +1,18 @@
+get:
+  operationId: listUserOAuthGrants
+  summary: List the apps you let sign you in
+  description: |
+    Each OAuth app you let in (or that is trusted and signed you in), with
+    the scopes it holds. Its tokens aren't in your personal tokens.
+  tags: [oauth]
+  x-permission: user.tokens.read
+  x-surface: both
+  x-agent: deny
+  responses:
+    '200':
+      description: Your grants, newest first.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OAuthGrantList'}
+    '401': {$ref: '../openapi.yaml#/components/responses/UnauthorizedResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

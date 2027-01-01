@@ -213,7 +213,9 @@ func flattenScopes(doc *openapi3.T, cat catalogue, bad func(string, ...any)) map
 		return perms
 	}
 	for name := range cat.Scopes {
-		perms := resolve(name, 0)
+		// Not nil: an OpenID Connect scope grants no permission, which is
+		// an empty list (token_scopes.permissions is NOT NULL), never all.
+		perms := append([]string{}, resolve(name, 0)...)
 		sort.Strings(perms)
 		out[name] = slices.Compact(perms)
 	}

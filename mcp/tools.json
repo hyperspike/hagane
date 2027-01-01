@@ -8676,6 +8676,52 @@
     }
   },
   {
+    "name": "get_enterprise_o_auth_app",
+    "title": "Get an OAuth app",
+    "description": "Get an OAuth app.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "client_id": {
+          "description": "The OAuth app's client_id.",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        },
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "client_id",
+        "enterprise"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "client_id": {
+          "in": "path",
+          "name": "client_id"
+        },
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        }
+      },
+      "id": "getEnterpriseOAuthApp",
+      "method": "GET",
+      "path": "/enterprises/{enterprise}/oauth-apps/{client_id}"
+    }
+  },
+  {
     "name": "get_enterprise_rate_limits",
     "title": "Get the enterprise's rate limits",
     "description": "Get the enterprise's rate limits. The budgets its principals' requests spend (docs/design/token-policy.md),\nwith Hagane's own for each class, and who is exempt.",
@@ -11243,6 +11289,51 @@
       "id": "getOrgMember",
       "method": "GET",
       "path": "/orgs/{org}/members/{login}"
+    }
+  },
+  {
+    "name": "get_org_o_auth_app",
+    "title": "Get an OAuth app",
+    "description": "Get an OAuth app.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "client_id": {
+          "description": "The OAuth app's client_id.",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "type": "string"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "client_id",
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "client_id": {
+          "in": "path",
+          "name": "client_id"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "getOrgOAuthApp",
+      "method": "GET",
+      "path": "/orgs/{org}/oauth-apps/{client_id}"
     }
   },
   {
@@ -15828,6 +15919,61 @@
     }
   },
   {
+    "name": "list_enterprise_o_auth_apps",
+    "title": "List the enterprise's OAuth apps",
+    "description": "List the enterprise's OAuth apps.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "enterprise": {
+          "description": "The enterprise's slug.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "enterprise"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "enterprise": {
+          "in": "path",
+          "name": "enterprise"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        }
+      },
+      "id": "listEnterpriseOAuthApps",
+      "method": "GET",
+      "path": "/enterprises/{enterprise}/oauth-apps"
+    }
+  },
+  {
     "name": "list_enterprise_rulesets",
     "title": "List the enterprise's rulesets",
     "description": "List the enterprise's rulesets.",
@@ -19128,6 +19274,60 @@
       "id": "listOrgMembers",
       "method": "GET",
       "path": "/orgs/{org}/members"
+    }
+  },
+  {
+    "name": "list_org_o_auth_apps",
+    "title": "List the org's OAuth apps",
+    "description": "List the org's OAuth apps.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "Opaque cursor from a previous page's `next_cursor`.",
+          "maxLength": 512,
+          "type": "string"
+        },
+        "limit": {
+          "default": 30,
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "org": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
+    "x-operation": {
+      "agent": "allow",
+      "args": {
+        "cursor": {
+          "in": "query",
+          "name": "cursor"
+        },
+        "limit": {
+          "in": "query",
+          "name": "limit"
+        },
+        "org": {
+          "in": "path",
+          "name": "org"
+        }
+      },
+      "id": "listOrgOAuthApps",
+      "method": "GET",
+      "path": "/orgs/{org}/oauth-apps"
     }
   },
   {
