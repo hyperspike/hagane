@@ -76,7 +76,7 @@ CreateOAuthApp:
       minItems: 1
       maxItems: 32
       items: {$ref: '#/OAuthRedirectURI'}
-    confidential: {type: boolean, default: true, description: 'False for a public app, which has no secret and must use PKCE. It can''t be changed later.'}
+    confidential: {type: boolean, default: true, description: 'False for a public app, which has no secret and must use PKCE. It can''t be changed later.', x-go-type-skip-optional-pointer: false}
     trusted: {type: boolean, default: false, description: 'Skip the consent page. Only the enterprise''s own apps may be trusted; 400 on an org''s.'}
 UpdateOAuthApp:
   type: object

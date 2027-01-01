@@ -31663,6 +31663,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };
@@ -31744,6 +31745,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };
@@ -39063,6 +39065,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };
@@ -39147,6 +39150,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequestResponse"];
             404: components["responses"]["NotFoundResponse"];
+            409: components["responses"]["ConflictResponse"];
             default: components["responses"]["ErrorResponse"];
         };
     };

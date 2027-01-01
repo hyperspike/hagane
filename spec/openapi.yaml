@@ -199,9 +199,13 @@ tags:
     description: |
       OAuth apps (docs/design/tool-compat.md §5): Hagane as an OAuth 2.0 and
       OpenID Connect provider, so tools such as Argo CD and Woodpecker sign
-      people in through it. Apps are the enterprise's or an org's; the
-      authorization, token and userinfo endpoints are at /login/oauth, and
-      discovery at /.well-known/openid-configuration.
+      people in through it. Apps are the enterprise's or an org's, and an
+      app's name is its owner's only one of that name (409 otherwise).
+      Discovery, at /.well-known/openid-configuration, names the
+      authorization endpoint /login/oauth/authorize, the token endpoint
+      /login/oauth/token (also served at /oauth/token and
+      /login/oauth/access_token) and the userinfo endpoint
+      /login/oauth/userinfo.
   - name: actions
     description: Actions, the runners that run workflows
   - name: pulls
