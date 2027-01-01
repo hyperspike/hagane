@@ -1,6 +1,7 @@
 package actions
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 )
@@ -184,5 +185,79 @@ func TestPlanMoreTriggers(t *testing.T) {
 		if got := OnDefault(ev); got != (ev != "create") {
 			t.Errorf("OnDefault(%s) = %v", ev, got)
 		}
+	}
+}
+
+// TestPlanMatrix: Hagane's own release and CI matrices (release.yaml,
+// ci.yaml): a runs-on expression of the matrix picks each job's labels,
+// the name takes the matrix's objects' fields, and fail-fast is on by
+// default, off when false (or an expression that's false), and never for
+// a job that isn't a matrix's or that continues on error.
+func TestPlanMatrix(t *testing.T) {
+	t.Parallel()
+	ev := Event{Name: "push", Ref: "refs/tags/v1.0.0"}
+	ps, err := Plan([]Workflow{{Path: "release.yaml", Content: []byte(`on: push
+jobs:
+  build:
+    name: build (${{ matrix.image.name }}, ${{ matrix.arch }})
+    strategy:
+      fail-fast: true
+      matrix:
+        arch: [amd64, arm64]
+        image:
+          - {name: hagane, file: deploy/image/Dockerfile}
+          - {name: hagane-postgres, file: deploy/graph-postgres/Dockerfile}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    steps: [{run: echo}]
+  test:
+    name: test (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [server, rest]
+    steps: [{run: echo}]
+  lint:
+    runs-on: [self-hosted, "${{ format('{0}-{1}', 'linux', 'big') }}"]
+    steps: [{run: echo}]
+  docs:
+    strategy:
+      matrix:
+        part: [a, b]
+    runs-on: linux
+    continue-on-error: true
+    steps: [{run: echo}]
+  pages:
+    strategy:
+      fail-fast: ${{ github.event_name == 'never' }}
+      matrix:
+        part: [a, b]
+    runs-on: linux
+    steps: [{run: echo}]
+`)}}, ev, "standard", "trusted")
+	if err != nil || len(ps) != 1 || ps[0].Err != nil {
+		t.Fatalf("plan %+v %v", ps, err)
+	}
+	got := map[string]string{}
+	for _, j := range ps[0].Jobs {
+		got[j.Name] = fmt.Sprintf("%v %v", j.RunsOn, j.FailFast)
+	}
+	for name, want := range map[string]string{
+		"build (hagane, amd64)":          "[ubuntu-latest] true",
+		"build (hagane, arm64)":          "[ubuntu-24.04-arm] true",
+		"build (hagane-postgres, amd64)": "[ubuntu-latest] true",
+		"build (hagane-postgres, arm64)": "[ubuntu-24.04-arm] true",
+		"test (server)":                  "[ubuntu-latest] false",
+		"test (rest)":                    "[ubuntu-latest] false",
+		"lint":                           "[self-hosted linux-big] false",
+		"docs (a)":                       "[linux] false",
+		"pages (a)":                      "[linux] false",
+	} {
+		if got[name] != want {
+			t.Errorf("%s: %q, want %q (%v)", name, got[name], want, got)
+		}
+	}
+	if len(got) != 11 {
+		t.Errorf("%d jobs: %v", len(got), got)
 	}
 }

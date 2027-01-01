@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"net/http/cgi"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -129,7 +131,8 @@ func startRunner(t *testing.T, e *env, bin, name, tok, config string) *syncBuffe
 // returns the log.
 func (e *env) awaitLog(t *testing.T, run int64, marker string, out *syncBuffer) string {
 	t.Helper()
-	deadline := time.Now().Add(90 * time.Second)
+	// Long enough for actions fetched from github.com on a busy machine.
+	deadline := time.Now().Add(5 * time.Minute)
 	for e.runStatus(run) == "queued" || e.runStatus(run) == "running" {
 		if time.Now().After(deadline) {
 			t.Fatalf("the run is still %s\n%s", e.runStatus(run), out.String())
@@ -407,6 +410,302 @@ func TestRealRunnersJit(t *testing.T) {
 				}
 			case <-time.After(time.Minute):
 				t.Fatalf("the runner didn't exit after its one job\n%s", out.String())
+			}
+		})
+	}
+}
+
+// gitServer serves a bare repo acme/widgets over smart HTTP, with git's
+// own http-backend, holding files in one commit on main; it returns the
+// server's URL and the commit. actions/checkout fetches from it: the
+// test's Hagane serves only Actions, not git.
+func gitServer(t *testing.T, files map[string]string) (string, string) {
+	t.Helper()
+	gitCmd := func(dir string, args ...string) string {
+		t.Helper()
+		c := exec.Command("git", args...)
+		c.Dir = dir
+		c.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME=t",
+			"GIT_COMMITTER_EMAIL=t@example.com", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+		out, err := c.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	root, work := t.TempDir(), t.TempDir()
+	bare := filepath.Join(root, "acme", "widgets")
+	if err := os.MkdirAll(bare, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gitCmd(bare, "init", "-q", "--bare", "-b", "main")
+	gitCmd(work, "init", "-q", "-b", "main")
+	for name, body := range files {
+		p := filepath.Join(work, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gitCmd(work, "add", "-A")
+	gitCmd(work, "commit", "-q", "-m", "files")
+	gitCmd(work, "push", "-q", bare, "main")
+	sha := gitCmd(work, "rev-parse", "HEAD")
+	backend := filepath.Join(gitCmd(work, "--exec-path"), "git-http-backend")
+	ts := httptest.NewServer(&cgi.Handler{Path: backend, Env: []string{"GIT_PROJECT_ROOT=" + root, "GIT_HTTP_EXPORT_ALL=1"}})
+	t.Cleanup(ts.Close)
+	return ts.URL, sha
+}
+
+// TestRealActionsCurrent: the action versions Hagane's own CI uses
+// (.github/workflows, .github/actions), on both stock runners, against
+// Hagane's cache: actions/checkout@v7; local composite actions with
+// inputs and outputs, nesting a local action and actions/cache/restore@v6,
+// and one wrapping actions/cache/save@v6; setup-go@v7 and setup-node@v7
+// with their own caches (on the host's Go and Node); and actions/cache@v6,
+// which saves in its post step. A second run of the same commit restores
+// all four caches. They're fetched from github.com, so it runs only with
+// HAGANE_ACTIONS_NETWORK=1; it needs git, Go and Node on the host.
+func TestRealActionsCurrent(t *testing.T) {
+	if os.Getenv("HAGANE_ACTIONS_NETWORK") != "1" {
+		t.Skip("HAGANE_ACTIONS_NETWORK isn't 1")
+	}
+	t.Parallel()
+	const config = "cache:\n  enabled: false\nrunner:\n  envs:\n    ACTIONS_CACHE_URL: %s\n"
+	for _, c := range []struct{ name, env string }{
+		{"forgejo-runner", "HAGANE_FORGEJO_RUNNER"},
+		{"gitea-runner", "HAGANE_GITEA_RUNNER"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			bin := os.Getenv(c.env)
+			if bin == "" {
+				t.Skipf("%s is unset (make runners)", c.env)
+			}
+			gitURL, sha := gitServer(t, map[string]string{
+				"go.mod":            "module example.com/widgets\n\ngo 1.21\n",
+				"go.sum":            "example.com/none v1.0.0 h1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n",
+				"main.go":           "package main\n\nfunc main() {}\n",
+				"package.json":      `{"name": "widgets", "version": "1.0.0", "private": true}` + "\n",
+				"package-lock.json": `{"name": "widgets", "version": "1.0.0", "lockfileVersion": 3, "requires": true, "packages": {"": {"name": "widgets", "version": "1.0.0"}}}` + "\n",
+				".github/actions/setup/action.yml": `name: setup
+inputs:
+  job: {description: the cache's name, default: ''}
+outputs:
+  key: {description: the key to save under, value: '${{ steps.key.outputs.key }}'}
+  hit: {description: whether it restored, value: '${{ steps.restore.outputs.cache-hit }}'}
+  inner: {description: the inner action's, value: '${{ steps.inner.outputs.said }}'}
+runs:
+  using: composite
+  steps:
+    - id: key
+      shell: bash
+      run: echo "key=deps-${{ inputs.job }}-${{ hashFiles('go.sum') }}" >> "$GITHUB_OUTPUT"
+    - id: inner
+      uses: ./.github/actions/inner
+      with: {greeting: hello}
+    - id: restore
+      if: inputs.job != ''
+      uses: actions/cache/restore@v6
+      with:
+        path: deps
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: deps-${{ inputs.job }}-
+`,
+				".github/actions/inner/action.yml": `name: inner
+inputs:
+  greeting: {description: what to say, required: true}
+outputs:
+  said: {description: what it said, value: '${{ steps.say.outputs.said }}'}
+runs:
+  using: composite
+  steps:
+    - id: say
+      shell: bash
+      run: echo "said=${{ inputs.greeting }}-inner" >> "$GITHUB_OUTPUT"
+`,
+				".github/actions/save/action.yml": `name: save
+inputs:
+  key: {description: setup's key, required: true}
+runs:
+  using: composite
+  steps:
+    - if: github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.key != ''
+      uses: actions/cache/save@v6
+      with: {path: deps, key: '${{ inputs.key }}'}
+`,
+			})
+			blobs, err := blobstore.NewDir(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			e := newEnvWith(t, actions.Options{Blobs: blobs})
+			widgets := uuid.MustParse(fixture.RepoWidgets)
+			tok, err := e.token(fixture.Alice, nil, &widgets, "standard")
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := startRunner(t, e, bin, c.name, tok, fmt.Sprintf(config, actions.CacheURL(e.url)))
+			// Go's and npm's caches where the test keeps them: the host's
+			// own may be gigabytes. Their paths are in the entries'
+			// versions, so they're the same in both runs, and each run
+			// empties them first: a hit is Hagane's.
+			caches := t.TempDir()
+			workflow := `name: current
+on: push
+jobs:
+  build:
+    name: build
+    runs-on: hagane-test
+    env:
+      GOCACHE: ` + caches + `/go-build
+      GOMODCACHE: ` + caches + `/go-mod
+      GOTOOLCHAIN: local
+      GOFLAGS: -mod=mod
+      npm_config_cache: ` + caches + `/npm
+    steps:
+      - run: rm -rf "$GOCACHE" "$GOMODCACHE" "$npm_config_cache"
+      - uses: actions/checkout@v7
+        with: {github-server-url: '` + gitURL + `'}
+      - id: setup
+        uses: ./.github/actions/setup
+        with: {job: test}
+      - run: echo "setup key=${{ steps.setup.outputs.key }} hit=${{ steps.setup.outputs.hit }} inner=${{ steps.setup.outputs.inner }}"
+      - uses: actions/setup-go@v7
+        with: {cache-dependency-path: go.sum}
+      - run: go build ./... && echo "built with $(go env GOVERSION)"
+      - uses: actions/setup-node@v7
+        with: {cache: npm}
+      - run: npm ci --ignore-scripts && echo "npm ci done"
+      - run: mkdir -p deps && echo built > deps/f
+      - uses: ./.github/actions/save
+        with: {key: '${{ steps.setup.outputs.key }}'}
+      - uses: actions/cache@v6
+        with: {path: more, key: 'more-${{ hashFiles(''go.mod'') }}'}
+      - run: mkdir -p more && echo more > more/f
+`
+			for i, want := range [][]string{
+				// cache/restore sets no cache-hit on a miss, as on GitHub.
+				{"hit= inner=hello-inner", "built with go", "npm ci done", "Cache saved with key: deps-test-",
+					"Cache saved with the key: setup-go-", "Cache saved with the key: node-cache-", "Cache saved with key: more-"},
+				{"hit=true inner=hello-inner", "Cache restored from key: setup-go-", "Cache restored from key: node-cache-",
+					"Cache restored from key: more-"},
+			} {
+				r := actions.Run{Repo: widgets, Workflow: ".github/workflows/current.yml", Name: "current", Event: "push",
+					Ref: "refs/heads/main", Sha: sha, Source: sha, Trust: "trusted", Jobs: []actions.Job{{Key: "build", Name: "build",
+						Class: "standard", RunsOn: []string{"hagane-test"}, Payload: []byte(workflow)}}}
+				run, _, err := e.svc.Enqueue(ctx, r)
+				if err != nil {
+					t.Fatal(err)
+				}
+				text := e.awaitLog(t, run, want[0], out)
+				for _, w := range want[1:] {
+					if !strings.Contains(text, w) {
+						t.Errorf("run %d's log has no %q", i+1, w)
+					}
+				}
+				if t.Failed() {
+					t.Fatalf("run %d:\n%s", i+1, text)
+				}
+				t.Logf("run %d:\n%s", i+1, text)
+			}
+		})
+	}
+}
+
+// TestRealBuildKitCache: docker/build-push-action@v7 with BuildKit's
+// type=gha cache in Hagane's, on both stock runners: a first build exports
+// its layers and index, and a second, on a new builder, imports them and
+// takes its COPY from the cache. BuildKit runs in a container, so it dials
+// Hagane at host.docker.internal (Docker Desktop's name for the host). It
+// needs HAGANE_ACTIONS_NETWORK=1, docker with buildx, and the
+// moby/buildkit:buildx-stable-1 image, or Docker Hub to pull it.
+func TestRealBuildKitCache(t *testing.T) {
+	if os.Getenv("HAGANE_ACTIONS_NETWORK") != "1" {
+		t.Skip("HAGANE_ACTIONS_NETWORK isn't 1")
+	}
+	if err := exec.Command("docker", "buildx", "version").Run(); err != nil {
+		t.Skipf("no docker buildx: %v", err)
+	}
+	// The runner's HOME is its own, so its jobs don't see the docker
+	// CLI's context: they're given its endpoint.
+	host, err := exec.Command("docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}").Output()
+	if err != nil || len(bytes.TrimSpace(host)) == 0 {
+		t.Skipf("no docker endpoint: %v", err)
+	}
+	t.Parallel()
+	const config = "cache:\n  enabled: false\nrunner:\n  envs:\n    ACTIONS_CACHE_URL: %s\n"
+	for _, c := range []struct{ name, env string }{
+		{"forgejo-runner", "HAGANE_FORGEJO_RUNNER"},
+		{"gitea-runner", "HAGANE_GITEA_RUNNER"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			bin := os.Getenv(c.env)
+			if bin == "" {
+				t.Skipf("%s is unset (make runners)", c.env)
+			}
+			gitURL, sha := gitServer(t, map[string]string{
+				"Dockerfile": "FROM scratch\nCOPY layer.txt /layer.txt\n",
+				"layer.txt":  "a layer for " + c.name + "\n",
+			})
+			blobs, err := blobstore.NewDir(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			// BuildKit downloads at the signed URLs Hagane gives, on its
+			// own URL: so that's the one the builder reaches. The runner
+			// and its host jobs dial 127.0.0.1.
+			fromBuilder := func(u string) string { return strings.Replace(u, "127.0.0.1", "host.docker.internal", 1) }
+			e := newEnvAt(t, actions.Options{Blobs: blobs}, fromBuilder)
+			widgets := uuid.MustParse(fixture.RepoWidgets)
+			tok, err := e.token(fixture.Alice, nil, &widgets, "standard")
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := startRunner(t, e, bin, c.name, tok, fmt.Sprintf(config, actions.CacheURL(e.url)))
+			builderCache := actions.CacheURL(fromBuilder(e.url))
+			workflow := `name: image
+on: push
+jobs:
+  image:
+    name: image
+    runs-on: hagane-test
+    env:
+      DOCKER_HOST: ` + string(bytes.TrimSpace(host)) + `
+      DOCKER_BUILD_SUMMARY: 'false'
+      DOCKER_BUILD_RECORD_UPLOAD: 'false'
+    steps:
+      - uses: actions/checkout@v7
+        with: {github-server-url: '` + gitURL + `'}
+      - uses: docker/setup-buildx-action@v4
+        with: {driver-opts: 'image=moby/buildkit:buildx-stable-1'}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: false
+          cache-from: type=gha,scope=image,url=` + builderCache + `
+          cache-to: type=gha,scope=image,mode=max,url=` + builderCache + `
+      - run: echo "built the image"
+`
+			for i, want := range []string{"built the image", "CACHED"} {
+				r := actions.Run{Repo: widgets, Workflow: ".github/workflows/image.yml", Name: "image", Event: "push",
+					Ref: "refs/heads/main", Sha: sha, Source: sha, Trust: "trusted", Jobs: []actions.Job{{Key: "image", Name: "image",
+						Class: "standard", RunsOn: []string{"hagane-test"}, Payload: []byte(workflow)}}}
+				run, _, err := e.svc.Enqueue(ctx, r)
+				if err != nil {
+					t.Fatal(err)
+				}
+				text := e.awaitLog(t, run, "built the image", out)
+				if !strings.Contains(text, want) || strings.Contains(text, "error writing layer blob") {
+					t.Fatalf("run %d has no %q:\n%s", i+1, want, text)
+				}
+				t.Logf("run %d:\n%s", i+1, text)
+			}
+			var n int
+			if err := e.d.Super.QueryRow(ctx, `SELECT count(*) FROM actions_caches WHERE status = 'committed' AND key LIKE 'index-image-%'`).
+				Scan(&n); err != nil || n == 0 {
+				t.Errorf("BuildKit's index entries: %d %v", n, err)
 			}
 		})
 	}

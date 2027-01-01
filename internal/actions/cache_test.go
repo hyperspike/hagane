@@ -3,6 +3,7 @@ package actions_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -393,4 +394,133 @@ func TestActionsCache(t *testing.T) {
 	if strings.Join(keys, " ") != "big-2@trusted deps-1@trusted" {
 		t.Errorf("main's entries after housekeeping: %v", keys)
 	}
+}
+
+// TestActionsCacheBuildKit: the cache as BuildKit's type=gha exporter
+// (go-actions-cache's v1 client) uses it. It reads the runtime token's
+// claims and refuses one without ac, nbf and exp; it saves its index with
+// SaveMutable, under key#1, key#2, and so on, finding the last by prefix;
+// it takes a 409 as a blob saved already only by GitHub's typeKey or
+// message; its chunks have no Content-Length, nor its reservations a
+// size; and it reads an entry at ranges from an offset to the end.
+func TestActionsCacheBuildKit(t *testing.T) {
+	t.Parallel()
+	blobs, err := blobstore.NewDir(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := newEnvWith(t, actions.Options{Blobs: blobs})
+	widgets := uuid.MustParse(fixture.RepoWidgets)
+	tok, err := e.token(fixture.Alice, nil, &widgets, "standard")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := e.register(tok, "runner", []string{"hagane-test:host"}, false)
+	j := e.cacheTask(r, "standard", "trusted", "push", "refs/heads/main", "")
+
+	// The token's claims, as go-actions-cache's New reads them.
+	parts := strings.Split(j.token, ".")
+	if len(parts) != 3 {
+		t.Fatalf("not a JWT: %s", j.token)
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var claims map[string]any
+	if err := json.Unmarshal(raw, &claims); err != nil {
+		t.Fatal(err)
+	}
+	exp, _ := claims["exp"].(float64)
+	nbf, _ := claims["nbf"].(float64)
+	if nbf == 0 || exp < nbf+float64((actions.MaxTimeout*time.Minute).Seconds()) {
+		t.Errorf("nbf %v, exp %v: the token must outlast the longest task", claims["nbf"], claims["exp"])
+	}
+	var scopes []struct {
+		Scope      string
+		Permission int
+	}
+	if ac, _ := claims["ac"].(string); json.Unmarshal([]byte(ac), &scopes) != nil || len(scopes) != 1 ||
+		scopes[0].Scope != "acme/widgets" || scopes[0].Permission&2 == 0 {
+		t.Errorf("ac %v", claims["ac"])
+	}
+
+	// version() of go-actions-cache: the same for every key.
+	const v = "693bb7016429d80366022f036f84856888c9f13e00145f5f6f4dce303a38d6f2"
+	reserve := func(key string) (int64, int, []byte) {
+		t.Helper()
+		body, _ := json.Marshal(map[string]string{"key": key, "version": v})
+		c, b := j.do("POST", "caches", j.token, body, map[string]string{"Content-Type": "application/json",
+			"Accept": "application/json;api-version=6.0-preview.1"})
+		var out struct {
+			CacheID int64 `json:"cacheID"` // its spelling; Go's JSON takes either
+		}
+		if c == 200 {
+			if err := json.Unmarshal(b, &out); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return out.CacheID, c, b
+	}
+	// A chunk sent as the client sends it: chunked, no Content-Length.
+	chunk := func(id int64, start int, data string) int {
+		t.Helper()
+		req, _ := http.NewRequest("PATCH", fmt.Sprintf("%s_apis/artifactcache/caches/%d", actions.CacheURL(e.url), id),
+			io.MultiReader(strings.NewReader(data)))
+		req.Header.Set("Authorization", "Bearer "+j.token)
+		req.Header.Set("Content-Type", "application/octet-stream")
+		req.Header.Set("Content-Range", fmt.Sprintf("bytes %d-%d/*", start, start+len(data)-1))
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		return res.StatusCode
+	}
+	save := func(key, data string) {
+		t.Helper()
+		id, c, b := reserve(key)
+		if c != 200 {
+			t.Fatalf("reserve %s: %d %s", key, c, b)
+		}
+		if c := chunk(id, 0, data); c != 204 {
+			t.Fatalf("chunk %s: %d", key, c)
+		}
+		if c := j.commit(id, len(data)); c != 204 {
+			t.Fatalf("commit %s: %d", key, c)
+		}
+	}
+
+	// A layer blob, then saving it again: GitHub's AlreadyExists.
+	const blob = "buildkit-blob-1-sha256:0123"
+	save(blob, "layer-bytes")
+	_, c, b := reserve(blob)
+	var gae struct{ Message, TypeKey string }
+	if err := json.Unmarshal(b, &gae); c != 409 || err != nil || gae.TypeKey != "ArtifactCacheItemAlreadyExistsException" ||
+		!strings.Contains(gae.Message, "already exists") {
+		t.Errorf("a second save of a blob: %d %s", c, b)
+	}
+
+	// The index, twice, as SaveMutable saves it: Load(key#) finds the
+	// newest; the importer's Load(key) does too.
+	const index = "index-buildkit-1-abcd1234"
+	if k, _ := j.find(v, index+"#"); k != "" {
+		t.Fatalf("an index before any: %q", k)
+	}
+	save(index+"#1", "one")
+	if k, _ := j.find(v, index+"#"); k != index+"#1" {
+		t.Fatalf("the first index: %q", k)
+	}
+	save(index+"#2", "two")
+	if k, body := j.restore(v, index); k != index+"#2" || body != "two" {
+		t.Errorf("the newest index: %q %q", k, body)
+	}
+
+	// Its reads: from an offset to the end, checking Content-Range.
+	_, loc := j.find(v, blob)
+	if c, body, hd := get(t, "GET", loc, "bytes=6-"); c != 206 || body != "bytes" ||
+		!strings.HasPrefix(hd.Get("Content-Range"), "bytes 6-") {
+		t.Errorf("a read from 6: %d %q %q", c, body, hd.Get("Content-Range"))
+	}
+	j.finish()
 }

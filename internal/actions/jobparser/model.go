@@ -153,6 +153,16 @@ func (j *Job) GetContinueOnError() bool {
 	return v
 }
 
+// FailFast says the job is one of a matrix whose fail-fast is on (the
+// default): when it fails, its siblings are cancelled. A job that
+// continues on error never fails its siblings.
+func (j *Job) FailFast() bool {
+	if j.Strategy.RawMatrix.Kind == 0 || j.GetContinueOnError() {
+		return false
+	}
+	return (model.Strategy{FailFastString: strings.TrimSpace(j.Strategy.FailFastString)}).GetFailFast()
+}
+
 func (j *Job) Clone() *Job {
 	if j == nil {
 		return nil

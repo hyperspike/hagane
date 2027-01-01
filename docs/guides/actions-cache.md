@@ -81,15 +81,100 @@ download it any more.
 
 ```yaml
 steps:
-  - uses: actions/checkout@v4
-  - uses: actions/cache@v4
+  - uses: actions/checkout@v7
+  - uses: actions/cache@v6
     with:
       path: ~/.cache/go-build
       key: go-${{ hashFiles('go.sum') }}
       restore-keys: go-
 ```
 
-The toolkit talks to the REST API on any host other than github.com and
-`*.ghe.com`. GitHub's `actions/cache@v4` (and its `save` and `restore`
-actions) works as it is; there's no fork to use, unlike artifacts'. The v2 cache service (`ACTIONS_CACHE_SERVICE_V2`) isn't
-served. Downloads are at signed URLs that end with the task.
+GitHub's actions work as they are; there's no fork to use, unlike
+artifacts'. These have run on both stock runners (forgejo-runner and
+gitea-runner, jobs on the host) against Hagane's cache
+(`TestRealActionsCurrent` and `TestRealActionsCache`, opt-in with
+`HAGANE_ACTIONS_NETWORK=1`):
+
+- `actions/cache@v4` and `@v6`, and their `restore` and `save` actions;
+- `actions/setup-go@v7` and `actions/setup-node@v7` with their own caches
+  (`cache: npm`, and setup-go's default);
+- `actions/checkout@v7`, and local composite actions with inputs and
+  outputs that nest a local action and `actions/cache/restore@v6`.
+
+Downloads are at signed URLs that end with the task. A chunk is at most
+128 MiB, the most `CACHE_UPLOAD_CHUNK_SIZE` asks for.
+
+### Which cache service
+
+Hagane serves `@actions/cache`'s v1 REST API only. The toolkit (in
+`actions/cache` v4 to v6, and the copies bundled in `setup-go` and
+`setup-node`) uses the v2 Twirp service only on github.com, `*.ghe.com`
+and `*.localhost`, and there only when `ACTIONS_CACHE_SERVICE_V2` is set.
+On any other host it takes the v1 API at `ACTIONS_CACHE_URL`, whatever
+that variable says. Neither runner sets it. So don't give Hagane a
+`*.localhost` name and set `ACTIONS_CACHE_SERVICE_V2` in a runner's
+`envs`: the cache would go unused, with a warning.
+
+## BuildKit's cache (`type=gha`)
+
+`docker/build-push-action` (and `docker buildx build`) with
+`cache-from: type=gha` and `cache-to: type=gha,mode=max` uses the same
+v1 API, from BuildKit: buildx fills in the URL from `ACTIONS_CACHE_URL`
+and the token from `ACTIONS_RUNTIME_TOKEN`, as the action passes them.
+It keeps its layers and an index per `scope`, in the job's ref and tier
+like any other entry, so a fork's pull request builds from `main`'s
+layers and its own stay with it.
+
+```yaml
+steps:
+  - uses: actions/checkout@v7
+  - uses: docker/setup-buildx-action@v4
+  - uses: docker/build-push-action@v7
+    with:
+      context: .
+      cache-from: type=gha,scope=image
+      cache-to: type=gha,scope=image,mode=max
+```
+
+Two things differ from GitHub:
+
+- **BuildKit runs in its own container** (`setup-buildx-action`'s
+  docker-container driver), so it dials the cache from there: both
+  `ACTIONS_CACHE_URL` and Hagane's own URL, where the entries' signed
+  download URLs are. A runner whose `ACTIONS_CACHE_URL` is a name only the
+  job's network has (a `localhost` one, say) needs `url=` in `cache-from`
+  and `cache-to` with one the builder reaches, or `driver-opts:
+  network=host` where that's the same network.
+- **Don't set `version=2` or `ACTIONS_CACHE_SERVICE_V2`.** BuildKit then
+  wants the v2 service at `ACTIONS_RESULTS_URL`, which Hagane doesn't
+  serve.
+
+`TestRealBuildKitCache` runs `docker/setup-buildx-action@v4` and
+`docker/build-push-action@v7` on both stock runners: a second build, on
+a new builder, takes its layers from the first's cache.
+`TestActionsCacheBuildKit` checks go-actions-cache's requests (BuildKit's
+client): its token checks (`ac`, `nbf` and `exp`, which Hagane sets to the
+longest a task runs), its index saved under `key#1`, `key#2`, and so on
+and found by prefix, the 409 it takes as a layer saved already, and its
+ranged reads.
+
+When the builder can't reach Hagane's URL, use a registry cache in
+Hagane's registry ([the registry guide](registry.md)) instead. The job's
+token pushes it, with `permissions: {contents: read, packages: write}`:
+
+```yaml
+  - uses: docker/login-action@v4
+    with:
+      registry: hagane.example.com
+      username: job
+      password: ${{ github.token }}
+  - uses: docker/build-push-action@v7
+    with:
+      context: .
+      cache-from: type=registry,ref=hagane.example.com/acme/widgets/cache:image
+      cache-to: type=registry,ref=hagane.example.com/acme/widgets/cache:image,mode=max
+```
+
+A registry cache has none of the trust table's scopes: every run that
+may push to that image writes it, and every one that may pull reads it.
+Forks' pull requests never push, so theirs can only read it.

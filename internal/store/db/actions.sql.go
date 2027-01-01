@@ -1009,6 +1009,15 @@ func (q *Queries) ActionsJobConcurrency(ctx context.Context, arg ActionsJobConcu
 	return err
 }
 
+const actionsJobFailFast = `-- name: ActionsJobFailFast :exec
+SELECT hagane_actions_job_fail_fast($1::bigint)
+`
+
+func (q *Queries) ActionsJobFailFast(ctx context.Context, job int64) error {
+	_, err := q.db.Exec(ctx, actionsJobFailFast, job)
+	return err
+}
+
 const actionsJobStepNames = `-- name: ActionsJobStepNames :exec
 SELECT hagane_actions_job_step_names($1::bigint, $2::text[])
 `

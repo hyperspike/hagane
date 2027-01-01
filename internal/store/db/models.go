@@ -3680,6 +3680,7 @@ type WorkflowJob struct {
 	EnvironmentUrl    string
 	DeploymentID      *int64
 	StepNames         []string
+	FailFast          bool
 }
 
 type WorkflowRun struct {
