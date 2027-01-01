@@ -45,8 +45,8 @@ import (
 // The OAuth apps' endpoints.
 const (
 	OAuthAuthorizePath   = "/login/oauth/authorize"
-	OAuthLoginTokenPath  = "/login/oauth/token"
-	OAuthAccessTokenPath = "/login/oauth/access_token"
+	OAuthLoginTokenPath  = "/login/oauth/token"        // #nosec G101 -- a URL path, not a credential
+	OAuthAccessTokenPath = "/login/oauth/access_token" // #nosec G101 -- a URL path, not a credential
 	OAuthUserinfoPath    = "/login/oauth/userinfo"
 )
 

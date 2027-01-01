@@ -240,7 +240,7 @@ type Token struct {
 
 // IDTokenType is an OpenID Connect ID token's typ: not JWT, so that no
 // verifier of Hagane's own tokens (Verify) takes one.
-const IDTokenType = "id_token+jwt"
+const IDTokenType = "id_token+jwt" // #nosec G101 -- a JWT typ header, not a credential
 
 // Sign signs t with the newest key (or as Options.Trail says) and returns it and when it expires.
 func (i *Issuer) Sign(ctx context.Context, t Token) (string, time.Time, error) {
