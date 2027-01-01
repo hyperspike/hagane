@@ -70,12 +70,18 @@ Hagane's copies live there and GitHub keeps running its own unchanged
 Today many Claude Code sessions push branches and open pull requests with `gh`, and only Dan
 merges. On Hagane:
 
-- **The sessions sign in as a bot account, not as Dan and not as agents.**
+- **The sessions sign in as their own user account: not as Dan, not as a bot, not as agents.**
   - As Dan, a session could merge and bypass rules.
   - As an agent acting for Dan, Dan counts as the pull request's author
     (`internal/server/required.go`), so an approval from Dan never counts.
-  - The bot gets one token per session, expiring within 7 days. Its permissions: contents read,
-    branches write, pulls create, labels write. Nothing to merge and no commit statuses.
+  - As a bot or a service account, the pull request's runs get agent trust
+    (`internal/actions/trust.go`). They would run main's workflows with no secrets, on agent
+    runners only, and agent runners must not have Docker.
+  - So the sessions use a separate user-kind account, for example a local account. It gets one
+    token per session, expiring within 7 days. Its permissions: contents read, branches write,
+    pulls create, labels write. Nothing to merge and no commit statuses.
+  - The alternative is a Hagane change that lets a repository's `workflow_policy` run named bots
+    at trusted level on standard runners. It isn't built.
 - **A ruleset on `main`** with no bypass actors:
   - changes by pull request only;
   - no force push, no deletion;
@@ -88,13 +94,12 @@ merges. On Hagane:
   That makes merging Dan's alone.
 - **`workflow_policy`:** approval for untrusted forks, and approval for agents' changes under
   `.github/**`, `.forgejo/**` and `spec/permissions.yaml`.
+- **Secrets:** a session's pull request runs its own `.forgejo/workflows` at trusted level, with
+  the repository's secrets and no approval. Keep CI on Hagane free of secrets: the release
+  secrets stay on GitHub.
 - **The CLI:** sessions use `hags` in place of `gh`
   ([#27](https://github.com/hyperspike/hagane/issues/27)). CLAUDE.md's Landing section changes
   at cutover.
-
-The bot gets agent-like trust from Hagane, so its pull requests run the default branch's
-workflows. A pull request that edits `.forgejo/workflows/ci.yaml` is therefore checked by main's
-copy, not its own: review workflow changes by reading them.
 
 ## Runners
 
@@ -117,7 +122,7 @@ decisions, so it isn't handed to an agent.
 1. Bring up the instance, with passkeys required.
 2. Set up the runners.
 3. Import hyperspike/hagane and gitdb from GitHub.
-4. Create the bot account and the rulesets.
+4. Create the sessions' account and the rulesets.
 5. Set up the push mirror to GitHub. Try it on a scratch repository first: its token needs the
    `workflow` scope.
 6. Dry-run `.forgejo/workflows` on a scratch copy, and match the check names to the ruleset.
