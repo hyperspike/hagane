@@ -329,6 +329,60 @@ type ForgeKey struct {
 	Created time.Time
 	// OpenPGPFingerprint is the fingerprint gitdb gives that form.
 	OpenPGPFingerprint string
+	// OpenPGPPublicKey is that form armored and self-certified, for gpg
+	// --import; empty when gitdb's routers may not certify it.
+	OpenPGPPublicKey string
+	// Org is the gitdb org whose own key it is; 0 for the instance key.
+	Org int64
+}
+
+// Published are the versions of gitdb's instance key among fks, which sign
+// the commits of every org without a key of its own. The orgs' own keys
+// are left out: their OpenPGP user ids name their orgs.
+func Published(fks []ForgeKey) []ForgeKey {
+	var out []ForgeKey
+	for _, f := range fks {
+		if f.Org == 0 {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// ArmoredKeys are fks' armored OpenPGP keys, one after another, as gpg
+// --import takes several. A key without its armored form is left out, and
+// so is one that isn't the key gitdb gives the fingerprint of (err says
+// which).
+func ArmoredKeys(fks []ForgeKey) ([]byte, error) {
+	var out bytes.Buffer
+	var errs []error
+	for _, f := range fks {
+		if f.OpenPGPPublicKey == "" {
+			continue
+		}
+		el, err := openpgp.ReadArmoredKeyRing(strings.NewReader(f.OpenPGPPublicKey))
+		if err != nil {
+			errs = append(errs, fmt.Errorf("signing: gitdb's OpenPGP key %s: %w", f.OpenPGPFingerprint, err))
+			continue
+		}
+		if len(el) != 1 || !strings.EqualFold(hex.EncodeToString(el[0].PrimaryKey.Fingerprint), f.OpenPGPFingerprint) {
+			errs = append(errs, fmt.Errorf("signing: gitdb's armored OpenPGP key isn't %s", f.OpenPGPFingerprint))
+			continue
+		}
+		out.WriteString(strings.TrimRight(f.OpenPGPPublicKey, "\n") + "\n")
+	}
+	return out.Bytes(), errors.Join(errs...)
+}
+
+// AuthorizedKeys are fks' SSH public keys, one authorized-keys line each.
+func AuthorizedKeys(fks []ForgeKey) string {
+	var b strings.Builder
+	for _, f := range fks {
+		if k := strings.TrimSpace(f.PublicKey); k != "" {
+			b.WriteString(k + "\n")
+		}
+	}
+	return b.String()
 }
 
 // Keys gives a gitdb signing key as an SSH and an OpenPGP Key. Its

@@ -55,6 +55,8 @@ GitHub's API is the other candidate. It's larger, and tools often assume github.
 
 **Version.** `/version` has to say something, because tools turn features on by it. It answers `1.25.0`: enough for Renovate's automerge (1.24) and Woodpecker's skipped status (1.25), and below 28, from which Woodpecker asks for Gitea's deploy tokens.
 
+**Signing keys, for Argo CD.** Argo CD's source integrity checks a source's commits with the GPG keys it is given. `/signing-key.gpg` answers, as Gitea's does, with the armored OpenPGP keys that sign the commits Hagane makes (gitdb's instance key, every version), as `text/plain`, and empty when there are none; `/signing-key.ssh`, as Forgejo's, with the SSH keys, a 404 when there are none. Both are Hagane's own `/signing-key.gpg` and `/signing-key.pub`, for anyone. A repo's `/repos/{owner}/{repo}/signing-key.gpg` isn't served.
+
 **A host of its own, for Flux.** `HAGANE_GITEA_HOST` names a second host that reaches the same server, such as `gitea.forge.example`. Its root is the compatible API, and git works there too; pages redirect to Hagane's own address. Without the setting there is only `/compat/gitea`.
 
 **What isn't served is a 404**, with a message naming the operation. A log line counts them, so we learn what tools want.

@@ -1134,7 +1134,7 @@ func (g *Git) ForgeKeys(ctx context.Context) ([]signing.ForgeKey, error) {
 	keys := make([]signing.ForgeKey, 0, len(r.GetKeys()))
 	for _, k := range r.GetKeys() {
 		keys = append(keys, signing.ForgeKey{PublicKey: k.GetPublicKey(), Created: k.GetCreated().AsTime(),
-			OpenPGPFingerprint: k.GetOpenpgpFingerprint()})
+			OpenPGPFingerprint: k.GetOpenpgpFingerprint(), OpenPGPPublicKey: k.GetOpenpgpPublicKey(), Org: k.GetOrgId()})
 	}
 	g.forgeKeys, g.forgeAt = keys, time.Now()
 	return keys, nil

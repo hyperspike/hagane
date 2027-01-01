@@ -67,6 +67,8 @@ func New(native http.Handler, find Lookup, base string) http.Handler {
 	for pattern, f := range map[string]func(*call) error{
 		"GET /version":              (*call).version,
 		"GET /settings/api":         (*call).settings,
+		"GET /signing-key.gpg":      (*call).signingKeyGPG,
+		"GET /signing-key.ssh":      (*call).signingKeySSH,
 		"GET /user":                 (*call).user,
 		"GET /orgs/{org}":           (*call).org,
 		"GET /orgs/{org}/repos":     (*call).orgRepos,
@@ -483,6 +485,55 @@ func (c *call) version() error { return c.reply(200, obj{"version": Version}) }
 
 func (c *call) settings() error {
 	return c.reply(200, obj{"max_response_items": maxLim, "default_paging_num": defaultLim, "default_git_trees_per_page": 1000, "default_max_blob_size": 10 << 20})
+}
+
+// signingKeyGPG is the armored OpenPGP keys that sign what Hagane's writes
+// make, which Argo CD's users import to check commits. Like Gitea's, it is
+// empty, not a 404, when there are none.
+func (c *call) signingKeyGPG() error {
+	b, err := c.text("/signing-key.gpg")
+	if isStatus(err, http.StatusNotFound) {
+		b, err = nil, nil
+	}
+	if err != nil {
+		return err
+	}
+	return c.plain(b)
+}
+
+// signingKeySSH is the SSH public keys that sign them, a 404 when there are
+// none, as Forgejo's.
+func (c *call) signingKeySSH() error {
+	b, err := c.text("/signing-key.pub")
+	if err != nil {
+		return err
+	}
+	return c.plain(b)
+}
+
+// text is the body of Hagane's answer to a GET of path, which isn't JSON.
+func (c *call) text(path string) ([]byte, error) {
+	r, err := c.request(http.MethodGet, path, nil, http.NoBody)
+	if err != nil {
+		return nil, err
+	}
+	rec := httptest.NewRecorder()
+	c.h.native.ServeHTTP(rec, r)
+	if err := problemOf(rec.Code, rec.Body.Bytes()); err != nil {
+		return nil, err
+	}
+	if cc := rec.Header().Get("Cache-Control"); cc != "" {
+		c.w.Header().Set("Cache-Control", cc)
+	}
+	return rec.Body.Bytes(), nil
+}
+
+// plain answers with b as Gitea's text answers come.
+func (c *call) plain(b []byte) error {
+	c.w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	c.w.WriteHeader(http.StatusOK)
+	_, _ = c.w.Write(b)
+	return nil
 }
 
 func (c *call) user() error {

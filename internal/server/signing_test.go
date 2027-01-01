@@ -335,3 +335,58 @@ func TestSigningKeyProof(t *testing.T) {
 		t.Fatalf("%d challenges", n)
 	}
 }
+
+// TestForgeSigningKeys: anyone gets the versions of gitdb's instance key,
+// armored for gpg and as authorized-keys lines, and not an org's own key;
+// with no keys, both are 404s.
+func TestForgeSigningKeys(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	anyone := h.as("")
+	gpg, err := anyone.GetSigningKeyGpgWithResponse(ctx)
+	want(t, "no OpenPGP keys", gpg, err, 404)
+	pub, err := anyone.GetSigningKeySshWithResponse(ctx)
+	want(t, "no SSH keys", pub, err, 404)
+
+	armored := func(comment string) (string, string) {
+		e, err := openpgp.NewEntity("gitdb", comment, "", &packet.Config{Algorithm: packet.PubKeyAlgoEdDSA})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b bytes.Buffer
+		w, _ := armor.Encode(&b, openpgp.PublicKeyType, nil)
+		_ = e.Serialize(w)
+		_ = w.Close()
+		return b.String(), fmt.Sprintf("%X", e.PrimaryKey.Fingerprint)
+	}
+	v1, fp1 := armored("")
+	v2, fp2 := armored("")
+	org, fpOrg := armored("acme")
+	k1, k2, ko := signingtest.NewKey(t), signingtest.NewKey(t), signingtest.NewKey(t)
+	h.srv.Git.Forge = []signing.ForgeKey{
+		{PublicKey: k1.Public, Created: time.Now(), OpenPGPFingerprint: fp1, OpenPGPPublicKey: v1},
+		{PublicKey: k2.Public, Created: time.Now(), OpenPGPFingerprint: fp2, OpenPGPPublicKey: v2},
+		{PublicKey: ko.Public, Created: time.Now(), OpenPGPFingerprint: fpOrg, OpenPGPPublicKey: org, Org: 3},
+	}
+	gpg, err = anyone.GetSigningKeyGpgWithResponse(ctx)
+	want(t, "the OpenPGP keys", gpg, err, 200)
+	if ct, cc := gpg.HTTPResponse.Header.Get("Content-Type"), gpg.HTTPResponse.Header.Get("Cache-Control"); ct != "application/pgp-keys" ||
+		cc != "public, max-age=60" {
+		t.Fatalf("headers %q %q", ct, cc)
+	}
+	if block := func(a string) string { return strings.TrimRight(a, "\n") + "\n" }; string(gpg.Body) != block(v1)+block(v2) {
+		t.Fatalf("OpenPGP keys:\n%s", gpg.Body)
+	}
+	pub, err = anyone.GetSigningKeySshWithResponse(ctx)
+	want(t, "the SSH keys", pub, err, 200)
+	if string(pub.Body) != k1.Public+"\n"+k2.Public+"\n" || pub.HTTPResponse.Header.Get("Content-Type") != "text/plain" {
+		t.Fatalf("SSH keys %q", pub.Body)
+	}
+
+	// Signing in SSH's format only, gitdb certifies no OpenPGP key.
+	h.srv.Git.Forge = []signing.ForgeKey{{PublicKey: k1.Public, Created: time.Now(), OpenPGPFingerprint: fp1}}
+	gpg, err = anyone.GetSigningKeyGpgWithResponse(ctx)
+	want(t, "no armored key", gpg, err, 404)
+	pub, err = anyone.GetSigningKeySshWithResponse(ctx)
+	want(t, "the SSH key", pub, err, 200)
+}

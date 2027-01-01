@@ -1,0 +1,28 @@
+get:
+  operationId: getSigningKeySsh
+  summary: Get the forge's SSH signing keys
+  description: |
+    The SSH public keys that the commits Hagane makes are signed with,
+    when gitdb signs in SSH's format (its default): every version of
+    gitdb's instance key, one `ssh-ed25519 ...` line each, the form git's
+    `gpg.ssh.allowedSignersFile` takes after a principal and
+    `namespaces="git"`. As for `/signing-key.gpg`, the old versions stay
+    listed after a rotation, and gitdb orgs' own keys are not. 404 when
+    gitdb signs nothing.
+  tags: [code]
+  x-permission: forge.signingkeys.read
+  x-surface: both
+  x-agent: allow
+  responses:
+    '200':
+      description: The public keys, one authorized-keys line each.
+      headers:
+        Cache-Control:
+          description: '`public, max-age=60`: a rotation shows within a few minutes.'
+          schema: {type: string}
+      content:
+        text/plain:
+          schema: {type: string}
+    '404': {$ref: '../openapi.yaml#/components/responses/NotFoundResponse'}
+    '429': {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}
+    default: {$ref: '../openapi.yaml#/components/responses/ErrorResponse'}

@@ -37454,6 +37454,40 @@ type ClientInterface interface {
 	// Corresponds with GET /search/repositories (the `SearchRepositories` operationId).
 	SearchRepositories(ctx context.Context, params *SearchRepositoriesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetSigningKeyGpg Get the forge's OpenPGP signing keys
+	//
+	// The OpenPGP public keys that the commits Hagane makes are signed with
+	// (merges, squashes, rebases, web edits, reverts and tags), as one
+	// ASCII-armored key block for `gpg --import`, or for Argo CD's GPG keys
+	// to check a source's commits. gitdb makes and signs these commits, not
+	// Hagane, so this lists every version of gitdb's instance key: after a
+	// rotation the new version signs, and the old ones stay here, so what
+	// they signed still verifies. The keys of gitdb orgs that have their own
+	// are not listed. Gitea serves the same at `/api/v1/signing-key.gpg`.
+	//
+	// 404 when gitdb signs nothing, or when its routers' signing token may
+	// not sign, which certifying a key as OpenPGP needs (gitdb's
+	// docs/ops/keys-and-certificates.md, *Commit signing keys*). Hagane can't tell which
+	// format gitdb's nodes sign in: with `signing_format: ssh` the keys are
+	// still listed here, but the signatures are SSH ones, checked with
+	// `/signing-key.pub`.
+	//
+	// Corresponds with GET /signing-key.gpg (the `GetSigningKeyGpg` operationId).
+	GetSigningKeyGpg(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetSigningKeySsh Get the forge's SSH signing keys
+	//
+	// The SSH public keys that the commits Hagane makes are signed with,
+	// when gitdb signs in SSH's format (its default): every version of
+	// gitdb's instance key, one `ssh-ed25519 ...` line each, the form git's
+	// `gpg.ssh.allowedSignersFile` takes after a principal and
+	// `namespaces="git"`. As for `/signing-key.gpg`, the old versions stay
+	// listed after a rotation, and gitdb orgs' own keys are not. 404 when
+	// gitdb signs nothing.
+	//
+	// Corresponds with GET /signing-key.pub (the `GetSigningKeySsh` operationId).
+	GetSigningKeySsh(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetAuthenticatedUser Get the caller
 	//
 	// Who the credential belongs to: the SPA's signed-in check (401 when no
@@ -60254,6 +60288,60 @@ func (c *Client) SearchOrgs(ctx context.Context, params *SearchOrgsParams, reqEd
 // Corresponds with GET /search/repositories (the `SearchRepositories` operationId).
 func (c *Client) SearchRepositories(ctx context.Context, params *SearchRepositoriesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSearchRepositoriesRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetSigningKeyGpg Get the forge's OpenPGP signing keys
+//
+// The OpenPGP public keys that the commits Hagane makes are signed with
+// (merges, squashes, rebases, web edits, reverts and tags), as one
+// ASCII-armored key block for `gpg --import`, or for Argo CD's GPG keys
+// to check a source's commits. gitdb makes and signs these commits, not
+// Hagane, so this lists every version of gitdb's instance key: after a
+// rotation the new version signs, and the old ones stay here, so what
+// they signed still verifies. The keys of gitdb orgs that have their own
+// are not listed. Gitea serves the same at `/api/v1/signing-key.gpg`.
+//
+// 404 when gitdb signs nothing, or when its routers' signing token may
+// not sign, which certifying a key as OpenPGP needs (gitdb's
+// docs/ops/keys-and-certificates.md, *Commit signing keys*). Hagane can't tell which
+// format gitdb's nodes sign in: with `signing_format: ssh` the keys are
+// still listed here, but the signatures are SSH ones, checked with
+// `/signing-key.pub`.
+//
+// Corresponds with GET /signing-key.gpg (the `GetSigningKeyGpg` operationId).
+func (c *Client) GetSigningKeyGpg(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSigningKeyGpgRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetSigningKeySsh Get the forge's SSH signing keys
+//
+// The SSH public keys that the commits Hagane makes are signed with,
+// when gitdb signs in SSH's format (its default): every version of
+// gitdb's instance key, one `ssh-ed25519 ...` line each, the form git's
+// `gpg.ssh.allowedSignersFile` takes after a principal and
+// `namespaces="git"`. As for `/signing-key.gpg`, the old versions stay
+// listed after a rotation, and gitdb orgs' own keys are not. 404 when
+// gitdb signs nothing.
+//
+// Corresponds with GET /signing-key.pub (the `GetSigningKeySsh` operationId).
+func (c *Client) GetSigningKeySsh(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSigningKeySshRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -112403,6 +112491,60 @@ func NewSearchRepositoriesRequest(server string, params *SearchRepositoriesParam
 	return req, nil
 }
 
+// NewGetSigningKeyGpgRequest constructs an http.Request for the GetSigningKeyGpg method
+func NewGetSigningKeyGpgRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/signing-key.gpg"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetSigningKeySshRequest constructs an http.Request for the GetSigningKeySsh method
+func NewGetSigningKeySshRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/signing-key.pub"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetAuthenticatedUserRequest constructs an http.Request for the GetAuthenticatedUser method
 func NewGetAuthenticatedUserRequest(server string) (*http.Request, error) {
 	var err error
@@ -128065,6 +128207,44 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /search/repositories (the `SearchRepositories` operationId).
 	SearchRepositoriesWithResponse(ctx context.Context, params *SearchRepositoriesParams, reqEditors ...RequestEditorFn) (*SearchRepositoriesResponse, error)
+
+	// GetSigningKeyGpgWithResponse Get the forge's OpenPGP signing keys
+	//
+	// The OpenPGP public keys that the commits Hagane makes are signed with
+	// (merges, squashes, rebases, web edits, reverts and tags), as one
+	// ASCII-armored key block for `gpg --import`, or for Argo CD's GPG keys
+	// to check a source's commits. gitdb makes and signs these commits, not
+	// Hagane, so this lists every version of gitdb's instance key: after a
+	// rotation the new version signs, and the old ones stay here, so what
+	// they signed still verifies. The keys of gitdb orgs that have their own
+	// are not listed. Gitea serves the same at `/api/v1/signing-key.gpg`.
+	//
+	// 404 when gitdb signs nothing, or when its routers' signing token may
+	// not sign, which certifying a key as OpenPGP needs (gitdb's
+	// docs/ops/keys-and-certificates.md, *Commit signing keys*). Hagane can't tell which
+	// format gitdb's nodes sign in: with `signing_format: ssh` the keys are
+	// still listed here, but the signatures are SSH ones, checked with
+	// `/signing-key.pub`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /signing-key.gpg (the `GetSigningKeyGpg` operationId).
+	GetSigningKeyGpgWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetSigningKeyGpgResponse, error)
+
+	// GetSigningKeySshWithResponse Get the forge's SSH signing keys
+	//
+	// The SSH public keys that the commits Hagane makes are signed with,
+	// when gitdb signs in SSH's format (its default): every version of
+	// gitdb's instance key, one `ssh-ed25519 ...` line each, the form git's
+	// `gpg.ssh.allowedSignersFile` takes after a principal and
+	// `namespaces="git"`. As for `/signing-key.gpg`, the old versions stay
+	// listed after a rotation, and gitdb orgs' own keys are not. 404 when
+	// gitdb signs nothing.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /signing-key.pub (the `GetSigningKeySsh` operationId).
+	GetSigningKeySshWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetSigningKeySshResponse, error)
 
 	// GetAuthenticatedUserWithResponse Get the caller
 	//
@@ -180719,6 +180899,130 @@ func (r SearchRepositoriesResponse) ContentType() string {
 	return ""
 }
 
+// GetSigningKeyGpgResponse200Headers the declared response headers of an HTTP 200 response for GetSigningKeyGpg
+type GetSigningKeyGpgResponse200Headers struct {
+	CacheControl *string
+}
+
+type GetSigningKeyGpgResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetSigningKeyGpgResponse200Headers
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetSigningKeyGpgResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetSigningKeyGpgResponse) GetApplicationproblemJSON429() *ErrorResponse {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetSigningKeyGpgResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetSigningKeyGpgResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSigningKeyGpgResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSigningKeyGpgResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetSigningKeyGpgResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetSigningKeySshResponse200Headers the declared response headers of an HTTP 200 response for GetSigningKeySsh
+type GetSigningKeySshResponse200Headers struct {
+	CacheControl *string
+}
+
+type GetSigningKeySshResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFoundResponse
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *ErrorResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *ErrorResponse
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetSigningKeySshResponse200Headers
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetSigningKeySshResponse) GetApplicationproblemJSON404() *NotFoundResponse {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetSigningKeySshResponse) GetApplicationproblemJSON429() *ErrorResponse {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetSigningKeySshResponse) GetApplicationproblemJSONDefault() *ErrorResponse {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetSigningKeySshResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSigningKeySshResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSigningKeySshResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetSigningKeySshResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetAuthenticatedUserResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -204819,6 +205123,56 @@ func (c *ClientWithResponses) SearchRepositoriesWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParseSearchRepositoriesResponse(rsp)
+}
+
+// GetSigningKeyGpgWithResponse Get the forge's OpenPGP signing keys
+//
+// The OpenPGP public keys that the commits Hagane makes are signed with
+// (merges, squashes, rebases, web edits, reverts and tags), as one
+// ASCII-armored key block for `gpg --import`, or for Argo CD's GPG keys
+// to check a source's commits. gitdb makes and signs these commits, not
+// Hagane, so this lists every version of gitdb's instance key: after a
+// rotation the new version signs, and the old ones stay here, so what
+// they signed still verifies. The keys of gitdb orgs that have their own
+// are not listed. Gitea serves the same at `/api/v1/signing-key.gpg`.
+//
+// 404 when gitdb signs nothing, or when its routers' signing token may
+// not sign, which certifying a key as OpenPGP needs (gitdb's
+// docs/ops/keys-and-certificates.md, *Commit signing keys*). Hagane can't tell which
+// format gitdb's nodes sign in: with `signing_format: ssh` the keys are
+// still listed here, but the signatures are SSH ones, checked with
+// `/signing-key.pub`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /signing-key.gpg (the `GetSigningKeyGpg` operationId).
+func (c *ClientWithResponses) GetSigningKeyGpgWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetSigningKeyGpgResponse, error) {
+	rsp, err := c.GetSigningKeyGpg(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSigningKeyGpgResponse(rsp)
+}
+
+// GetSigningKeySshWithResponse Get the forge's SSH signing keys
+//
+// The SSH public keys that the commits Hagane makes are signed with,
+// when gitdb signs in SSH's format (its default): every version of
+// gitdb's instance key, one `ssh-ed25519 ...` line each, the form git's
+// `gpg.ssh.allowedSignersFile` takes after a principal and
+// `namespaces="git"`. As for `/signing-key.gpg`, the old versions stay
+// listed after a rotation, and gitdb orgs' own keys are not. 404 when
+// gitdb signs nothing.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /signing-key.pub (the `GetSigningKeySsh` operationId).
+func (c *ClientWithResponses) GetSigningKeySshWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetSigningKeySshResponse, error) {
+	rsp, err := c.GetSigningKeySsh(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSigningKeySshResponse(rsp)
 }
 
 // GetAuthenticatedUserWithResponse Get the caller
@@ -247181,6 +247535,112 @@ func ParseSearchRepositoriesResponse(rsp *http.Response) (*SearchRepositoriesRes
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseGetSigningKeyGpgResponse parses an HTTP response from a GetSigningKeyGpgWithResponse call
+func ParseGetSigningKeyGpgResponse(rsp *http.Response) (*GetSigningKeyGpgResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSigningKeyGpgResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetSigningKeyGpgResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetSigningKeySshResponse parses an HTTP response from a GetSigningKeySshWithResponse call
+func ParseGetSigningKeySshResponse(rsp *http.Response) (*GetSigningKeySshResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSigningKeySshResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetSigningKeySshResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers200 = &headers
 	}
 
 	return response, nil
