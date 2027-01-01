@@ -1011,8 +1011,17 @@ func (s *Server) GetRulesForRef(ctx context.Context, req api.GetRulesForRefReque
 			continue
 		}
 		for _, t := range rs.Rules {
-			out.Rules = append(out.Rules, api.AppliedRule{Type: t, RulesetId: uuid.MustParse(rs.ID), Ruleset: rs.Name,
-				Level: api.AppliedRuleLevel(rs.Level), Enforcement: api.AppliedRuleEnforcement(rs.Enforcement), Bypassed: rs.Bypassed})
+			ar := api.AppliedRule{Type: t, RulesetId: uuid.MustParse(rs.ID), Ruleset: rs.Name,
+				Level: api.AppliedRuleLevel(rs.Level), Enforcement: api.AppliedRuleEnforcement(rs.Enforcement), Bypassed: rs.Bypassed}
+			// What a pull request into the ref needs: its reviews and its
+			// required checks (hags pr checks --required).
+			switch {
+			case t == rules.PullRequest && rs.PullRequest != nil:
+				ar.Parameters = prParamsAPI(*rs.PullRequest)
+			case t == rules.RequiredStatusChecks && rs.StatusChecks != nil:
+				ar.Parameters = checkParamsAPI(*rs.StatusChecks)
+			}
+			out.Rules = append(out.Rules, ar)
 		}
 	}
 	return api.GetRulesForRef200JSONResponse(out), nil

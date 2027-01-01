@@ -37,6 +37,12 @@ hags pr list --state all
 hags pr view 57
 hags pr checkout 57
 hags pr merge 57 --method squash --delete-branch
+hags pr checks                                       # the current branch's pull request's checks; exits 1 on a failure, 8 while one is pending
+hags pr checks 57 --watch --required                 # wait for the checks the base branch's rules require
+hags pr comment 57 --body-file reply.md
+hags pr review 57 --approve                          # or --request-changes / --comment, with --body
+hags pr edit 57 --title "Fix the login test" --add-label ready --remove-label wip --add-reviewer alice
+hags pr diff 57 | git apply                          # or --name-only
 hags issue evidence publish 42 "Rollout plan" --type plan --body-file plan.md   # a new version, or new evidence
 hags pr evidence publish 57 "Test report" --body-file report.md                   # about the head, unless --commit
 hags pr evidence list 57 --commit all                # outdated ones too
@@ -46,8 +52,12 @@ hags pr evidence publish 57 "Security review" --body-file review.md --sign   # s
 hags pr evidence verify 57 "Security review"        # checked here, against the published key; exits 1 if it isn't
 hags run list --branch main
 hags run view 311                                    # exits 1 if the run failed
+hags run view 311 --log-failed                       # its failed jobs' logs (--log for all, --job ID for one)
+hags run rerun 311 --failed                          # its failed jobs again, as a new attempt (all of them without --failed)
 hags workflow lint                                   # the checkout's workflows, by Hagane's parser; exits 1 on an error
 hags release create v1.4.0 --notes-file CHANGES.md --target main
+hags release create v1.4.0 --generate-notes dist/*.tar.gz SHA256SUMS   # notes from the pull requests merged since the last release, and files
+hags release upload v1.4.0 SHA256SUMS --clobber      # add a file, replacing one of its name
 hags release view v1.4.0
 hags project list                                    # the repository owner's projects, or --owner LOGIN's
 hags project view 3                                  # its items, in columns by Status (--field another)
@@ -66,7 +76,11 @@ hags api -X POST /repos/{owner}/{repo}/branches -f name=spike -f from=main
 
 - **JSON.** Lists and views take `--json`, which prints the API's own JSON.
 - **Stdin.** A body or notes flag of `-` reads stdin, as does `api --input -`.
-- **Exit codes.** A failed request exits 1. `hags api` prints the error's body as it does any other answer.
+- **Exit codes.** A failed request exits 1. `hags api` prints the error's body as it does any other answer. `hags pr checks` exits 1 when a check failed and 8 while one is pending, as `gh pr checks` does; `hags run view` exits 1 when the run failed.
+- **The current branch.** `pr view`, `merge`, `checks`, `comment`, `review`, `edit` and `diff` take a number or a pull request's URL; with neither, the current branch's open pull request.
+- **Checks.** `pr checks` lists each context's latest status at the head, check runs without one, and the contexts the base branch's active `required_status_checks` rules name that nothing has reported yet (`expected`), then the pull request's merge blockers. `--required` keeps only the required ones. `--watch` looks again every `--interval` (10s) until none is pending, or, with `--fail-fast`, one fails. `--json` prints `{number, sha, checks, blockers}`.
+- **Diffs.** `pr diff` prints the pull request's files against its merge base as `git diff` would, so `git apply` takes it. Hagane's diff doesn't carry file modes, so a new or deleted file is shown as mode 100644. A patch too big to send is named on stderr and left out.
+- **Release files.** `release create TAG FILE...` makes the release a draft, adds the files and then publishes it (unless `--draft`), so no one sees it without them; if a file fails, the draft is left for you to fix or delete. `--generate-notes` appends Hagane's notes to any `--notes`, and titles the release with them when `--title` isn't given.
 - **Chat.** `chat read` and `chat send` take an issue's or pull request's number for its thread, or `--channel` with a channel's name or any conversation's id (from `chat list`).
 
 ## Shell completion
