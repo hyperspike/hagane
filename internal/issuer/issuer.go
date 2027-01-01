@@ -54,6 +54,10 @@ type Options struct {
 	// verifier that learns of new keys only when it's restarted. A rotation
 	// then publishes the key that the next one starts signing with.
 	Trail bool
+	// Discovery is more of the discovery document, over the issuer's own
+	// fields: an OpenID provider's endpoints (Hagane's OAuth apps). issuer
+	// and jwks_uri, which gitdb reads, are always the issuer's.
+	Discovery map[string]any
 }
 
 // Issuer signs tokens.
@@ -64,6 +68,7 @@ type Issuer struct {
 	alg    jose.SignatureAlgorithm
 	claims []string
 	trail  bool
+	disc   map[string]any
 
 	mu        sync.Mutex
 	published []PublicKey // newest (the signing key) first
@@ -139,7 +144,7 @@ func New(pool *pgxpool.Pool, opt Options) *Issuer {
 	if opt.Claims == nil {
 		opt.Claims = []string{"preferred_username", "gitdb_scope"}
 	}
-	return &Issuer{keys: opt.Keys, url: strings.TrimRight(opt.URL, "/"), now: opt.Now, alg: opt.Alg, claims: opt.Claims, trail: opt.Trail}
+	return &Issuer{keys: opt.Keys, url: strings.TrimRight(opt.URL, "/"), now: opt.Now, alg: opt.Alg, claims: opt.Claims, trail: opt.Trail, disc: opt.Discovery}
 }
 
 // URL is the issuer.
@@ -228,7 +233,14 @@ type Token struct {
 	TTL      time.Duration
 	// Claims are added as is (preferred_username, gitdb_scope, ...).
 	Claims map[string]any
+	// Type is the JWS typ header: JWT when empty. A token of another type
+	// (an OpenID Connect ID token, IDTokenType) never passes Verify.
+	Type string
 }
+
+// IDTokenType is an OpenID Connect ID token's typ: not JWT, so that no
+// verifier of Hagane's own tokens (Verify) takes one.
+const IDTokenType = "id_token+jwt"
 
 // Sign signs t with the newest key (or as Options.Trail says) and returns it and when it expires.
 func (i *Issuer) Sign(ctx context.Context, t Token) (string, time.Time, error) {
@@ -243,8 +255,12 @@ func (i *Issuer) Sign(ctx context.Context, t Token) (string, time.Time, error) {
 	if i.trail && len(keys) > 1 && keys[1].Signs {
 		key = keys[1]
 	}
+	typ := jose.ContentType("JWT")
+	if t.Type != "" {
+		typ = jose.ContentType(t.Type)
+	}
 	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: i.alg, Key: opaque{ctx: ctx, keys: i.keys, pub: key, alg: i.alg}},
-		(&jose.SignerOptions{}).WithType("JWT"))
+		(&jose.SignerOptions{}).WithType(typ))
 	if err != nil {
 		return "", time.Time{}, err
 	}
@@ -288,14 +304,18 @@ func (i *Issuer) Register(mux *http.ServeMux) { i.RegisterAt(mux, "") }
 // /api/actions), where a verifier looks for them.
 func (i *Issuer) RegisterAt(mux *http.ServeMux, prefix string) {
 	mux.HandleFunc("GET "+prefix+"/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
-		write(w, map[string]any{
-			"issuer": i.url, "jwks_uri": i.url + "/.well-known/jwks.json",
+		doc := map[string]any{
 			"id_token_signing_alg_values_supported": []string{string(i.alg)},
 			"subject_types_supported":               []string{"public"},
 			"response_types_supported":              []string{"id_token"},
 			"scopes_supported":                      []string{"openid"},
 			"claims_supported":                      append([]string{"sub", "aud", "exp", "iat", "nbf", "jti", "iss"}, i.claims...),
-		})
+		}
+		for k, v := range i.disc {
+			doc[k] = v
+		}
+		doc["issuer"], doc["jwks_uri"] = i.url, i.url+"/.well-known/jwks.json"
+		write(w, doc)
 	})
 	mux.HandleFunc("GET "+prefix+"/.well-known/jwks.json", func(w http.ResponseWriter, r *http.Request) {
 		set, err := i.JWKS(r.Context())
@@ -336,6 +356,9 @@ func (i *Issuer) Verify(ctx context.Context, token, audience string, extra any) 
 	}
 	if len(tok.Headers) != 1 {
 		return c, errors.New("issuer: a token has one signature")
+	}
+	if typ, _ := tok.Headers[0].ExtraHeaders[jose.HeaderType].(string); typ != "" && !strings.EqualFold(typ, "JWT") {
+		return c, errors.New("issuer: a token of type " + typ + " isn't one of these")
 	}
 	keys, err := i.current(ctx)
 	if err != nil {
