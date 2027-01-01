@@ -100,9 +100,6 @@ func TestOperatorToken(t *testing.T) {
 // enterprise owner may), and while the enterprise requires passkeys
 // (x-passkey-service: allow). An org's bot made an owner is still asked
 // for a passkey; an enterprise bot that isn't an owner is refused.
-//
-// The handlers answer 501 until they land (phase 2 of T3): reaching one
-// is what shows the operator was let through authorization.
 func TestOperatorOAuthApps(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -141,39 +138,55 @@ func TestOperatorOAuthApps(t *testing.T) {
 	pa.register(key, "key", nil)
 	pa.passkeyed("require", 200, key, "PATCH", "/enterprises/acme/passkey-policy", map[string]any{"mode": "required"})
 
-	const cid = "00000000-0000-4000-8000-000000000000"
-	calls := []struct {
+	svid := k1.svid(t, id, servertest.SPIFFEAudience, fixture.Now.Add(5*time.Minute))
+	type call struct {
 		method, path string
 		body         any
-	}{
-		{"GET", "/enterprises/acme/oauth-apps", nil},
-		{"POST", "/enterprises/acme/oauth-apps", map[string]any{"name": "Argo CD", "trusted": true,
-			"redirect_uris": []string{"https://argocd.example/auth/callback", "http://localhost:8085/auth/callback"}}},
-		{"GET", "/enterprises/acme/oauth-apps/" + cid, nil},
-		{"PATCH", "/enterprises/acme/oauth-apps/" + cid, map[string]any{"name": "Argo CD"}},
-		{"POST", "/enterprises/acme/oauth-apps/" + cid + "/secret", nil},
-		{"DELETE", "/enterprises/acme/oauth-apps/" + cid, nil},
+		status       int
 	}
-	svid := k1.svid(t, id, servertest.SPIFFEAudience, fixture.Now.Add(5*time.Minute))
-	for _, c := range calls {
-		for who, tok := range map[string]string{"token": op, "SVID": svid} {
-			if st, out := h.token(tok, c.method, c.path, c.body); st != 501 || out["code"] != "not_implemented" {
+	for n, who := range []string{"token", "SVID"} {
+		tok := map[string]string{"token": op, "SVID": svid}[who]
+		st, out := h.token(tok, "POST", "/enterprises/acme/oauth-apps", map[string]any{"name": "Argo CD " + who, "trusted": true,
+			"redirect_uris": []string{"https://argocd.example/auth/callback", "http://localhost:8085/auth/callback"}})
+		if st != 201 || out["client_secret"] == "" || out["trusted"] != true || out["confidential"] != true {
+			t.Fatalf("the operator's %s: create: %d %v", who, st, out)
+		}
+		cid, _ := out["client_id"].(string)
+		app := "/enterprises/acme/oauth-apps/" + cid
+		calls := []call{
+			{"GET", "/enterprises/acme/oauth-apps", nil, 200},
+			{"POST", "/enterprises/acme/oauth-apps", map[string]any{"name": "Argo CD " + who,
+				"redirect_uris": []string{"https://argocd.example/auth/callback"}}, 409}, // forge-operator adopts by name
+			{"GET", app, nil, 200},
+			{"PATCH", app, map[string]any{"name": "Argo CD " + who}, 200},
+			{"POST", app + "/secret", nil, 200},
+		}
+		for _, c := range calls {
+			if st, out := h.token(tok, c.method, c.path, c.body); st != c.status {
 				t.Errorf("the operator's %s: %s %s: %d %v", who, c.method, c.path, st, out)
 			}
 		}
-	}
-	for _, c := range calls[1:] {
-		if c.method == "DELETE" || c.method == "GET" {
-			continue // not passkey-gated
+		if n == 0 {
+			for _, c := range append(calls, call{"DELETE", app, nil, 204}) {
+				if c.method == "GET" || c.method == "DELETE" {
+					continue // not passkey-gated
+				}
+				st, out := h.token(ot.JSON201.Token, c.method, c.path, c.body)
+				if st != 403 || out["code"] != "passkey_required" {
+					t.Errorf("an org's bot that owns the enterprise: %s %s: %d %v", c.method, c.path, st, out)
+				}
+			}
+			for _, c := range append(calls, call{"DELETE", app, nil, 204}) {
+				if st, out := h.token(ct.JSON201.Token, c.method, c.path, c.body); st != 403 {
+					t.Errorf("an enterprise bot that isn't an owner: %s %s: %d %v", c.method, c.path, st, out)
+				}
+			}
 		}
-		st, out := h.token(ot.JSON201.Token, c.method, c.path, c.body)
-		if st != 403 || out["code"] != "passkey_required" {
-			t.Errorf("an org's bot that owns the enterprise: %s %s: %d %v", c.method, c.path, st, out)
+		if st, out := h.token(tok, "DELETE", app, nil); st != 204 {
+			t.Errorf("the operator's %s: delete: %d %v", who, st, out)
 		}
-	}
-	for _, c := range calls {
-		if st, out := h.token(ct.JSON201.Token, c.method, c.path, c.body); st != 403 {
-			t.Errorf("an enterprise bot that isn't an owner: %s %s: %d %v", c.method, c.path, st, out)
+		if st, _ := h.token(tok, "GET", app, nil); st != 404 {
+			t.Errorf("the operator's %s: a deleted app: %d", who, st)
 		}
 	}
 }
