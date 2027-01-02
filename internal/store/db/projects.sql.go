@@ -1537,7 +1537,8 @@ func (q *Queries) ProjectItemCounts(ctx context.Context, arg ProjectItemCountsPa
 
 const projectItemIssues = `-- name: ProjectItemIssues :many
 SELECT i.id, i.repo_id, i.number, i.kind, i.title, i.body, i.state, i.state_reason, i.author_id, i.on_behalf_of, i.milestone_id, i.locked_at, i.lock_reason, i.comments, i.created_at, i.updated_at, i.closed_at, i.closed_by, i.deleted_at, i.deleted_by, i.confidential, i.import_author_id, i.import_closed_by, i.imported_at, i.parent_id, i.sub_issue_rank, i.type_id, o.login AS owner_login, r.name AS repo_name, coalesce(p.draft, false)::boolean AS pull_draft,
-  (p.merged_at IS NOT NULL)::boolean AS merged, m.title AS milestone_title, y.name AS type_name, r.enterprise_id AS repo_enterprise
+  (p.merged_at IS NOT NULL)::boolean AS merged, m.title AS milestone_title, y.name AS type_name, r.enterprise_id AS repo_enterprise,
+  r.archived AS repo_archived
 FROM issues i
 JOIN repos r ON r.id = i.repo_id AND r.deleted_at IS NULL
 JOIN orgs o ON o.id = r.org_id
@@ -1556,6 +1557,7 @@ type ProjectItemIssuesRow struct {
 	MilestoneTitle *string
 	TypeName       *string
 	RepoEnterprise uuid.UUID
+	RepoArchived   bool
 }
 
 // The issues of a page's items, as the request reads them.
@@ -1603,6 +1605,7 @@ func (q *Queries) ProjectItemIssues(ctx context.Context, ids []uuid.UUID) ([]Pro
 			&i.MilestoneTitle,
 			&i.TypeName,
 			&i.RepoEnterprise,
+			&i.RepoArchived,
 		); err != nil {
 			return nil, err
 		}

@@ -93,4 +93,32 @@ func TestProjectsLive(t *testing.T) {
 	if m := next(); m["type"] != "project" {
 		t.Fatalf("after a rename: %v", m)
 	}
+	// Its labels, assignees and milestone, as a card's editor changes them.
+	lb, err := bob.CreateLabelWithResponse(ctx, "acme", "widgets", client.CreateLabel{Name: "live", Color: "#d73a4a"})
+	want(t, "label", lb, err, 201)
+	ms, err := bob.CreateMilestoneWithResponse(ctx, "acme", "widgets", client.CreateMilestone{Title: "Live"})
+	want(t, "milestone", ms, err, 201)
+	for _, c := range []struct {
+		what string
+		do   func() (interface{ StatusCode() int }, error)
+	}{
+		{"a label", func() (interface{ StatusCode() int }, error) {
+			return bob.AddIssueLabelsWithResponse(ctx, "acme", "widgets", iss.Number, client.IssueLabelNames{Labels: []string{"live"}})
+		}},
+		{"an assignee", func() (interface{ StatusCode() int }, error) {
+			return bob.AddIssueAssigneesWithResponse(ctx, "acme", "widgets", iss.Number, client.IssueAssigneeLogins{Assignees: []string{"bob"}})
+		}},
+		{"a milestone", func() (interface{ StatusCode() int }, error) {
+			return bob.UpdateIssueWithResponse(ctx, "acme", "widgets", iss.Number, client.UpdateIssue{Milestone: &ms.JSON201.Id})
+		}},
+	} {
+		time.Sleep(1100 * time.Millisecond)
+		r, err := c.do()
+		if err != nil || r.StatusCode() != 200 {
+			t.Fatalf("%s: %v %v", c.what, r, err)
+		}
+		if m := next(); m["type"] != "project" {
+			t.Fatalf("after %s: %v", c.what, m)
+		}
+	}
 }

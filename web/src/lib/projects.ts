@@ -154,6 +154,42 @@ export function cellText(it: ProjectItem, c: Column): string {
   return "";
 }
 
+// ---- an item's issue: what of it is edited in place -------------------------
+
+/** The issue's own columns that a cell or the item's details edit, through the issue's API. */
+export const ISSUE_EDITS = ["title", "assignees", "labels", "milestone"] as const;
+export type IssueEdit = (typeof ISSUE_EDITS)[number];
+export const isIssueEdit = (k: string): k is IssueEdit => (ISSUE_EDITS as readonly string[]).includes(k);
+
+/**
+ * Whether the reader may change that of the item's issue or pull request,
+ * as its viewer_can says of its repo (not the project: a project's writer
+ * who can't triage the repo sees these read-only, as on the issue's page).
+ * A draft's title is the project's, and isn't this.
+ */
+export function issueEditable(it: ProjectItem, k: string): boolean {
+  const can = it.content?.viewer_can;
+  if (!can || !isIssueEdit(k)) return false;
+  return k === "title" ? can.edit : can.triage;
+}
+
+/** The logins a box of them names that aren't assigned already: split on commas and spaces, an @ dropped, each once. */
+export function loginsToAdd(raw: string, have: { login: string }[]): string[] {
+  const seen = new Set(have.map((a) => a.login.toLowerCase()));
+  const out: string[] = [];
+  for (const w of raw.split(/[\s,]+/)) {
+    const login = w.replace(/^@/, "");
+    if (!login || seen.has(login.toLowerCase())) continue;
+    seen.add(login.toLowerCase());
+    out.push(login);
+  }
+  return out;
+}
+
+/** The item's milestone among the repo's, which it names only by title: undefined for none, or one no longer open. */
+export const milestoneOf = <M extends { title: string }>(title: string | undefined, list: M[]): M | undefined =>
+  title ? list.find((m) => m.title === title) : undefined;
+
 // ---- lanes: a board's columns, a table's groups ---------------------------
 
 /** One lane: the items whose field holds value (an option's or iteration's id), or none. */

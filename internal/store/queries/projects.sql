@@ -211,7 +211,8 @@ DELETE FROM project_item_values WHERE item_id = sqlc.arg(item_id) AND field_id =
 -- name: ProjectItemIssues :many
 -- The issues of a page's items, as the request reads them.
 SELECT sqlc.embed(i), o.login AS owner_login, r.name AS repo_name, coalesce(p.draft, false)::boolean AS pull_draft,
-  (p.merged_at IS NOT NULL)::boolean AS merged, m.title AS milestone_title, y.name AS type_name, r.enterprise_id AS repo_enterprise
+  (p.merged_at IS NOT NULL)::boolean AS merged, m.title AS milestone_title, y.name AS type_name, r.enterprise_id AS repo_enterprise,
+  r.archived AS repo_archived
 FROM issues i
 JOIN repos r ON r.id = i.repo_id AND r.deleted_at IS NULL
 JOIN orgs o ON o.id = r.org_id

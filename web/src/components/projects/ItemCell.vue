@@ -2,8 +2,11 @@
 // One cell of a project's table: the issue's own data, a field's value,
 // or an issue field's. A field's cell, and an issue field's that the owner
 // defines, is edited in place by those who may: Enter or a click opens
-// the editor. The API says no when the person may not change the issue.
-import { computed, ref } from "vue";
+// the editor. So are an issue's title, assignees, labels and milestone,
+// by those its viewer_can lets, whatever the project lets: those are
+// written to the issue, and the item read again. The API says no when the
+// person may not change the issue.
+import { computed, nextTick, ref } from "vue";
 import type { ProjectItem } from "@/api/types";
 import Avatar from "@/components/Avatar.vue";
 import Icon from "@/components/Icon.vue";
@@ -11,18 +14,42 @@ import LabelChip from "@/components/LabelChip.vue";
 import { issueLink, pullLink } from "@/lib/links";
 import { splitName } from "@/lib/refs";
 import { COLORS } from "@/lib/planning";
-import { cellText, editText, itemTitle, valueOf, type Column, type IssueFieldDef } from "@/lib/projects";
+import type { ProjectAt } from "@/lib/projectCalls";
+import { cellText, editText, isIssueEdit, issueEditable, itemTitle, valueOf, type Column, type IssueFieldDef } from "@/lib/projects";
+import IssueEditor from "./IssueEditor.vue";
 import ItemTitle from "./ItemTitle.vue";
 import ValueEditor from "./ValueEditor.vue";
 
-const props = defineProps<{ item: ProjectItem; column: Column; canWrite: boolean; busy: boolean; issueDefs: IssueFieldDef[] }>();
-const emit = defineEmits<{ set: [raw: string]; open: [] }>();
+const props = defineProps<{
+  at: ProjectAt;
+  item: ProjectItem;
+  column: Column;
+  /** The project's fields may be set: project.write, and the project open. */
+  canWrite: boolean;
+  /** The project is closed: nothing of its items is changed from it, not even their issues. */
+  closed: boolean;
+  busy: boolean;
+  issueDefs: IssueFieldDef[];
+}>();
+const emit = defineEmits<{ set: [raw: string]; open: []; changed: [it: ProjectItem]; gone: [id: string]; failed: [message: string] }>();
 const editing = ref(false);
 const c = computed(() => props.item.content);
 
 const def = computed(() => (props.column.kind === "issue_field" ? props.issueDefs.find((f) => f.id === (props.column as { issueField: { id: string } }).issueField.id) : undefined));
-// An issue field is the issue's: a draft has none, and a field the owner doesn't define can't be set from here.
-const editable = computed(() => props.canWrite && (props.column.kind === "field" || (props.column.kind === "issue_field" && !!c.value && !!def.value)));
+// An issue field is the issue's, set by those who triage it: a draft has none, and a field the owner doesn't define can't be set from here.
+const editable = computed(() =>
+  props.column.kind === "field" ? props.canWrite : props.column.kind === "issue_field" && !props.closed && !!c.value?.viewer_can.triage && !!def.value,
+);
+// One of the issue's own columns, edited through the issue.
+const issueEdit = computed(() =>
+  !props.closed && props.column.kind === "builtin" && isIssueEdit(props.column.builtin) && issueEditable(props.item, props.column.builtin) ? props.column.builtin : undefined,
+);
+const opener = ref<HTMLButtonElement>();
+async function doneIssue() {
+  editing.value = false;
+  await nextTick();
+  opener.value?.focus();
+}
 const kind = computed(() => (props.column.kind === "field" ? props.column.field.data_type : (def.value?.data_type ?? "text")));
 const start = computed(() => {
   const col = props.column;
@@ -44,7 +71,41 @@ function set(raw: string) {
 
 <template>
   <div class="cell">
-    <template v-if="column.kind === 'builtin'">
+    <IssueEditor
+      v-if="issueEdit && editing"
+      :at="at"
+      :item="item"
+      :edit="issueEdit"
+      focus
+      floating
+      @changed="(it) => emit('changed', it)"
+      @gone="(id) => emit('gone', id)"
+      @failed="(m) => emit('failed', m)"
+      @done="doneIssue"
+    />
+    <span v-if="issueEdit === 'title'" class="title-edit">
+      <ItemTitle :item="item" />
+      <button ref="opener" type="button" class="btn btn-small icon-btn edit" :aria-label="`Edit the title of ${itemTitle(item)}`" :disabled="busy" @click="editing = true"><Icon name="pencil" /></button>
+    </span>
+    <button
+      v-else-if="issueEdit"
+      ref="opener"
+      type="button"
+      class="value"
+      :aria-label="`${column.name} of ${itemTitle(item) || 'this item'}: ${text || 'none'}. Edit`"
+      :disabled="busy"
+      @click="editing = true"
+    >
+      <span v-if="issueEdit === 'assignees' && c!.assignees.length" class="people">
+        <span v-for="a in c!.assignees" :key="a.login" class="person"><Avatar :name="a.login" :src="a.avatar_url" :size="20" />{{ a.login }}</span>
+      </span>
+      <span v-else-if="issueEdit === 'labels' && c!.labels.length" class="chips">
+        <LabelChip v-for="l in c!.labels" :key="l.id" :name="l.name" :color="l.color" :description="l.description" />
+      </span>
+      <span v-else-if="text">{{ text }}</span>
+      <span v-else class="muted">&nbsp;</span>
+    </button>
+    <template v-else-if="column.kind === 'builtin'">
       <ItemTitle v-if="column.builtin === 'title'" :item="item" @open="$emit('open')" />
       <span v-else-if="column.builtin === 'assignees' && c" class="people">
         <span v-for="a in c.assignees" :key="a.login" class="person"><Avatar :name="a.login" :src="a.avatar_url" :size="20" />{{ a.login }}</span>
@@ -93,7 +154,25 @@ function set(raw: string) {
 
 <style scoped>
 .cell {
+  position: relative;
   min-width: 0;
+}
+
+.title-edit {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+/* Faded, not hidden, so the keyboard still reaches it. */
+.edit {
+  opacity: 0;
+  padding: 0 6px;
+}
+
+.cell:hover .edit,
+.edit:focus-visible {
+  opacity: 1;
 }
 
 .people,

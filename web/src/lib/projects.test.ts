@@ -18,7 +18,10 @@ import {
   iterationDates,
   iterationLast,
   iterationState,
+  issueEditable,
   laneQuery,
+  loginsToAdd,
+  milestoneOf,
   lanesOf,
   moveWrite,
   nextIteration,
@@ -283,4 +286,36 @@ test("cellText: parent, sub-issues, linked pull requests and reviewers", () => {
   assert.equal(text("sub_issues_progress"), "2 of 5");
   assert.equal(text("linked_pull_requests"), "acme/w#9");
   assert.equal(text("reviewers"), "bob");
+});
+
+test("issueEditable: the issue's viewer_can, never the project's, and never a draft's", () => {
+  const issue = (edit: boolean, triage: boolean) =>
+    item("i", { content_type: "Issue", content: { title: "Bug", assignees: [], labels: [], viewer_can: { edit, triage } } } as unknown as Partial<ProjectItem>);
+  const author = issue(true, false);
+  assert.equal(issueEditable(author, "title"), true);
+  for (const k of ["assignees", "labels", "milestone"]) assert.equal(issueEditable(author, k), false, k);
+  const triager = issue(true, true);
+  for (const k of ["title", "assignees", "labels", "milestone"]) assert.equal(issueEditable(triager, k), true, k);
+  // Not the issue's to edit here: its repository, its type, a field.
+  for (const k of ["repository", "type", "reviewers", "f-status"]) assert.equal(issueEditable(triager, k), false, k);
+  const reader = issue(false, false);
+  for (const k of ["title", "assignees", "labels", "milestone"]) assert.equal(issueEditable(reader, k), false, k);
+  assert.equal(issueEditable(item("draft"), "title"), false);
+});
+
+test("loginsToAdd: split, without @, each once, not those assigned", () => {
+  assert.deepEqual(loginsToAdd("alice, @bob  carol", []), ["alice", "bob", "carol"]);
+  assert.deepEqual(loginsToAdd("Alice bob alice", [{ login: "bob" }]), ["Alice"]);
+  assert.deepEqual(loginsToAdd(" , @ ", []), []);
+});
+
+test("milestoneOf: by its title, among the repo's open ones", () => {
+  const list = [
+    { id: "m1", title: "v1" },
+    { id: "m2", title: "v2" },
+  ];
+  assert.equal(milestoneOf("v2", list)?.id, "m2");
+  assert.equal(milestoneOf("v0", list), undefined);
+  assert.equal(milestoneOf(undefined, list), undefined);
+  assert.equal(milestoneOf("", list), undefined);
 });

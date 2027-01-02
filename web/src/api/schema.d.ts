@@ -21811,6 +21811,13 @@ export interface components {
             updated_at: string;
             /** Format: date-time */
             closed_at?: string;
+            /** @description What the caller may change of the issue or pull request itself, as getIssue's viewer_can says, whatever they may do on the project: a client edits these in place through updateIssue and the issue's labels and assignees, and shows them read-only otherwise. */
+            viewer_can: {
+                /** @description Change its title. */
+                edit: boolean;
+                /** @description Its labels, assignees, milestone and issue field values. */
+                triage: boolean;
+            };
         };
         ProjectDraft: {
             title: string;
