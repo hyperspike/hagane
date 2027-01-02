@@ -33,6 +33,11 @@ export interface Lanes {
   lanes: Lane[];
   reload: () => Promise<void>;
   more: (lane: Lane) => Promise<void>;
+  /**
+   * A lane's first page read again, in place: after a move the view's sort
+   * places, not the drop. Pages beyond the first are read again by Show more.
+   */
+  refresh: (lane: number) => Promise<void>;
   /** An item changed: shown as the API answered. */
   replace: (it: ProjectItem) => void;
   /** An item moved from one lane to a place in another (or the same). */
@@ -52,6 +57,7 @@ export function useLanes(source: () => LaneSource | undefined): Lanes {
     lanes: [] as Lane[],
     reload,
     more,
+    refresh,
     replace(it: ProjectItem) {
       for (const l of state.lanes) {
         const k = l.items.findIndex((x) => x.id === it.id);
@@ -124,6 +130,18 @@ export function useLanes(source: () => LaneSource | undefined): Lanes {
         }
       }),
     ]);
+  }
+
+  async function refresh(k: number) {
+    const s = source();
+    const lane = state.lanes[k];
+    const spec = s?.specs[k];
+    if (!s || !lane || !spec) return;
+    const mine = seq;
+    const p = await ask(s, spec);
+    if (mine !== seq) return;
+    lane.items = p.items;
+    lane.next = p.next_cursor ?? undefined;
   }
 
   async function more(lane: Lane) {

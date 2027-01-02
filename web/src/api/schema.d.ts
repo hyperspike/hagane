@@ -21772,7 +21772,7 @@ export interface components {
             /** @description The field's id or name. */
             field: string;
             /** @description A string for text (up to 1024 characters) and date (YYYY-MM-DD); a number for number; an option's name or id for single_select; an iteration's title or id, or @current, @next or @previous, for iteration. null clears it. */
-            value?: unknown;
+            value?: (string | null) | number;
         };
         /** @description The issue or pull request an item is, as it is now. */
         ProjectItemContent: {
@@ -22124,7 +22124,7 @@ export interface components {
             /** @description The field's id or name. */
             field: string;
             /** @description A string for text (up to 1024 characters) and date (YYYY-MM-DD), a number for number, and an option's name or id for single_select; null clears it. */
-            value?: unknown;
+            value?: (string | null) | number;
         };
         Issue: {
             /** Format: uuid */

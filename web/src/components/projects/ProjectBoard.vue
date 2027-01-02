@@ -280,7 +280,7 @@ defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, i
         </header>
         <p v-if="lane.description || lane.dates" class="column-note small muted">{{ lane.description || lane.dates }}</p>
         <ErrorState v-if="lane.error" :error="lane.error" />
-        <ul class="cards" @dragover="mover.dragOver($event, k)" @drop="mover.drop($event)">
+        <ul class="cards" :data-lane="k" @dragover="mover.dragOver($event, k)" @drop="mover.drop($event)">
           <li
             v-for="it in mover.shown(k)"
             :key="it.id"
@@ -290,6 +290,8 @@ defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, i
             :draggable="ctx.canWrite ? 'true' : undefined"
             @dragstart="mover.dragStart($event, it, k)"
             @dragend="mover.dragEnd()"
+            @pointerdown="ctx.canWrite && mover.pointerDown($event, it, k)"
+            @touchmove="mover.touchMove"
           >
             <div class="card-top">
               <span v-if="it.content" class="where muted small">{{ it.content.repository.name }} #{{ it.content.number }}</span>
@@ -474,6 +476,8 @@ defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, i
 
 .card[draggable="true"] {
   cursor: grab;
+  -webkit-touch-callout: none;
+  user-select: none;
 }
 
 .card.held {

@@ -33,7 +33,7 @@ export function shown(v: IssueFieldValue | undefined): string {
 }
 
 /** What a form's input holds, as the API takes it: "" clears. */
-export function parsed(f: IssueField, raw: string): unknown {
+export function parsed(f: IssueField, raw: string): string | number | null {
   const s = raw.trim();
   if (!s) return null;
   return f.data_type === "number" ? Number(s) : s;

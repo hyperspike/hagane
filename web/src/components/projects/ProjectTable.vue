@@ -128,6 +128,7 @@ defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, i
         v-for="(lane, k) in lanes.lanes"
         :key="lane.key"
         :class="{ target: mover.held && mover.spot?.lane === k }"
+        :data-lane="k"
         @dragover="mover.dragOver($event, k)"
         @drop="mover.drop($event)"
       >
@@ -160,6 +161,8 @@ defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, i
                 @keydown="mover.key($event, it, k)"
                 @dragstart="mover.dragStart($event, it, k)"
                 @dragend="mover.dragEnd()"
+                @pointerdown="mover.pointerDown($event, it, k)"
+                @touchmove="mover.touchMove"
               >
                 <Icon name="grabber" />
               </button>
