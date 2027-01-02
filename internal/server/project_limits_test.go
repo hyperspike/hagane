@@ -183,7 +183,7 @@ func TestProjectHardLimitRace(t *testing.T) {
 	// A soft limit is kept as a number, as before hard ones; a hard one as
 	// an object.
 	var soft, hard string
-	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT jsonb_typeof(v.column_limits->f.options->0->>'id'), jsonb_typeof(v.column_limits->($1::text))
+	if err := h.srv.DB.Super.QueryRow(ctx, `SELECT jsonb_typeof(v.column_limits->(f.options->0->>'id')), jsonb_typeof(v.column_limits->($1::text))
 		FROM project_views v JOIN project_fields f ON f.project_id = v.project_id AND f.name = 'Status' WHERE v.number = 1`, doing.Id.String()).Scan(&soft, &hard); err != nil {
 		t.Fatal(err)
 	}
