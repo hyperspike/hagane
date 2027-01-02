@@ -434,15 +434,6 @@ defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, i
   opacity: 0.7;
 }
 
-.counter.full {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  background: color-mix(in oklch, var(--color-danger-text) 14%, transparent);
-  color: var(--color-danger-text);
-  font-weight: var(--font-weight-semibold);
-}
-
 .full-note {
   margin: 0;
   padding: var(--space-1) var(--space-3) var(--space-2);
@@ -453,6 +444,17 @@ defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, i
   color: var(--color-attention-text);
   font-weight: var(--font-weight-semibold);
   box-shadow: inset 0 0 0 1px var(--color-attention-text);
+}
+
+/* Full at a hard limit: after over, so a column past one reads as full. */
+.counter.full {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: color-mix(in oklch, var(--color-danger-text) 14%, transparent);
+  color: var(--color-danger-text);
+  font-weight: var(--font-weight-semibold);
+  box-shadow: inset 0 0 0 1px var(--color-danger-text);
 }
 
 .add-column {
