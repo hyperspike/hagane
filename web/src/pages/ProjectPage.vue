@@ -152,6 +152,12 @@ function itemChanged(it: ProjectItem) {
   else layout.value?.replace(it);
   open.value = it;
 }
+// Changed so that you can no longer read it: off a confidential issue's assignees.
+function itemGone(id: string) {
+  layout.value?.drop(id);
+  open.value = null;
+  say.status = "Changed. You can no longer see it.";
+}
 function itemRemoved(id: string) {
   layout.value?.drop(id);
   open.value = null;
@@ -282,7 +288,7 @@ const archivedLink = computed(() => ({ query: { ...route.query, archived: archiv
           <ProjectRoadmap v-else ref="layout" :key="`r${ctx.view.number}`" :ctx="ctx" @open="(it) => (open = it)" />
         </div>
       </div>
-      <ItemPanel v-if="open && ctx" :key="open.id" :ctx="ctx" :item="open" :repos="repos" @close="open = null" @changed="itemChanged" @removed="itemRemoved" />
+      <ItemPanel v-if="open && ctx" :key="open.id" :ctx="ctx" :item="open" :repos="repos" @close="open = null" @changed="itemChanged" @removed="itemRemoved" @gone="itemGone" />
     </template>
   </div>
 </template>

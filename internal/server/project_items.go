@@ -118,6 +118,7 @@ func (s *Server) itemsAPI(ctx context.Context, fields []db.ProjectField, items [
 		if err != nil {
 			return nil, nil, internalError(err)
 		}
+		may := s.issueRights(ctx)
 		for n, r := range rows {
 			is := r.Issue
 			c := api.ProjectItemContent{Id: is.ID, Repository: api.RepositoryName{Owner: r.OwnerLogin, Name: r.RepoName}, Number: is.Number,
@@ -147,6 +148,9 @@ func (s *Server) itemsAPI(ctx context.Context, fields []db.ProjectField, items [
 					c.Assignees = append(c.Assignees, refOf(by, &a.PrincipalID))
 				}
 			}
+			if c.ViewerCan.Edit, c.ViewerCan.Triage, err = may(r); err != nil {
+				return nil, nil, err
+			}
 			whole := &wholes[n]
 			pl.render(whole, is)
 			c.IssueFieldValues = whole.IssueFieldValues
@@ -173,6 +177,36 @@ func (s *Server) itemsAPI(ctx context.Context, fields []db.ProjectField, items [
 		return nil, nil, internalError(err)
 	}
 	return renderItems(fields, items, vals, nil, by, metas), metas, nil
+}
+
+// issueRights says what the caller may change of an item's issue itself,
+// as getIssue's viewer_can does on its repo: edit (its title) and triage
+// (its labels, assignees, milestone and issue fields). It is what the
+// caller may do on the repo, whatever they may do on the project, read
+// once a repo; the issue's own operations still decide.
+func (s *Server) issueRights(ctx context.Context) func(db.ProjectItemIssuesRow) (edit, triage bool, err error) {
+	p := principalFrom(ctx)
+	perms := map[uuid.UUID][]string{}
+	return func(r db.ProjectItemIssuesRow) (bool, bool, error) {
+		is := r.Issue
+		if p == nil || r.RepoArchived {
+			return false, false, nil
+		}
+		have, ok := perms[is.RepoID]
+		if !ok {
+			var err error
+			if have, err = q(ctx).RequestRepoPerms(ctx, is.RepoID); err != nil {
+				return false, false, internalError(err)
+			}
+			perms[is.RepoID] = have
+		}
+		sc := scope{perms: have, p: p}
+		if !sc.has("repo.issues.create") {
+			return false, false, nil
+		}
+		triage := sc.triage()
+		return triage || (sc.mine(is.AuthorID, is.OnBehalfOf) && is.LockedAt == nil), triage, nil
+	}
 }
 
 type itemContent struct {

@@ -17614,6 +17614,15 @@ type ProjectItemContent struct {
 	// Type The issue type's name.
 	Type      *string   `json:"type,omitempty"`
 	UpdatedAt time.Time `json:"updated_at"`
+
+	// ViewerCan What the caller may change of the issue or pull request itself, as getIssue's viewer_can says, whatever they may do on the project: a client edits these in place through updateIssue and the issue's labels and assignees, and shows them read-only otherwise.
+	ViewerCan struct {
+		// Edit Change its title.
+		Edit bool `json:"edit"`
+
+		// Triage Its labels, assignees, milestone and issue field values.
+		Triage bool `json:"triage"`
+	} `json:"viewer_can"`
 }
 
 // ProjectItemMove Where the item goes in a view's order (or the project's, without view): after the item after names, or first without it.

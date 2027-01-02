@@ -172,7 +172,7 @@ SetProjectItemValue:
 ProjectItemContent:
   type: object
   description: The issue or pull request an item is, as it is now.
-  required: [id, repository, number, pull_request, title, state, confidential, author, assignees, labels, issue_field_values, created_at, updated_at]
+  required: [id, repository, number, pull_request, title, state, confidential, author, assignees, labels, issue_field_values, created_at, updated_at, viewer_can]
   properties:
     id: {type: string, format: uuid}
     repository: {$ref: 'search.yaml#/RepositoryName'}
@@ -205,6 +205,13 @@ ProjectItemContent:
     created_at: {type: string, format: date-time}
     updated_at: {type: string, format: date-time}
     closed_at: {type: string, format: date-time}
+    viewer_can:
+      type: object
+      description: 'What the caller may change of the issue or pull request itself, as getIssue''s viewer_can says, whatever they may do on the project: a client edits these in place through updateIssue and the issue''s labels and assignees, and shows them read-only otherwise.'
+      required: [edit, triage]
+      properties:
+        edit: {type: boolean, description: Change its title.}
+        triage: {type: boolean, description: 'Its labels, assignees, milestone and issue field values.'}
 ProjectDraft:
   type: object
   required: [title, body]

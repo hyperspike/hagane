@@ -3,7 +3,8 @@
 // project's own is the item's; an issue field's is the issue's, so it is
 // written to the issue, which needs what the issue needs.
 import { api } from "@/api/client";
-import type { Project, ProjectField, ProjectItem, ProjectView } from "@/api/types";
+import type { Label, Milestone, Project, ProjectField, ProjectItem, ProjectView } from "@/api/types";
+import { ApiError, call } from "./load";
 import { callSettled } from "./mutate";
 import { getItem, setValue, updateItem, type ProjectAt } from "./projectCalls";
 import { inputValue, type Column, type DateRef, type IssueFieldDef } from "./projects";
@@ -38,6 +39,42 @@ export async function setIssueFields(at: ProjectAt, it: ProjectItem, values: { f
   await callSettled(api.PATCH("/repos/{owner}/{repo}/issues/{number}", { params: { path: issueAt(it) }, body: { issue_field_values: values } }));
   return getItem(at, it.id);
 }
+
+/**
+ * The item read again after a write to its issue: null when the reader
+ * can no longer see it (unassigned from a confidential issue they read only
+ * as its assignee), so the layout drops it rather than show what it was.
+ */
+export async function reread(at: ProjectAt, it: ProjectItem): Promise<ProjectItem | null> {
+  try {
+    return await getItem(at, it.id);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null;
+    throw e;
+  }
+}
+
+// The issue's own writes, as its page makes them (thread.ts): each needs
+// what the issue's operation needs on its repo, whatever the project lets.
+const issuePatch = (it: ProjectItem, body: { title?: string; milestone?: string; clear_milestone?: boolean }) =>
+  callSettled(api.PATCH("/repos/{owner}/{repo}/issues/{number}", { params: { path: issueAt(it) }, body }));
+export const renameIssue = (it: ProjectItem, title: string) => issuePatch(it, { title });
+export const setIssueMilestone = (it: ProjectItem, m: Milestone | null) => issuePatch(it, m ? { milestone: m.id } : { clear_milestone: true });
+export const addIssueLabel = (it: ProjectItem, l: Label) =>
+  callSettled(api.POST("/repos/{owner}/{repo}/issues/{number}/labels", { params: { path: issueAt(it) }, body: { labels: [l.name] } }));
+export const removeIssueLabel = (it: ProjectItem, l: Label) =>
+  callSettled(api.DELETE("/repos/{owner}/{repo}/issues/{number}/labels/{label_id}", { params: { path: { ...issueAt(it), label_id: l.id } } }));
+export const assignIssue = (it: ProjectItem, logins: string[]) =>
+  callSettled(api.POST("/repos/{owner}/{repo}/issues/{number}/assignees", { params: { path: issueAt(it) }, body: { assignees: logins } }));
+export const unassignIssue = (it: ProjectItem, login: string) =>
+  callSettled(api.DELETE("/repos/{owner}/{repo}/issues/{number}/assignees/{login}", { params: { path: { ...issueAt(it), login } } }));
+
+// A repo's labels and open milestones, read when an editor of them opens.
+const repoOf = (it: ProjectItem) => ({ owner: it.content!.repository.owner, repo: it.content!.repository.name });
+export const repoLabels = async (it: ProjectItem): Promise<Label[]> =>
+  (await call(api.GET("/repos/{owner}/{repo}/labels", { params: { path: repoOf(it), query: { limit: 100 } } }))).items.filter((l) => !l.archived);
+export const repoMilestones = async (it: ProjectItem): Promise<Milestone[]> =>
+  (await call(api.GET("/repos/{owner}/{repo}/milestones", { params: { path: repoOf(it), query: { state: "open", limit: 100 } } }))).items;
 
 /** A cell's new value, from its editor's text. */
 export function setCell(at: ProjectAt, it: ProjectItem, c: Column, raw: string, defs: IssueFieldDef[]): Promise<ProjectItem> {

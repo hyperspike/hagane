@@ -97,6 +97,8 @@ async function set(it: ProjectItem, c: Column, raw: string) {
     busy.delete(it.id);
   }
 }
+/** An issue's editor's refusal, or "" as it tries again. */
+const failed = (m: string) => (props.ctx.say.error = m);
 /** The lane an item's value puts it in. */
 function laneOf(it: ProjectItem): number {
   if (!laneField.value) return 0;
@@ -166,7 +168,20 @@ defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, i
             </td>
             <td v-for="c in columns" :key="c.key" :class="{ wide: c.key === 'title' }">
               <div class="title-cell">
-                <ItemCell :item="it" :column="c" :can-write="ctx.canWrite" :busy="busy.has(it.id)" :issue-defs="ctx.issueDefs" @set="(raw) => set(it, c, raw)" @open="emit('open', it)" />
+                <ItemCell
+                  :at="ctx.at"
+                  :item="it"
+                  :column="c"
+                  :can-write="ctx.canWrite"
+                  :closed="ctx.project.closed"
+                  :busy="busy.has(it.id)"
+                  :issue-defs="ctx.issueDefs"
+                  @set="(raw) => set(it, c, raw)"
+                  @open="emit('open', it)"
+                  @changed="lanes.replace"
+                  @gone="lanes.drop"
+                  @failed="failed"
+                />
                 <button v-if="c.key === 'title'" type="button" class="btn btn-small icon-btn details" :aria-label="`Details of ${itemTitle(it)}`" @click="emit('open', it)">
                   <Icon name="kebab-horizontal" />
                 </button>
