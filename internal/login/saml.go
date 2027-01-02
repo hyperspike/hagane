@@ -136,7 +136,7 @@ func (h *Handler) samlBegin(w http.ResponseWriter, r *http.Request, idp db.Ident
 		fail(w, err)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: samlStateCookie, Value: state, Path: "/", MaxAge: int(stateTTL / time.Second),
+	http.SetCookie(w, &http.Cookie{Name: samlStateCookie, Value: state, Path: "/", MaxAge: int(stateTTL / time.Second), // #nosec G124 -- Secure and HttpOnly; SameSite=None because the IdP's answer is a cross-site POST
 		Secure: true, HttpOnly: true, SameSite: http.SameSiteNoneMode})
 	http.Redirect(w, r, u.String(), http.StatusFound)
 }
@@ -162,7 +162,7 @@ func (h *Handler) samlACS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ck, err := r.Cookie(samlStateCookie)
-	http.SetCookie(w, &http.Cookie{Name: samlStateCookie, Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteNoneMode})
+	http.SetCookie(w, &http.Cookie{Name: samlStateCookie, Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteNoneMode}) // #nosec G124 -- Secure and HttpOnly; SameSite=None because the IdP's answer is a cross-site POST
 	relay := r.PostForm.Get("RelayState")
 	// An answer to no request of this browser's is IdP-initiated: taken
 	// only where the provider allows it, and then it answers no request.

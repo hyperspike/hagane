@@ -29,7 +29,7 @@ func int32p(p *int) *int32 {
 	if p == nil {
 		return nil
 	}
-	v := int32(*p)
+	v := int32(*p) // #nosec G115 -- every caller checks the days first (retentionDays, evidenceDays), at most 36500
 	return &v
 }
 

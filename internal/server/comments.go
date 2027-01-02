@@ -89,18 +89,18 @@ func (s *Server) ListIssueComments(ctx context.Context, req api.ListIssueComment
 	if err != nil {
 		return nil, err
 	}
-	off, err := pageOf(req.Params.Cursor)
+	off, err := pageOf32(req.Params.Cursor)
 	if err != nil {
 		return nil, err
 	}
 	lim := limitOr(req.Params.Limit)
-	rows, err := q(ctx).ListComments(ctx, db.ListCommentsParams{IssueID: i.ID, Off: int32(off), Lim: int32(lim + 1)})
+	rows, err := q(ctx).ListComments(ctx, db.ListCommentsParams{IssueID: i.ID, Off: off, Lim: int32(lim + 1)}) // #nosec G115 -- lim is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}
 	page := api.IssueCommentPage{}
 	if len(rows) > lim {
-		rows, page.NextCursor = rows[:lim], encodeCursor(strconv.Itoa(off+lim))
+		rows, page.NextCursor = rows[:lim], encodeCursor(strconv.Itoa(int(off)+lim))
 	}
 	if page.Items, err = s.commentsAPI(ctx, sc, i, rows); err != nil {
 		return nil, err
@@ -240,18 +240,18 @@ func (s *Server) ListIssueTimeline(ctx context.Context, req api.ListIssueTimelin
 	if err != nil {
 		return nil, err
 	}
-	off, err := pageOf(req.Params.Cursor)
+	off, err := pageOf32(req.Params.Cursor)
 	if err != nil {
 		return nil, err
 	}
 	lim := limitOr(req.Params.Limit)
-	rows, err := q(ctx).IssueTimeline(ctx, db.IssueTimelineParams{IssueID: i.ID, Off: int32(off), Lim: int32(lim + 1)})
+	rows, err := q(ctx).IssueTimeline(ctx, db.IssueTimelineParams{IssueID: i.ID, Off: off, Lim: int32(lim + 1)}) // #nosec G115 -- lim is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}
 	page := api.TimelinePage{Items: []api.TimelineItem{}}
 	if len(rows) > lim {
-		rows, page.NextCursor = rows[:lim], encodeCursor(strconv.Itoa(off+lim))
+		rows, page.NextCursor = rows[:lim], encodeCursor(strconv.Itoa(int(off)+lim))
 	}
 	var cids []uuid.UUID
 	who := idSet{}

@@ -193,7 +193,7 @@ func registryJWKS(ctx context.Context, args []string) error {
 		return err
 	}
 	// Public keys only: readable by anyone is fine.
-	return os.WriteFile(*out, append(b, '\n'), 0o644)
+	return os.WriteFile(*out, append(b, '\n'), 0o644) // #nosec G306 -- public keys only: readable by anyone is fine
 }
 
 // registryForget forgets the layers no image has.

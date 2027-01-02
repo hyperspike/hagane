@@ -128,7 +128,7 @@ func parseGraphLogin(v string) (graphLogin, error) {
 
 // readPassword is a file's password, without its trailing newline.
 func readPassword(file string) (string, error) {
-	b, err := os.ReadFile(file)
+	b, err := os.ReadFile(file) // #nosec G304 -- a password file the operator names with a flag
 	if err != nil {
 		return "", err
 	}

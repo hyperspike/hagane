@@ -174,13 +174,13 @@ func (p *Parser) names(ctx context.Context, countFn, nameFn string, first uint32
 		return nil, err
 	}
 	fn := p.mod.ExportedFunction(nameFn)
-	out := make([]string, uint32(cnt[0])+first)
-	for i := first; i < uint32(len(out)); i++ {
+	out := make([]string, uint32(cnt[0])+first) // #nosec G115 -- wazero returns a wasm i32 result in the low 32 bits
+	for i := first; i < uint32(len(out)); i++ { // #nosec G115 -- out has uint32(cnt[0])+first entries, made just above
 		r, err := fn.Call(ctx, uint64(i))
 		if err != nil {
 			return nil, err
 		}
-		out[i] = p.cstring(uint32(r[0]))
+		out[i] = p.cstring(uint32(r[0])) // #nosec G115 -- wazero returns a wasm i32 result (a pointer) in the low 32 bits
 	}
 	return out, nil
 }
@@ -218,14 +218,14 @@ func (p *Parser) Parse(ctx context.Context, src []byte) (*Tree, error) {
 	if err != nil {
 		return nil, p.fail(ctx, err)
 	}
-	if !p.mem.Write(uint32(r[0]), src) || (len(src) > 0 && r[0] == 0) {
+	if !p.mem.Write(uint32(r[0]), src) || (len(src) > 0 && r[0] == 0) { // #nosec G115 -- wazero returns a wasm i32 result (a pointer) in the low 32 bits
 		return nil, p.fail(ctx, errFailed)
 	}
 	r, err = p.parseFn.Call(ctx, uint64(len(src)))
 	if err != nil {
 		return nil, p.fail(ctx, err)
 	}
-	n := uint32(r[0])
+	n := uint32(r[0]) // #nosec G115 -- wazero returns a wasm i32 result (a node count) in the low 32 bits
 	if n == 0xffffffff || n == 0 {
 		return nil, p.fail(ctx, errFailed)
 	}
@@ -233,7 +233,7 @@ func (p *Parser) Parse(ctx context.Context, src []byte) (*Tree, error) {
 	if err != nil {
 		return nil, p.fail(ctx, err)
 	}
-	raw, ok := p.mem.Read(uint32(b[0]), n*words*4)
+	raw, ok := p.mem.Read(uint32(b[0]), n*words*4) // #nosec G115 -- wazero returns a wasm i32 result (a pointer) in the low 32 bits
 	if !ok {
 		return nil, p.fail(ctx, errFailed)
 	}
@@ -260,14 +260,14 @@ func (p *Parser) decode(src []byte, raw []byte, n int) *Tree {
 		w0 := binary.LittleEndian.Uint32(w[0:])
 		w5 := binary.LittleEndian.Uint32(w[20:])
 		nd := node{
-			sym: uint16(w0), field: uint16(w0 >> 16), parent: int32(binary.LittleEndian.Uint32(w[4:])),
+			sym: uint16(w0), field: uint16(w0 >> 16), parent: int32(binary.LittleEndian.Uint32(w[4:])), // #nosec G115 -- unpacks the symbol (low) and field (high) halves of one word
 			start: binary.LittleEndian.Uint32(w[8:]), end: binary.LittleEndian.Uint32(w[12:]),
 			startRow: binary.LittleEndian.Uint32(w[16:]), endRow: w5 & 0xffffff, flags: uint8(w5 >> 24),
 			firstChild: -1, next: -1,
 		}
 		// Clamp offsets so a corrupt module cannot make Text panic.
-		if nd.end > uint32(len(src)) {
-			nd.end = uint32(len(src))
+		if nd.end > uint32(len(src)) { // #nosec G115 -- Parse refused src over MaxSource (4 MiB)
+			nd.end = uint32(len(src)) // #nosec G115 -- as above
 		}
 		if nd.start > nd.end {
 			nd.start = nd.end

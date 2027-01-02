@@ -534,6 +534,9 @@ func checkApprovalRule(in approvalRuleInput) error {
 	if strings.TrimSpace(in.name) != in.name || in.name == "" {
 		return invalid("name", "1 to 100 characters, not starting or ending with a space")
 	}
+	if in.required < 0 || in.required > 20 {
+		return invalid("required_approvals", "0 to 20")
+	}
 	for _, b := range in.branches {
 		if !rules.ValidPattern(b) {
 			return invalid("branches", "branch patterns: ~DEFAULT_BRANCH, ~ALL, or a name or glob without ~")
@@ -792,7 +795,7 @@ func (s *Server) CreateRepoApprovalRule(ctx context.Context, req api.CreateRepoA
 	if err := checkApprovalRule(in); err != nil {
 		return nil, err
 	}
-	r, err := q(ctx).CreateApprovalRule(ctx, db.CreateApprovalRuleParams{RepoID: sc.rid, Name: in.name, Required: int32(in.required),
+	r, err := q(ctx).CreateApprovalRule(ctx, db.CreateApprovalRuleParams{RepoID: sc.rid, Name: in.name, Required: int32(in.required), // #nosec G115 -- required is 0 to 20, as checkApprovalRule checks
 		Branches: in.branches, Paths: in.paths, PusherApprovals: in.pushers, At: s.now()})
 	if err != nil {
 		return nil, approvalRuleError(err, "repository", in.name)
@@ -859,7 +862,7 @@ func (s *Server) UpdateRepoApprovalRule(ctx context.Context, req api.UpdateRepoA
 	if err := checkApprovalRule(in); err != nil {
 		return nil, err
 	}
-	r, err = q(ctx).UpdateApprovalRule(ctx, db.UpdateApprovalRuleParams{ID: r.ID, RepoID: sc.rid, Name: in.name, Required: int32(in.required),
+	r, err = q(ctx).UpdateApprovalRule(ctx, db.UpdateApprovalRuleParams{ID: r.ID, RepoID: sc.rid, Name: in.name, Required: int32(in.required), // #nosec G115 -- required is 0 to 20, as checkApprovalRule checks
 		Branches: nonNil(in.branches), Paths: nonNil(in.paths), PusherApprovals: in.pushers, At: s.now()})
 	if err != nil {
 		return nil, approvalRuleError(err, "repository", in.name)
@@ -1014,7 +1017,7 @@ func (s *Server) CreateOrgApprovalRule(ctx context.Context, req api.CreateOrgApp
 	if err != nil {
 		return nil, err
 	}
-	r, err := q(ctx).CreateOrgApprovalRule(ctx, db.CreateOrgApprovalRuleParams{OrgID: *l.oid, Name: in.name, Required: int32(in.required),
+	r, err := q(ctx).CreateOrgApprovalRule(ctx, db.CreateOrgApprovalRuleParams{OrgID: *l.oid, Name: in.name, Required: int32(in.required), // #nosec G115 -- required is 0 to 20, as checkApprovalRule checks
 		Branches: in.branches, Paths: in.paths, RepoInclude: nonNil(in.repoInclude), RepoExclude: nonNil(in.repoExclude),
 		PropInclude: pi, PropExclude: pe, PusherApprovals: in.pushers, At: s.now()})
 	if err != nil {
@@ -1056,7 +1059,7 @@ func (s *Server) UpdateOrgApprovalRule(ctx context.Context, req api.UpdateOrgApp
 		return nil, err
 	}
 	r, err = q(ctx).UpdateOrgApprovalRule(ctx, db.UpdateOrgApprovalRuleParams{ID: r.ID, OrgID: *l.oid, Name: in.name,
-		Required: int32(in.required), Branches: nonNil(in.branches), Paths: nonNil(in.paths), RepoInclude: nonNil(in.repoInclude),
+		Required: int32(in.required), Branches: nonNil(in.branches), Paths: nonNil(in.paths), RepoInclude: nonNil(in.repoInclude), // #nosec G115 -- required is 0 to 20, as checkApprovalRule checks
 		RepoExclude: nonNil(in.repoExclude), PropInclude: pi, PropExclude: pe, PusherApprovals: in.pushers, At: s.now()})
 	if err != nil {
 		return nil, approvalRuleError(err, "org", in.name)

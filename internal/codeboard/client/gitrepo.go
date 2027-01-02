@@ -104,13 +104,13 @@ func (r *Repo) Ignored(dir string) (func(rel string) bool, error) {
 // directory a linked worktree's gitDir names.
 func excludePatterns(gitDir string) []gitignore.Pattern {
 	dir := gitDir
-	if b, err := os.ReadFile(filepath.Join(gitDir, "commondir")); err == nil { //nolint:gosec // G304: the user's own git directory
+	if b, err := os.ReadFile(filepath.Join(gitDir, "commondir")); err == nil { // #nosec G304 -- the user's own git directory
 		dir = strings.TrimSpace(string(b))
 		if !filepath.IsAbs(dir) {
 			dir = filepath.Join(gitDir, dir)
 		}
 	}
-	b, err := os.ReadFile(filepath.Join(dir, "info", "exclude")) //nolint:gosec // G304: as above
+	b, err := os.ReadFile(filepath.Join(dir, "info", "exclude")) // #nosec G304 G703 -- info/exclude in the user's own git directory
 	if err != nil {
 		return nil
 	}
@@ -155,7 +155,7 @@ func gitDirOf(root string) (string, error) {
 	if fi.IsDir() {
 		return dotGit, nil
 	}
-	b, err := os.ReadFile(dotGit) //nolint:gosec // G304: the .git file of the user's own checkout
+	b, err := os.ReadFile(dotGit) // #nosec G304 -- the .git file of the user's own checkout
 	if err != nil {
 		return "", err
 	}

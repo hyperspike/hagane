@@ -276,7 +276,7 @@ func (s *Server) ListOrgTransfers(ctx context.Context, req api.ListOrgTransfersR
 	}
 	limit := limitOr(req.Params.Limit)
 	ids, err := q(ctx).ListOrgTransfers(ctx, db.ListOrgTransfersParams{OrgID: oid, Now: s.now(), AfterAt: afterAt, AfterID: afterID,
-		Lim: int32(limit + 1)})
+		Lim: int32(limit + 1)}) // #nosec G115 -- limit is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}

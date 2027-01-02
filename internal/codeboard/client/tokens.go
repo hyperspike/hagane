@@ -23,9 +23,9 @@ import (
 // token is HAGANE_TOKEN, as a pasted one is; the others are:
 const (
 	// RefreshTokenVar is the refresh token, used once each.
-	RefreshTokenVar = "HAGANE_REFRESH_TOKEN"
+	RefreshTokenVar = "HAGANE_REFRESH_TOKEN" // #nosec G101 -- the name of a config variable, not a credential
 	// TokenExpiresVar is when HAGANE_TOKEN expires, RFC 3339.
-	TokenExpiresVar = "HAGANE_TOKEN_EXPIRES"
+	TokenExpiresVar = "HAGANE_TOKEN_EXPIRES" // #nosec G101 -- the name of a config variable, not a credential
 	// DeviceIDVar is the device's id at Hagane (/user/devices).
 	DeviceIDVar = "HAGANE_DEVICE_ID"
 )

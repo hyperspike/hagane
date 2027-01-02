@@ -100,7 +100,7 @@ func (h *Handler) listGroups(w http.ResponseWriter, r *http.Request, p idp) {
 	out := listResponse{Schemas: []string{schemaList}, TotalResults: total, StartIndex: pg.start, Resources: []any{}}
 	if pg.count > 0 {
 		rows, err := h.q.SCIMGroups(r.Context(), db.SCIMGroupsParams{Provider: p.id, Attr: attr, Val: val,
-			WithMembers: withMembers(r), Off: int32(pg.start - 1), Lim: int32(pg.count)})
+			WithMembers: withMembers(r), Off: int32(pg.start - 1), Lim: int32(pg.count)}) // #nosec G115 -- pageOf caps start at MaxInt32 and count at maxCount
 		if err != nil {
 			internal(w, err)
 			return

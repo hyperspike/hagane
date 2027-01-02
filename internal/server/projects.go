@@ -232,7 +232,7 @@ func pageProjects(ctx context.Context, cursor api.CursorParam, limit api.LimitPa
 		}
 	}
 	lim := limitOr(limit)
-	js, err := list(before, int32(lim+1))
+	js, err := list(before, int32(lim+1)) // #nosec G115 -- lim is at most 100, the limit parameter's maximum
 	if err != nil {
 		return page, internalError(err)
 	}

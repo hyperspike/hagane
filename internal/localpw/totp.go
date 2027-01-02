@@ -3,7 +3,7 @@ package localpw
 import (
 	"crypto/hmac"
 	"crypto/rand"
-	"crypto/sha1" //nolint:gosec // RFC 6238's default, which every authenticator app speaks
+	"crypto/sha1" // #nosec G505 -- RFC 6238 TOTP's HMAC-SHA1, which every authenticator app speaks
 	"crypto/subtle"
 	"encoding/base32"
 	"encoding/binary"
@@ -51,7 +51,7 @@ func Code(secret string, step int64) (string, error) {
 		return "", err
 	}
 	m := hmac.New(sha1.New, key)
-	_ = binary.Write(m, binary.BigEndian, uint64(step)) //nolint:gosec // a step is never negative
+	_ = binary.Write(m, binary.BigEndian, uint64(step)) // #nosec G115 -- a step is a count of 30 seconds since 1970, never negative
 	sum := m.Sum(nil)
 	off := sum[len(sum)-1] & 0x0f
 	v := binary.BigEndian.Uint32(sum[off:off+4]) & 0x7fffffff

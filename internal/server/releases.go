@@ -134,12 +134,12 @@ func (s *Server) releaseAPI(ctx context.Context, sc scope, r db.Release, err err
 
 func (s *Server) ListReleases(ctx context.Context, req api.ListReleasesRequestObject) (api.ListReleasesResponseObject, error) {
 	sc := s.issueScope(ctx)
-	off, err := pageOf(req.Params.Cursor)
+	off, err := pageOffset(req.Params.Cursor)
 	if err != nil {
 		return nil, err
 	}
 	lim := limitOr(req.Params.Limit)
-	rows, err := q(ctx).ListReleases(ctx, db.ListReleasesParams{RepoID: sc.rid, Off: int32(off), Lim: int32(lim + 1)})
+	rows, err := q(ctx).ListReleases(ctx, db.ListReleasesParams{RepoID: sc.rid, Off: int32(off), Lim: int32(lim + 1)}) // #nosec G115 -- pageOffset keeps off under MaxInt32 less a page; lim is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}

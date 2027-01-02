@@ -68,7 +68,7 @@ func (c DaemonConfig) hasSecret() bool {
 // other access), or it is refused.
 func LoadDaemonConfig(path string) (DaemonConfig, error) {
 	var c DaemonConfig
-	b, err := os.ReadFile(path) //nolint:gosec // G304: the user's own config path (--config)
+	b, err := os.ReadFile(path) // #nosec G304 -- the user's own config path (--config)
 	if errors.Is(err, fs.ErrNotExist) {
 		return c, nil
 	}

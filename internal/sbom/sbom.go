@@ -7,7 +7,7 @@
 package sbom
 
 import (
-	"crypto/sha1"
+	"crypto/sha1" // #nosec G505 -- a name-based UUID is version 5, SHA-1 by RFC 9562
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
@@ -66,7 +66,7 @@ type component struct {
 	// licence is the version's declared SPDX expression, or "".
 	licence string
 	dep     *Dep
-	hashes                   []Hash
+	hashes  []Hash
 }
 
 // Hash is a checksum in an SBOM's terms: an algorithm and lowercase hex.
@@ -232,5 +232,5 @@ func ParseChecksum(eco, s string) (Hash, bool) {
 // serial is the document's id: the same repo, commit and format give the
 // same one.
 func (d *Doc) serial(format string) uuid.UUID {
-	return uuid.NewHash(sha1.New(), uuid.NameSpaceURL, []byte(d.URL+"@"+d.Commit+"#"+format), 5)
+	return uuid.NewHash(sha1.New(), uuid.NameSpaceURL, []byte(d.URL+"@"+d.Commit+"#"+format), 5) // #nosec G401 -- a name-based UUID is version 5, SHA-1 by RFC 9562
 }

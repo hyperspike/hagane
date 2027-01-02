@@ -44,7 +44,7 @@ type codeTarget struct {
 // happen here, before the graph's searches, which don't use it.
 func codeTargets(ctx context.Context, repos []search.RepoName, orgs []string, branch string, max int) (
 	targets []codeTarget, counts api.CodeSearchRepos, err error) {
-	arg := db.CodeSearchReposParams{Repos: []string{}, Orgs: lowerAll(orgs), Lim: int32(max + 1)}
+	arg := db.CodeSearchReposParams{Repos: []string{}, Orgs: lowerAll(orgs), Lim: int32(max + 1)} // #nosec G115 -- max is codeSearchRepos (50) or codeTextRepos (10000)
 	for _, r := range repos {
 		arg.Repos = append(arg.Repos, strings.ToLower(r.Owner+"/"+r.Name))
 	}

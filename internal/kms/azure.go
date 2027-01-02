@@ -104,7 +104,7 @@ func (k *azureKEK) Wrap(ctx context.Context, dek, aad []byte) ([]byte, error) {
 	if vers == "" || len(vers) > 255 {
 		return nil, errors.New("kms: key vault didn't say which version wrapped")
 	}
-	return append(append([]byte{byte(len(vers))}, vers...), out.Result...), nil
+	return append(append([]byte{byte(len(vers))}, vers...), out.Result...), nil // #nosec G115 -- len(vers) is checked at most 255 above
 }
 
 func (k *azureKEK) Unwrap(ctx context.Context, wrapped, aad []byte) ([]byte, error) {

@@ -2,8 +2,8 @@ package server
 
 import (
 	"context"
-	"crypto/md5"  //nolint:gosec // Maven's .md5, checked, never trusted
-	"crypto/sha1" //nolint:gosec // Maven's .sha1, checked, never trusted
+	"crypto/md5"  // #nosec G501 -- Maven's .md5 checksum files; served and checked, never trusted
+	"crypto/sha1" // #nosec G505 -- Maven's .sha1 checksum files; served and checked, never trusted
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
@@ -359,9 +359,9 @@ func sumOf(b []byte, sum string) string {
 	var h hash.Hash
 	switch sum {
 	case "sha1":
-		h = sha1.New() //nolint:gosec // Maven's
+		h = sha1.New() // #nosec G401 -- a Maven .sha1 checksum, which clients ask for by name
 	case "md5":
-		h = md5.New() //nolint:gosec // Maven's
+		h = md5.New() // #nosec G401 -- a Maven .md5 checksum, which clients ask for by name
 	case "sha256":
 		h = sha256.New()
 	default:
@@ -671,7 +671,7 @@ func (q *mavenRequest) getMetadata(c mavenCoords) error {
 	h.Set("Content-Length", strconv.Itoa(len(b)))
 	q.w.WriteHeader(http.StatusOK)
 	if q.r.Method != http.MethodHead {
-		_, err = q.w.Write(b)
+		_, err = q.w.Write(b) // #nosec G705 -- Maven metadata served as application/xml with nosniff and a sandbox CSP
 	}
 	return err
 }
@@ -782,7 +782,7 @@ type mavenPOM struct {
 }
 
 func readPOM(path string) (*mavenPOM, error) {
-	fh, err := os.Open(path)
+	fh, err := os.Open(path) // #nosec G304 -- path is a pkgSpool temporary file (readPOM's one caller)
 	if err != nil {
 		return nil, err
 	}

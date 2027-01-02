@@ -266,7 +266,7 @@ func (s *Server) ListProjectItems(ctx context.Context, req api.ListProjectItemsR
 	// One more than the page, to know whether there is a next one without
 	// counting.
 	arg := db.ListProjectItemsParams{ProjectID: j.ID, Archived: req.Params.Archived, Today: pgtype.Date{Time: s.today(), Valid: true},
-		Off: int32(off), Lim: int32(lim + 1), Counted: req.Params.Count}
+		Off: int32(off), Lim: int32(lim + 1), Counted: req.Params.Count} // #nosec G115 -- off is under maxProjectItems (50000), checked above; lim is at most 100, the limit parameter's maximum
 	filters := []string{}
 	if req.Params.View != 0 {
 		v, err := viewOf(ctx, j, req.Params.View)

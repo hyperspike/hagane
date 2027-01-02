@@ -2,8 +2,8 @@ package server
 
 import (
 	"context"
-	"crypto/md5"  //nolint:gosec // Maven's clients check it; it's never trusted here
-	"crypto/sha1" //nolint:gosec // npm's shasum and Maven's .sha1; sha512 is what's trusted
+	"crypto/md5"  // #nosec G501 -- Maven clients check .md5 files; it's never trusted here
+	"crypto/sha1" // #nosec G505 -- npm's shasum and Maven's .sha1; sha512 is what's trusted
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
@@ -90,7 +90,7 @@ func pkgSpool(r io.Reader, max int64) (f *pkgFile, ok bool, err error) {
 	}
 	defer func() { _ = tmp.Close() }()
 	f = &pkgFile{path: tmp.Name()}
-	hs := []hash.Hash{sha1.New(), md5.New(), sha256.New(), sha512.New()} //nolint:gosec // see the imports
+	hs := []hash.Hash{sha1.New(), md5.New(), sha256.New(), sha512.New()} // #nosec G401 -- npm's shasum and Maven's .sha1 and .md5; sha512 is what's trusted
 	w := []io.Writer{tmp}
 	for _, h := range hs {
 		w = append(w, h)
@@ -113,7 +113,7 @@ func pkgSpool(r io.Reader, max int64) (f *pkgFile, ok bool, err error) {
 
 func (f *pkgFile) drop() {
 	if f != nil && f.path != "" {
-		_ = os.Remove(f.path)
+		_ = os.Remove(f.path) // #nosec G703 -- f.path is the name os.CreateTemp gave pkgSpool
 	}
 }
 

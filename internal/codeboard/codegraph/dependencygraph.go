@@ -110,7 +110,7 @@ type ExternalUser struct {
 
 // externalUses lists n's uses of dependency symbols.
 func externalUses(ctx context.Context, q *db.Queries, n uuid.UUID, limit int) ([]ExternalUse, error) {
-	rows, err := q.ExternalUsesOf(ctx, db.ExternalUsesOfParams{Src: n, MaxRows: int32(limit)})
+	rows, err := q.ExternalUsesOf(ctx, db.ExternalUsesOfParams{Src: n, MaxRows: maxRows(limit)})
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
@@ -147,7 +147,7 @@ func externalUses(ctx context.Context, q *db.Queries, n uuid.UUID, limit int) ([
 
 // externalUsers lists the caller's code that uses dependency node n.
 func externalUsers(ctx context.Context, q *db.Queries, n uuid.UUID, limit int) ([]ExternalUser, error) {
-	rows, err := q.ExternalUsersOf(ctx, db.ExternalUsersOfParams{Node: &n, MaxRows: int32(limit)})
+	rows, err := q.ExternalUsersOf(ctx, db.ExternalUsersOfParams{Node: &n, MaxRows: maxRows(limit)})
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}

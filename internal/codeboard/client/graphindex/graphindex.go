@@ -23,6 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/crc32"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -137,12 +138,24 @@ func (t *stringTable) ref(s string) [2]uint32 {
 		return [2]uint32{}
 	}
 	if off, ok := t.at[s]; ok {
-		return [2]uint32{off, uint32(len(s))}
+		return [2]uint32{off, clampU32(len(s))}
 	}
-	off := uint32(t.buf.Len())
+	off := clampU32(t.buf.Len())
 	t.buf.WriteString(s)
 	t.at[s] = off
-	return [2]uint32{off, uint32(len(s))}
+	return [2]uint32{off, clampU32(len(s))}
+}
+
+// clampU32 is v clamped to the uint32 range. Offsets and lengths are
+// clamped only in a snapshot encode then refuses as too large.
+func clampU32(v int) uint32 {
+	switch {
+	case v < 0:
+		return 0
+	case uint64(v) > math.MaxUint32:
+		return math.MaxUint32
+	}
+	return uint32(v)
 }
 
 func encode(s Snapshot) ([]byte, error) {
@@ -176,26 +189,30 @@ func encode(s Snapshot) ([]byte, error) {
 			recs = put(recs, st.ref(v))
 		}
 		for _, v := range []int{n.File, n.Start, n.End, n.Calls} {
-			recs = binary.LittleEndian.AppendUint32(recs, uint32(max(v, 0)))
+			recs = binary.LittleEndian.AppendUint32(recs, clampU32(v))
 		}
-		measures := uint32(min(max(n.Complexity, 0), 0xffff)) | uint32(min(max(n.Nesting, 0), 0xffff))<<16
+		measures := clampU32(min(n.Complexity, 0xffff)) | clampU32(min(n.Nesting, 0xffff))<<16
 		if isFile(n.Kind, n.Key, s.Files[n.File].Path) {
-			measures = uint32(max(n.Imports, 0))
+			measures = clampU32(n.Imports)
 		}
 		recs = binary.LittleEndian.AppendUint32(recs, measures)
 	}
 	commit, extractor := st.ref(s.Commit), st.ref(s.Extractor)
 	strs := st.buf.Bytes()
+	// Every offset in the file is a uint32.
+	if uint64(headerSize)+uint64(len(strs))+uint64(len(files))+uint64(len(recs)) > math.MaxUint32 {
+		return nil, errors.New("graph snapshot: larger than 4 GiB")
+	}
 
 	out := make([]byte, headerSize, headerSize+len(strs)+len(files)+len(recs))
 	copy(out, magic[:])
 	le := binary.LittleEndian
 	le.PutUint32(out[8:], Version)
-	le.PutUint32(out[12:], uint32(len(s.Files)))
-	le.PutUint32(out[16:], uint32(len(nodes)))
+	le.PutUint32(out[12:], clampU32(len(s.Files)))
+	le.PutUint32(out[16:], clampU32(len(nodes)))
 	stringsAt := uint32(headerSize)
-	filesAt := stringsAt + uint32(len(strs))
-	nodesAt := filesAt + uint32(len(files))
+	filesAt := stringsAt + clampU32(len(strs))
+	nodesAt := filesAt + clampU32(len(files))
 	le.PutUint32(out[20:], stringsAt)
 	le.PutUint32(out[24:], filesAt)
 	le.PutUint32(out[28:], nodesAt)

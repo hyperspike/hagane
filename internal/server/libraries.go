@@ -54,12 +54,12 @@ func libraryOf(format string, r db.PkgListRow) api.Library {
 
 func (s *Server) libraryPage(ctx context.Context, arg db.PkgListParams, cursor api.CursorParam, limit api.LimitParam) (api.LibraryPage, error) {
 	page := api.LibraryPage{Items: []api.Library{}}
-	off, err := pageOf(cursor)
+	off, err := pageOffset(cursor)
 	if err != nil {
 		return page, err
 	}
 	lim := limitOr(limit)
-	arg.Off, arg.Lim = int32(off), int32(lim+1)
+	arg.Off, arg.Lim = int32(off), int32(lim+1) // #nosec G115 -- pageOffset keeps off under MaxInt32 less a page; lim is at most 100, the limit parameter's maximum
 	rows, err := q(ctx).PkgList(ctx, arg)
 	if err != nil {
 		return page, internalError(err)
@@ -228,12 +228,12 @@ func (s *Server) ListLibraryVersions(ctx context.Context, req api.ListLibraryVer
 	if err != nil {
 		return nil, err
 	}
-	off, err := pageOf(req.Params.Cursor)
+	off, err := pageOffset(req.Params.Cursor)
 	if err != nil {
 		return nil, err
 	}
 	lim := limitOr(req.Params.Limit)
-	rows, err := q(ctx).PkgVersions(ctx, db.PkgVersionsParams{ID: id, Staged: true, Off: int32(off), Lim: int32(lim + 1)})
+	rows, err := q(ctx).PkgVersions(ctx, db.PkgVersionsParams{ID: id, Staged: true, Off: int32(off), Lim: int32(lim + 1)}) // #nosec G115 -- pageOffset keeps off under MaxInt32 less a page; lim is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}

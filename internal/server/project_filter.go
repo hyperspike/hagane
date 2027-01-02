@@ -514,6 +514,10 @@ func (s *Server) viewTerms(ctx context.Context, j project, fields []db.ProjectFi
 
 // viewOf is the project's view numbered n.
 func viewOf(ctx context.Context, j project, n int) (db.ProjectView, error) {
+	// A number past int32 is no view's.
+	if n < math.MinInt32 || n > math.MaxInt32 {
+		return db.ProjectView{}, problem(http.StatusNotFound, "not_found", "The project has no view "+strconv.Itoa(n)+".")
+	}
 	v, err := q(ctx).GetProjectView(ctx, db.GetProjectViewParams{ProjectID: j.ID, Number: int32(n)})
 	if store.NotFound(err) {
 		return v, problem(http.StatusNotFound, "not_found", "The project has no view "+strconv.Itoa(n)+".")

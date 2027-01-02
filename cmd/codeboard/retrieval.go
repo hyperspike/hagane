@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"os"
 	"runtime"
@@ -400,6 +401,9 @@ func jobsCmd(ctx context.Context, args []string) error {
 			kind := fs.String("kind", "", "job kind (embed or git_mirror; default all)")
 			limit := fs.Int("limit", 50, "maximum rows")
 			_ = fs.Parse(args[1:])
+			if *limit < 0 || *limit > math.MaxInt32 {
+				return fmt.Errorf("-limit %d is out of range", *limit)
+			}
 			rows, err := q.ListDeadJobs(ctx, db.ListDeadJobsParams{Kind: *kind, MaxRows: int32(*limit)})
 			if err != nil {
 				return err

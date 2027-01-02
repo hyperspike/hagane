@@ -268,7 +268,7 @@ func (s *Server) ListNotifications(ctx context.Context, req api.ListNotification
 	if req.Params.Route != "" && !req.Params.Route.Valid() {
 		return nil, invalid("route", "chat, or none")
 	}
-	arg := db.ListNotificationsParams{States: notificationStates[req.Params.State], Lim: int32(lim + 1), ChatRoute: req.Params.Route == api.ListNotificationsParamsRouteRouteChat}
+	arg := db.ListNotificationsParams{States: notificationStates[req.Params.State], Lim: int32(lim + 1), ChatRoute: req.Params.Route == api.ListNotificationsParamsRouteRouteChat} // #nosec G115 -- lim is at most 100, the limit parameter's maximum
 	if arg.States == nil {
 		return nil, invalid("state", "inbox, unread or done")
 	}

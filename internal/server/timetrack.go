@@ -167,7 +167,7 @@ func (s *Server) setEstimate(ctx context.Context, sc scope, i db.Issue, minutes 
 	if minutes == 0 {
 		err = q(ctx).ClearIssueEstimate(ctx, i.ID)
 	} else {
-		err = q(ctx).SetIssueEstimate(ctx, db.SetIssueEstimateParams{IssueID: i.ID, RepoID: sc.rid, Minutes: int32(minutes), At: s.now()})
+		err = q(ctx).SetIssueEstimate(ctx, db.SetIssueEstimateParams{IssueID: i.ID, RepoID: sc.rid, Minutes: int32(minutes), At: s.now()}) // #nosec G115 -- minutes is at most 10000000, by the spec or parseDuration
 	}
 	if err != nil {
 		return internalError(err)
@@ -180,7 +180,7 @@ func (s *Server) addTime(ctx context.Context, sc scope, i db.Issue, minutes int,
 	if on.IsZero() {
 		on = s.now()
 	}
-	if _, err := q(ctx).AddIssueTime(ctx, db.AddIssueTimeParams{IssueID: i.ID, RepoID: sc.rid, Minutes: int32(minutes),
+	if _, err := q(ctx).AddIssueTime(ctx, db.AddIssueTimeParams{IssueID: i.ID, RepoID: sc.rid, Minutes: int32(minutes), // #nosec G115 -- minutes is within ±10000000, by the spec or parseDuration
 		SpentOn: pgtype.Date{Time: on, Valid: true}, Note: note, CommentID: comment, At: s.now()}); err != nil {
 		return internalError(err)
 	}

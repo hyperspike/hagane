@@ -79,7 +79,7 @@ func (h *Handler) samlLogoutURL(w http.ResponseWriter, r *http.Request, s db.Ses
 		return ""
 	}
 	// The answer is a cross-site redirect or form post: SameSite=None.
-	http.SetCookie(w, &http.Cookie{Name: sloCookie, Value: s.Slug + " " + req.ID, Path: "/", MaxAge: int(sloTTL.Seconds()),
+	http.SetCookie(w, &http.Cookie{Name: sloCookie, Value: s.Slug + " " + req.ID, Path: "/", MaxAge: int(sloTTL.Seconds()), // #nosec G124 -- Secure and HttpOnly; SameSite=None because the IdP's answer is cross-site
 		Secure: true, HttpOnly: true, SameSite: http.SameSiteNoneMode})
 	return u.String()
 }
@@ -129,7 +129,7 @@ func (h *Handler) samlSLO(w http.ResponseWriter, r *http.Request) {
 	// The IdP's answer to Hagane's request: the session is signed out
 	// already, so whatever it says, the browser goes home.
 	ck, err := r.Cookie(sloCookie)
-	http.SetCookie(w, &http.Cookie{Name: sloCookie, Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteNoneMode})
+	http.SetCookie(w, &http.Cookie{Name: sloCookie, Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteNoneMode}) // #nosec G124 -- Secure and HttpOnly; SameSite=None because the IdP's answer is cross-site
 	var asked []string
 	if err == nil {
 		if s, id, ok := cut(ck.Value); ok && s == slug {
@@ -193,7 +193,7 @@ func (h *Handler) samlLogoutRequest(w http.ResponseWriter, r *http.Request, idp 
 		fail(w, err)
 		return
 	}
-	http.Redirect(w, r, u.String(), http.StatusSeeOther)
+	http.Redirect(w, r, u.String(), http.StatusSeeOther) // #nosec G710 -- the IdP's SLO location from its configured metadata
 }
 
 // logoutReplay keeps LogoutRequests' IDs apart from assertions'.

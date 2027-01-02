@@ -165,7 +165,7 @@ func (s *Server) GitProxy(target *url.URL, rt http.RoundTripper) http.Handler {
 // as Renovate and others do, the user name with nothing in the password.
 func basicSecret(r *http.Request) string {
 	user, pw, _ := r.BasicAuth()
-	if pw == "" || pw == "x-oauth-basic" {
+	if pw == "" || pw == "x-oauth-basic" { // #nosec G101 -- x-oauth-basic is the placeholder password git clients send, not a secret
 		return user
 	}
 	return pw

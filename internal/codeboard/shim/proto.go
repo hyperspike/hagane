@@ -71,7 +71,7 @@ func EnsurePrivateDir(dir string) error {
 		return fmt.Errorf("%s is not owned by this user", dir)
 	}
 	if fi.Mode().Perm() != 0o700 {
-		return os.Chmod(dir, 0o700) //nolint:gosec // G302: a directory: owner-only, with the search bit it needs
+		return os.Chmod(dir, 0o700) // #nosec G302 -- a directory: owner-only, with the search bit it needs
 	}
 	return nil
 }
@@ -200,7 +200,7 @@ func ReadLine(r *bufio.Reader, v any) error {
 // session, no terminal), its output appended to logPath (rotated at
 // 10 MiB; "" discards it). It does not wait for it.
 func StartDaemonProcess(exe string, args, env []string, logPath string) error {
-	cmd := exec.Command(exe, args...) //nolint:gosec // G204: the user's own codeboard binary
+	cmd := exec.Command(exe, args...) // #nosec G204 -- the user's own codeboard binary
 	cmd.Env = env
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	devnull, err := os.Open(os.DevNull)
@@ -238,13 +238,13 @@ func OpenDaemonLog(path string) (*os.File, error) {
 	if fi, err := os.Stat(path); err == nil && fi.Size() > maxDaemonLog {
 		_ = os.Rename(path, path+".1")
 	}
-	return os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600) //nolint:gosec // G304: the user's own log path
+	return os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600) // #nosec G304 -- the user's own log path
 }
 
 // TryLock takes path's lock without waiting, or fails with
 // ErrLocked.
 func TryLock(path string) (func(), error) {
-	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600) //nolint:gosec // G304: a lock in the user's private daemon directory
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600) // #nosec G304 -- a lock in the user's private daemon directory
 	if err != nil {
 		return nil, err
 	}

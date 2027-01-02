@@ -168,7 +168,7 @@ func (s *Service) SearchText(ctx context.Context, p access.Caller, refs []TextRe
 		}
 	}
 	arg := db.SearchCodeTextParams{Repos: make([]uuid.UUID, len(refs)), Refs: make([]string, len(refs)), Pattern: pat,
-		IsRegex: in.Regex, CaseSensitive: in.CaseSensitive, PathPrefix: in.PathPrefix, MaxFiles: int32(maxFiles)}
+		IsRegex: in.Regex, CaseSensitive: in.CaseSensitive, PathPrefix: in.PathPrefix, MaxFiles: maxRows(maxFiles)}
 	for i, r := range refs {
 		arg.Repos[i], arg.Refs[i] = r.RepoID, r.Ref
 	}

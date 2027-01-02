@@ -2,7 +2,7 @@ package searchidx
 
 import (
 	"context"
-	"crypto/md5" //nolint:gosec // spreads repos over shards, as hagane_search_shard does
+	"crypto/md5" // #nosec G501 -- spreads repos over shards, as hagane_search_shard does; not for security
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -28,7 +28,7 @@ const version = 2
 // ShardOf is the shard a repo's issues are in, as hagane_search_shard
 // (migration 00088) works it out.
 func ShardOf(repo uuid.UUID, shards int) int {
-	sum := md5.Sum([]byte(repo.String())) //nolint:gosec // not for security
+	sum := md5.Sum([]byte(repo.String())) // #nosec G401 -- spreads repos over shards, as hagane_search_shard does; not for security
 	return int(binary.BigEndian.Uint32(sum[:4])>>4) % shards
 }
 
@@ -219,7 +219,7 @@ func (s *shard) search(ctx context.Context, q *pb.IssueQuery, sc *pb.ShardScope,
 		}
 		hits = append(hits, hit)
 	}
-	return hits, int64(res.Total), nil //nolint:gosec // a count
+	return hits, int64(res.Total), nil // #nosec G115 -- a count of hits
 }
 
 // sortOrder is q's order in a shard; less is the same between shards.

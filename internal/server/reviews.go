@@ -152,16 +152,23 @@ func reviewable(sc scope, i db.Issue, state, body string, comments int) error {
 	return nil
 }
 
-// lineRange checks a comment's lines.
-func lineRange(start, line int) (*int32, error) {
+// lineRange checks a comment's lines: line, and start_line if it has one.
+func lineRange(start, line int) (int32, *int32, error) {
+	l, err := int32Field("line", line)
+	if err != nil {
+		return 0, nil, err
+	}
 	if start == 0 {
-		return nil, nil
+		return l, nil, nil
 	}
 	if start > line {
-		return nil, invalid("start_line", "start_line comes at or before line")
+		return 0, nil, invalid("start_line", "start_line comes at or before line")
 	}
-	v := int32(start)
-	return &v, nil
+	v, err := int32Field("start_line", start)
+	if err != nil {
+		return 0, nil, err
+	}
+	return l, &v, nil
 }
 
 // submitted is what a review's submission does besides the row: it answers
@@ -269,12 +276,12 @@ func (s *Server) CreatePullReview(ctx context.Context, req api.CreatePullReviewR
 		if side == "" {
 			side = "right"
 		}
-		start, err := lineRange(c.StartLine, c.Line)
+		line, start, err := lineRange(c.StartLine, c.Line)
 		if err != nil {
 			return nil, err
 		}
 		row, err := q(ctx).CreateReviewComment(ctx, db.CreateReviewCommentParams{IssueID: i.ID, RepoID: sc.rid, ReviewID: &r.ID,
-			AuthorID: actor, OnBehalfOf: behalf, Path: c.Path, Line: int32(c.Line), StartLine: start, Side: side, CommitSha: head,
+			AuthorID: actor, OnBehalfOf: behalf, Path: c.Path, Line: line, StartLine: start, Side: side, CommitSha: head,
 			Body: c.Body, At: s.now(), Pending: state == "pending"})
 		if err != nil {
 			return nil, internalError(err)
@@ -439,12 +446,12 @@ func (s *Server) ListPullReviewComments(ctx context.Context, req api.ListPullRev
 	if err != nil {
 		return nil, err
 	}
-	off, err := pageOf(req.Params.Cursor)
+	off, err := pageOffset(req.Params.Cursor)
 	if err != nil {
 		return nil, err
 	}
 	lim := limitOr(req.Params.Limit)
-	rows, err := q(ctx).ListReviewComments(ctx, db.ListReviewCommentsParams{IssueID: i.ID, Off: int32(off), Lim: int32(lim + 1)})
+	rows, err := q(ctx).ListReviewComments(ctx, db.ListReviewCommentsParams{IssueID: i.ID, Off: int32(off), Lim: int32(lim + 1)}) // #nosec G115 -- pageOffset keeps off under MaxInt32 less a page; lim is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}
@@ -538,11 +545,11 @@ func (s *Server) CreatePullReviewComment(ctx context.Context, req api.CreatePull
 		if side == "" {
 			side = "right"
 		}
-		start, err := lineRange(b.StartLine, b.Line)
+		line, start, err := lineRange(b.StartLine, b.Line)
 		if err != nil {
 			return nil, err
 		}
-		arg.Path, arg.Line, arg.StartLine, arg.Side, arg.CommitSha = b.Path, int32(b.Line), start, side, sha
+		arg.Path, arg.Line, arg.StartLine, arg.Side, arg.CommitSha = b.Path, line, start, side, sha
 	}
 	// A comment, a suggestion or a reply on a file hidden from an agent is
 	// refused as reading the file is, so the path isn't shown to be there.

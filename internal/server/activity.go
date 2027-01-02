@@ -154,7 +154,7 @@ func (s *Server) activity(ctx context.Context, f activityFilter, before api.Acti
 		return page, err
 	}
 	lim := limitOr(limit)
-	params := db.ActivityParams{OrgIds: f.orgs, RepoID: f.repo, ActorID: f.actor, InOrg: f.inOrg, InRepo: f.inRepo, Types: ts, Lim: int32(lim)}
+	params := db.ActivityParams{OrgIds: f.orgs, RepoID: f.repo, ActorID: f.actor, InOrg: f.inOrg, InRepo: f.inRepo, Types: ts, Lim: int32(lim)} // #nosec G115 -- lim is at most 100, the limit parameter's maximum
 	if before != "" {
 		at, ent, seq, err := decodeActivityCursor(before)
 		if err != nil {
@@ -165,7 +165,7 @@ func (s *Server) activity(ctx context.Context, f activityFilter, before api.Acti
 	var rows []db.ActivityRow
 	if f.followed {
 		fs, err := q(ctx).FollowedActivity(ctx, db.FollowedActivityParams{Types: ts, BeforeAt: params.BeforeAt, BeforeEnt: params.BeforeEnt,
-			BeforeSeq: params.BeforeSeq, Lim: int32(lim)})
+			BeforeSeq: params.BeforeSeq, Lim: int32(lim)}) // #nosec G115 -- lim is at most 100, the limit parameter's maximum
 		if err != nil {
 			return page, internalError(err)
 		}

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/http/pprof"
+	"net/http/pprof" // #nosec G108 -- DefaultServeMux is never served; the handlers go on the ops mux only with CODEBOARD_PPROF=on
 	"os"
 	"strings"
 	"time"

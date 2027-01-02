@@ -238,7 +238,7 @@ func appendFindings(ctx context.Context, r *run, o *other) (int, error) {
 			return n, err
 		}
 		rows, err := r.q.AuditLakeFindings(ctx, db.AuditLakeFindingsParams{EnterpriseID: r.d.EnterpriseID, AfterAt: o.at,
-			AfterID: after, Until: r.x.opt.Now().Add(-signalLag), Lim: int32(r.x.opt.Batch)})
+			AfterID: after, Until: r.x.opt.Now().Add(-signalLag), Lim: int32(r.x.opt.Batch)}) // #nosec G115 -- Batch is set in code (default 10,000), never from a request
 		if err != nil || len(rows) == 0 {
 			return n, err
 		}

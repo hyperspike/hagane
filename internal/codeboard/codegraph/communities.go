@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 
@@ -246,8 +247,8 @@ func (s *Service) Community(ctx context.Context, p access.Caller, ref GraphRef, 
 		case id != nil && node != "":
 			return invalidf("give a community or a node, not both")
 		case id != nil:
-			if *id < 0 {
-				return invalidf("community must be a non-negative number")
+			if *id < 0 || *id > math.MaxInt32 {
+				return invalidf("community must be a number from 0 to %d", math.MaxInt32)
 			}
 			c = int32(*id)
 		case node != "":
@@ -274,7 +275,7 @@ func (s *Service) Community(ctx context.Context, p access.Caller, ref GraphRef, 
 		}
 		d.Community = sums[0]
 		limit = clamp(limit, DefaultLimit, MaxLimit)
-		members, err := q.CodeCommunityMembers(ctx, db.CodeCommunityMembersParams{GraphID: g.ID, Community: c, MaxRows: int32(limit)})
+		members, err := q.CodeCommunityMembers(ctx, db.CodeCommunityMembersParams{GraphID: g.ID, Community: c, MaxRows: maxRows(limit)})
 		if err != nil {
 			return err
 		}
@@ -313,7 +314,7 @@ func communitySummaries(ctx context.Context, q *db.Queries, graph uuid.UUID, onl
 	if only == nil {
 		only = []int32{}
 	}
-	rows, err := q.CodeCommunities(ctx, db.CodeCommunitiesParams{GraphID: graph, Communities: only, MaxRows: int32(limit)})
+	rows, err := q.CodeCommunities(ctx, db.CodeCommunitiesParams{GraphID: graph, Communities: only, MaxRows: maxRows(limit)})
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}

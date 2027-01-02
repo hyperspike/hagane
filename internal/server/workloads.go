@@ -99,7 +99,7 @@ func listWorkloads(ctx context.Context, h home, kind string, cursor api.CursorPa
 		return nil, "", err
 	}
 	limit := limitOr(lim)
-	rows, err := workloads(ctx, h, kind, "", after, int32(limit+1))
+	rows, err := workloads(ctx, h, kind, "", after, int32(limit+1)) // #nosec G115 -- limit is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, "", err
 	}
@@ -978,7 +978,7 @@ func (s *Server) UpdateAgent(ctx context.Context, req api.UpdateAgentRequestObje
 		// What its agent tasks may spend (00162).
 		arg := db.SetAgentTaskLimitsParams{Agent: w.ID, MonthlyCost: b.MonthlyCost, MaxCost: b.MaxCost, At: s.now()}
 		if b.MaxRunning != nil {
-			n := int32(*b.MaxRunning)
+			n := int32(*b.MaxRunning) // #nosec G115 -- the spec bounds max_running to 1-1000
 			arg.MaxRunning = &n
 		}
 		p, err := q(ctx).SetAgentTaskLimits(ctx, arg)

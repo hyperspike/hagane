@@ -198,7 +198,7 @@ func (s *Server) CreateEnterpriseIdentityProvider(ctx context.Context, req api.C
 	b := req.Body
 	arg := db.CreateIdpParams{EnterpriseID: eid, Slug: b.Slug, Kind: string(b.Kind), Issuer: b.Issuer, ClientID: b.ClientId,
 		SubjectClaim: b.SubjectClaim, Scopes: b.Scopes, DisplayName: b.DisplayName, AutoProvision: b.AutoProvision,
-		SessionTtl: int32(b.SessionTtl), IdleTimeout: int32(b.IdleTimeout), RequiredAcr: orEmpty(b.RequiredAcr)}
+		SessionTtl: int32(b.SessionTtl), IdleTimeout: int32(b.IdleTimeout), RequiredAcr: orEmpty(b.RequiredAcr)} // #nosec G115 -- the spec bounds session_ttl and idle_timeout to 300-2592000
 	if arg.Kind == "" {
 		arg.Kind = "oidc"
 	}
@@ -359,10 +359,10 @@ func (s *Server) UpdateEnterpriseIdentityProvider(ctx context.Context, req api.U
 		arg.AutoProvision = *b.AutoProvision
 	}
 	if b.SessionTtl != nil {
-		arg.SessionTtl = int32(*b.SessionTtl)
+		arg.SessionTtl = int32(*b.SessionTtl) // #nosec G115 -- the spec bounds session_ttl to 300-2592000
 	}
 	if b.IdleTimeout != nil {
-		arg.IdleTimeout = int32(*b.IdleTimeout)
+		arg.IdleTimeout = int32(*b.IdleTimeout) // #nosec G115 -- the spec bounds idle_timeout to 300-2592000
 	}
 	if b.RequiredAcr != nil {
 		arg.RequiredAcr = orEmpty(*b.RequiredAcr)

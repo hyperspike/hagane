@@ -16,6 +16,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"math"
 	"path"
 	"regexp"
 	"slices"
@@ -180,8 +181,8 @@ func (s *Service) Upload(ctx context.Context, p access.Caller, in UploadInput) (
 				params.Severities = append(params.Severities, row.Level)
 				params.Categories = append(params.Categories, row.Category)
 				params.Paths = append(params.Paths, row.Path)
-				params.StartLines = append(params.StartLines, int32(row.StartLine))
-				params.EndLines = append(params.EndLines, int32(row.EndLine))
+				params.StartLines = append(params.StartLines, int32Of(row.StartLine))
+				params.EndLines = append(params.EndLines, int32Of(row.EndLine))
 				params.NodeKeys = append(params.NodeKeys, row.node)
 				params.Messages = append(params.Messages, row.Message)
 				params.Fingerprints = append(params.Fingerprints, row.fingerprint)
@@ -383,7 +384,7 @@ func (s *Service) List(ctx context.Context, p access.Caller, in ListInput) (List
 		dir := strings.TrimSuffix(in.Path, "/")
 		rows, err := tx.Q.ListFindings(ctx, db.ListFindingsParams{RepoID: sc.ID, Ref: g.Ref, Path: dir,
 			PathPrefix: likePrefix(dir), NodeKey: in.Node, RuleID: in.Rule, Tool: in.Tool, Severity: in.Severity,
-			Category: in.Category, IncludeSuppressed: in.IncludeSuppressed, MaxRows: int32(limit)})
+			Category: in.Category, IncludeSuppressed: in.IncludeSuppressed, MaxRows: int32(limit)}) // #nosec G115 -- limit is at most MaxLimit (min above)
 		if err != nil {
 			return err
 		}
@@ -501,6 +502,18 @@ const (
 	Fixed      = "fixed"
 )
 
+// int32Of is v clamped to the int32 range. A SARIF file's line numbers
+// come from the tool; a real one is far inside the range.
+func int32Of(v int) int32 {
+	switch {
+	case v > math.MaxInt32:
+		return math.MaxInt32
+	case v < math.MinInt32:
+		return math.MinInt32
+	}
+	return int32(v)
+}
+
 // keepUploads is how many uploads per tool and branch the history keeps.
 const keepUploads = 100
 
@@ -528,7 +541,7 @@ func logUpload(ctx context.Context, q *db.Queries, sc access.Repo, g codegraph.G
 		}
 	}
 	id, err := q.InsertFindingUpload(ctx, db.InsertFindingUploadParams{OrgID: sc.OrgID, RepoID: sc.ID, Ref: g.Ref,
-		Tool: tool, CommitSha: commit, Findings: int32(res.Stored), Introduced: int32(res.Introduced), Fixed: int32(res.Fixed),
+		Tool: tool, CommitSha: commit, Findings: int32(res.Stored), Introduced: int32(res.Introduced), Fixed: int32(res.Fixed), // #nosec G115 -- an upload holds at most MaxFindings, so its stored, introduced and fixed counts do too
 		Baseline: res.Baseline, UploadedBy: p.ID})
 	if err != nil {
 		return access.MapDBError(err)
@@ -543,7 +556,7 @@ func logUpload(ctx context.Context, q *db.Queries, sc access.Repo, g codegraph.G
 			args.Severities = append(args.Severities, r.severity)
 			args.Categories = append(args.Categories, r.category)
 			args.Paths = append(args.Paths, r.path)
-			args.StartLines = append(args.StartLines, int32(r.startLine))
+			args.StartLines = append(args.StartLines, int32Of(r.startLine))
 			args.NodeKeys = append(args.NodeKeys, r.node)
 			args.Messages = append(args.Messages, r.message)
 			args.Suppressed = append(args.Suppressed, r.suppressed)

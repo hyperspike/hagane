@@ -163,7 +163,7 @@ type findingFilter struct {
 func (s *Server) findingPage(ctx context.Context, eid uuid.UUID, oid *uuid.UUID, f findingFilter) (api.SecurityFindingPage, error) {
 	page := api.SecurityFindingPage{Items: []api.SecurityFinding{}}
 	lim := limitOr(f.limit)
-	p := db.SecurityFindingsParams{OrgID: oid, State: f.state, Rule: f.rule, Lim: int32(lim + 1)}
+	p := db.SecurityFindingsParams{OrgID: oid, State: f.state, Rule: f.rule, Lim: int32(lim + 1)} // #nosec G115 -- lim is at most 100, the limit parameter's maximum
 	if f.actor != "" {
 		ids, err := q(ctx).SignalPrincipalByLogin(ctx, db.SignalPrincipalByLoginParams{EnterpriseID: eid, Login: f.actor})
 		if err != nil {
@@ -782,7 +782,7 @@ func (s *Server) ListMySecurityFindings(ctx context.Context, req api.ListMySecur
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q(ctx).MySecurityFindings(ctx, db.MySecurityFindingsParams{BeforeAt: at, BeforeID: id, Lim: int32(lim + 1)})
+	rows, err := q(ctx).MySecurityFindings(ctx, db.MySecurityFindingsParams{BeforeAt: at, BeforeID: id, Lim: int32(lim + 1)}) // #nosec G115 -- lim is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}

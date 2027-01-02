@@ -30,7 +30,7 @@ const maxWordChars = 100
 
 // LoadWordPiece reads a BERT vocab.txt (one token per line, id = line number).
 func LoadWordPiece(path string, lowercase bool) (*WordPiece, error) {
-	f, err := os.Open(path) //nolint:gosec // G304: operator-supplied model path
+	f, err := os.Open(path) // #nosec G304 -- operator-supplied model path
 	if err != nil {
 		return nil, err
 	}

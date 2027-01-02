@@ -180,7 +180,7 @@ func (k *Keys) Seal(ctx context.Context, q *db.Queries, lim int, now time.Time) 
 	if !CanSeal(k.wrap) {
 		return 0, nil
 	}
-	rows, err := q.AuditUnsealed(ctx, int32(lim))
+	rows, err := q.AuditUnsealed(ctx, int32(lim)) // #nosec G115 -- lim is the worker's Batch, set in code (default 500)
 	if err != nil || len(rows) == 0 {
 		return 0, err
 	}

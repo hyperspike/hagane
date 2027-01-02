@@ -344,7 +344,7 @@ func diffPlanningEdges(ctx context.Context, tx postgres.Tx, org, repo, graph uui
 		if !ok1 || !ok2 {
 			continue
 		}
-		desired[ident{src, dst, e.Kind}] = planningEdge{src, dst, e.Kind, e.Provenance, int16(e.Confidence)}
+		desired[ident{src, dst, e.Kind}] = planningEdge{src, dst, e.Kind, e.Provenance, int16(e.Confidence)} // #nosec G115 -- f passed validate, which keeps a confidence within 0-100
 	}
 	rows, err := tx.Query(ctx, `SELECT id, src, dst, kind, provenance, confidence FROM code_edges
 		WHERE graph_id = $1 AND origin_path = $2`, graph, PlanningPath)

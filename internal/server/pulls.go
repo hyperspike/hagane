@@ -358,13 +358,13 @@ func renamePulls(ctx context.Context, r *repoRow, from, to string) error {
 func (s *Server) ListPulls(ctx context.Context, req api.ListPullsRequestObject) (api.ListPullsResponseObject, error) {
 	sc := s.issueScope(ctx)
 	pr := req.Params
-	off, err := pageOf(pr.Cursor)
+	off, err := pageOffset(pr.Cursor)
 	if err != nil {
 		return nil, err
 	}
 	lim := limitOr(pr.Limit)
 	arg := db.ListPullsParams{RepoID: sc.rid, State: string(pr.State), Base: pr.Base, Head: pr.Head, Draft: pr.Draft,
-		Sort: string(pr.Sort), Off: int32(off), Lim: int32(lim + 1)}
+		Sort: string(pr.Sort), Off: int32(off), Lim: int32(lim + 1)} // #nosec G115 -- pageOffset keeps off under MaxInt32 less a page; lim is at most 100, the limit parameter's maximum
 	if arg.State == "" {
 		arg.State = "open"
 	}

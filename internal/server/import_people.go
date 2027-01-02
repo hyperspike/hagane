@@ -46,7 +46,7 @@ func (s *Server) ListImportIdentities(ctx context.Context, req api.ListImportIde
 		return nil, err
 	}
 	p := req.Params
-	arg := db.ImportIdentitiesParams{EnterpriseID: eid, Search: p.Q, Host: p.Host, Lim: int32(limitOr(p.Limit) + 1)}
+	arg := db.ImportIdentitiesParams{EnterpriseID: eid, Search: p.Q, Host: p.Host, Lim: int32(limitOr(p.Limit) + 1)} // #nosec G115 -- the limit is at most 100, the limit parameter's maximum
 	if p.Mapped != "" {
 		yes := p.Mapped == api.ImportMappedYes
 		arg.Mapped = &yes

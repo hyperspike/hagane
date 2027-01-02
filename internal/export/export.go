@@ -1147,7 +1147,7 @@ func (j *job) revealAudit(ctx context.Context, q *db.Queries, recs []map[string]
 	}
 	rows := make([]auditlog.Row, len(recs))
 	for i, r := range recs {
-		rows[i] = auditlog.Row{Seq: num(r, "seq"), PiiVersion: int16(num(r, "pii_version")), PiiShredded: int16(num(r, "pii_shredded")),
+		rows[i] = auditlog.Row{Seq: num(r, "seq"), PiiVersion: int16(num(r, "pii_version")), PiiShredded: int16(num(r, "pii_shredded")), // #nosec G115 -- pii_version and pii_shredded come from this Hagane's own smallint columns
 			ActorLogin: str(r, "actor"), OnBehalfLogin: str(r, "on_behalf_of"), ApprovedByLogin: str(r, "approved_by"),
 			SourceIp: str(r, "source_ip"), UserAgent: str(r, "user_agent"), PiiSalts: make([][]byte, 3)}
 		if ss, ok := r["salts"].([]any); ok { // salts not sealed yet

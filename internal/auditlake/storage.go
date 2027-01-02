@@ -314,7 +314,7 @@ func (x *Exporter) gcsBucket(ctx context.Context, d db.AuditLakesDueRow, loc War
 		}
 		src = c.TokenSource
 	case "web_identity":
-		cfg := externalaccount.Config{Audience: d.Audience, SubjectTokenType: "urn:ietf:params:oauth:token-type:jwt",
+		cfg := externalaccount.Config{Audience: d.Audience, SubjectTokenType: "urn:ietf:params:oauth:token-type:jwt", // #nosec G101 -- a token type URN and Google's STS URL, not credentials
 			TokenURL: gcpSTS, Scopes: []string{gcpScope}, UniverseDomain: "googleapis.com",
 			SubjectTokenSupplier: gcpSubject{x: x, slug: d.Slug, audience: gcpTokenAudience(d.Audience)}}
 		if d.StsEndpoint != "" {

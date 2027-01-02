@@ -88,7 +88,7 @@ func GenerateFile(path string) (*ecdsa.PrivateKey, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- the key file the operator names on the command line, created 0600
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +102,7 @@ func GenerateFile(path string) (*ecdsa.PrivateKey, error) {
 // LoadFile reads HAGANE_ATTEST_KEY's file: a PKCS #8 (or SEC 1) PEM
 // ECDSA P-256 private key.
 func LoadFile(path string) (*ecdsa.PrivateKey, error) {
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) // #nosec G304 -- the operator's HAGANE_ATTEST_KEY file
 	if err != nil {
 		return nil, err
 	}

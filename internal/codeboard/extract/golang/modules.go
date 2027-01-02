@@ -188,7 +188,7 @@ func (d *depLoader) moduleRoot(r *requirements, mv gomodule.Version) (string, er
 	if err != nil {
 		return "", err
 	}
-	got, err := os.ReadFile(filepath.Join(d.modCache, "cache", "download", filepath.FromSlash(ep), "@v", ev+".ziphash")) //nolint:gosec // the module cache, by escaped module path
+	got, err := os.ReadFile(filepath.Join(d.modCache, "cache", "download", filepath.FromSlash(ep), "@v", ev+".ziphash")) // #nosec G304 -- the module cache, by escaped module path
 	if err != nil {
 		return "", errors.New("not in the module cache")
 	}

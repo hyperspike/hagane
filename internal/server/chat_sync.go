@@ -90,7 +90,9 @@ func (s *Server) ServeSync(w http.ResponseWriter, r *http.Request) {
 	conn.SetReadLimit(syncReadLimit)
 	ctx, cancel := context.WithTimeout(context.WithValue(r.Context(), mountKey, "/api/ui"), syncFor)
 	defer cancel()
-	context.AfterFunc(ctx, func() { conn.Close(websocket.StatusGoingAway, "reconnect") })
+	// A close that fails leaves nothing to do: the deferred CloseNow ends
+	// the socket either way.
+	context.AfterFunc(ctx, func() { _ = conn.Close(websocket.StatusGoingAway, "reconnect") })
 	caller := store.Caller{PrincipalID: p.ID, ClientIP: clientIP(r)}
 	caller.CredentialID, caller.SessionProvider = cr.dbIDs()
 
@@ -105,7 +107,7 @@ func (s *Server) ServeSync(w http.ResponseWriter, r *http.Request) {
 			case <-t.C:
 				q, c, err := s.lookup(ctx, cookie.Value)
 				if err == nil && (q == nil || c == nil || q.Frozen != "" || q.ID != p.ID) {
-					conn.Close(websocket.StatusPolicyViolation, "signed out")
+					_ = conn.Close(websocket.StatusPolicyViolation, "signed out")
 					cancel()
 					return
 				}
@@ -158,7 +160,7 @@ func (s *Server) ServeSync(w http.ResponseWriter, r *http.Request) {
 		now := time.Now()
 		sent = append(slices.DeleteFunc(sent, func(t time.Time) bool { return now.Sub(t) > syncWindow }), now)
 		if len(sent) > syncBurst {
-			conn.Close(websocket.StatusPolicyViolation, "too many messages")
+			_ = conn.Close(websocket.StatusPolicyViolation, "too many messages")
 			return
 		}
 		var in syncIn

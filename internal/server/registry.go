@@ -634,7 +634,7 @@ func (q *registryRequest) tags() error {
 			return errNoPackage
 		}
 		var err error
-		tags, err = qs.PackageTags(ctx, db.PackageTagsParams{Repo: rid, Image: q.n.image, After: last, Lim: int32(n) + 1})
+		tags, err = qs.PackageTags(ctx, db.PackageTagsParams{Repo: rid, Image: q.n.image, After: last, Lim: int32(n) + 1}) // #nosec G115 -- page caps n at maxRegistryPage (1000)
 		return err
 	})
 	if err != nil {
@@ -672,7 +672,7 @@ func (q *registryRequest) referrers() error {
 	out := []descriptor{}
 	err = q.tx(actPull, func(ctx context.Context, qs *db.Queries, repo *repoRow) error {
 		rows, err := qs.PackageReferrers(ctx, db.PackageReferrersParams{Repo: uuid.MustParse(repo.ID), Image: q.n.image, Subject: q.ref,
-			ArtifactType: kind, After: last, Lim: int32(n)})
+			ArtifactType: kind, After: last, Lim: int32(n)}) // #nosec G115 -- page caps n at maxRegistryPage (1000)
 		if err != nil {
 			return err
 		}

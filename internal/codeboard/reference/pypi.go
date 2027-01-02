@@ -250,7 +250,7 @@ func readZip(data []byte) (map[string][]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		b, err := io.ReadAll(io.LimitReader(rc, int64(f.UncompressedSize64)+1))
+		b, err := io.ReadAll(io.LimitReader(rc, int64(f.UncompressedSize64)+1)) // #nosec G115 -- the running total above keeps each size within MaxArchiveBytes (100 MiB)
 		_ = rc.Close()
 		if err != nil {
 			return nil, err

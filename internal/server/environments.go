@@ -119,7 +119,7 @@ func (s *Server) PutRepoEnvironment(ctx context.Context, req api.PutRepoEnvironm
 	}
 	res, err := q(ctx).PutEnvironment(ctx, db.PutEnvironmentParams{Repo: s.repoUUID(ctx), Environment: name,
 		PreventSelfReview: b.PreventSelfReview, RefPatterns: orEmpty(b.RefPatterns), Users: users, Teams: teams,
-		WaitTimer: int32(b.WaitTimer), Bots: bots, Timeouts: timeouts, Now: s.now()})
+		WaitTimer: int32(b.WaitTimer), Bots: bots, Timeouts: timeouts, Now: s.now()}) // #nosec G115 -- wait_timer is 0 to 43200, the spec's bounds
 	if err != nil {
 		return nil, internalError(err)
 	}
@@ -350,7 +350,7 @@ func (s *Server) ListRepoDeployments(ctx context.Context, req api.ListRepoDeploy
 	}
 	n := limitOr(req.Params.Limit)
 	rows, err := q(ctx).Deployments(ctx, db.DeploymentsParams{Repo: s.repoUUID(ctx), Environment: req.Params.Environment,
-		Before: before, Lim: int32(n + 1)})
+		Before: before, Lim: int32(n + 1)}) // #nosec G115 -- n is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}

@@ -18,6 +18,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -430,12 +431,12 @@ func (s *Server) listEvidence(ctx context.Context, number int64, pullPath bool, 
 	if err != nil {
 		return api.IssueArtifactPage{}, err
 	}
-	off, err := pageOf(cursor)
+	off, err := pageOf32(cursor)
 	if err != nil {
 		return api.IssueArtifactPage{}, err
 	}
 	lim := limitOr(limit)
-	arg := db.ListEvidenceParams{IssueID: on.i.ID, Type: typ, Off: int32(off), Lim: int32(lim + 1)}
+	arg := db.ListEvidenceParams{IssueID: on.i.ID, Type: typ, Off: off, Lim: int32(lim + 1)} // #nosec G115 -- lim is at most 100, the limit parameter's maximum
 	switch {
 	case commit == "all":
 	case commit == "current" || (commit == "" && on.pull()):
@@ -456,7 +457,7 @@ func (s *Server) listEvidence(ctx context.Context, number int64, pullPath bool, 
 	}
 	page := api.IssueArtifactPage{}
 	if len(rows) > lim {
-		rows, page.NextCursor = rows[:lim], encodeCursor(strconv.Itoa(off+lim))
+		rows, page.NextCursor = rows[:lim], encodeCursor(strconv.Itoa(int(off)+lim))
 	}
 	ls := make([]evidenceLatest, len(rows))
 	for k, r := range rows {
@@ -737,12 +738,12 @@ func (s *Server) getEvidence(ctx context.Context, number int64, pullPath bool, r
 	if err != nil {
 		return api.IssueArtifactDetail{}, err
 	}
-	off, err := pageOf(cursor)
+	off, err := pageOf32(cursor)
 	if err != nil {
 		return api.IssueArtifactDetail{}, err
 	}
 	lim := limitOr(limit)
-	vs, err := q(ctx).EvidenceVersions(ctx, db.EvidenceVersionsParams{ArtifactID: r.Evidence.ID, Off: int32(off), Lim: int32(lim + 1)})
+	vs, err := q(ctx).EvidenceVersions(ctx, db.EvidenceVersionsParams{ArtifactID: r.Evidence.ID, Off: off, Lim: int32(lim + 1)}) // #nosec G115 -- lim is at most 100, the limit parameter's maximum
 	if err != nil {
 		return api.IssueArtifactDetail{}, internalError(err)
 	}
@@ -752,7 +753,7 @@ func (s *Server) getEvidence(ctx context.Context, number int64, pullPath bool, r
 	}
 	out := api.IssueArtifactDetail{TotalCount: int(total)}
 	if len(vs) > lim {
-		vs, out.HasNextPage, out.NextCursor = vs[:lim], true, encodeCursor(strconv.Itoa(off+lim))
+		vs, out.HasNextPage, out.NextCursor = vs[:lim], true, encodeCursor(strconv.Itoa(int(off)+lim))
 	}
 	if out.Artifact, err = s.oneEvidence(ctx, on, r); err != nil {
 		return out, err
@@ -832,9 +833,13 @@ func (s *Server) evidenceVersion(ctx context.Context, number int64, pullPath boo
 	if err != nil {
 		return on, db.Evidence{}, db.GetEvidenceVersionRow{}, err
 	}
+	none := problem(http.StatusNotFound, "not_found", "The evidence has no version "+strconv.Itoa(version)+": it was never written, or is past the audit window.")
+	if version < 1 || version > math.MaxInt32 {
+		return on, r.Evidence, db.GetEvidenceVersionRow{}, none
+	}
 	v, err := q(ctx).GetEvidenceVersion(ctx, db.GetEvidenceVersionParams{ArtifactID: r.Evidence.ID, Version: int32(version)})
 	if store.NotFound(err) {
-		return on, r.Evidence, v, problem(http.StatusNotFound, "not_found", "The evidence has no version "+strconv.Itoa(version)+": it was never written, or is past the audit window.")
+		return on, r.Evidence, v, none
 	}
 	if err != nil {
 		return on, r.Evidence, v, internalError(err)

@@ -191,7 +191,7 @@ func FromEnv(lookup func(string) (string, bool)) (Config, error) {
 
 // taskFromEvent is github.event.agent_task.number from the event file.
 func taskFromEvent(path string) (int64, error) {
-	b, err := os.ReadFile(path) //nolint:gosec // G304: the runner's own event file
+	b, err := os.ReadFile(path) // #nosec G304 -- the runner's own event file
 	if err != nil {
 		return 0, fmt.Errorf("the event file: %w", err)
 	}

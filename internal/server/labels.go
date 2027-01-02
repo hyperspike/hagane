@@ -39,12 +39,12 @@ func labelEvent(ctx context.Context, typ string, l api.Label, changes map[string
 
 func (s *Server) ListLabels(ctx context.Context, req api.ListLabelsRequestObject) (api.ListLabelsResponseObject, error) {
 	sc := s.issueScope(ctx)
-	off, err := pageOf(req.Params.Cursor)
+	off, err := pageOffset(req.Params.Cursor)
 	if err != nil {
 		return nil, err
 	}
 	lim := limitOr(req.Params.Limit)
-	rows, err := q(ctx).ListLabels(ctx, db.ListLabelsParams{RepoID: sc.rid, Off: int32(off), Lim: int32(lim + 1)})
+	rows, err := q(ctx).ListLabels(ctx, db.ListLabelsParams{RepoID: sc.rid, Off: int32(off), Lim: int32(lim + 1)}) // #nosec G115 -- pageOffset keeps off under MaxInt32 less a page; lim is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}
@@ -195,7 +195,7 @@ func milestoneEvent(ctx context.Context, typ string, m api.Milestone) {
 
 func (s *Server) ListMilestones(ctx context.Context, req api.ListMilestonesRequestObject) (api.ListMilestonesResponseObject, error) {
 	sc := s.issueScope(ctx)
-	off, err := pageOf(req.Params.Cursor)
+	off, err := pageOffset(req.Params.Cursor)
 	if err != nil {
 		return nil, err
 	}
@@ -204,7 +204,7 @@ func (s *Server) ListMilestones(ctx context.Context, req api.ListMilestonesReque
 	if state == "" {
 		state = "open"
 	}
-	rows, err := q(ctx).ListMilestones(ctx, db.ListMilestonesParams{RepoID: sc.rid, State: state, Off: int32(off), Lim: int32(lim + 1)})
+	rows, err := q(ctx).ListMilestones(ctx, db.ListMilestonesParams{RepoID: sc.rid, State: state, Off: int32(off), Lim: int32(lim + 1)}) // #nosec G115 -- pageOffset keeps off under MaxInt32 less a page; lim is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}

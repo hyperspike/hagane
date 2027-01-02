@@ -7,6 +7,7 @@ package telemetry
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -210,7 +211,7 @@ func methodLabel(m string) string {
 }
 
 func codeClass(c int) string {
-	return string(rune('0'+c/100)) + "xx"
+	return strconv.Itoa(c/100) + "xx"
 }
 
 type codeRecorder struct {

@@ -90,14 +90,14 @@ type Verified struct {
 // records aren't in the copy: the links through them rest on that last.
 func Verify(dir string) (Verified, error) {
 	var v Verified
-	b, err := os.ReadFile(filepath.Join(dir, "audit", "chain.json"))
+	b, err := os.ReadFile(filepath.Join(dir, "audit", "chain.json")) // #nosec G304 -- the export directory the operator names on the command line
 	if err != nil {
 		return v, err
 	}
 	if err := json.Unmarshal(b, &v.Chain); err != nil {
 		return v, fmt.Errorf("audit/chain.json: %w", err)
 	}
-	f, err := os.Open(filepath.Join(dir, "audit", "records.jsonl"))
+	f, err := os.Open(filepath.Join(dir, "audit", "records.jsonl")) // #nosec G304 -- the export directory the operator names on the command line
 	if err != nil {
 		return v, err
 	}

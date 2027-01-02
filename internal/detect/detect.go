@@ -55,7 +55,7 @@ const (
 	// write, or, for a token's finding, the person (step-up-ssf-dbsc.md §1).
 	StepUp           Response = "step_up"
 	Throttle         Response = "throttle"
-	FreezeCredential Response = "freeze_credential"
+	FreezeCredential Response = "freeze_credential" // #nosec G101 -- a response's name, not a credential
 	FreezePrincipal  Response = "freeze_principal"
 	Refuse           Response = "refuse" // the call, as it's made (Boundary)
 )

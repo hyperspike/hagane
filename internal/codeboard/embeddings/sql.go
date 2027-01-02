@@ -117,7 +117,7 @@ func AddModel(ctx context.Context, pool *pgxpool.Pool, m Model, concurrently boo
 		return fmt.Errorf("%w: model %s is already registered with %d dimensions", ErrDimensionMismatch, m.Name, existing.Dimensions)
 	case errors.Is(err, pgx.ErrNoRows):
 		if _, err := q.InsertEmbeddingModel(ctx, db.InsertEmbeddingModelParams{
-			Name: m.Name, Dimensions: int32(m.Dimensions), Enabled: true,
+			Name: m.Name, Dimensions: int32(m.Dimensions), Enabled: true, // #nosec G115 -- m.Validate above keeps dimensions within 1..2000
 		}); err != nil {
 			return err
 		}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"slices"
@@ -96,6 +97,10 @@ func (f *runFields) check(now time.Time) error {
 			return invalid(at+".start_column", "only on one line")
 		case a.EndColumn != 0 && a.EndColumn < a.StartColumn:
 			return invalid(at+".end_column", "at least start_column")
+		case a.EndLine > math.MaxInt32:
+			return invalid(at+".end_line", fmt.Sprintf("at most %d", math.MaxInt32))
+		case a.StartColumn < 0 || a.StartColumn > math.MaxInt32 || a.EndColumn > math.MaxInt32:
+			return invalid(at+".start_column", fmt.Sprintf("1 to %d", math.MaxInt32))
 		}
 	}
 	return nil
@@ -258,7 +263,7 @@ func (s *Server) runWritten(ctx context.Context, rid uuid.UUID, row db.CheckRun,
 		}
 		for _, a := range as {
 			if err := q(ctx).AddCheckAnnotation(ctx, db.AddCheckAnnotationParams{CheckRunID: row.ID, RepoID: rid, Path: a.Path,
-				StartLine: int32(a.StartLine), EndLine: int32(a.EndLine), StartColumn: int32(a.StartColumn), EndColumn: int32(a.EndColumn),
+				StartLine: int32(a.StartLine), EndLine: int32(a.EndLine), StartColumn: int32(a.StartColumn), EndColumn: int32(a.EndColumn), // #nosec G115 -- runFields.check keeps lines and columns within int32
 				Level: string(a.AnnotationLevel), Title: a.Title, Message: a.Message, RawDetails: a.RawDetails}); err != nil {
 				return internalError(err)
 			}
@@ -491,7 +496,7 @@ func (s *Server) ListCheckRunAnnotations(ctx context.Context, req api.ListCheckR
 		}
 	}
 	lim := limitOr(req.Params.Limit)
-	rows, err := q(ctx).ListCheckAnnotations(ctx, db.ListCheckAnnotationsParams{CheckRunID: req.CheckRunId, After: after, Lim: int32(lim + 1)})
+	rows, err := q(ctx).ListCheckAnnotations(ctx, db.ListCheckAnnotationsParams{CheckRunID: req.CheckRunId, After: after, Lim: int32(lim + 1)}) // #nosec G115 -- lim is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}

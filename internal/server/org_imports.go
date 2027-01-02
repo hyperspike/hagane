@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"slices"
@@ -106,7 +107,7 @@ func (s *Server) ListOrgExportImports(ctx context.Context, req api.ListOrgExport
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q(ctx).OrgImports(ctx, db.OrgImportsParams{OrgID: oid, Lim: int32(limitOr(req.Params.Limit))})
+	rows, err := q(ctx).OrgImports(ctx, db.OrgImportsParams{OrgID: oid, Lim: int32(limitOr(req.Params.Limit))}) // #nosec G115 -- the limit is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}
@@ -158,7 +159,7 @@ func (s *Server) CreateOrgExportImport(ctx context.Context, req api.CreateOrgExp
 	case req.Body.FromExport != uuid.Nil:
 		arg.FromExport = &req.Body.FromExport
 	case req.Body.Parts != 0:
-		arg.Parts = int32(req.Body.Parts)
+		arg.Parts = int32(req.Body.Parts) // #nosec G115 -- the spec bounds parts to 1-100000
 	default:
 		return nil, problem(http.StatusBadRequest, "invalid_request", "Give from_export, from_hagane or from_bucket, or how many parts you'll upload.")
 	}
@@ -207,12 +208,17 @@ func (s *Server) UploadOrgExportImportPart(ctx context.Context, req api.UploadOr
 	if _, err := s.orgImportOf(ctx, oid, req.ImportId); err != nil {
 		return nil, err
 	}
+	// An import has at most 100000 parts, so a number past int32 is none
+	// of them; it's refused before the upload is read.
+	if req.N > math.MaxInt32 {
+		return nil, problem(http.StatusBadRequest, "no_such_part", "The import has no part with that number.")
+	}
 	// Spooled, for its size and hash, then stored.
 	f, err := os.CreateTemp(os.Getenv("HAGANE_EXPORT_DIR"), "import-part-")
 	if err != nil {
 		return nil, internalError(err)
 	}
-	defer func() { _ = f.Close(); _ = os.Remove(f.Name()) }()
+	defer func() { _ = f.Close(); _ = os.Remove(f.Name()) }() // #nosec G703 -- f.Name() is the name os.CreateTemp just gave f
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(req.Body, orgImportPartMax+1))
 	if err != nil {
@@ -229,7 +235,7 @@ func (s *Server) UploadOrgExportImportPart(ctx context.Context, req api.UploadOr
 		return nil, internalError(err)
 	}
 	sum := hex.EncodeToString(h.Sum(nil))
-	old, err := q(ctx).OrgImportPart(ctx, db.OrgImportPartParams{OrgID: oid, ID: req.ImportId, N: int32(req.N), Key: key, Size: n, Sha256: sum, Now: s.now()})
+	old, err := q(ctx).OrgImportPart(ctx, db.OrgImportPartParams{OrgID: oid, ID: req.ImportId, N: int32(req.N), Key: key, Size: n, Sha256: sum, Now: s.now()}) // #nosec G115 -- req.N past MaxInt32 is refused above
 	if err == nil {
 		switch old {
 		case "missing":

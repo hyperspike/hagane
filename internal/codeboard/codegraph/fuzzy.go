@@ -44,7 +44,7 @@ func (s *Service) FuzzyFindNodes(ctx context.Context, p access.Caller, ref Graph
 
 func fuzzyFind(ctx context.Context, q *db.Queries, graph uuid.UUID, query string, kinds []string, pathPrefix string, limit int) ([]NodeView, error) {
 	rows, err := q.FuzzyFindCodeNodes(ctx, db.FuzzyFindCodeNodesParams{GraphID: graph, Query: query,
-		Kinds: nonNil(kinds), MinSimilarity: DefaultMinSimilarity, FileLike: fileLike(pathPrefix), MaxRows: int32(limit)})
+		Kinds: nonNil(kinds), MinSimilarity: DefaultMinSimilarity, FileLike: fileLike(pathPrefix), MaxRows: maxRows(limit)})
 	out := make([]NodeView, 0, len(rows))
 	for _, r := range rows {
 		v := nodeView(r.CodeNode, true)

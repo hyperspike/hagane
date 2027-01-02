@@ -1758,7 +1758,7 @@ func serveAuthz(ctx context.Context, pool *pgxpool.Pool, l string, git server.Gi
 		opts []grpc.ServerOption
 	)
 	if path, ok := strings.CutPrefix(l, "unix://"); ok {
-		_ = os.Remove(path)
+		_ = os.Remove(path) // #nosec G703 -- the socket path is the operator's HAGANE_AUTHZ_LISTEN
 		lis, err = net.Listen("unix", path)
 	} else {
 		cert, kerr := tls.LoadX509KeyPair(os.Getenv("HAGANE_AUTHZ_TLS_CERT"), os.Getenv("HAGANE_AUTHZ_TLS_KEY"))
@@ -1865,7 +1865,7 @@ func scimToken(ctx context.Context, args []string) error {
 		return err
 	}
 	if *out != "" {
-		return os.WriteFile(*out, []byte(tok+"\n"), 0o600)
+		return os.WriteFile(*out, []byte(tok+"\n"), 0o600) // #nosec G703 -- the operator's -out file, written 0600
 	}
 	fmt.Printf("SCIM base URL: %s/scim/v2\nToken: %s\n", baseURL(listenAddr()), tok)
 	return nil
@@ -1901,7 +1901,7 @@ func operatorToken(ctx context.Context, args []string) error {
 		return err
 	}
 	if *out != "" {
-		return os.WriteFile(*out, []byte(tok+"\n"), 0o600)
+		return os.WriteFile(*out, []byte(tok+"\n"), 0o600) // #nosec G703 -- the operator's -out file, written 0600
 	}
 	fmt.Println(tok)
 	return nil

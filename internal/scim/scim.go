@@ -36,6 +36,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -274,7 +275,7 @@ const (
 func pageOf(r *http.Request) page {
 	p := page{start: 1, count: defaultCount}
 	if n, err := strconv.Atoi(r.URL.Query().Get("startIndex")); err == nil && n > 1 {
-		p.start = n
+		p.start = min(n, math.MaxInt32) // past the end anyway: an empty page
 	}
 	if n, err := strconv.Atoi(r.URL.Query().Get("count")); err == nil {
 		p.count = min(max(n, 0), maxCount)

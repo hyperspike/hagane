@@ -56,7 +56,7 @@ func upgradeCmd(ctx context.Context, args []string, out io.Writer) error {
 	f := gatherUpgrade(ctx, *noBackup)
 	r := upgrade.Check(f, upgrade.This)
 	if *summaryFile != "" {
-		if err := os.WriteFile(*summaryFile, r.Summarize(upgrade.SummaryMax), 0o644); err != nil {
+		if err := os.WriteFile(*summaryFile, r.Summarize(upgrade.SummaryMax), 0o644); err != nil { // #nosec G306 G703 -- the operator's -summary-file (the kubelet's /dev/termination-log); the summary holds no secrets
 			return fmt.Errorf("summary: %w", err)
 		}
 	}
@@ -217,11 +217,11 @@ func upgradeServices(ctx context.Context) []upgrade.Service {
 		}
 		var req *http.Request
 		if err == nil {
-			req, err = http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(base, "/")+path, nil)
+			req, err = http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(base, "/")+path, nil) // #nosec G704 -- base is a service URL from the cell's own environment
 		}
 		if err == nil {
 			var resp *http.Response
-			if resp, err = client.Do(req); err == nil {
+			if resp, err = client.Do(req); err == nil { // #nosec G704 -- base is a service URL from the cell's own environment
 				_ = resp.Body.Close()
 			}
 		}

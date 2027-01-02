@@ -680,16 +680,16 @@ func writeOrCheck(files map[string][]byte) error {
 	var stale []string
 	for path, want := range files {
 		if *check {
-			have, err := os.ReadFile(path)
+			have, err := os.ReadFile(path) // #nosec G304 -- a generated file in the repo, by a name specgen makes
 			if err != nil || !bytes.Equal(have, want) {
 				stale = append(stale, path)
 			}
 			continue
 		}
-		if err := os.MkdirAll(dir(path), 0o755); err != nil {
+		if err := os.MkdirAll(dir(path), 0o755); err != nil { // #nosec G301 -- the repo's own source directories
 			return err
 		}
-		if err := os.WriteFile(path, want, 0o644); err != nil {
+		if err := os.WriteFile(path, want, 0o644); err != nil { // #nosec G306 -- generated source, checked in
 			return err
 		}
 		fmt.Println("wrote", path)
@@ -715,7 +715,7 @@ func dir(p string) string {
 // request: .github/workflows/policy.yaml).
 func loadCatalogue(path string) (catalogue, error) {
 	var cat catalogue
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) // #nosec G304 -- the catalogue file named on specgen's command line
 	if err != nil {
 		return cat, err
 	}

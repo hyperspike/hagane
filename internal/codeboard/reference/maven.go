@@ -2,7 +2,7 @@ package reference
 
 import (
 	"context"
-	"crypto/sha1" //nolint:gosec // Maven Central publishes SHA-1 for older artifacts; see Fetch.
+	"crypto/sha1" // #nosec G505 -- Maven Central publishes SHA-1 for older artifacts; see Fetch.
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"

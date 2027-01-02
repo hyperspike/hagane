@@ -115,7 +115,7 @@ func (s *Service) Overview(ctx context.Context, p access.Caller, b Branch, hotsp
 
 func nodeCounts(ctx context.Context, q *db.Queries, sc access.Repo, b Branch, keys []string, limit int) ([]NodeCount, error) {
 	rows, err := q.FindingNodeCounts(ctx, db.FindingNodeCountsParams{RepoID: sc.ID, Ref: b.Ref, Keys: keys,
-		MaxRows: int32(limit)})
+		MaxRows: int32Of(limit)})
 	out := make([]NodeCount, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, NodeCount{Node: r.NodeKey, N: int(r.N), Security: int(r.Security)})

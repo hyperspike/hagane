@@ -107,7 +107,7 @@ func (s *Server) UpdateSessionSettings(ctx context.Context, req api.UpdateSessio
 	arg := db.SetSessionSettingsParams{EnterpriseID: eid}
 	detail := map[string]any{}
 	if b := req.Body.StepUpMaxAge; b != nil {
-		v := int32(*b)
+		v := int32(*b) // #nosec G115 -- the spec bounds step_up_max_age to 60-86400
 		arg.MaxAge = &v
 		detail["step_up_max_age"] = *b
 	}

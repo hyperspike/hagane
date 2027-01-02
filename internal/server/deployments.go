@@ -127,7 +127,7 @@ func (s *Server) ListRepoDeploymentStatuses(ctx context.Context, req api.ListRep
 	}
 	n := limitOr(req.Params.Limit)
 	rows, err := q(ctx).DeploymentStatuses(ctx, db.DeploymentStatusesParams{Repo: s.repoUUID(ctx), Deployment: req.DeploymentId,
-		Before: before, Lim: int32(n + 1)})
+		Before: before, Lim: int32(n + 1)}) // #nosec G115 -- n is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}

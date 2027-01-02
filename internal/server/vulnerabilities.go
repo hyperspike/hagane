@@ -100,7 +100,7 @@ func vulnCursor(c api.CursorParam) (*int32, *time.Time, *uuid.UUID, error) {
 	if len(parts) != 3 {
 		return nil, nil, nil, bad
 	}
-	r, rerr := strconv.Atoi(parts[0])
+	r, rerr := strconv.ParseInt(parts[0], 10, 32)
 	t, terr := time.Parse(time.RFC3339Nano, parts[1])
 	id, ierr := uuid.Parse(parts[2])
 	if rerr != nil || terr != nil || ierr != nil {
@@ -122,7 +122,7 @@ func (s *Server) vulnPage(ctx context.Context, sc vulnScope, f vulnFilter, curso
 	}
 	rows, err := q(ctx).Vulnerabilities(ctx, db.VulnerabilitiesParams{OrgID: sc.org, EnterpriseID: sc.ent, Kind: f.kind, Severity: f.severity,
 		State: f.state, Repo: f.repo, Reachable: f.reachable, OpenedAfter: f.after, OpenedBefore: f.before, AfterRank: rank, AfterAt: at,
-		AfterID: id, Lim: int32(lim + 1)})
+		AfterID: id, Lim: int32(lim + 1)}) // #nosec G115 -- lim is at most 100, the limit parameter's maximum
 	if err != nil {
 		return page, internalError(err)
 	}

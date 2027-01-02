@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -124,7 +125,7 @@ func (p Payload) check() error {
 		return fmt.Errorf("%w: id, customer or notes", ErrFormat)
 	case p.Issued.IsZero(), p.Starts.IsZero(), !p.Expires.After(p.Starts):
 		return fmt.Errorf("%w: its dates", ErrFormat)
-	case p.Seats < 1:
+	case p.Seats < 1, p.Seats > math.MaxInt32:
 		return fmt.Errorf("%w: seats", ErrFormat)
 	}
 	return nil

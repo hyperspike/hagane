@@ -364,9 +364,9 @@ func (s *Server) ClearBotWagTaint(ctx context.Context, req api.ClearBotWagTaintR
 // --- the token endpoint ---
 
 // OAuthTokenPath is the token endpoint's path.
-const OAuthTokenPath = "/oauth/token"
+const OAuthTokenPath = "/oauth/token" // #nosec G101 -- a URL path, not a credential
 
-const jwtBearer = "urn:ietf:params:oauth:grant-type:jwt-bearer"
+const jwtBearer = "urn:ietf:params:oauth:grant-type:jwt-bearer" // #nosec G101 -- RFC 7523's grant type name, not a credential
 
 // oauthError is an RFC 6749 §5.2 error.
 func oauthError(w http.ResponseWriter, status int, code, desc string) {

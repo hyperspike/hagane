@@ -216,7 +216,7 @@ func (pgSearch) Issues(ctx context.Context, sq search.Issues, p search.Page) (se
 	}
 	arg := db.SearchIssuesParams{Text: sq.Text, Kind: sq.Kind, State: sq.State, Merged: sq.Merged, Draft: sq.Draft,
 		Repos: []string{}, Orgs: lowerAll(sq.Orgs), Labels: lowerAll(sq.Labels), Sort: sq.Sort, Descending: sq.Desc,
-		Off: int32(p.Offset), Lim: int32(p.Limit), OnlyIds: sq.Only, Confidential: sq.Confidential,
+		Off: int32(p.Offset), Lim: int32(p.Limit), OnlyIds: sq.Only, Confidential: sq.Confidential, // #nosec G115 -- searchPage keeps Offset and Limit within search.MaxResults (1000)
 		HasSubIssues: sq.SubIssues, Blocked: sq.Blocked, Blocking: sq.Blocking, Types: types, Fields: fields}
 	if sq.Only != nil && len(sq.Only) == 0 {
 		return search.Hits{}, nil
@@ -254,7 +254,7 @@ func (pgSearch) Issues(ctx context.Context, sq search.Issues, p search.Page) (se
 func (pgSearch) Repos(ctx context.Context, sq search.Repos, p search.Page) (search.Hits, error) {
 	rows, err := q(ctx).SearchRepos(ctx, db.SearchReposParams{Text: sq.Text, Fragment: likeFragment(sq.Text),
 		Orgs: lowerAll(sq.Orgs), Topics: lowerAll(sq.Topics), Visibility: sq.Visibility, Archived: sq.Archived,
-		Sort: sq.Sort, Descending: sq.Desc, Off: int32(p.Offset), Lim: int32(p.Limit)})
+		Sort: sq.Sort, Descending: sq.Desc, Off: int32(p.Offset), Lim: int32(p.Limit)}) // #nosec G115 -- searchPage keeps Offset and Limit within search.MaxResults (1000)
 	if err != nil {
 		return search.Hits{}, err
 	}
@@ -263,7 +263,7 @@ func (pgSearch) Repos(ctx context.Context, sq search.Repos, p search.Page) (sear
 
 func (pgSearch) Orgs(ctx context.Context, sq search.Orgs, p search.Page) (search.Hits, error) {
 	rows, err := q(ctx).SearchOrgs(ctx, db.SearchOrgsParams{Text: strings.ToLower(sq.Text), Fragment: likeFragment(sq.Text),
-		Sort: sq.Sort, Descending: sq.Desc, Off: int32(p.Offset), Lim: int32(p.Limit)})
+		Sort: sq.Sort, Descending: sq.Desc, Off: int32(p.Offset), Lim: int32(p.Limit)}) // #nosec G115 -- searchPage keeps Offset and Limit within search.MaxResults (1000)
 	if err != nil {
 		return search.Hits{}, err
 	}

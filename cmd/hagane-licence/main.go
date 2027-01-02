@@ -47,7 +47,7 @@ func run(args []string, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		f, err := os.OpenFile(args[2], os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		f, err := os.OpenFile(args[2], os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G703 -- the key file the operator names on the command line, created 0600
 		if err != nil {
 			return err
 		}
@@ -114,7 +114,7 @@ func run(args []string, out io.Writer) error {
 		if args[1] == "-" {
 			raw, err = io.ReadAll(os.Stdin)
 		} else {
-			raw, err = os.ReadFile(args[1])
+			raw, err = os.ReadFile(args[1]) // #nosec G703 -- the licence file the operator names on the command line
 		}
 		if err != nil {
 			return err

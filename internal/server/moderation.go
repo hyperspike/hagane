@@ -212,7 +212,7 @@ func stateOr(s string) string {
 // triagers see.
 func (s *Server) abuseReports(ctx context.Context, arg db.ListAbuseReportsParams, cursor string, limit api.LimitParam, triage bool) (api.AbuseReportPage, error) {
 	lim := limitOr(limit)
-	arg.Lim = int32(lim + 1)
+	arg.Lim = int32(lim + 1) // #nosec G115 -- lim is at most 100, the limit parameter's maximum
 	if cursor != "" {
 		at, id, err := reportCursor(cursor)
 		if err != nil {

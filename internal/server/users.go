@@ -152,7 +152,7 @@ func (s *Server) ListAuthenticatedUserOrgs(ctx context.Context, req api.ListAuth
 		return nil, err
 	}
 	limit := limitOr(req.Params.Limit)
-	rows, err := q(ctx).ListMyOrgs(ctx, db.ListMyOrgsParams{After: after, Lim: int32(limit + 1)})
+	rows, err := q(ctx).ListMyOrgs(ctx, db.ListMyOrgsParams{After: after, Lim: int32(limit + 1)}) // #nosec G115 -- limit is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}

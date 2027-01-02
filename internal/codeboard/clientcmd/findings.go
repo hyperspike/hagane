@@ -185,7 +185,7 @@ func clientFindingsCmd(ctx context.Context, args []string, stdout, stderr io.Wri
 	// upload, not one replacing the other. Each file is checked here first.
 	var runs []any
 	for _, name := range files {
-		b, err := os.ReadFile(name) //nolint:gosec // G304: the SARIF files the user named
+		b, err := os.ReadFile(name) // #nosec G304 -- the SARIF files the user named
 		if err != nil {
 			return err
 		}

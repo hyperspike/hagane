@@ -68,7 +68,7 @@ func hookGuardInProcess(bin string, strict bool, payload []byte, stdout, stderr 
 	if strict {
 		args = append(args, "--strict")
 	}
-	cmd := exec.Command(exe, args...) //nolint:gosec // G204: the user's own codeboard binary, as the shim would start it
+	cmd := exec.Command(exe, args...) // #nosec G204 -- the user's own codeboard binary, as the shim would start it
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(payload), stdout, stderr
 	_ = cmd.Run()
 	return 0

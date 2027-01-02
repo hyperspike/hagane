@@ -142,7 +142,7 @@ func (p *IdP) authorize(w http.ResponseWriter, r *http.Request) {
 	}
 	p.mu.Unlock()
 	back.RawQuery = v.Encode()
-	http.Redirect(w, r, back.String(), http.StatusFound)
+	http.Redirect(w, r, back.String(), http.StatusFound) // #nosec G710 -- a fake IdP for tests, redirecting where its test asks
 }
 
 func (p *IdP) token(w http.ResponseWriter, r *http.Request) {

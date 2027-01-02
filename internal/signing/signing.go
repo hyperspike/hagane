@@ -420,14 +420,14 @@ func pgpEdDSA(pub ed25519.PublicKey, created time.Time) (*packet.PublicKey, erro
 	oid := []byte{0x2b, 0x06, 0x01, 0x04, 0x01, 0xda, 0x47, 0x0f, 0x01}
 	var body bytes.Buffer
 	body.WriteByte(4)
-	_ = binary.Write(&body, binary.BigEndian, uint32(created.Unix())) //nolint:gosec // OpenPGP v4 times are 32-bit
+	_ = binary.Write(&body, binary.BigEndian, uint32(created.Unix())) // #nosec G115 -- OpenPGP v4 key times are 32-bit (RFC 4880 5.5.2)
 	body.WriteByte(22)
-	body.WriteByte(byte(len(oid)))
+	body.WriteByte(byte(len(oid))) // #nosec G115 -- the Ed25519 OID, 9 bytes
 	body.Write(oid)
 	point := append([]byte{0x40}, pub...)
-	_ = binary.Write(&body, binary.BigEndian, uint16(len(point)*8-1)) // the MPI's bit count: 0x40 has 7 significant bits
+	_ = binary.Write(&body, binary.BigEndian, uint16(len(point)*8-1)) // #nosec G115 -- the MPI's bit count: 0x40 has 7 significant bits; 33 bytes
 	body.Write(point)
-	pkt := append([]byte{0x99}, byte(body.Len()>>8), byte(body.Len())) // old format, tag 6, two-byte length
+	pkt := append([]byte{0x99}, byte(body.Len()>>8), byte(body.Len())) // #nosec G115 -- old format, tag 6, two-byte length; an Ed25519 key packet is about 50 bytes
 	pkt = append(pkt, body.Bytes()...)
 	p, err := packet.Read(bytes.NewReader(pkt))
 	if err != nil {

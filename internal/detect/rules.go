@@ -122,7 +122,7 @@ var Builtins = []Rule{
 			{Group: GroupAddress, Window: time.Hour, Threshold: 100, Anonymous: true},
 		},
 	},
-	{
+	{ // #nosec G101 -- a rule's ID and description, not a credential
 		ID: "leaked-token-push", Name: "Token pushed",
 		Description: "A push carries a live Hagane token in a file. The push is refused whatever the mode; enforcing, the token is frozen too (a Shared Signals receiver's is revoked, until an owner issues a new one): it was in someone's files, so it may be in other places as well.",
 		Kind:        Threshold, Severity: High, Response: FreezeCredential, DefaultMode: Enforce,

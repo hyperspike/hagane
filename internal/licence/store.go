@@ -18,7 +18,7 @@ func Install(ctx context.Context, q *db.Queries, raw []byte, keys Keyring, by st
 		return "", nil, err
 	}
 	res, err := q.LicenceInstall(ctx, db.LicenceInstallParams{Raw: l.Raw, ID: l.ID, Customer: l.Customer, Issued: l.Issued,
-		Starts: l.Starts, Expires: l.Expires, Seats: int32(l.Seats), InstalledBy: by, Now: now, Force: force})
+		Starts: l.Starts, Expires: l.Expires, Seats: int32(l.Seats), InstalledBy: by, Now: now, Force: force}) // #nosec G115 -- Validate keeps Seats from 1 to MaxInt32
 	if err != nil {
 		return "", nil, fmt.Errorf("install the licence: %w", err)
 	}

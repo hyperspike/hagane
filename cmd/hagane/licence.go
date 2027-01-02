@@ -50,7 +50,7 @@ func licenceCmd(ctx context.Context, args []string, out io.Writer) error {
 		if file == "-" {
 			raw, err = io.ReadAll(os.Stdin)
 		} else {
-			raw, err = os.ReadFile(file)
+			raw, err = os.ReadFile(file) // #nosec G304 G703 -- the licence file the operator names on the command line
 		}
 		if err != nil {
 			return err

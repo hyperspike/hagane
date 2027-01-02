@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -85,7 +86,8 @@ func ParseBundle(data []byte) (Bundle, error) {
 	}
 	var b Bundle
 	if raw.RefreshHint > 0 {
-		b.RefreshHint = time.Duration(raw.RefreshHint) * time.Second
+		// A hint past 68 years is no hint the database can keep.
+		b.RefreshHint = time.Duration(min(raw.RefreshHint, math.MaxInt32)) * time.Second
 	}
 	for i, r := range raw.Keys {
 		var k jose.JSONWebKey
@@ -296,7 +298,7 @@ func (v *Verifier) store(ctx context.Context, id uuid.UUID, b Bundle, ferr error
 	}
 	arg := db.SpiffeStoreParams{ID: id, Jwks: b.JSON(), At: now}
 	if b.RefreshHint > 0 {
-		h := int32(max(b.RefreshHint, time.Minute) / time.Second)
+		h := int32(max(b.RefreshHint, time.Minute) / time.Second) // #nosec G115 -- a hint is capped at MaxInt32 seconds when the bundle is read
 		arg.HintSeconds = &h
 	}
 	return v.q.SpiffeStore(ctx, arg)

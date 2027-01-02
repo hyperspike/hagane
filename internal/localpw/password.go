@@ -130,7 +130,7 @@ func Verify(pw, encoded string, p Params) (ok, rehash bool) {
 	if err != nil {
 		return false, false
 	}
-	got := argon2.IDKey([]byte(pw), salt, hp.Time, hp.Memory, hp.Threads, uint32(len(key)))
+	got := argon2.IDKey([]byte(pw), salt, hp.Time, hp.Memory, hp.Threads, uint32(len(key))) // #nosec G115 -- key is a stored Argon2id hash, tens of bytes
 	if subtle.ConstantTimeCompare(got, key) != 1 {
 		return false, false
 	}

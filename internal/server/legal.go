@@ -168,7 +168,7 @@ func (s *Server) UpdateRetention(ctx context.Context, req api.UpdateRetentionReq
 		return nil, err
 	}
 	days := req.Body.DeletedRetentionDays
-	ok, err := q(ctx).SetDeletedRetention(ctx, db.SetDeletedRetentionParams{EnterpriseID: eid, Days: int32(days)})
+	ok, err := q(ctx).SetDeletedRetention(ctx, db.SetDeletedRetentionParams{EnterpriseID: eid, Days: int32(days)}) // #nosec G115 -- the spec bounds deleted_retention_days to 7-3650
 	if err != nil {
 		return nil, internalError(err)
 	}

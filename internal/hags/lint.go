@@ -56,7 +56,7 @@ func (c *cmd) workflowLint(args []string) error {
 		if err != nil || strings.HasPrefix(rel, "..") {
 			return fmt.Errorf("%s isn't in the checkout at %s", p, root)
 		}
-		b, err := os.ReadFile(abs) //nolint:gosec // G304: the user's own file, named on their command line
+		b, err := os.ReadFile(abs) // #nosec G304 -- the user's own file, named on their command line and checked inside the checkout
 		if err != nil {
 			return err
 		}
@@ -120,7 +120,7 @@ func checkoutWorkflows(root string) ([]hagane.LintWorkflowFile, error) {
 			if ext := filepath.Ext(e.Name()); e.IsDir() || ext != ".yml" && ext != ".yaml" {
 				continue
 			}
-			b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(d), e.Name())) //nolint:gosec // G304: the checkout's own workflows
+			b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(d), e.Name())) // #nosec G304 -- the checkout's own workflows
 			if err != nil {
 				return nil, err
 			}

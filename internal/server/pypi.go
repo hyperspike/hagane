@@ -896,7 +896,7 @@ func (q *pypiRequest) upload() error {
 
 // blake2File is the blake2b-256 of the file at path, in hex.
 func blake2File(path string) (string, error) {
-	fh, err := os.Open(path)
+	fh, err := os.Open(path) // #nosec G304 -- path is a pkgSpool temporary file (blake2File's one caller)
 	if err != nil {
 		return "", err
 	}

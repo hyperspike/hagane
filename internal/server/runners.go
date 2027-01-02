@@ -109,10 +109,10 @@ func (s *Server) listRunners(ctx context.Context, l layer, cursor api.CursorPara
 	n := limitOr(limit)
 	var rows []db.ListRepoRunnersRow
 	if l.rid != nil {
-		rows, err = q(ctx).ListRepoRunners(ctx, db.ListRepoRunnersParams{Repo: *l.rid, After: after, Lim: int32(n + 1)})
+		rows, err = q(ctx).ListRepoRunners(ctx, db.ListRepoRunnersParams{Repo: *l.rid, After: after, Lim: int32(n + 1)}) // #nosec G115 -- n is at most 100, the limit parameter's maximum
 	} else {
 		var org []db.ListOrgRunnersRow
-		org, err = q(ctx).ListOrgRunners(ctx, db.ListOrgRunnersParams{Org: *l.oid, After: after, Lim: int32(n + 1)})
+		org, err = q(ctx).ListOrgRunners(ctx, db.ListOrgRunnersParams{Org: *l.oid, After: after, Lim: int32(n + 1)}) // #nosec G115 -- n is at most 100, the limit parameter's maximum
 		for _, r := range org {
 			rows = append(rows, db.ListRepoRunnersRow(r))
 		}

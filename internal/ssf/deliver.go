@@ -95,7 +95,7 @@ func (t *Transmitter) fill(ctx context.Context, q *db.Queries, s db.SSFTxAllStre
 	want := Delivered(s.EventsRequested)
 	aud := Audience(t.base, s.Audience, s.Delivery, s.EndpointUrl, s.ID)
 	for range 10 {
-		w, err := q.SSFTxWindow(ctx, db.SSFTxWindowParams{ID: s.ID, Lim: int32(t.opt.Batch)}) //nolint:gosec // small
+		w, err := q.SSFTxWindow(ctx, db.SSFTxWindowParams{ID: s.ID, Lim: int32(t.opt.Batch)}) // #nosec G115 -- Batch is set in code (default 500), never from a request
 		if err != nil || w.Through <= w.FromSeq {
 			return err
 		}

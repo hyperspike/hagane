@@ -96,7 +96,7 @@ func (s *Server) ListRepoAgentTasks(ctx context.Context, req api.ListRepoAgentTa
 	}
 	n := limitOr(req.Params.Limit)
 	rows, err := q(ctx).AgentTasks(ctx, db.AgentTasksParams{Repo: s.repoUUID(ctx), State: string(req.Params.State),
-		Agent: req.Params.Agent, Issue: req.Params.Issue, Before: before, Lim: int32(n + 1)})
+		Agent: req.Params.Agent, Issue: req.Params.Issue, Before: before, Lim: int32(n + 1)}) // #nosec G115 -- n is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}

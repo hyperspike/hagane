@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -93,7 +94,13 @@ func hintSeconds(b spiffe.Bundle) *int32 {
 	if b.RefreshHint <= 0 {
 		return nil
 	}
-	h := int32(max(b.RefreshHint, time.Minute) / time.Second)
+	// The hint is the bundle endpoint's to set, so one past int32 seconds
+	// (68 years) is held to that.
+	secs := max(b.RefreshHint, time.Minute) / time.Second
+	if secs > math.MaxInt32 {
+		secs = math.MaxInt32
+	}
+	h := int32(secs)
 	return &h
 }
 
