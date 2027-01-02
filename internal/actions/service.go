@@ -51,9 +51,9 @@ type Service struct {
 	// actionsURL is where a step's uses: is fetched from when it names no
 	// host: https://github.com, or a mirror (an air-gapped cell's own URL).
 	actionsURL string
-	now  func() time.Time
-	seal secrets.Sealer
-	oidc *issuer.Issuer
+	now        func() time.Time
+	seal       secrets.Sealer
+	oidc       *issuer.Issuer
 	// blobs keeps artifacts; without it there are none. quota is an
 	// org's artifact bytes.
 	blobs blobstore.Store
@@ -634,10 +634,10 @@ func (s *Service) annotate(ctx context.Context, runner, task int64, as []annotat
 		p.Lines = append(p.Lines, a.line)
 		p.Levels = append(p.Levels, a.level)
 		p.Paths = append(p.Paths, a.path)
-		p.StartLines = append(p.StartLines, int32(a.start))
-		p.EndLines = append(p.EndLines, int32(a.end))
-		p.StartCols = append(p.StartCols, int32(a.startCol))
-		p.EndCols = append(p.EndCols, int32(a.endCol))
+		p.StartLines = append(p.StartLines, int32(a.start))  // #nosec G115 -- annotate.go's num keeps these from 0 to MaxInt32
+		p.EndLines = append(p.EndLines, int32(a.end))        // #nosec G115 -- annotate.go's num keeps these from 0 to MaxInt32
+		p.StartCols = append(p.StartCols, int32(a.startCol)) // #nosec G115 -- annotate.go's num keeps these from 0 to MaxInt32
+		p.EndCols = append(p.EndCols, int32(a.endCol))       // #nosec G115 -- annotate.go's num keeps these from 0 to MaxInt32
 		p.Titles = append(p.Titles, a.title)
 		p.Messages = append(p.Messages, a.message)
 	}
@@ -666,7 +666,7 @@ func (s *Service) UpdateStepSummary(ctx context.Context, req *connect.Request[ru
 		if len(sm.GetContent()) > maxSummary || sm.GetStepNumber() < 0 || sm.GetStepNumber() > 1<<20 {
 			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("a step summary is over 1 MiB"))
 		}
-		err := s.q().RunnerSummary(ctx, db.RunnerSummaryParams{Runner: r.ID, Task: req.Msg.GetTaskId(), Step: int32(sm.GetStepNumber()),
+		err := s.q().RunnerSummary(ctx, db.RunnerSummaryParams{Runner: r.ID, Task: req.Msg.GetTaskId(), Step: int32(sm.GetStepNumber()), // #nosec G115 -- the step number is checked from 0 to 1<<20 above
 			Content: summaryText(sm.GetContent(), masks)})
 		switch {
 		case store.IsCode(err, "P0002"):

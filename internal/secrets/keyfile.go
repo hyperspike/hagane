@@ -52,7 +52,7 @@ func RandomKey() *KeyFile {
 
 // LoadKeyFile reads a key file: the key, base64, on one line.
 func LoadKeyFile(path string) (*KeyFile, error) {
-	fi, err := os.Stat(path)
+	fi, err := os.Stat(path) // #nosec G703 -- the operator's key file setting
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +62,7 @@ func LoadKeyFile(path string) (*KeyFile, error) {
 	if fi.Mode().Perm()&0o037 != 0 {
 		return nil, fmt.Errorf("%s is writable by its group or open to others (chmod 600, or 440 for a Kubernetes Secret)", path)
 	}
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) // #nosec G304 G703 -- the operator's key file setting
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +80,7 @@ func GenerateKeyFile(path string) error {
 	if _, err := rand.Read(k); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- the key file the operator names, created 0600
 	if err != nil {
 		return err
 	}

@@ -112,14 +112,14 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 // execHagsd replaces this process with hagsd args.
 func execHagsd(exe string, args []string, stderr io.Writer) int {
-	err := syscall.Exec(exe, append([]string{exe}, args...), os.Environ()) //nolint:gosec // G204: the user's own hagsd
+	err := syscall.Exec(exe, append([]string{exe}, args...), os.Environ()) // #nosec G204 G702 -- the user's own hagsd, with their own arguments and no shell
 	fmt.Fprintln(stderr, "hags: exec", exe+":", err)
 	return 1
 }
 
 // runHagsd runs hagsd args as a child, for when stdin was already read.
 func runHagsd(exe string, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	cmd := exec.Command(exe, args...) //nolint:gosec // G204: the user's own hagsd
+	cmd := exec.Command(exe, args...) // #nosec G204 G702 -- the user's own hagsd, with their own arguments and no shell
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
 	err := cmd.Run()
 	var ee *exec.ExitError
@@ -237,7 +237,7 @@ func findHagsd(named string) (string, error) {
 		}
 	}
 	for _, c := range candidates {
-		if fi, err := os.Stat(c); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 { //nolint:gosec // G703: the user names their own binary
+		if fi, err := os.Stat(c); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 { // #nosec G703 -- the user names their own binary
 			if r, err := filepath.EvalSymlinks(c); err == nil {
 				c = r
 			}

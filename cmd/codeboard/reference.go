@@ -253,7 +253,7 @@ func referenceAdvisories(ctx context.Context, args []string) error {
 				if *eco == "" {
 					return errors.New("-ecosystem is required with import")
 				}
-				f, err := os.Open(arg)
+				f, err := os.Open(arg) // #nosec G304 G703 -- the advisory file the operator names on the command line
 				if err != nil {
 					return err
 				}

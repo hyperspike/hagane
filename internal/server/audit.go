@@ -50,7 +50,7 @@ func (s *Server) auditPage(ctx context.Context, eid uuid.UUID, oid *uuid.UUID, f
 	limit := limitOr(f.limit)
 	rows, err := q(ctx).ListAuditLog(ctx, db.ListAuditLogParams{EnterpriseID: eid, OrgID: oid, OrgLogin: f.org, Actor: f.actor,
 		Event: f.event, Resource: f.resource, Run: f.run, Since: timePtr(f.since), Until: timePtr(f.until), BeforeSeq: before,
-		Lim: int32(limit + 1)})
+		Lim: int32(limit + 1)}) // #nosec G115 -- limit is at most 100, the limit parameter's maximum
 	if err != nil {
 		return api.AuditEventPage{}, internalError(err)
 	}
@@ -223,7 +223,7 @@ func (s *Server) ListAuditAnchors(ctx context.Context, req api.ListAuditAnchorsR
 		}
 	}
 	limit := limitOr(req.Params.Limit)
-	rows, err := q(ctx).ListAuditAnchors(ctx, db.ListAuditAnchorsParams{EnterpriseID: eid, BeforeSeq: before, Lim: int32(limit + 1)})
+	rows, err := q(ctx).ListAuditAnchors(ctx, db.ListAuditAnchorsParams{EnterpriseID: eid, BeforeSeq: before, Lim: int32(limit + 1)}) // #nosec G115 -- limit is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}
@@ -274,7 +274,7 @@ func (s *Server) UpdateAuditSettings(ctx context.Context, req api.UpdateAuditSet
 	}
 	var days *int32
 	if d := req.Body.RetentionDays; d != nil {
-		v := int32(*d)
+		v := int32(*d) // #nosec G115 -- retention_days is 30 to 36500, the spec's bounds
 		days = &v
 	}
 	ok, err := q(ctx).SetAuditRetention(ctx, db.SetAuditRetentionParams{EnterpriseID: eid, Days: days})

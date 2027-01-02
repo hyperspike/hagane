@@ -397,12 +397,12 @@ func (s *Server) ListAttestations(ctx context.Context, req api.ListAttestationsR
 	if p.SubjectDigest != "" && !ociDigest.MatchString(p.SubjectDigest) {
 		return nil, invalid("subject_digest", "not a sha256 digest")
 	}
-	off, err := pageOf(p.Cursor)
+	off, err := pageOf32(p.Cursor)
 	if err != nil {
 		return nil, err
 	}
 	lim := limitOr(p.Limit)
-	arg := db.AttestListParams{Repo: sc.rid, Digest: p.SubjectDigest, Lim: int32(lim + 1), Off: int32(off)} //nolint:gosec // small
+	arg := db.AttestListParams{Repo: sc.rid, Digest: p.SubjectDigest, Lim: int32(lim + 1), Off: off} // #nosec G115 -- lim is at most 100, the limit parameter's maximum
 	if p.Image != "" {
 		arg.Image = &p.Image
 	}
@@ -412,7 +412,7 @@ func (s *Server) ListAttestations(ctx context.Context, req api.ListAttestationsR
 	}
 	page := api.AttestationPage{}
 	if len(rows) > lim {
-		rows, page.NextCursor = rows[:lim], encodeCursor(strconv.Itoa(off+lim))
+		rows, page.NextCursor = rows[:lim], encodeCursor(strconv.Itoa(int(off)+lim))
 	}
 	if page.Items, err = attestationsAPI(ctx, rows); err != nil {
 		return nil, err

@@ -45,7 +45,7 @@ func graphAdvisories(ctx context.Context, args []string, out io.Writer) error {
 		if *dir == "" {
 			return usage
 		}
-		if err := os.MkdirAll(*dir, 0o755); err != nil {
+		if err := os.MkdirAll(*dir, 0o755); err != nil { // #nosec G301 -- the advisory mirror holds public OSV data, for other users to serve
 			return err
 		}
 		client := &http.Client{Timeout: 30 * time.Minute}
@@ -75,7 +75,7 @@ func graphAdvisories(ctx context.Context, args []string, out io.Writer) error {
 		}
 		n := 0
 		for _, eco := range advisory.Ecosystems() {
-			f, err := os.Open(filepath.Join(args[1], eco+".zip"))
+			f, err := os.Open(filepath.Join(args[1], eco+".zip")) // #nosec G304 G703 -- the directory the operator names on the command line; eco is one of advisory.Ecosystems()
 			if errors.Is(err, os.ErrNotExist) {
 				continue
 			}
@@ -116,7 +116,7 @@ func fetchOSV(ctx context.Context, client *http.Client, from, to string) error {
 		return fmt.Errorf("%s: %s", from, resp.Status)
 	}
 	tmp := to + ".part"
-	f, err := os.Create(tmp)
+	f, err := os.Create(tmp) // #nosec G304 -- to is a file in the directory the operator names with -dir
 	if err != nil {
 		return err
 	}

@@ -296,7 +296,7 @@ func (w *Worker) Deliver(ctx context.Context) (int, error) {
 // deliverAudit sends s its next audit records. failed: they didn't go,
 // and the stream waits (its last_error says why).
 func (w *Worker) deliverAudit(ctx context.Context, q *db.Queries, s db.PendingAuditStreamsRow) (n int, failed bool, err error) {
-	rows, err := q.AuditStreamBatch(ctx, db.AuditStreamBatchParams{ID: s.ID, Lim: int32(w.opt.Batch)})
+	rows, err := q.AuditStreamBatch(ctx, db.AuditStreamBatchParams{ID: s.ID, Lim: int32(w.opt.Batch)}) // #nosec G115 -- Batch is set in code (default 500), never from a request
 	if err != nil || len(rows) == 0 {
 		return 0, false, err
 	}
@@ -370,7 +370,7 @@ func (w *Worker) deliverFindings(ctx context.Context, q *db.Queries, s db.Pendin
 		return 0, nil
 	}
 	now := w.opt.Now().UTC()
-	rows, err := q.AuditStreamFindings(ctx, db.AuditStreamFindingsParams{ID: s.ID, Until: now.Add(-signalLag), Lim: int32(w.opt.Batch)})
+	rows, err := q.AuditStreamFindings(ctx, db.AuditStreamFindingsParams{ID: s.ID, Until: now.Add(-signalLag), Lim: int32(w.opt.Batch)}) // #nosec G115 -- Batch is set in code (default 500), never from a request
 	if err != nil || len(rows) == 0 {
 		return 0, err
 	}

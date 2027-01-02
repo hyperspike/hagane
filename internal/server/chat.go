@@ -249,7 +249,7 @@ func (s *Server) ListIssueChatMessages(ctx context.Context, req api.ListIssueCha
 	}
 	var rows []chatRow
 	if req.Params.After != 0 {
-		rs, err := q(ctx).ChatMessagesAfter(ctx, db.ChatMessagesAfterParams{Conversation: t.issue.ID, After: req.Params.After, Lim: int32(lim + 1)})
+		rs, err := q(ctx).ChatMessagesAfter(ctx, db.ChatMessagesAfterParams{Conversation: t.issue.ID, After: req.Params.After, Lim: int32(lim + 1)}) // #nosec G115 -- lim is at most 100, the limit parameter's maximum
 		if err != nil {
 			return nil, internalError(err)
 		}
@@ -257,7 +257,7 @@ func (s *Server) ListIssueChatMessages(ctx context.Context, req api.ListIssueCha
 			rows = append(rows, chatRow(r))
 		}
 	} else {
-		rs, err := q(ctx).ChatMessagesBefore(ctx, db.ChatMessagesBeforeParams{Conversation: t.issue.ID, Before: req.Params.Before, Lim: int32(lim + 1)})
+		rs, err := q(ctx).ChatMessagesBefore(ctx, db.ChatMessagesBeforeParams{Conversation: t.issue.ID, Before: req.Params.Before, Lim: int32(lim + 1)}) // #nosec G115 -- lim is at most 100, the limit parameter's maximum
 		if err != nil {
 			return nil, internalError(err)
 		}

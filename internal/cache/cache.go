@@ -143,7 +143,7 @@ func Options(cfg Config) (valkey.ClientOption, error) {
 }
 
 func readSecret(path string) (string, error) {
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) // #nosec G304 -- the operator's password file setting
 	return strings.TrimSpace(string(b)), err
 }
 

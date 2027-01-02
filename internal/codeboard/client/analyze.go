@@ -48,7 +48,7 @@ func GoModCache(getenv Getenv) string {
 				file = filepath.Join(cfg, "go", "env")
 			}
 		}
-		if f, err := os.Open(file); err == nil { //nolint:gosec // the go command's own settings file
+		if f, err := os.Open(file); err == nil { // #nosec G304 -- the go command's own settings file (GOENV)
 			sc := bufio.NewScanner(f)
 			for sc.Scan() {
 				if k, v, ok := strings.Cut(sc.Text(), "="); ok {

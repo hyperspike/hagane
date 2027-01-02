@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"os"
 	"path"
@@ -126,7 +127,7 @@ func (g *Git) Close() error { return g.c.Close() }
 // TLSConfig trusts only the certificates in caFile, a PEM bundle: for
 // gitdb's router, on gRPC and on smart HTTP, when a private CA signs it.
 func TLSConfig(caFile string) (*tls.Config, error) {
-	pem, err := os.ReadFile(caFile)
+	pem, err := os.ReadFile(caFile) // #nosec G304 -- the operator's gitdb CA file setting
 	if err != nil {
 		return nil, fmt.Errorf("gitdb CA: %w", err)
 	}
@@ -303,7 +304,7 @@ func fileStat(f *gitv1.FileStat) api.FileStat {
 func (g *Git) TreeView(ctx context.Context, k server.RepoKey, ref, dir, token string, limit int, count bool) (api.TreeView, server.Pin, error) {
 	call := func(ctx context.Context, rev string) (*gitv1.GetTreeViewResponse, error) {
 		return g.c.View.GetTreeView(as(ctx), &gitv1.GetTreeViewRequest{Header: read(k), Revision: rev, Path: []byte(dir),
-			Page: &gitv1.Page{Size: int32(limit), Token: token}, CountCommits: count})
+			Page: &gitv1.Page{Size: i32(limit), Token: token}, CountCommits: count})
 	}
 	var r *gitv1.GetTreeViewResponse
 	id, pn, ok := g.commitOf(ctx, k, ref)
@@ -353,7 +354,7 @@ func (g *Git) BlobView(ctx context.Context, k server.RepoKey, ref, p string) (ap
 // Grep is TreeService.Grep, its stream read whole.
 func (g *Git) Grep(ctx context.Context, k server.RepoKey, revision string, q server.GrepQuery) (server.GrepResult, error) {
 	req := &gitv1.GrepRequest{Header: read(k), Revision: revision, Pattern: []byte(q.Pattern), FixedStrings: q.Fixed,
-		IgnoreCase: q.IgnoreCase, MaxMatches: int32(q.Max)}
+		IgnoreCase: q.IgnoreCase, MaxMatches: i32(q.Max)}
 	for _, p := range q.Paths {
 		// gitdb takes a directory without its trailing slash.
 		if p = strings.Trim(p, "/"); p != "" {
@@ -727,7 +728,7 @@ func (g *Git) Blame(ctx context.Context, k server.RepoKey, ref, p string, from, 
 // to resolve.
 func (g *Git) blame(ctx context.Context, k server.RepoKey, ref, p string, from, to int, id string) (api.BlameView, server.Pin, error) {
 	stream, err := g.c.Blame.Blame(as(ctx), &gitv1.BlameRequest{Header: read(k), Revision: ref, Path: []byte(p),
-		FirstLine: int32(from), LastLine: int32(to)})
+		FirstLine: i32(from), LastLine: i32(to)})
 	if err != nil {
 		return api.BlameView{}, server.Pin{}, statusError(err)
 	}
@@ -815,7 +816,7 @@ const (
 
 func (g *Git) ListBranches(ctx context.Context, k server.RepoKey, token string, limit int) ([]server.Ref, string, error) {
 	r, err := g.c.Ref.ListRefs(as(ctx), &gitv1.ListRefsRequest{Header: read(k), Prefixes: []string{heads},
-		Page: &gitv1.Page{Size: int32(limit), Token: token}})
+		Page: &gitv1.Page{Size: i32(limit), Token: token}})
 	if err != nil {
 		return nil, "", statusError(err)
 	}
@@ -828,7 +829,7 @@ func (g *Git) ListBranches(ctx context.Context, k server.RepoKey, token string, 
 
 func (g *Git) ListTags(ctx context.Context, k server.RepoKey, order, token string, limit int) ([]server.Tag, string, error) {
 	r, err := g.c.Commit.ListTags(as(ctx), &gitv1.ListTagsRequest{Header: read(k), Order: order,
-		Page: &gitv1.Page{Size: int32(limit), Token: token}})
+		Page: &gitv1.Page{Size: i32(limit), Token: token}})
 	if err != nil {
 		return nil, "", statusError(err)
 	}
@@ -850,7 +851,7 @@ func (g *Git) ListCommits(ctx context.Context, k server.RepoKey, ref, path, toke
 		f.Paths = [][]byte{[]byte(path)}
 	}
 	r, err := g.c.Commit.ListCommits(as(ctx), &gitv1.ListCommitsRequest{Header: read(k), Filter: f,
-		Page: &gitv1.Page{Size: int32(limit), Token: token}})
+		Page: &gitv1.Page{Size: i32(limit), Token: token}})
 	if err != nil {
 		return nil, "", server.Pin{}, statusError(err)
 	}
@@ -860,7 +861,7 @@ func (g *Git) ListCommits(ctx context.Context, k server.RepoKey, ref, path, toke
 func (g *Git) CommitsSince(ctx context.Context, k server.RepoKey, commit string, after time.Time, token string, limit int) ([]api.GitCommit, string, error) {
 	r, err := g.c.Commit.ListCommits(as(ctx), &gitv1.ListCommitsRequest{Header: read(k),
 		Filter: &gitv1.CommitFilter{Revision: commit, After: timestamppb.New(after), NoMerges: true},
-		Page:   &gitv1.Page{Size: int32(limit), Token: token}})
+		Page:   &gitv1.Page{Size: i32(limit), Token: token}})
 	if err != nil {
 		return nil, "", statusError(err)
 	}
@@ -1578,7 +1579,7 @@ func (g *Git) History(ctx context.Context, k server.RepoKey, commit string, n in
 	for len(cs) < n {
 		r, err := g.c.Commit.ListCommits(as(ctx), &gitv1.ListCommitsRequest{Header: read(k),
 			Filter: &gitv1.CommitFilter{Revision: commit, FirstParent: firstParent, NoMerges: !firstParent},
-			Page:   &gitv1.Page{Size: int32(min(n-len(cs), 1000)), Token: token}})
+			Page:   &gitv1.Page{Size: int32(min(n-len(cs), 1000)), Token: token}}) // #nosec G115 -- from 1 to 1000
 		if err != nil {
 			return nil, statusError(err)
 		}
@@ -1858,4 +1859,17 @@ func (g *Git) SetGitdbReadOnly(ctx context.Context, on bool, reason string) erro
 		return statusError(err)
 	}
 	return nil
+}
+
+// i32 is n for a gitdb request's int32 field: a page size, a match limit
+// or a line number, held between 0 and MaxInt32 so a huge one doesn't
+// wrap to a negative one.
+func i32(n int) int32 {
+	switch {
+	case n < 0:
+		return 0
+	case n > math.MaxInt32:
+		return math.MaxInt32
+	}
+	return int32(n)
 }

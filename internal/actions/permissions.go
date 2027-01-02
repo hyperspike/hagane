@@ -136,7 +136,7 @@ func GrantedPermissions(workflow, job *yaml.Node, trust string, g Grants) ([]str
 			}
 			if s, ok := scopes[k]; ok {
 				if level >= 0 {
-					perms = append(perms, s[level]...)
+					perms = append(perms, s[level]...) // #nosec G602 -- level is 0 or 1 here, and s is a [2][]string
 				}
 			} else if !grantsNothing[k] {
 				return nil, fmt.Errorf("permissions: %q isn't a permission", k)

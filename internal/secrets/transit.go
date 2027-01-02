@@ -37,7 +37,7 @@ type Transit struct {
 // renews in place is picked up.
 func FileToken(path string) func() (string, error) {
 	return func() (string, error) {
-		b, err := os.ReadFile(path)
+		b, err := os.ReadFile(path) // #nosec G304 G703 -- the operator's Bao token file setting
 		if err != nil {
 			return "", err
 		}
@@ -82,7 +82,7 @@ func baoClient(timeout time.Duration, ca string) (*http.Client, error) {
 	if ca == "" {
 		return c, nil
 	}
-	pem, err := os.ReadFile(ca)
+	pem, err := os.ReadFile(ca) // #nosec G304 G703 -- the operator's HAGANE_BAO_CA_FILE
 	if err != nil {
 		return nil, fmt.Errorf("HAGANE_BAO_CA_FILE: %w", err)
 	}

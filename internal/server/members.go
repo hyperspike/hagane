@@ -31,7 +31,7 @@ func (s *Server) ListOrgMembers(ctx context.Context, req api.ListOrgMembersReque
 		return nil, err
 	}
 	limit := limitOr(req.Params.Limit)
-	rows, err := q(ctx).ListOrgMembers(ctx, db.ListOrgMembersParams{OrgID: oid, After: after, Lim: int32(limit + 1)})
+	rows, err := q(ctx).ListOrgMembers(ctx, db.ListOrgMembersParams{OrgID: oid, After: after, Lim: int32(limit + 1)}) // #nosec G115 -- limit is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}
@@ -201,7 +201,7 @@ func (s *Server) ListCollaborators(ctx context.Context, req api.ListCollaborator
 	}
 	r := s.repoFrom(ctx)
 	limit := limitOr(req.Params.Limit)
-	rows, err := q(ctx).ListCollaborators(ctx, db.ListCollaboratorsParams{RepoID: uuid.MustParse(r.ID), After: after, Lim: int32(limit + 1)})
+	rows, err := q(ctx).ListCollaborators(ctx, db.ListCollaboratorsParams{RepoID: uuid.MustParse(r.ID), After: after, Lim: int32(limit + 1)}) // #nosec G115 -- limit is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}

@@ -218,7 +218,7 @@ func (ix *CodeIndexer) store(ctx context.Context, chunk []codeWork, vecs [][]flo
 	return postgres.WithTx(ctx, ix.pool, uuid.Nil, func(tx postgres.Tx) error {
 		for i, w := range chunk {
 			if _, err := tx.Q.UpsertCodeNodeEmbedding(ctx, db.UpsertCodeNodeEmbeddingParams{
-				Model: ix.model.Name, Dimensions: int32(ix.model.Dimensions), TextHash: w.hash,
+				Model: ix.model.Name, Dimensions: int32(ix.model.Dimensions), TextHash: w.hash, // #nosec G115 -- NewCodeIndexer ran Model.Validate, which keeps dimensions within 1..2000
 				Embedding: pgvector.NewVector(vecs[i]), NodeID: w.id,
 			}); err != nil {
 				return fmt.Errorf("store code embedding: %w", err)

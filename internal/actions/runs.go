@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/hyperspike/hagane/internal/actions/jobparser"
+	"math"
 	"strings"
 	"time"
 
@@ -131,7 +132,7 @@ func (s *Service) Enqueue(ctx context.Context, r Run) (id, number int64, err err
 		}
 	}
 	if r.Chain > 0 {
-		if err := q.ActionsRunChain(ctx, db.ActionsRunChainParams{Run: run.ID, Chain: int32(r.Chain)}); err != nil {
+		if err := q.ActionsRunChain(ctx, db.ActionsRunChainParams{Run: run.ID, Chain: int32(r.Chain)}); err != nil { // #nosec G115 -- a chain is at most MaxChain (3) deep
 			return 0, 0, fmt.Errorf("actions: a run's chain: %w", err)
 		}
 	}
@@ -220,7 +221,10 @@ type LogLine struct {
 
 // Log reads a task's log from line from on, at most limit lines.
 func (s *Service) Log(ctx context.Context, task, from int64, limit int) ([]LogLine, error) {
-	rows, err := s.q().TaskLog(ctx, db.TaskLogParams{Task: task, FromIdx: from, Lim: int32(limit)})
+	if limit < 0 || limit > math.MaxInt32 {
+		return nil, fmt.Errorf("actions: a log limit of %d", limit)
+	}
+	rows, err := s.q().TaskLog(ctx, db.TaskLogParams{Task: task, FromIdx: from, Lim: int32(limit)}) // #nosec G115 -- checked above
 	if err != nil {
 		return nil, err
 	}

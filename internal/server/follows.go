@@ -117,7 +117,7 @@ func (s *Server) followPage(ctx context.Context, cursor api.CursorParam, limit a
 	}
 	var rows []followRow
 	if followers {
-		rs, err := q(ctx).Followers(ctx, db.FollowersParams{BeforeAt: at, BeforeID: after, Lim: int32(lim + 1)})
+		rs, err := q(ctx).Followers(ctx, db.FollowersParams{BeforeAt: at, BeforeID: after, Lim: int32(lim + 1)}) // #nosec G115 -- lim is at most 100, the limit parameter's maximum
 		if err != nil {
 			return page, internalError(err)
 		}
@@ -125,7 +125,7 @@ func (s *Server) followPage(ctx context.Context, cursor api.CursorParam, limit a
 			rows = append(rows, followRow{r.ID, r.Login, r.Kind, r.At})
 		}
 	} else {
-		rs, err := q(ctx).Following(ctx, db.FollowingParams{BeforeAt: at, BeforeID: after, Lim: int32(lim + 1)})
+		rs, err := q(ctx).Following(ctx, db.FollowingParams{BeforeAt: at, BeforeID: after, Lim: int32(lim + 1)}) // #nosec G115 -- lim is at most 100, the limit parameter's maximum
 		if err != nil {
 			return page, internalError(err)
 		}

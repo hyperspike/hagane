@@ -1,6 +1,7 @@
 package actions
 
 import (
+	"math"
 	"strconv"
 	"strings"
 )
@@ -39,7 +40,7 @@ func parseCommand(s string) (annotation, bool) {
 	}
 	num := func(v string) int {
 		n, err := strconv.Atoi(v)
-		if err != nil || n < 0 {
+		if err != nil || n < 0 || n > math.MaxInt32 { // a line or column the database can't hold is none
 			return 0
 		}
 		return n

@@ -246,21 +246,19 @@ func (s *Server) CreateProjectField(ctx context.Context, req api.CreateProjectFi
 			return nil, err
 		}
 	}
-	pos := 0
+	var pos int32
 	if b.Position != nil {
-		pos = *b.Position
-	} else {
-		n, err := q(ctx).NextProjectFieldPosition(ctx, j.ID)
-		if err != nil {
-			return nil, internalError(err)
+		if pos, err = int32Field("position", *b.Position); err != nil {
+			return nil, err
 		}
-		pos = int(n)
+	} else if pos, err = q(ctx).NextProjectFieldPosition(ctx, j.ID); err != nil {
+		return nil, internalError(err)
 	}
 	if b.CadenceId != nil && kind != string(api.ProjectFieldIteration) {
 		return nil, invalid("cadence_id", "only an iteration field follows a cadence")
 	}
 	f, err := q(ctx).CreateProjectField(ctx, db.CreateProjectFieldParams{ProjectID: j.ID, Name: name, Kind: kind, Options: opts,
-		Iteration: iter, Position: int32(pos), CadenceID: b.CadenceId, At: s.now()})
+		Iteration: iter, Position: pos, CadenceID: b.CadenceId, At: s.now()})
 	if store.IsConstraint(err, "project_fields_cadence") || store.IsCode(err, "23503") {
 		return nil, invalid("cadence_id", "a cadence of the project's owner")
 	}
@@ -342,7 +340,9 @@ func (s *Server) UpdateProjectField(ctx context.Context, req api.UpdateProjectFi
 		}
 	}
 	if b.Position != nil {
-		arg.Position = int32(*b.Position)
+		if arg.Position, err = int32Field("position", *b.Position); err != nil {
+			return nil, err
+		}
 	}
 	f, err = q(ctx).UpdateProjectField(ctx, arg)
 	if store.IsConstraint(err, "project_fields_cadence") || store.IsCode(err, "23503") {
@@ -629,7 +629,9 @@ func (s *Server) viewApply(ctx context.Context, j project, fields []db.ProjectFi
 		}
 	}
 	if in.Position != nil {
-		v.Position = int32(*in.Position)
+		if v.Position, err = int32Field("position", *in.Position); err != nil {
+			return err
+		}
 	}
 	// The board's field, held as the columns are checked against it, so an
 	// option deleted meanwhile waits, and then comes off this view too.

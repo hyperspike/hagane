@@ -332,7 +332,7 @@ func (s *Server) ListSecurityAdvisories(ctx context.Context, req api.ListSecurit
 		}
 		states = []string{st}
 	}
-	arg := db.ListSecurityAdvisoriesParams{RepoID: sc.rid, States: states, Lim: int32(lim + 1)}
+	arg := db.ListSecurityAdvisoriesParams{RepoID: sc.rid, States: states, Lim: int32(lim + 1)} // #nosec G115 -- lim is at most 100, the limit parameter's maximum
 	if req.Params.Cursor != "" {
 		at, id, err := decodeNotificationCursor(string(req.Params.Cursor))
 		if err != nil {

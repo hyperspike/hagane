@@ -104,7 +104,7 @@ func FakeVector(text string, dims int) []float32 {
 			z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9
 			z = (z ^ (z >> 27)) * 0x94d049bb133111eb
 			z ^= z >> 31
-			v[d] += float64(int64(z)) / math.MaxInt64
+			v[d] += float64(int64(z)) / math.MaxInt64 // #nosec G115 -- reinterprets the hash bits as signed, on purpose
 		}
 	}
 	var norm float64

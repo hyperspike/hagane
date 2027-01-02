@@ -528,7 +528,7 @@ func (m *issueJob) commentsOf(ctx context.Context, n int64, cursor string) error
 	if err != nil {
 		return err
 	}
-	if _, err := m.q.ImportWithheld(ctx, db.ImportWithheldParams{ID: m.c.ID, Lease: m.c.Lease, Number: n, N: int32(withheld)}); err != nil {
+	if _, err := m.q.ImportWithheld(ctx, db.ImportWithheldParams{ID: m.c.ID, Lease: m.c.Lease, Number: n, N: int32(withheld)}); err != nil { // #nosec G115 -- withheld counts the notes of one issue read into memory
 		return err
 	}
 	ids, err := m.writeComments(ctx, cs, n, cursor)
@@ -560,7 +560,7 @@ func (m *issueJob) reactions(ctx context.Context) error {
 	}
 	_, _, most := m.src.Most()
 	for after := p.Cursor; ; {
-		rows, err := m.q.ImportReacted(ctx, db.ImportReactedParams{ID: m.c.ID, Lease: m.c.Lease, After: after, Lim: int32(most)})
+		rows, err := m.q.ImportReacted(ctx, db.ImportReactedParams{ID: m.c.ID, Lease: m.c.Lease, After: after, Lim: int32(most)}) // #nosec G115 -- most is a source's batch size, at most 50
 		if err != nil {
 			return err
 		}

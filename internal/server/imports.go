@@ -92,7 +92,7 @@ func (s *Server) ListImports(ctx context.Context, req api.ListImportsRequestObje
 		return nil, err
 	}
 	lim := limitOr(req.Params.Limit)
-	arg := db.ImportsParams{OrgID: oid, Lim: int32(lim) + 1} //nolint:gosec // at most 101
+	arg := db.ImportsParams{OrgID: oid, Lim: int32(lim) + 1} // #nosec G115 -- lim is at most 100, the limit parameter's maximum
 	if c := string(req.Params.Cursor); c != "" {
 		at, id, err := decodeNotificationCursor(c)
 		if err != nil {

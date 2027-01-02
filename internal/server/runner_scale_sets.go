@@ -164,7 +164,7 @@ func (s *Server) registerScaleSet(ctx context.Context, l layer, body *api.Regist
 	org, repo := scopeArgs(l)
 	frozenAt, resumedAt := s.leaseFreeze()
 	r, err := q(ctx).RegisterScaleSet(ctx, db.RegisterScaleSetParams{Org: org, Repo: repo, Name: name, Class: string(class),
-		Labels: labels, Lease: int32(lease / time.Second), At: s.now(), FrozenAt: frozenAt, ResumedAt: resumedAt})
+		Labels: labels, Lease: int32(lease / time.Second), At: s.now(), FrozenAt: frozenAt, ResumedAt: resumedAt}) // #nosec G115 -- leaseSeconds keeps lease between 30 seconds and an hour
 	if err != nil {
 		return api.RunnerScaleSet{}, false, internalError(err)
 	}
@@ -224,7 +224,7 @@ func (s *Server) heartbeatScaleSet(ctx context.Context, l layer, id int64, body 
 	} else {
 		var l32 *int32
 		if lease > 0 {
-			v := int32(lease / time.Second)
+			v := int32(lease / time.Second) // #nosec G115 -- leaseSeconds keeps lease between 30 seconds and an hour
 			l32 = &v
 		}
 		frozenAt, resumedAt := s.leaseFreeze()

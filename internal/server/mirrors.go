@@ -157,7 +157,7 @@ func (s *Server) CreateRepoMirror(ctx context.Context, req api.CreateRepoMirrorR
 		every = int32(mirrorPushEvery / time.Second)
 	}
 	if b.EverySeconds != 0 {
-		every = int32(b.EverySeconds)
+		every = int32(b.EverySeconds) // #nosec G115 -- the spec bounds every_seconds to 600-604800
 	}
 	id := uuid.New()
 	sealed := ""
@@ -209,7 +209,7 @@ func (s *Server) UpdateRepoMirror(ctx context.Context, req api.UpdateRepoMirrorR
 		}
 	}
 	if b.EverySeconds != nil {
-		e := int32(*b.EverySeconds)
+		e := int32(*b.EverySeconds) // #nosec G115 -- the spec bounds every_seconds to 600-604800
 		p.EverySecs = &e
 	}
 	if b.Secret != nil {

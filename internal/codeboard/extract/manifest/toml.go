@@ -3,6 +3,8 @@ package manifest
 import (
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // A small, tolerant TOML reader for Cargo.toml and Cargo.lock: it keeps
@@ -307,8 +309,12 @@ func (r *tomlReader) str() (string, bool) {
 					n = 8
 				}
 				if r.i+n < len(r.s) {
-					if v, err := strconv.ParseUint(r.s[r.i+1:r.i+1+n], 16, 32); err == nil {
+					// Past unicode.MaxRune is not a code point: U+FFFD, as
+					// WriteRune writes for any invalid rune.
+					if v, err := strconv.ParseUint(r.s[r.i+1:r.i+1+n], 16, 32); err == nil && v <= unicode.MaxRune {
 						b.WriteRune(rune(v))
+					} else if err == nil {
+						b.WriteRune(utf8.RuneError)
 					}
 					r.i += n
 				}

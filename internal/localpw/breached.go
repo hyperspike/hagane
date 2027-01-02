@@ -3,7 +3,7 @@ package localpw
 import (
 	"bufio"
 	"context"
-	"crypto/sha1" //nolint:gosec // Pwned Passwords' range API is keyed by SHA-1; nothing is hashed for keeping with it.
+	"crypto/sha1" // #nosec G505 -- Pwned Passwords' range API is keyed by SHA-1; nothing is kept with it
 	_ "embed"
 	"encoding/hex"
 	"fmt"
@@ -140,6 +140,6 @@ func (b Breach) Check(ctx context.Context, pw, login string, history []string) e
 
 // sha1Hex is the range API's key for pw: its SHA-1, in upper-case hex.
 func sha1Hex(pw string) string {
-	sum := sha1.Sum([]byte(pw)) //nolint:gosec // the range API's key, not a hash kept
+	sum := sha1.Sum([]byte(pw)) // #nosec G401 -- Pwned Passwords' range API is keyed by SHA-1; nothing is kept with it
 	return strings.ToUpper(hex.EncodeToString(sum[:]))
 }

@@ -145,7 +145,7 @@ func (s *Service) Diff(ctx context.Context, p access.Caller, repo uuid.UUID, bas
 				d.Files = append(d.Files, FileDiff{File: f.FilePath, Added: f.Added, Removed: f.Removed, Changed: f.Changed})
 			}
 		}
-		nodes, err := q.CodeNodeDiff(ctx, db.CodeNodeDiffParams{Base: d.Base.ID, Head: d.Head.ID, MaxRows: int32(limit)})
+		nodes, err := q.CodeNodeDiff(ctx, db.CodeNodeDiffParams{Base: d.Base.ID, Head: d.Head.ID, MaxRows: maxRows(limit)})
 		if err != nil {
 			return err
 		}
@@ -171,7 +171,7 @@ func (s *Service) Diff(ctx context.Context, p access.Caller, repo uuid.UUID, bas
 				d.Edges.Removed += c.Edges
 			}
 		}
-		edges, err := q.CodeEdgeDiff(ctx, db.CodeEdgeDiffParams{Base: d.Base.ID, Head: d.Head.ID, MaxRows: int32(limit)})
+		edges, err := q.CodeEdgeDiff(ctx, db.CodeEdgeDiffParams{Base: d.Base.ID, Head: d.Head.ID, MaxRows: maxRows(limit)})
 		if err != nil {
 			return err
 		}

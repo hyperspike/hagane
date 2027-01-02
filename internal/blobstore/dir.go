@@ -19,7 +19,7 @@ func NewDir(root string) (*Dir, error) {
 	if root == "" || !filepath.IsAbs(root) {
 		return nil, fmt.Errorf("blobstore: %q isn't an absolute directory", root)
 	}
-	if err := os.MkdirAll(root, 0o700); err != nil {
+	if err := os.MkdirAll(root, 0o700); err != nil { // #nosec G703 -- root is the operator's HAGANE_BLOB_URL directory, checked absolute above
 		return nil, err
 	}
 	return &Dir{root: root}, nil
@@ -68,7 +68,7 @@ func (d *Dir) Get(_ context.Context, key string) (io.ReadCloser, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, err := os.Open(p)
+	f, err := os.Open(p) // #nosec G304 -- p is under root, its key checked by checkKey
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, ErrNotFound
 	}

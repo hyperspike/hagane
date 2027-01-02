@@ -260,7 +260,7 @@ func degrees(snap graphindex.Snapshot, files []codegraph.File) []int32 {
 }
 
 func readDegrees(path string) ([]int32, error) {
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) // #nosec G304 -- the degrees file beside a snapshot in the daemon's own graph directory
 	if err != nil {
 		return nil, err
 	}

@@ -179,7 +179,7 @@ func (s *Service) twirp(m string) http.HandlerFunc {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(out)
+		_, _ = w.Write(out) // #nosec G705 -- protojson output, served as application/json
 	}
 }
 
@@ -340,7 +340,7 @@ func (s *Service) deleteArtifact(ctx context.Context, t runtimeTask, body []byte
 func signature(key []byte, endpoint string, task, artifact, expires int64) []byte {
 	m := hmac.New(sha256.New, key)
 	for _, f := range []string{endpoint, strconv.FormatInt(task, 10), strconv.FormatInt(artifact, 10), strconv.FormatInt(expires, 10)} {
-		_ = binary.Write(m, binary.BigEndian, uint32(len(f)))
+		_ = binary.Write(m, binary.BigEndian, uint32(len(f))) // #nosec G115 -- an endpoint path or a formatted int64: far under 4 GiB
 		m.Write([]byte(f))
 	}
 	return m.Sum(nil)

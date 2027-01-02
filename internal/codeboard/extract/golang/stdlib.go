@@ -62,7 +62,7 @@ func decodeStdlib(gz []byte) (map[string][]byte, string, error) {
 	if err != nil {
 		return nil, "", fmt.Errorf("standard library types: %w", err)
 	}
-	raw, err := io.ReadAll(zr)
+	raw, err := io.ReadAll(zr) // #nosec G110 -- the standard library data embedded at build time, not input
 	if err != nil {
 		return nil, "", fmt.Errorf("standard library types: %w", err)
 	}
@@ -73,11 +73,11 @@ func decodeStdlib(gz []byte) (map[string][]byte, string, error) {
 	raw = raw[len(magic):]
 	next := func() ([]byte, bool) {
 		n, k := binary.Uvarint(raw)
-		if k <= 0 || uint64(len(raw)-k) < n {
+		if k <= 0 || uint64(len(raw)-k) < n { // #nosec G115 -- Uvarint read k bytes of raw, so len(raw)-k is not negative
 			return nil, false
 		}
-		b := raw[k : k+int(n)]
-		raw = raw[k+int(n):]
+		b := raw[k : k+int(n)] // #nosec G115 -- n is at most len(raw)-k, checked above
+		raw = raw[k+int(n):]   // #nosec G115 -- as above
 		return b, true
 	}
 	version, ok := next()

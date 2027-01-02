@@ -131,7 +131,7 @@ func (s *Server) listHooks(ctx context.Context, l layer, cursor api.CursorParam,
 		arg.AfterAt, arg.AfterID = t, u
 	}
 	limit := limitOr(lim)
-	arg.Lim = int32(limit + 1)
+	arg.Lim = int32(limit + 1) // #nosec G115 -- limit is at most 100, the limit parameter's maximum
 	rows, err := q(ctx).ListWebhooks(ctx, arg)
 	if err != nil {
 		return api.WebhookPage{}, internalError(err)
@@ -316,7 +316,7 @@ func (s *Server) listDeliveries(ctx context.Context, l layer, id uuid.UUID, curs
 		arg.BeforeSeq = n
 	}
 	limit := limitOr(lim)
-	arg.Lim = int32(limit + 1)
+	arg.Lim = int32(limit + 1) // #nosec G115 -- limit is at most 100, the limit parameter's maximum
 	rows, err := q(ctx).ListWebhookDeliveries(ctx, arg)
 	if err != nil {
 		return api.WebhookDeliveryPage{}, internalError(err)

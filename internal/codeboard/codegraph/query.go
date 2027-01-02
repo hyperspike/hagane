@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -424,7 +425,7 @@ func (s *Service) FindNodes(ctx context.Context, p access.Caller, ref GraphRef, 
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
 		mctx, msp := span(ctx, "graph.find.match")
 		rows, err := q.FindCodeNodes(mctx, db.FindCodeNodesParams{GraphID: g.ID, Exact: query, Prefix: likePrefix(query),
-			Pattern: "%" + likeEscape(query) + "%", Kinds: nonNil(kinds), FileLike: fileLike(pathPrefix), MaxRows: int32(limit)})
+			Pattern: "%" + likeEscape(query) + "%", Kinds: nonNil(kinds), FileLike: fileLike(pathPrefix), MaxRows: maxRows(limit)})
 		msp.SetAttributes(attribute.Int("db.response.returned_rows", len(rows)))
 		msp.End()
 		if err != nil || len(rows) > 0 {
@@ -546,7 +547,7 @@ func (s *Service) Neighbors(ctx context.Context, p access.Caller, ref GraphRef, 
 
 func neighbors(ctx context.Context, q *db.Queries, id uuid.UUID, direction string, kinds []string, limit int) (out, in []Neighbor, err error) {
 	if direction == "out" || direction == "any" {
-		rows, err := q.CodeOutgoing(ctx, db.CodeOutgoingParams{NodeID: id, Kinds: nonNil(kinds), MaxRows: int32(limit)})
+		rows, err := q.CodeOutgoing(ctx, db.CodeOutgoingParams{NodeID: id, Kinds: nonNil(kinds), MaxRows: maxRows(limit)})
 		if err != nil {
 			return nil, nil, err
 		}
@@ -556,7 +557,7 @@ func neighbors(ctx context.Context, q *db.Queries, id uuid.UUID, direction strin
 		}
 	}
 	if direction == "in" || direction == "any" {
-		rows, err := q.CodeIncoming(ctx, db.CodeIncomingParams{NodeID: id, Kinds: nonNil(kinds), MaxRows: int32(limit)})
+		rows, err := q.CodeIncoming(ctx, db.CodeIncomingParams{NodeID: id, Kinds: nonNil(kinds), MaxRows: maxRows(limit)})
 		if err != nil {
 			return nil, nil, err
 		}
@@ -1106,7 +1107,7 @@ func (s *Service) Hubs(ctx context.Context, p access.Caller, ref GraphRef, limit
 	}
 	var out []NodeView
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
-		ns, err := q.CodeHubs(ctx, db.CodeHubsParams{GraphID: g.ID, ExcludeKinds: exclude, ByDegree: byDegree, MaxRows: int32(rows)})
+		ns, err := q.CodeHubs(ctx, db.CodeHubsParams{GraphID: g.ID, ExcludeKinds: exclude, ByDegree: byDegree, MaxRows: maxRows(rows)})
 		for _, n := range ns {
 			if len(out) < limit && (includePlumbing || !plumbing(n.Attrs)) && (includeFiles || !manifestNode(n.Attrs)) {
 				out = append(out, nodeView(n, true))
@@ -1234,6 +1235,30 @@ func parseDirection(d string) (string, error) {
 		return "in", nil
 	}
 	return "", invalidf("direction must be out, in or any")
+}
+
+// maxRows is n as a query's row limit: never negative, and at most the
+// int32 the query takes.
+func maxRows(n int) int32 {
+	switch {
+	case n < 0:
+		return 0
+	case n > math.MaxInt32:
+		return math.MaxInt32
+	}
+	return int32(n)
+}
+
+// int32Of is v clamped to the int32 range, for a line number: validate
+// refuses negative ones, and no real file reaches the top of the range.
+func int32Of(v int) int32 {
+	switch {
+	case v > math.MaxInt32:
+		return math.MaxInt32
+	case v < math.MinInt32:
+		return math.MinInt32
+	}
+	return int32(v)
 }
 
 func clamp(v, def, max int) int {

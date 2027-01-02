@@ -387,7 +387,7 @@ func (s *Server) UpdateSignalSettings(ctx context.Context, req api.UpdateSignalS
 	arg := db.SetSignalSettingsParams{EnterpriseID: eid, OrgAddresses: b.OrgOwnersSeeAddresses, PerPerson: b.PerPersonViews}
 	detail := map[string]any{}
 	if b.RetentionDays != nil {
-		d := int32(*b.RetentionDays)
+		d := int32(*b.RetentionDays) // #nosec G115 -- the spec bounds retention_days to 30-3650
 		arg.Days = &d
 		detail["retention_days"] = *b.RetentionDays
 	}

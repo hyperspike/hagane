@@ -386,8 +386,8 @@ func ingest(ctx context.Context, tx postgres.Tx, p access.Caller, hdr IngestInpu
 	}
 	cp := db.InsertCodeGraphCommitParams{
 		OrgID: sc.OrgID, RepoID: sc.ID, GraphID: g.ID, CommitSha: v.Commit, BaseCommit: base, FullExtract: v.Full,
-		FilesChanged: int32(res.FilesChanged), FilesRemoved: int32(res.FilesRemoved),
-		NodesWritten: int32(res.NodesWritten), EdgesWritten: int32(res.EdgesWritten),
+		FilesChanged: int32(res.FilesChanged), FilesRemoved: int32(res.FilesRemoved), // #nosec G115 -- validate caps an ingest at MaxFiles files
+		NodesWritten: int32(res.NodesWritten), EdgesWritten: int32(res.EdgesWritten), // #nosec G115 -- validate caps an ingest at MaxNodes nodes and MaxEdges edges
 		Extractor: v.Extractor, Attribution: access.AttributionJSON(ctx), IngestedBy: p.ID,
 		StateVersion: &res.StateVersion,
 	}
@@ -446,8 +446,8 @@ func upsertNodesCounted(ctx context.Context, q *db.Queries, org, repo, graph uui
 			b.QualifiedNames = append(b.QualifiedNames, n.QualifiedName)
 			b.FilePaths = append(b.FilePaths, f.Path)
 			b.Languages = append(b.Languages, f.Language)
-			b.StartLines = append(b.StartLines, int32(n.StartLine))
-			b.EndLines = append(b.EndLines, int32(n.EndLine))
+			b.StartLines = append(b.StartLines, int32Of(n.StartLine))
+			b.EndLines = append(b.EndLines, int32Of(n.EndLine))
 			b.Signatures = append(b.Signatures, n.Signature)
 			b.Summaries = append(b.Summaries, n.Summary)
 			b.Attrs = append(b.Attrs, v.attrs[n.Key])
@@ -544,9 +544,9 @@ func insertEdges(ctx context.Context, q *db.Queries, org, repo, graph uuid.UUID,
 			b.Dsts = append(b.Dsts, dst)
 			b.Kinds = append(b.Kinds, e.Kind)
 			b.Provenances = append(b.Provenances, e.Provenance)
-			b.Confidences = append(b.Confidences, int16(e.Confidence))
+			b.Confidences = append(b.Confidences, int16(e.Confidence)) // #nosec G115 -- validate keeps a confidence within 0-100
 			b.OriginPaths = append(b.OriginPaths, f.Path)
-			b.Lines = append(b.Lines, int32(e.Line))
+			b.Lines = append(b.Lines, int32Of(e.Line))
 			if len(b.Srcs) == batchSize {
 				if err := flush(); err != nil {
 					return 0, 0, err
@@ -641,7 +641,7 @@ func insertExternalRefs(ctx context.Context, q *db.Queries, org, repo, graph uui
 			b.Versions = append(b.Versions, x.Version)
 			b.TargetKeys = append(b.TargetKeys, x.Target)
 			b.OriginPaths = append(b.OriginPaths, f.Path)
-			b.Lines = append(b.Lines, int32(x.Line))
+			b.Lines = append(b.Lines, int32Of(x.Line))
 			if len(b.Srcs) == batchSize {
 				if err := flush(); err != nil {
 					return 0, err

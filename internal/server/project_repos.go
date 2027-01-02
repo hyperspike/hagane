@@ -198,7 +198,7 @@ func (s *Server) ListProjectRepos(ctx context.Context, req api.ListProjectReposR
 		return nil, err
 	}
 	limit := limitOr(req.Params.Limit)
-	rows, err := q(ctx).ListProjectRepos(ctx, db.ListProjectReposParams{ProjectID: projectFrom(ctx).ID, After: after, Lim: int32(limit + 1)})
+	rows, err := q(ctx).ListProjectRepos(ctx, db.ListProjectReposParams{ProjectID: projectFrom(ctx).ID, After: after, Lim: int32(limit + 1)}) // #nosec G115 -- limit is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}

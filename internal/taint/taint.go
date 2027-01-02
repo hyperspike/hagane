@@ -49,7 +49,7 @@ var ttl = pgtype.Interval{Microseconds: TTL.Microseconds(), Valid: true}
 // for none) begins, counting repo among its repos unless that would make
 // more than limit (0: no limit), when refused is true.
 func (s *Store) Enter(ctx context.Context, run string, principal, repo uuid.UUID, limit int) (State, bool, error) {
-	arg := db.TaintEnterParams{Run: run, Principal: principal, Lim: int32(limit), At: s.now(), Ttl: ttl}
+	arg := db.TaintEnterParams{Run: run, Principal: principal, Lim: int32(limit), At: s.now(), Ttl: ttl} // #nosec G115 -- a fan-out threshold, at most 1,000,000 (security_rules_api.go)
 	if repo != uuid.Nil {
 		arg.Repo = &repo
 	}

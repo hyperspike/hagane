@@ -558,14 +558,14 @@ func (s *Server) milestoneOf(ctx context.Context, sc scope, id uuid.UUID) (db.Mi
 
 func (s *Server) ListIssues(ctx context.Context, req api.ListIssuesRequestObject) (api.ListIssuesResponseObject, error) {
 	sc := s.issueScope(ctx)
-	off, err := pageOf(req.Params.Cursor)
+	off, err := pageOf32(req.Params.Cursor)
 	if err != nil {
 		return nil, err
 	}
 	lim := limitOr(req.Params.Limit)
 	pr := req.Params
 	arg := db.ListIssuesParams{RepoID: sc.rid, State: string(pr.State), Labels: []string{}, Q: strings.TrimSpace(string(pr.Q)),
-		Sort: string(pr.Sort), Dir: string(pr.Direction), Off: int32(off), Lim: int32(lim + 1)}
+		Sort: string(pr.Sort), Dir: string(pr.Direction), Off: off, Lim: int32(lim + 1)} // #nosec G115 -- lim is at most 100, the limit parameter's maximum
 	if arg.State == "" {
 		arg.State = "open"
 	}
@@ -633,7 +633,7 @@ func (s *Server) ListIssues(ctx context.Context, req api.ListIssuesRequestObject
 		page.TotalCount = &total
 	}
 	if len(rows) > lim {
-		rows, page.NextCursor = rows[:lim], encodeCursor(strconv.Itoa(off+lim))
+		rows, page.NextCursor = rows[:lim], encodeCursor(strconv.Itoa(int(off)+lim))
 	}
 	if page.Items, err = s.issuesAPI(ctx, sc, rows); err != nil {
 		return nil, err

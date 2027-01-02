@@ -169,7 +169,7 @@ func (s *S3) putParts(ctx context.Context, k string, r io.Reader, size int64) (e
 		if n, err := io.ReadFull(r, b); err != nil {
 			return fmt.Errorf("got %d bytes, want %d: %w", sent+int64(n), size, err)
 		}
-		num := aws.Int32(int32(len(parts) + 1))
+		num := aws.Int32(int32(len(parts) + 1)) // #nosec G115 -- at most maxParts (10,000) parts: Put checks size against partSize*maxParts
 		out, err := s.client.UploadPart(ctx, &s3.UploadPartInput{Bucket: aws.String(s.bucket), Key: aws.String(k),
 			UploadId: up.UploadId, PartNumber: num, Body: bytes.NewReader(b), ContentLength: aws.Int64(int64(len(b))),
 			ChecksumAlgorithm: types.ChecksumAlgorithmCrc32})

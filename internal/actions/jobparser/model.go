@@ -66,7 +66,9 @@ func (w *SingleWorkflow) SetJob(id string, job *Job) error {
 	if err := encoder.Encode(m); err != nil {
 		return err
 	}
-	encoder.Close()
+	if err := encoder.Close(); err != nil {
+		return err
+	}
 
 	node := yaml.Node{}
 	if err := yaml.Unmarshal(buf.Bytes(), &node); err != nil {

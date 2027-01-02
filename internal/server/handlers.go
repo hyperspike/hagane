@@ -148,6 +148,12 @@ func cursorOr(c string) (string, error) {
 	return decodeCursor(c)
 }
 
+// pageOf32 is pageOffset for the queries that take the offset as an int32.
+func pageOf32(cursor string) (int32, error) {
+	n, err := pageOffset(cursor)
+	return int32(n), err // #nosec G115 -- pageOffset caps n at maxPageOffset
+}
+
 // limitOr is only a guard: the validator fills in the spec's default (30).
 func limitOr(l api.LimitParam) int {
 	if l == 0 {
@@ -190,7 +196,7 @@ func (s *Server) ListOrgRepositories(ctx context.Context, req api.ListOrgReposit
 	}
 	limit := limitOr(req.Params.Limit)
 	rows, err := q(ctx).ListOrgRepos(ctx, db.ListOrgReposParams{OrgID: org.OrgID, Deleted: wantDeleted, After: after,
-		Need: need, Lim: int32(limit + 1)})
+		Need: need, Lim: int32(limit + 1)}) // #nosec G115 -- limit is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}
@@ -482,7 +488,7 @@ func (s *Server) ListBranches(ctx context.Context, req api.ListBranchesRequestOb
 	limit := limitOr(req.Params.Limit)
 	page := api.BranchPage{Items: []api.Branch{}}
 	if req.Params.State == "deleted" {
-		rows, err := q(ctx).ListDeletedBranches(ctx, db.ListDeletedBranchesParams{RepoID: uuid.MustParse(r.ID), After: after, Lim: int32(limit + 1)})
+		rows, err := q(ctx).ListDeletedBranches(ctx, db.ListDeletedBranchesParams{RepoID: uuid.MustParse(r.ID), After: after, Lim: int32(limit + 1)}) // #nosec G115 -- limit is at most 100, the limit parameter's maximum
 		if err != nil {
 			return nil, internalError(err)
 		}

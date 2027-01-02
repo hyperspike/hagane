@@ -69,7 +69,7 @@ func (s *Server) ListHoldExports(ctx context.Context, req api.ListHoldExportsReq
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q(ctx).HoldExports(ctx, db.HoldExportsParams{EnterpriseID: eid, HoldID: req.HoldId, Lim: int32(limitOr(req.Params.Limit))}) //nolint:gosec // at most 100
+	rows, err := q(ctx).HoldExports(ctx, db.HoldExportsParams{EnterpriseID: eid, HoldID: req.HoldId, Lim: int32(limitOr(req.Params.Limit))}) // #nosec G115 -- the limit is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}
@@ -179,7 +179,7 @@ func (s *Server) DownloadHoldExportPart(ctx context.Context, req api.DownloadHol
 		return nil, err
 	}
 	rows, err := q(ctx).HoldExportPart(ctx, db.HoldExportPartParams{EnterpriseID: eid, HoldID: req.HoldId, ID: req.ExportId,
-		N: int32(min(req.N, 1<<30))}) //nolint:gosec // bounded
+		N: int32(min(req.N, 1<<30))}) // #nosec G115 -- n is at least 1 (the spec) and at most 1<<30 here
 	if err != nil {
 		return nil, internalError(err)
 	}

@@ -244,7 +244,7 @@ func (s *Server) EndMyImpersonation(ctx context.Context, _ api.EndMyImpersonatio
 
 func (s *Server) ListImpersonations(ctx context.Context, req api.ListImpersonationsRequestObject) (api.ListImpersonationsResponseObject, error) {
 	lim := limitOr(req.Params.Limit)
-	arg := db.ListImpersonationsParams{ActiveOnly: req.Params.Active, At: s.now(), Lim: int32(lim + 1)}
+	arg := db.ListImpersonationsParams{ActiveOnly: req.Params.Active, At: s.now(), Lim: int32(lim + 1)} // #nosec G115 -- lim is at most 100, the limit parameter's maximum
 	if c := req.Params.Cursor; c != "" {
 		t, err := time.Parse(time.RFC3339Nano, c)
 		if err != nil {

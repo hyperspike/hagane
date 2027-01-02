@@ -101,6 +101,7 @@ func (c *Config) defaults() {
 	if c.BatchSize <= 0 {
 		c.BatchSize = 16
 	}
+	c.BatchSize = min(c.BatchSize, math.MaxInt32)
 	if c.PollInterval <= 0 {
 		c.PollInterval = time.Second
 	}
@@ -160,7 +161,7 @@ func Backoff(attempt int, base, max time.Duration) time.Duration {
 
 func (w *Worker) backoff(attempt int) time.Duration {
 	d := Backoff(attempt, w.cfg.BackoffBase, w.cfg.BackoffMax)
-	return time.Duration(float64(d) * (0.8 + 0.4*rand.Float64())) //nolint:gosec // G404: retry jitter
+	return time.Duration(float64(d) * (0.8 + 0.4*rand.Float64())) // #nosec G404 -- retry jitter
 }
 
 // Run polls until ctx is cancelled.
@@ -209,7 +210,7 @@ func (w *Worker) Reap(ctx context.Context) error {
 func (w *Worker) RunOnce(ctx context.Context) (int, error) {
 	q := db.New(w.pool)
 	rows, err := q.ClaimJobs(ctx, db.ClaimJobsParams{
-		Worker: w.cfg.Name, Kind: w.kind, KeyPrefix: w.cfg.KeyPrefix, MaxJobs: int32(w.cfg.BatchSize),
+		Worker: w.cfg.Name, Kind: w.kind, KeyPrefix: w.cfg.KeyPrefix, MaxJobs: int32(w.cfg.BatchSize), // #nosec G115 -- defaults caps BatchSize at math.MaxInt32
 	})
 	if err != nil {
 		return 0, fmt.Errorf("claim: %w", err)

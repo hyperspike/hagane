@@ -219,7 +219,7 @@ func (s *Server) ListMyApprovals(ctx context.Context, req api.ListMyApprovalsReq
 		arg.BeforeAt, arg.BeforeID = &k.At, &k.ID
 	}
 	limit := limitOr(req.Params.Limit)
-	arg.Lim = int32(limit + 1)
+	arg.Lim = int32(limit + 1) // #nosec G115 -- limit is at most 100, the limit parameter's maximum
 	rows, err := q(ctx).ListApprovals(ctx, arg)
 	if err != nil {
 		return nil, internalError(err)

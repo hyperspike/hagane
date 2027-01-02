@@ -353,7 +353,7 @@ func (r *run) openAudit(ctx context.Context) (*auditTable, error) {
 func (r *run) appendAudit(ctx context.Context, a *auditTable) (records int, err error) {
 	for range 10 { // catch up, a snapshot per batch, but not forever
 		batch, err := r.q.AuditLakeBatch(ctx, db.AuditLakeBatchParams{EnterpriseID: r.d.EnterpriseID, AfterSeq: a.through,
-			Lim: int32(r.x.opt.Batch)})
+			Lim: int32(r.x.opt.Batch)}) // #nosec G115 -- Batch is set in code (default 10,000), never from a request
 		if err != nil {
 			return records, err
 		}

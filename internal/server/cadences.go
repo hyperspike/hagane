@@ -2,7 +2,7 @@ package server
 
 import (
 	"context"
-	"crypto/md5"
+	"crypto/md5" // #nosec G501 -- md5 as hagane_cadence_iteration_id has it, for ids, not security
 	"net/http"
 	"strconv"
 	"strings"
@@ -26,7 +26,7 @@ import (
 // cadenceIterationID is hagane_cadence_iteration_id: md5 of the
 // cadence and the number, as a uuid.
 func cadenceIterationID(cid uuid.UUID, n int) uuid.UUID {
-	return uuid.UUID(md5.Sum([]byte("cadence:" + cid.String() + ":" + strconv.Itoa(n))))
+	return uuid.UUID(md5.Sum([]byte("cadence:" + cid.String() + ":" + strconv.Itoa(n)))) // #nosec G401 -- the same md5 as hagane_cadence_iteration_id in SQL, so the ids match
 }
 
 // cadenceCurrent is the current iteration's number, 0 before the start.
@@ -126,7 +126,7 @@ func (s *Server) CreateOrgCadence(ctx context.Context, req api.CreateOrgCadenceR
 		ahead = b.Ahead
 	}
 	c, err := q(ctx).CreateOrgCadence(ctx, db.CreateOrgCadenceParams{OrgID: oid, Title: title, StartDate: pgtype.Date{Time: b.StartDate.Time, Valid: true},
-		Weeks: int32(b.Weeks), Ahead: int32(ahead), At: s.now()})
+		Weeks: int32(b.Weeks), Ahead: int32(ahead), At: s.now()}) // #nosec G115 -- weeks is 1 to 8 and ahead 1 to 12, the spec's bounds
 	switch {
 	case store.IsUniqueViolation(err, "org_cadences_org_id_title_key"):
 		return nil, cadenceTaken(title)
@@ -157,10 +157,10 @@ func (s *Server) UpdateOrgCadence(ctx context.Context, req api.UpdateOrgCadenceR
 		p.StartDate = pgtype.Date{Time: b.StartDate.Time, Valid: true}
 	}
 	if b.Weeks != nil {
-		p.Weeks = int32(*b.Weeks)
+		p.Weeks = int32(*b.Weeks) // #nosec G115 -- weeks is 1 to 8, the spec's bounds
 	}
 	if b.Ahead != nil {
-		p.Ahead = int32(*b.Ahead)
+		p.Ahead = int32(*b.Ahead) // #nosec G115 -- ahead is 1 to 12, the spec's bounds
 	}
 	c, err = q(ctx).UpdateOrgCadence(ctx, p)
 	switch {

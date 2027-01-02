@@ -100,7 +100,7 @@ func IndexGraphText(t testing.TB, g *codegraph.Service, git server.Git, repo, or
 		if h.Typeflag != tar.TypeReg {
 			continue
 		}
-		data, err := io.ReadAll(tr)
+		data, err := io.ReadAll(tr) // #nosec G110 -- a test helper reading the archive of a repo its own test made
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -222,7 +222,7 @@ func (g *gitlabRepo) here(ctx context.Context, is []importer.Issue) error {
 	}
 	for i, n := range own {
 		if n == 0 { // made since they were numbered
-			missing = append(missing, gitlab.Item{Key: ts[i].Key, Created: is[i].Created})
+			missing = append(missing, gitlab.Item{Key: ts[i].Key, Created: is[i].Created}) // #nosec G602 -- lookup gives own one entry per target, and ts has one per issue
 		}
 	}
 	if len(missing) > 0 {
@@ -239,7 +239,7 @@ func (g *gitlabRepo) here(ctx context.Context, is []importer.Issue) error {
 			return errImportLost
 		}
 		// GitLab doesn't say here how many reactions it has, so all are asked.
-		is[i].Number, is[i].Node, is[i].Reactions = n, gitlabNode(ts[i].Key), 1
+		is[i].Number, is[i].Node, is[i].Reactions = n, gitlabNode(ts[i].Key), 1 // #nosec G602 -- lookup gives own one entry per target, and ts has one per issue
 	}
 	return nil
 }

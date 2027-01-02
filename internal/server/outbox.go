@@ -160,7 +160,7 @@ func (s *Server) writeEvents(ctx context.Context, events []outEvent) error {
 func (s *Server) ListRepoEvents(ctx context.Context, req api.ListRepoEventsRequestObject) (api.ListRepoEventsResponseObject, error) {
 	repo := s.repoFrom(ctx)
 	rows, err := q(ctx).ListRepoEvents(ctx, db.ListRepoEventsParams{RepoID: uuid.MustParse(repo.ID),
-		EnterpriseID: uuid.MustParse(repo.Enterprise), After: req.Params.After, Lim: int32(limitOr(req.Params.Limit))})
+		EnterpriseID: uuid.MustParse(repo.Enterprise), After: req.Params.After, Lim: int32(limitOr(req.Params.Limit))}) // #nosec G115 -- the limit is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}

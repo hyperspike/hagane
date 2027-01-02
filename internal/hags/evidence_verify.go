@@ -174,5 +174,5 @@ func (c *cmd) readFile(name string) ([]byte, error) {
 	if !filepath.IsAbs(p) {
 		p = filepath.Join(c.Dir, p)
 	}
-	return os.ReadFile(p) //nolint:gosec // G304: the user's own file, named on their command line
+	return os.ReadFile(p) // #nosec G304 -- the user's own file, named on their command line
 }

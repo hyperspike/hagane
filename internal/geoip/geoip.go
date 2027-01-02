@@ -232,7 +232,7 @@ func (g *Resolver) watch() {
 }
 
 func readTags(path string) (map[int64][]string, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) // #nosec G304 -- the operator's GeoIP list file
 	if err != nil {
 		return nil, err
 	}
@@ -258,7 +258,7 @@ func readTags(path string) (map[int64][]string, error) {
 }
 
 func readTor(path string) (map[netip.Addr]bool, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) // #nosec G304 -- the operator's GeoIP list file
 	if err != nil {
 		return nil, err
 	}

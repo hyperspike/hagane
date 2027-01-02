@@ -190,7 +190,7 @@ func (s *Server) ListForks(ctx context.Context, req api.ListForksRequestObject) 
 	}
 	owner, name, _ := strings.Cut(after, "/")
 	limit := limitOr(req.Params.Limit)
-	rows, err := q(ctx).ListForks(ctx, db.ListForksParams{Src: ptrUUID(src.ID), AfterOwner: owner, AfterName: name, Lim: int32(limit + 1)})
+	rows, err := q(ctx).ListForks(ctx, db.ListForksParams{Src: ptrUUID(src.ID), AfterOwner: owner, AfterName: name, Lim: int32(limit + 1)}) // #nosec G115 -- limit is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}

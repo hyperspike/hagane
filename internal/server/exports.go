@@ -77,7 +77,7 @@ func (s *Server) ListOrgExports(ctx context.Context, req api.ListOrgExportsReque
 		return nil, err
 	}
 	lim := limitOr(req.Params.Limit)
-	arg := db.ExportsParams{OrgID: oid, Lim: int32(lim) + 1} //nolint:gosec // at most 101
+	arg := db.ExportsParams{OrgID: oid, Lim: int32(lim) + 1} // #nosec G115 -- lim is at most 100, the limit parameter's maximum
 	if c := string(req.Params.Cursor); c != "" {
 		at, id, err := decodeNotificationCursor(c)
 		if err != nil {
@@ -184,7 +184,7 @@ func (s *Server) DownloadOrgExportPart(ctx context.Context, req api.DownloadOrgE
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q(ctx).ExportPart(ctx, db.ExportPartParams{OrgID: oid, ID: req.ExportId, N: int32(min(req.N, 1<<30))}) //nolint:gosec // bounded
+	rows, err := q(ctx).ExportPart(ctx, db.ExportPartParams{OrgID: oid, ID: req.ExportId, N: int32(min(req.N, 1<<30))}) // #nosec G115 -- n is at least 1 (the spec) and at most 1<<30 here
 	if err != nil {
 		return nil, internalError(err)
 	}

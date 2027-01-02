@@ -148,7 +148,7 @@ func New(native http.Handler, find Lookup, base string) http.Handler {
 		if r.URL.RawQuery != "" {
 			to += "?" + r.URL.RawQuery
 		}
-		http.Redirect(w, r, to, http.StatusTemporaryRedirect)
+		http.Redirect(w, r, to, http.StatusTemporaryRedirect) // #nosec G710 -- h.base is Hagane's absolute URL and the rest starts with /, so the redirect stays on Hagane
 	})
 	pages.Handle("/", files)
 	return pages
@@ -210,7 +210,7 @@ func Bearer(r *http.Request) string {
 		return "Bearer " + strings.TrimSpace(tok)
 	}
 	if user, pw, ok := r.BasicAuth(); ok {
-		if pw == "" || pw == "x-oauth-basic" {
+		if pw == "" || pw == "x-oauth-basic" { // #nosec G101 -- x-oauth-basic is the placeholder password of GitHub-style basic auth, not a secret
 			pw = user
 		}
 		return "Bearer " + pw

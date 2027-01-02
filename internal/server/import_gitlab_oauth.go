@@ -159,8 +159,8 @@ func (s *Server) FinishGitlabOauth(ctx context.Context, req api.FinishGitlabOaut
 	if err != nil {
 		return nil, invalid("code", sourceError(err))
 	}
-	who.expires = nil // the pair is renewed; the connection doesn't end
-	secret, err := json.Marshal(o)
+	who.expires = nil              // the pair is renewed; the connection doesn't end
+	secret, err := json.Marshal(o) // #nosec G117 -- the client secret is kept on purpose; addConnection seals it
 	if err != nil {
 		return nil, internalError(err)
 	}
@@ -228,7 +228,7 @@ func (s *Server) gitlabOauthToken(ctx context.Context, id uuid.UUID, host string
 			return "", time.Time{}, importFatal(why)
 		}
 		o.Access, o.Refresh, o.Expires = g.Access, g.Refresh, g.Expires
-		b, err := json.Marshal(o)
+		b, err := json.Marshal(o) // #nosec G117 -- the client secret is kept on purpose; it is sealed below
 		if err != nil {
 			return "", time.Time{}, err
 		}

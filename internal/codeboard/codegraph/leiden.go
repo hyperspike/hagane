@@ -111,7 +111,7 @@ func leiden(g *weightedGraph, opts leidenOptions) []int32 {
 	if n == 0 || g.total == 0 {
 		return membership
 	}
-	rng := rand.New(rand.NewPCG(opts.Seed, 0x9e3779b97f4a7c15)) //nolint:gosec // G404: seeded for reproducible communities
+	rng := rand.New(rand.NewPCG(opts.Seed, 0x9e3779b97f4a7c15)) // #nosec G404 -- seeded for reproducible communities
 	best := modularity(g, membership, gamma)
 	for range passes {
 		next := leidenPass(g, slices.Clone(membership), gamma, rng)
@@ -183,7 +183,7 @@ func moveNodes(g *weightedGraph, part []int32, gamma float64, rng *rand.Rand) bo
 	var empty []int32
 	for c := n - 1; c >= 0; c-- {
 		if size[c] == 0 {
-			empty = append(empty, int32(c))
+			empty = append(empty, int32(c)) // #nosec G115 -- c < n, and node indexes are int32 (weightedGraph.adj)
 		}
 	}
 	queue := make([]int32, n)
@@ -393,7 +393,7 @@ func renumber(part []int32) []int32 {
 	for i, c := range part {
 		id, ok := ids[c]
 		if !ok {
-			id = int32(len(ids))
+			id = int32(len(ids)) // #nosec G115 -- at most one id per node, and node indexes are int32
 			ids[c] = id
 		}
 		out[i] = id

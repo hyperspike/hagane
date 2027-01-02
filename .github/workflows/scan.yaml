@@ -6,9 +6,10 @@ name: scan
 #     their own as fixtures, which aren't linted.
 #   - gosec, uploaded to the repository's Security tab as SARIF, where code
 #     scanning annotates a pull request with any alert it adds. It reports and
-#     never fails: hundreds of its findings (G115 integer conversions, G304
-#     file paths from variables) are reviewed patterns, not bugs, and gosec
-#     can't be told which.
+#     never fails. A finding that is a reviewed pattern, not a bug (a bounded
+#     integer conversion, an operator's file path, a protocol's SHA-1), is
+#     marked on its line with `// #nosec Gxxx -- why`; gosec ignores
+#     `//nolint:gosec`.
 on:
   pull_request:
   push:

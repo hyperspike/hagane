@@ -519,11 +519,12 @@ func (q *npmRequest) search() error {
 	v := q.r.URL.Query()
 	text := strings.ToLower(strings.TrimSpace(v.Get("text")))
 	text = strings.TrimPrefix(text, "@"+strings.ToLower(q.org)+"/")
-	size, _ := strconv.Atoi(v.Get("size"))
+	size, _ := strconv.ParseInt(v.Get("size"), 10, 32)
 	if size <= 0 || size > 250 {
 		size = 20
 	}
-	from, _ := strconv.Atoi(v.Get("from"))
+	// Past int32, ParseInt gives the largest, which finds nothing.
+	from, _ := strconv.ParseInt(v.Get("from"), 10, 32)
 	from = max(from, 0)
 	objects := []any{}
 	err := q.tx(func(ctx context.Context, qs *db.Queries) error {
@@ -531,7 +532,7 @@ func (q *npmRequest) search() error {
 		if err != nil {
 			return err
 		}
-		rows, err := qs.PkgList(ctx, db.PkgListParams{Org: &oid, Format: pkgNpm, Q: text, Lim: int32(size), Off: int32(from)})
+		rows, err := qs.PkgList(ctx, db.PkgListParams{Org: &oid, Format: pkgNpm, Q: text, Lim: int32(size), Off: int32(from)}) // #nosec G115 -- size and from were parsed into 32 bits above
 		for _, r := range rows {
 			objects = append(objects, map[string]any{
 				"package": map[string]any{"name": q.full(r.Name), "scope": strings.ToLower(q.org), "version": r.Latest, "description": r.Description,
@@ -545,7 +546,7 @@ func (q *npmRequest) search() error {
 	if err != nil {
 		return err
 	}
-	q.json(http.StatusOK, map[string]any{"objects": objects, "total": len(objects) + from, "time": q.s.now().UTC().Format(time.RFC1123)})
+	q.json(http.StatusOK, map[string]any{"objects": objects, "total": int64(len(objects)) + from, "time": q.s.now().UTC().Format(time.RFC1123)})
 	return nil
 }
 

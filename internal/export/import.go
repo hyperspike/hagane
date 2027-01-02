@@ -241,7 +241,7 @@ func (j *imp) gather(ctx context.Context) error {
 			return fmt.Errorf("part %d: %w", p.n, err)
 		}
 	}
-	b, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
+	b, err := os.ReadFile(filepath.Join(dir, "manifest.json")) // #nosec G304 -- a fixed name in the import's own work directory
 	if errors.Is(err, os.ErrNotExist) {
 		return fatal{errors.New("the parts have no manifest.json: is every part here?")}
 	}
@@ -261,6 +261,9 @@ func (j *imp) gather(ctx context.Context) error {
 		return fatal{fmt.Errorf("the export has %d parts, and %d are here", j.manifest.Parts, len(parts))}
 	}
 	for _, f := range j.manifest.Files {
+		if !filepath.IsLocal(filepath.FromSlash(f.Path)) {
+			return fatal{fmt.Errorf("the manifest names %q, outside the export", f.Path)}
+		}
 		sum, size, err := hashFile(filepath.Join(dir, filepath.FromSlash(f.Path)))
 		if err != nil {
 			return fatal{fmt.Errorf("%s: %w", f.Path, err)}
@@ -273,7 +276,7 @@ func (j *imp) gather(ctx context.Context) error {
 }
 
 func hashFile(p string) (string, int64, error) {
-	f, err := os.Open(p)
+	f, err := os.Open(p) // #nosec G304 -- a manifest path checked local to the work directory
 	if err != nil {
 		return "", 0, err
 	}
@@ -292,6 +295,7 @@ func (j *imp) unpack(ctx context.Context, key string, size int64, sum string) er
 	h := sha256.New()
 	cr := &countReader{r: io.TeeReader(rc, h)}
 	tr := tar.NewReader(cr)
+	left := size
 	for {
 		hd, err := tr.Next()
 		if errors.Is(err, io.EOF) {
@@ -311,11 +315,18 @@ func (j *imp) unpack(ctx context.Context, key string, size int64, sum string) er
 		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 			return err
 		}
-		f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) // #nosec G304 -- name is checked above to stay inside the work directory
 		if err != nil {
 			return fatal{fmt.Errorf("%s: %w", name, err)}
 		}
-		_, err = io.Copy(f, tr)
+		// The part isn't compressed, so what it holds is no more than it
+		// is; a sparse entry that says otherwise is refused.
+		if hd.Size > left {
+			_ = f.Close()
+			return fatal{fmt.Errorf("a part holds %q, larger than the part", hd.Name)}
+		}
+		left -= hd.Size
+		_, err = io.CopyN(f, tr, hd.Size)
 		if cerr := f.Close(); err == nil {
 			err = cerr
 		}
@@ -634,7 +645,7 @@ func (j *imp) git(ctx context.Context, name string) (*repoState, error) {
 		return nil, err
 	default:
 		gen, err = j.m.o.Repos.Load(ctx, r.id, g, f, meta.Branch)
-		f.Close()
+		_ = f.Close() // read only: Load has said how the read went
 		if err != nil {
 			return nil, err
 		}
@@ -789,7 +800,7 @@ func (j *imp) store(ctx context.Context, prefix, sum string) (string, bool, erro
 	if len(sum) != 64 || strings.Trim(sum, "0123456789abcdef") != "" {
 		return "", false, nil
 	}
-	f, err := os.Open(filepath.Join(j.dir, "blobs", "sha256", sum))
+	f, err := os.Open(filepath.Join(j.dir, "blobs", "sha256", sum)) // #nosec G304 -- sum is checked above to be 64 hex digits
 	if errors.Is(err, os.ErrNotExist) {
 		return "", false, nil
 	}
@@ -1010,7 +1021,7 @@ func (j *imp) fetch(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	parts = slices.DeleteFunc(parts, func(p SourcePart) bool { return slices.Contains(have, int32(p.N)) })
+	parts = slices.DeleteFunc(parts, func(p SourcePart) bool { return slices.Contains(have, int32(p.N)) }) // #nosec G115 -- N is 1 to len(parts), checked when the source listed them
 	if len(parts) == 0 {
 		return nil
 	}

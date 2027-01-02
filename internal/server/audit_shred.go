@@ -217,7 +217,7 @@ func (s *Server) UpdateAuditLake(ctx context.Context, req api.UpdateAuditLakeReq
 	b := req.Body
 	p := db.SetAuditLakeParams{EnterpriseID: eid, Enabled: b.Enabled == nil || *b.Enabled, Mode: string(b.Mode),
 		Warehouse: strings.TrimSuffix(b.Warehouse, "/"), Region: b.Region, Endpoint: b.Endpoint, PathStyle: b.PathStyle,
-		Auth: string(b.Auth), Audience: b.Audience, IntervalMinutes: int32(b.IntervalMinutes), KmsKey: b.KmsKey,
+		Auth: string(b.Auth), Audience: b.Audience, IntervalMinutes: int32(b.IntervalMinutes), KmsKey: b.KmsKey, // #nosec G115 -- interval_minutes is 1 to 1440, the spec's bounds
 		Tables: []string{}, CatalogNamespace: "hagane", At: s.now()}
 	if p.Mode == "" {
 		p.Mode = string(api.AuditLakeModeCustomer)

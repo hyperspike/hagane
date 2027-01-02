@@ -86,7 +86,7 @@ func (s *Server) licenceOnce(ctx context.Context) error {
 		slog.Info("licence: enforcement changed by HAGANE_LICENCE_ENFORCE", "enforced", s.lic.opt.Enforce)
 	}
 	if f := s.lic.opt.File; f != "" {
-		raw, err := os.ReadFile(f)
+		raw, err := os.ReadFile(f) // #nosec G304 -- f is HAGANE_LICENCE_FILE, the operator's own setting
 		if err != nil {
 			slog.Error("licence: HAGANE_LICENCE_FILE", "err", err)
 		} else if res, l, err := licence.Install(ctx, s.store.Queries(), raw, s.lic.opt.Keys, "HAGANE_LICENCE_FILE", false, now); err != nil {

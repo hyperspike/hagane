@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/xml"
+	"errors"
 	"io"
 	"math"
 	"slices"
@@ -91,6 +92,10 @@ func (d *drawing) Communities(cs []codegraph.Community) error {
 	return nil
 }
 
+// errTooManyNodes refuses a node past the int32 indexes a drawing or
+// wiki keeps.
+var errTooManyNodes = errors.New("export: too many nodes to index")
+
 func (d *drawing) Node(n codegraph.NodeView) error {
 	if d.edgesBegun {
 		return errOrder
@@ -104,7 +109,11 @@ func (d *drawing) Node(n codegraph.NodeView) error {
 	if finite(n.HubScore) {
 		hub = *n.HubScore
 	}
-	d.index[n.Key] = int32(len(d.nodes))
+	i := len(d.nodes)
+	if i >= math.MaxInt32 {
+		return errTooManyNodes
+	}
+	d.index[n.Key] = int32(i)
 	d.nodes = append(d.nodes, drawNode{key: n.Key, name: n.Name, kind: n.Kind, community: n.Community,
 		degree: n.Degree, hub: hub, x: float64(p.X), y: float64(p.Y)})
 	return nil

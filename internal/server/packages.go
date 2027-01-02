@@ -63,12 +63,12 @@ func packageError(err error) error {
 
 func (s *Server) packagePage(ctx context.Context, arg db.PackageListParams, cursor api.CursorParam, limit api.LimitParam) (api.PackagePage, error) {
 	page := api.PackagePage{Items: []api.Package{}}
-	off, err := pageOf(cursor)
+	off, err := pageOffset(cursor)
 	if err != nil {
 		return page, err
 	}
 	lim := limitOr(limit)
-	arg.Off, arg.Lim = int32(off), int32(lim+1)
+	arg.Off, arg.Lim = int32(off), int32(lim+1) // #nosec G115 -- pageOffset keeps off under MaxInt32 less a page; lim is at most 100, the limit parameter's maximum
 	rows, err := q(ctx).PackageList(ctx, arg)
 	if err != nil {
 		return page, internalError(err)
@@ -154,12 +154,12 @@ func (s *Server) ListPackageVersions(ctx context.Context, req api.ListPackageVer
 	if err := hasPackage(ctx, sc, req.Params.Image); err != nil {
 		return nil, err
 	}
-	off, err := pageOf(req.Params.Cursor)
+	off, err := pageOffset(req.Params.Cursor)
 	if err != nil {
 		return nil, err
 	}
 	lim := limitOr(req.Params.Limit)
-	rows, err := q(ctx).PackageVersions(ctx, db.PackageVersionsParams{Repo: sc.rid, Image: req.Params.Image, Off: int32(off), Lim: int32(lim + 1)})
+	rows, err := q(ctx).PackageVersions(ctx, db.PackageVersionsParams{Repo: sc.rid, Image: req.Params.Image, Off: int32(off), Lim: int32(lim + 1)}) // #nosec G115 -- pageOffset keeps off under MaxInt32 less a page; lim is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}
@@ -227,12 +227,12 @@ func (s *Server) ListPackageTags(ctx context.Context, req api.ListPackageTagsReq
 	if err := hasPackage(ctx, sc, req.Params.Image); err != nil {
 		return nil, err
 	}
-	off, err := pageOf(req.Params.Cursor)
+	off, err := pageOffset(req.Params.Cursor)
 	if err != nil {
 		return nil, err
 	}
 	lim := limitOr(req.Params.Limit)
-	rows, err := q(ctx).PackageTagList(ctx, db.PackageTagListParams{Repo: sc.rid, Image: req.Params.Image, Off: int32(off), Lim: int32(lim + 1)})
+	rows, err := q(ctx).PackageTagList(ctx, db.PackageTagListParams{Repo: sc.rid, Image: req.Params.Image, Off: int32(off), Lim: int32(lim + 1)}) // #nosec G115 -- pageOffset keeps off under MaxInt32 less a page; lim is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}

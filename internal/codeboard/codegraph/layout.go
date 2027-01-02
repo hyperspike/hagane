@@ -95,7 +95,7 @@ func (s *Service) Layout(ctx context.Context, p access.Caller, ref GraphRef, lim
 	limit = clamp(limit, DefaultLayoutNodes, MaxLayoutNodes)
 	out := Layout{Nodes: []LayoutNode{}, Edges: []LayoutEdge{}, Kinds: []string{}, Communities: []Community{}}
 	g, err := s.read(ctx, p, ref, func(q *db.Queries, _ pgx.Tx, g Graph) error {
-		rows, err := q.CodeLayoutNodes(ctx, db.CodeLayoutNodesParams{GraphID: g.ID, MaxRows: int32(limit)})
+		rows, err := q.CodeLayoutNodes(ctx, db.CodeLayoutNodesParams{GraphID: g.ID, MaxRows: maxRows(limit)})
 		if err != nil || len(rows) == 0 {
 			return err
 		}
@@ -116,7 +116,7 @@ func (s *Service) Layout(ctx context.Context, p access.Caller, ref GraphRef, lim
 			out.Nodes = append(out.Nodes, n)
 		}
 		maxEdges := len(rows) * layoutEdgesPerNode
-		edges, err := q.CodeLayoutEdges(ctx, db.CodeLayoutEdgesParams{Ids: ids, GraphID: g.ID, MaxRows: int32(maxEdges + 1)})
+		edges, err := q.CodeLayoutEdges(ctx, db.CodeLayoutEdgesParams{Ids: ids, GraphID: g.ID, MaxRows: maxRows(maxEdges + 1)})
 		if err != nil {
 			return err
 		}
@@ -280,8 +280,8 @@ func computeLayout(community []int32, src, dst []int32, w []float64) []point {
 	links := map[int32][]layoutEdge{} // community -> other community (as disc index) and weight
 	for pair, wt := range between {
 		a, b := byID[pair[0]], byID[pair[1]]
-		links[pair[0]] = append(links[pair[0]], layoutEdge{int32(b), 0, wt})
-		links[pair[1]] = append(links[pair[1]], layoutEdge{int32(a), 0, wt})
+		links[pair[0]] = append(links[pair[0]], layoutEdge{int32(b), 0, wt}) // #nosec G115 -- a disc index: there are at most as many communities as nodes, whose indexes are int32 (computeLayout's src and dst)
+		links[pair[1]] = append(links[pair[1]], layoutEdge{int32(a), 0, wt}) // #nosec G115 -- a disc index: there are at most as many communities as nodes, whose indexes are int32 (computeLayout's src and dst)
 	}
 	for _, l := range links {
 		slices.SortFunc(l, func(x, y layoutEdge) int { return cmp.Compare(x.a, y.a) })
@@ -435,13 +435,13 @@ func (t *quadTree) build(pts []point) {
 		maxX, maxY = max(maxX, p.x), max(maxY, p.y)
 	}
 	t.cells = t.cells[:0]
-	t.split(pts, 0, int32(len(pts)), minX, minY, max(maxX-minX, maxY-minY, 1e-9), 0)
+	t.split(pts, 0, int32(len(pts)), minX, minY, max(maxX-minX, maxY-minY, 1e-9), 0) // #nosec G115 -- pts is one community's nodes, whose indexes are int32 (computeLayout's local)
 }
 
 // split builds the cell over perm[lo:hi], whose points lie in the square
 // at (x0, y0) of side size, and returns its index.
 func (t *quadTree) split(pts []point, lo, hi int32, x0, y0, size float64, depth int) int32 {
-	id := int32(len(t.cells))
+	id := int32(len(t.cells)) // #nosec G115 -- at most one cell per point per level (quadDepth); 2^31 cells would not fit in memory first
 	t.cells = append(t.cells, quadCell{size: size, lo: lo, hi: hi})
 	var cx, cy float64
 	for _, i := range t.perm[lo:hi] {
@@ -568,7 +568,7 @@ func (x *discIndex) place(tx, ty, r float64) (float64, float64) {
 		ox, oy := sunflower(i, spacing)
 		cx, cy = tx+ox, ty+oy
 	}
-	id := int32(len(x.discs))
+	id := int32(len(x.discs)) // #nosec G115 -- one disc per community, at most as many as the int32-indexed nodes
 	x.discs = append(x.discs, [3]float64{cx, cy, r})
 	x0, y0, x1, y1 := x.span(cx, cy, r)
 	for i := x0; i <= x1; i++ {

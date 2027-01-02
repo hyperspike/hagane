@@ -32,12 +32,12 @@ func (s *Server) ListOrgLabels(ctx context.Context, req api.ListOrgLabelsRequest
 	if err != nil {
 		return nil, err
 	}
-	off, err := pageOf(req.Params.Cursor)
+	off, err := pageOffset(req.Params.Cursor)
 	if err != nil {
 		return nil, err
 	}
 	lim := limitOr(req.Params.Limit)
-	rows, err := q(ctx).OrgLabels(ctx, db.OrgLabelsParams{OrgID: oid, Off: int32(off), Lim: int32(lim + 1)})
+	rows, err := q(ctx).OrgLabels(ctx, db.OrgLabelsParams{OrgID: oid, Off: int32(off), Lim: int32(lim + 1)}) // #nosec G115 -- pageOffset keeps off under MaxInt32 less a page; lim is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}

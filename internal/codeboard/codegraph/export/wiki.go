@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -96,7 +97,11 @@ func (s *wikiSink) Node(n codegraph.NodeView) error {
 	if n.Signature != "" && wn.hub > 0 {
 		s.sigs[n.Key] = clip(n.Signature)
 	}
-	s.index[n.Key] = int32(len(s.nodes))
+	i := len(s.nodes)
+	if i >= math.MaxInt32 {
+		return errTooManyNodes
+	}
+	s.index[n.Key] = int32(i)
 	s.nodes = append(s.nodes, wn)
 	return nil
 }

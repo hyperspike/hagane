@@ -113,7 +113,7 @@ func (s *Server) EndEmergencyOverride(ctx context.Context, req api.EndEmergencyO
 
 func (s *Server) ListEmergencyOverrides(ctx context.Context, req api.ListEmergencyOverridesRequestObject) (api.ListEmergencyOverridesResponseObject, error) {
 	lim := limitOr(req.Params.Limit)
-	arg := db.ListOverridesParams{ActiveOnly: req.Params.Active, Lim: int32(lim + 1)}
+	arg := db.ListOverridesParams{ActiveOnly: req.Params.Active, Lim: int32(lim + 1)} // #nosec G115 -- lim is at most 100, the limit parameter's maximum
 	if c := req.Params.Cursor; c != "" {
 		t, err := time.Parse(time.RFC3339Nano, c)
 		if err != nil {

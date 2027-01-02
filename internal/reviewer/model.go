@@ -197,7 +197,7 @@ func NewModel(ctx context.Context, c Config, o Options) (Model, error) {
 // credential header. Both SDKs' middleware have this type.
 func bearerFrom(file string) aoption.Middleware {
 	return func(req *http.Request, next aoption.MiddlewareNext) (*http.Response, error) {
-		b, err := os.ReadFile(file) //nolint:gosec // G304: the token file IDTokens writes
+		b, err := os.ReadFile(file) // #nosec G304 -- the token file IDTokens writes
 		if err != nil {
 			return nil, fmt.Errorf("the gateway's ID token: %w", err)
 		}

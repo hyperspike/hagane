@@ -32,7 +32,7 @@ func (s *Server) ListActionsCaches(ctx context.Context, req api.ListActionsCache
 	}
 	n := limitOr(req.Params.Limit)
 	rows, err := q(ctx).ListActionsCaches(ctx, db.ListActionsCachesParams{Repo: uuid.MustParse(s.repoFrom(ctx).ID), Before: before,
-		KeyPrefix: req.Params.Key, Ref: req.Params.Ref, Lim: int32(n + 1)})
+		KeyPrefix: req.Params.Key, Ref: req.Params.Ref, Lim: int32(n + 1)}) // #nosec G115 -- n is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}

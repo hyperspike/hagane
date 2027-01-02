@@ -75,14 +75,14 @@ func parsePyVersion(v string) (pyVersion, bool) {
 		if !ok {
 			return pyVersion{}, false
 		}
-		out.post = int64(n)
+		out.post = int64(n) // #nosec G115 -- num parses into 63 bits, so n fits
 	}
 	if g("dev") != "" {
 		n, ok := num(g("dev_n"))
 		if !ok {
 			return pyVersion{}, false
 		}
-		out.dev = int64(n)
+		out.dev = int64(n) // #nosec G115 -- num parses into 63 bits, so n fits
 	}
 	return out, true
 }

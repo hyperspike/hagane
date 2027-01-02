@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -62,7 +63,7 @@ func (s *Server) ListWorkflowRuns(ctx context.Context, req api.ListWorkflowRunsR
 	}
 	n := limitOr(req.Params.Limit)
 	rows, err := q(ctx).ListWorkflowRuns(ctx, db.ListWorkflowRunsParams{Repo: rid, Before: before, Status: string(req.Params.Status),
-		Event: req.Params.Event, Sha: req.Params.Sha, Workflow: req.Params.Workflow, Lim: int32(n + 1)})
+		Event: req.Params.Event, Sha: req.Params.Sha, Workflow: req.Params.Workflow, Lim: int32(n + 1)}) // #nosec G115 -- n is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}
@@ -214,6 +215,9 @@ func logCursor(cursor string) (int64, error) {
 // jobLog is up to n lines of a job's attempt (0 for the latest) from line
 // from, read with qs, which runs as the caller.
 func jobLog(ctx context.Context, qs *db.Queries, rid uuid.UUID, job int64, attempt int, from int64, n int) (api.JobLog, int64, error) {
+	if attempt < 0 || attempt > math.MaxInt32 {
+		return api.JobLog{}, 0, notFound() // no job has run that often
+	}
 	t, err := qs.JobTaskFor(ctx, db.JobTaskForParams{Job: job, Repo: rid, Attempt: int32(attempt)})
 	if store.NotFound(err) {
 		// A job that hasn't run has an empty log; one that isn't there is 404.
@@ -229,7 +233,7 @@ func jobLog(ctx context.Context, qs *db.Queries, rid uuid.UUID, job int64, attem
 	if err != nil {
 		return api.JobLog{}, 0, internalError(err)
 	}
-	rows, err := qs.JobLogLines(ctx, db.JobLogLinesParams{Task: t.ID, FromIdx: from, Lim: int32(n)})
+	rows, err := qs.JobLogLines(ctx, db.JobLogLinesParams{Task: t.ID, FromIdx: from, Lim: int32(n)}) // #nosec G115 -- every caller caps n at logMaxLimit (10000)
 	if err != nil {
 		return api.JobLog{}, 0, internalError(err)
 	}

@@ -42,7 +42,7 @@ func (c Client) client() *http.Client {
 }
 
 func (c Client) do(req *http.Request, out any) error {
-	resp, err := c.client().Do(req)
+	resp, err := c.client().Do(req) // #nosec G704 -- Atlassian's API or an org owner's https Jira site, through the server's egress client, which refuses private addresses
 	if err != nil {
 		return err
 	}

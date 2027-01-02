@@ -7,7 +7,7 @@ import (
 	"cmp"
 	"compress/gzip"
 	"context"
-	"crypto/sha1" //nolint:gosec // fake commit ids, as git's
+	"crypto/sha1" // #nosec G505 -- fake commit ids, SHA-1 as git's are
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -216,7 +216,7 @@ func (r *fakeRepo) commit(ch fakeChange, when time.Time) {
 	for _, k := range ch.del {
 		delete(files, k)
 	}
-	sum := sha1.Sum(fmt.Appendf(nil, "%s\x00%s\x00%v", parent, ch.message, files)) //nolint:gosec // fake ids
+	sum := sha1.Sum(fmt.Appendf(nil, "%s\x00%s\x00%v", parent, ch.message, files)) // #nosec G401 -- a fake commit id, SHA-1 as git's are
 	c := &fakeCommit{id: hex.EncodeToString(sum[:]), parent: parent, message: ch.message, when: when, files: files}
 	r.commits[c.id] = c
 	r.branches[ch.branch] = c.id
@@ -668,7 +668,7 @@ func (r *fakeRepo) lastCommit(c *fakeCommit, p string) *fakeCommit {
 }
 
 func objID(s string) string {
-	sum := sha1.Sum([]byte(s)) //nolint:gosec // fake ids
+	sum := sha1.Sum([]byte(s)) // #nosec G401 -- a fake object id, SHA-1 as git's are
 	return hex.EncodeToString(sum[:])
 }
 
@@ -947,7 +947,7 @@ func (g *FakeGit) SourceArchive(_ context.Context, key RepoKey, revision string,
 			if err != nil {
 				return nil, err
 			}
-			if _, err := io.Copy(w, tr); err != nil {
+			if _, err := io.Copy(w, tr); err != nil { // #nosec G110 -- tr reads the tar g.archive just made from the fake's own files
 				return nil, err
 			}
 		}
@@ -1211,7 +1211,7 @@ func merge3(base, a, b *fakeCommit) (map[string]string, []string) {
 
 // add makes a commit.
 func (r *fakeRepo) add(parent, parent2, message string, files map[string]string, when time.Time) *fakeCommit {
-	sum := sha1.Sum(fmt.Appendf(nil, "%s\x00%s\x00%s\x00%v\x00%d", parent, parent2, message, files, when.UnixNano())) //nolint:gosec // fake ids
+	sum := sha1.Sum(fmt.Appendf(nil, "%s\x00%s\x00%s\x00%v\x00%d", parent, parent2, message, files, when.UnixNano())) // #nosec G401 -- a fake commit id, SHA-1 as git's are
 	c := &fakeCommit{id: hex.EncodeToString(sum[:]), parent: parent, parent2: parent2, message: message, when: when, files: files}
 	r.commits[c.id] = c
 	return c

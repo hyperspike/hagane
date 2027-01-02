@@ -67,7 +67,7 @@ func (s *Server) ListUserRepositories(ctx context.Context, req api.ListUserRepos
 		need = "repo.restore"
 	}
 	limit := limitOr(req.Params.Limit)
-	rows, err := q(ctx).ListOrgRepos(ctx, db.ListOrgReposParams{OrgID: org, Deleted: deleted, After: after, Need: need, Lim: int32(limit + 1)})
+	rows, err := q(ctx).ListOrgRepos(ctx, db.ListOrgReposParams{OrgID: org, Deleted: deleted, After: after, Need: need, Lim: int32(limit + 1)}) // #nosec G115 -- limit is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}

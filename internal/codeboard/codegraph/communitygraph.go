@@ -45,7 +45,7 @@ func (s *Service) CommunityOverview(ctx context.Context, p access.Caller, ref Gr
 		}
 		ids := make([]int32, len(cs))
 		for i, c := range cs {
-			ids[i] = int32(c.ID)
+			ids[i] = int32(c.ID) // #nosec G115 -- c.ID was read from an int32 community column
 		}
 		links, err := q.CodeCommunityPairLinks(ctx, db.CodeCommunityPairLinksParams{GraphID: g.ID, Communities: ids, MaxRows: maxCommunityLinks})
 		for _, l := range links {

@@ -387,7 +387,7 @@ func listRulesets(ctx context.Context, l layer, cursor api.CursorParam, lim api.
 		arg.AfterAt, arg.AfterID = t, u
 	}
 	limit := limitOr(lim)
-	arg.Lim = int32(limit + 1)
+	arg.Lim = int32(limit + 1) // #nosec G115 -- limit is at most 100, the limit parameter's maximum
 	rows, err := q(ctx).ListRulesets(ctx, arg)
 	if err != nil {
 		return api.RulesetPage{}, internalError(err)

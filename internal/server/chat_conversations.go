@@ -219,7 +219,7 @@ func (s *Server) ListUserConversations(ctx context.Context, req api.ListUserConv
 		return nil, problem(http.StatusUnauthorized, "unauthenticated", "Sign in.")
 	}
 	lim := limitOr(req.Params.Limit)
-	arg := db.ChatMyConversationsParams{Lim: int32(lim + 1)}
+	arg := db.ChatMyConversationsParams{Lim: int32(lim + 1)} // #nosec G115 -- lim is at most 100, the limit parameter's maximum
 	if req.Params.Cursor != "" {
 		key, err := decodeCursor(string(req.Params.Cursor))
 		if err != nil {
@@ -302,7 +302,7 @@ func messagePage(ctx context.Context, sc scope, access string, id uuid.UUID, bef
 	}
 	var rows []chatRow
 	if after != 0 {
-		rs, err := q(ctx).ChatMessagesAfter(ctx, db.ChatMessagesAfterParams{Conversation: id, After: after, Lim: int32(lim + 1)})
+		rs, err := q(ctx).ChatMessagesAfter(ctx, db.ChatMessagesAfterParams{Conversation: id, After: after, Lim: int32(lim + 1)}) // #nosec G115 -- lim is limitOr's, at most 100
 		if err != nil {
 			return nil, false, internalError(err)
 		}
@@ -310,7 +310,7 @@ func messagePage(ctx context.Context, sc scope, access string, id uuid.UUID, bef
 			rows = append(rows, chatRow(r))
 		}
 	} else {
-		rs, err := q(ctx).ChatMessagesBefore(ctx, db.ChatMessagesBeforeParams{Conversation: id, Before: before, Lim: int32(lim + 1)})
+		rs, err := q(ctx).ChatMessagesBefore(ctx, db.ChatMessagesBeforeParams{Conversation: id, Before: before, Lim: int32(lim + 1)}) // #nosec G115 -- lim is limitOr's, at most 100
 		if err != nil {
 			return nil, false, internalError(err)
 		}

@@ -96,7 +96,7 @@ func (s *Server) ListRoles(ctx context.Context, req api.ListRolesRequestObject) 
 	}
 	limit := limitOr(req.Params.Limit)
 	rows, err := q(ctx).ListRoles(ctx, db.ListRolesParams{EnterpriseID: eid, Level: string(req.Params.Level),
-		AfterLevel: afterLevel, AfterName: afterName, Lim: int32(limit + 1)})
+		AfterLevel: afterLevel, AfterName: afterName, Lim: int32(limit + 1)}) // #nosec G115 -- limit is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}

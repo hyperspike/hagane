@@ -73,7 +73,7 @@ func run(args []string) int {
 		if reason != "" {
 			logger.Warn("client daemon unavailable; running codeboard client run", "reason", reason)
 		}
-		err := syscall.Exec(exe, runArgs, os.Environ()) //nolint:gosec // G204: the user's own codeboard binary, as the shim would start it
+		err := syscall.Exec(exe, runArgs, os.Environ()) // #nosec G204 -- the user's own codeboard binary, as the shim would start it
 		fmt.Fprintln(os.Stderr, "codeboard-shim: exec", exe+":", err)
 		return 1
 	}
@@ -126,7 +126,7 @@ func findCodeboard(named string) (string, error) {
 		}
 	}
 	for _, c := range candidates {
-		if fi, err := os.Stat(c); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 { //nolint:gosec // G703: the user names their own binary
+		if fi, err := os.Stat(c); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 { // #nosec G703 -- the user names their own binary
 			if r, err := filepath.EvalSymlinks(c); err == nil {
 				c = r
 			}

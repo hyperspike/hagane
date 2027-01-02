@@ -59,7 +59,7 @@ func Write(t testing.TB, kind string, nets ...Network) string {
 		}
 	}
 	path := filepath.Join(t.TempDir(), kind+".mmdb")
-	f, err := os.Create(path)
+	f, err := os.Create(path) // #nosec G304 -- a file in the test's own temporary directory
 	if err != nil {
 		t.Fatal(err)
 	}

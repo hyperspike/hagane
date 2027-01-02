@@ -83,14 +83,14 @@ func WriteReportFile(root, name string, content []byte, force bool) (bool, error
 	}
 	dir := filepath.Dir(name)
 	if dir != "." {
-		if err := r.MkdirAll(dir, 0o755); err != nil {
+		if err := r.MkdirAll(dir, 0o755); err != nil { // #nosec G301 -- a directory in the user's checkout, for a report meant to be committed
 			return false, err
 		}
 	}
 	var suffix [8]byte
 	_, _ = rand.Read(suffix[:])
 	tmp := filepath.Join(dir, "."+filepath.Base(name)+".tmp-"+hex.EncodeToString(suffix[:]))
-	f, err := r.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	f, err := r.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644) // #nosec G302 -- a graph report meant to be committed with the repository, readable as its other files are
 	if err != nil {
 		return false, err
 	}

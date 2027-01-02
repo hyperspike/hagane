@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"math/rand/v2"
 	"net"
 	"net/http"
@@ -100,6 +101,9 @@ type replica struct {
 
 // Start joins the index's nodes, creating the index if there is none.
 func Start(ctx context.Context, cfg Config) (*Node, error) {
+	if cfg.Shards < 0 || cfg.Shards > math.MaxInt32 || cfg.Replicas < 0 || cfg.Replicas > math.MaxInt32 {
+		return nil, fmt.Errorf("searchidx: %d shards of %d replicas", cfg.Shards, cfg.Replicas)
+	}
 	if cfg.Shards == 0 {
 		cfg.Shards = 16
 	}
@@ -134,7 +138,7 @@ func Start(ctx context.Context, cfg Config) (*Node, error) {
 		return nil, err
 	}
 	n := &Node{cfg: cfg, instance: uuid.New(), q: db.New(cfg.Pool), held: map[int]*replica{}, start: time.Now()}
-	shape, err := n.q.SearchInit(ctx, db.SearchInitParams{Shards: int32(cfg.Shards), Replicas: int32(cfg.Replicas)}) //nolint:gosec // small
+	shape, err := n.q.SearchInit(ctx, db.SearchInitParams{Shards: int32(cfg.Shards), Replicas: int32(cfg.Replicas)}) // #nosec G115 -- Start checks both fit an int32 above
 	if err != nil {
 		return nil, fmt.Errorf("searchidx: %w", err)
 	}
@@ -175,7 +179,7 @@ func (n *Node) Close() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	for _, r := range n.replicas() {
-		_, _ = n.q.SearchSetReady(ctx, db.SearchSetReadyParams{Shard: int32(r.shard), Slot: int32(r.slot), Epoch: r.epoch, //nolint:gosec // small
+		_, _ = n.q.SearchSetReady(ctx, db.SearchSetReadyParams{Shard: int32(r.shard), Slot: int32(r.slot), Epoch: r.epoch, // #nosec G115 -- a shard and slot are below the index's counts, int32s in the database
 			Node: n.cfg.Name, Ready: false})
 		n.drop(r, false)
 	}
@@ -367,10 +371,10 @@ func (n *Node) place(ctx context.Context) error {
 	}
 	// One at a time, and only a shard another node can answer for.
 	for _, r := range n.replicas() {
-		if !b.gives(int32(r.shard)) { //nolint:gosec // small
+		if !b.gives(int32(r.shard)) { // #nosec G115 -- a shard is below the index's shard count, an int32 in the database
 			continue
 		}
-		ok, err := n.q.SearchRelease(ctx, db.SearchReleaseParams{Shard: int32(r.shard), Slot: int32(r.slot), Epoch: r.epoch, //nolint:gosec // small
+		ok, err := n.q.SearchRelease(ctx, db.SearchReleaseParams{Shard: int32(r.shard), Slot: int32(r.slot), Epoch: r.epoch, // #nosec G115 -- a shard and slot are below the index's counts, int32s in the database
 			Node: n.cfg.Name, TtlSeconds: n.cfg.TTL.Seconds()})
 		if err != nil {
 			return err
@@ -491,7 +495,7 @@ func (r *replica) run(ctx context.Context) {
 		}
 		if err == nil && !r.ready {
 			var ok bool
-			ok, err = r.n.q.SearchSetReady(ctx, db.SearchSetReadyParams{Shard: int32(r.shard), Slot: int32(r.slot), Epoch: r.epoch, //nolint:gosec // small
+			ok, err = r.n.q.SearchSetReady(ctx, db.SearchSetReadyParams{Shard: int32(r.shard), Slot: int32(r.slot), Epoch: r.epoch, // #nosec G115 -- a shard and slot are below the index's counts, int32s in the database
 				Node: r.n.cfg.Name, Ready: true})
 			if err == nil && ok {
 				r.mu.Lock()
@@ -530,7 +534,7 @@ func (r *replica) catchUp(ctx context.Context) error {
 	}
 	for {
 		at := r.ix.meta
-		rows, err := r.n.q.SearchChanges(ctx, db.SearchChangesParams{Shard: int32(r.shard), AfterXid: at.XID, AfterSeq: at.Seq, //nolint:gosec // small
+		rows, err := r.n.q.SearchChanges(ctx, db.SearchChangesParams{Shard: int32(r.shard), AfterXid: at.XID, AfterSeq: at.Seq, // #nosec G115 -- a shard is below the index's shard count, an int32 in the database
 			UntilXid: h.Oldest, Lim: batchSize})
 		if err != nil {
 			return err
@@ -559,7 +563,7 @@ func (r *replica) catchUp(ctx context.Context) error {
 		}
 		slices.SortFunc(ids, func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) })
 		ids = slices.Compact(ids)
-		docs, err := r.n.q.SearchDocs(ctx, db.SearchDocsParams{Shard: int32(r.shard), Ids: ids}) //nolint:gosec // small
+		docs, err := r.n.q.SearchDocs(ctx, db.SearchDocsParams{Shard: int32(r.shard), Ids: ids}) // #nosec G115 -- a shard is below the index's shard count, an int32 in the database
 		if err != nil {
 			return err
 		}
@@ -577,7 +581,7 @@ func (r *replica) rebuild(ctx context.Context) error {
 	r.mu.Lock()
 	r.ready = false
 	r.mu.Unlock()
-	if _, err := r.n.q.SearchSetReady(ctx, db.SearchSetReadyParams{Shard: int32(r.shard), Slot: int32(r.slot), Epoch: r.epoch, //nolint:gosec // small
+	if _, err := r.n.q.SearchSetReady(ctx, db.SearchSetReadyParams{Shard: int32(r.shard), Slot: int32(r.slot), Epoch: r.epoch, // #nosec G115 -- a shard and slot are below the index's counts, int32s in the database
 		Node: r.n.cfg.Name, Ready: false}); err != nil {
 		return err
 	}
@@ -621,7 +625,7 @@ func (r *replica) scan(ctx context.Context, ix *shard) (int, error) {
 	at.XID = h.Oldest
 	total, after := 0, uuid.Nil
 	for {
-		ids, err := r.n.q.SearchScan(ctx, db.SearchScanParams{Shard: int32(r.shard), AfterID: after, Lim: batchSize}) //nolint:gosec // small
+		ids, err := r.n.q.SearchScan(ctx, db.SearchScanParams{Shard: int32(r.shard), AfterID: after, Lim: batchSize}) // #nosec G115 -- a shard is below the index's shard count, an int32 in the database
 		if err != nil {
 			return 0, err
 		}
@@ -629,7 +633,7 @@ func (r *replica) scan(ctx context.Context, ix *shard) (int, error) {
 			// Only now do the files say what they are.
 			return total, ix.write(nil, nil, &at)
 		}
-		docs, err := r.n.q.SearchDocs(ctx, db.SearchDocsParams{Shard: int32(r.shard), Ids: ids}) //nolint:gosec // small
+		docs, err := r.n.q.SearchDocs(ctx, db.SearchDocsParams{Shard: int32(r.shard), Ids: ids}) // #nosec G115 -- a shard is below the index's shard count, an int32 in the database
 		if err != nil {
 			return 0, err
 		}

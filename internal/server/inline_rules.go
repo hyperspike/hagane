@@ -187,7 +187,7 @@ func (ir *inlineRules) get(ctx context.Context, s *Server) *inlineSet {
 	// next ones are marked as they now should be.
 	if ir.gitLoaded && set.gitSig != ir.gitSig {
 		ir.raising.Add(1)
-		go func() {
+		go func() { // #nosec G118 -- the notify must go out even when the request that reloaded the rules ends; it has its own 10s timeout
 			defer ir.raising.Done()
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()

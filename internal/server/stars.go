@@ -101,7 +101,7 @@ func (s *Server) ListStargazers(ctx context.Context, req api.ListStargazersReque
 	}
 	limit := limitOr(req.Params.Limit)
 	rows, err := q(ctx).RepoStargazers(ctx, db.RepoStargazersParams{RepoID: uuid.MustParse(s.repoFrom(ctx).ID), AfterAt: at, AfterID: id,
-		Lim: int32(limit + 1)})
+		Lim: int32(limit + 1)}) // #nosec G115 -- limit is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}
@@ -138,7 +138,7 @@ func (s *Server) ListStarredRepos(ctx context.Context, req api.ListStarredReposR
 		return nil, err
 	}
 	limit := limitOr(req.Params.Limit)
-	rows, err := q(ctx).MyStarredRepos(ctx, db.MyStarredReposParams{AfterAt: at, AfterID: id, Lim: int32(limit + 1)})
+	rows, err := q(ctx).MyStarredRepos(ctx, db.MyStarredReposParams{AfterAt: at, AfterID: id, Lim: int32(limit + 1)}) // #nosec G115 -- limit is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}

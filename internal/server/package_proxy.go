@@ -385,7 +385,7 @@ type proxied struct {
 // open is the file's bytes; drop closes them.
 func (f *proxied) open() (io.ReadCloser, error) {
 	if f.spool != nil {
-		return os.Open(f.spool.path)
+		return os.Open(f.spool.path) // #nosec G703 -- the spool's path is the name os.CreateTemp gave pkgSpool
 	}
 	body := f.cached
 	f.cached = nil

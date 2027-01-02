@@ -41,7 +41,7 @@ const (
 	RegistryPull    = "registry.pull"    // an OCI manifest or blob pulled
 	ArchiveDownload = "archive.download" // a source archive or release asset downloaded
 	APIRefused      = "api.refused"      // an API request refused: 401, 403, 429, or a hidden repo's 404
-	CredentialUse   = "credential.use"   // a credential used from a new place, or again an hour later (§3.1)
+	CredentialUse   = "credential.use"   // #nosec G101 -- a signal's name, not a credential: a credential used from a new place, or again an hour later (§3.1)
 	// AuthGrant is a request for a token by a workload authorization grant
 	// (wag.md §4): detail issuer, agent_id, workspace, scope, verified, and
 	// the reason and code of a refusal.
@@ -53,7 +53,7 @@ const (
 	// From the API's audit records, once the change commits (slice 3):
 	RepoCreated       = "repo.created"       // a repo made
 	RepoExposed       = "repo.exposed"       // a repo made public (detail.how visibility), or a transfer out begun (transfer)
-	CredentialCreated = "credential.created" // a token or key added: detail.kind, and detail.created_id when it's a credential
+	CredentialCreated = "credential.created" // #nosec G101 -- a signal's name, not a credential: a token or key added: detail.kind, and detail.created_id when it's a credential
 	// From gitdb's ref stream, once a push commits:
 	WorkflowChanged = "workflow.changed" // a workflow file added or changed: detail ref, path, blob, status, via
 	TagMoved        = "tag.moved"        // a tag that existed set to another commit: detail ref, before, after, reachable, via

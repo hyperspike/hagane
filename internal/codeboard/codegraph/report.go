@@ -399,7 +399,7 @@ func surprises(ctx context.Context, q *db.Queries, g Graph, limit int) ([]Surpri
 	// One edge per community pair keeps the list varied.
 	seen := map[pairKey]bool{}
 	out = slices.DeleteFunc(out, func(s Surprise) bool {
-		p := pairKey{int32(min(s.Src.Community, s.Dst.Community)), int32(max(s.Src.Community, s.Dst.Community))}
+		p := pairKey{int32(min(s.Src.Community, s.Dst.Community)), int32(max(s.Src.Community, s.Dst.Community))} // #nosec G115 -- both communities were read from int32 columns (ca, cb above)
 		dup := seen[p]
 		seen[p] = true
 		return dup

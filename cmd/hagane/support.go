@@ -104,7 +104,7 @@ func supportCmd(ctx context.Context, args []string) error {
 		if name == "" {
 			name = "hagane-support-" + now.UTC().Format("20060102T150405Z") + ".tar.gz"
 		}
-		f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- the operator's -o file, or a fixed name in the working directory
 		if err != nil {
 			return err
 		}
@@ -287,8 +287,8 @@ func scrape(ctx context.Context, listen string) string {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+host+"/metrics", nil)
-	resp, err := http.DefaultClient.Do(req)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+host+"/metrics", nil) // #nosec G704 -- host is this Hagane's own HAGANE_METRICS_LISTEN
+	resp, err := http.DefaultClient.Do(req)                                                   // #nosec G704 -- host is this Hagane's own HAGANE_METRICS_LISTEN
 	if err != nil {
 		return "error: " + err.Error() + "\n"
 	}
@@ -321,7 +321,7 @@ func addLogs(b *support.Bundle, from string) error {
 		default:
 			return nil
 		}
-		f, err := os.Open(p)
+		f, err := os.Open(p) // #nosec G122 G304 -- the log directory the operator names with -logs, read as the operator
 		if err != nil {
 			return err
 		}

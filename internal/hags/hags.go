@@ -676,7 +676,7 @@ func (c *cmd) prView(args []string) error {
 
 // git runs git in the call's directory.
 func (c *cmd) git(args ...string) (string, error) {
-	cmd := exec.CommandContext(c.ctx, "git", args...) //nolint:gosec // G204: git, with the user's own arguments
+	cmd := exec.CommandContext(c.ctx, "git", args...) // #nosec G204 -- git, with the user's own arguments and no shell
 	cmd.Dir = c.Dir
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -1273,7 +1273,7 @@ func openBrowser(ctx context.Context, u string) error {
 	if runtime.GOOS == "darwin" {
 		name = "open"
 	}
-	return exec.CommandContext(ctx, name, u).Run() //nolint:gosec // G204: Hagane's own page, on its own URL
+	return exec.CommandContext(ctx, name, u).Run() // #nosec G204 -- Hagane's own page, on its own URL, opened with open or xdg-open
 }
 
 func (c *cmd) authStatus(args []string) error {

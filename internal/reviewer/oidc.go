@@ -68,12 +68,12 @@ func IDTokens(ctx context.Context, setting, audience, file string, hc *http.Clie
 		q := u.Query()
 		q.Set("audience", audience)
 		u.RawQuery = q.Encode()
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil) // #nosec G704 -- the runner's ACTIONS_ID_TOKEN_REQUEST_URL
 		if err != nil {
 			return err
 		}
 		req.Header.Set("Authorization", "Bearer "+reqTok)
-		res, err := hc.Do(req)
+		res, err := hc.Do(req) // #nosec G704 -- the runner's ACTIONS_ID_TOKEN_REQUEST_URL
 		if err != nil {
 			return err
 		}

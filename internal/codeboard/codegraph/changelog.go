@@ -232,7 +232,7 @@ func (c *changeLog) add(change, item, kind, key, dst, file, prov string, line in
 		return
 	}
 	r := &c.rows
-	r.Seqs = append(r.Seqs, int32(len(r.Seqs)))
+	r.Seqs = append(r.Seqs, int32(len(r.Seqs))) // #nosec G115 -- add stops at maxLoggedChanges (10,000) rows
 	r.Changes = append(r.Changes, change)
 	r.Items = append(r.Items, item)
 	r.Kinds = append(r.Kinds, kind)

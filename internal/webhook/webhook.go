@@ -13,7 +13,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/hmac"
-	"crypto/sha1"
+	"crypto/sha1" // #nosec G505 -- GitHub's X-Hub-Signature is HMAC-SHA1; X-Hub-Signature-256 is sent beside it
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -158,7 +159,7 @@ func (w *Worker) Tick(ctx context.Context) (int, error) {
 	if _, err := q.WebhookFanout(ctx, db.WebhookFanoutParams{Lim: 1000, At: now}); err != nil {
 		return 0, fmt.Errorf("fan out: %w", err)
 	}
-	due, err := q.WebhookDue(ctx, db.WebhookDueParams{Lim: int32(w.opt.Batch), At: now, LeaseSecs: int32(w.opt.Lease / time.Second)})
+	due, err := q.WebhookDue(ctx, db.WebhookDueParams{Lim: int32(w.opt.Batch), At: now, LeaseSecs: int32(w.opt.Lease / time.Second)}) // #nosec G115 -- Batch (default 200) and Lease (default 2 minutes) are set in code
 	if err != nil {
 		return 0, fmt.Errorf("claim: %w", err)
 	}
@@ -180,7 +181,7 @@ func (w *Worker) deliver(ctx context.Context, q *db.Queries, d db.WebhookDueRow)
 	start := w.opt.Now()
 	t0 := time.Now()
 	status, err := w.send(ctx, q, d, start)
-	ms := int32(time.Since(t0) / time.Millisecond)
+	ms := int32(min(time.Since(t0)/time.Millisecond, math.MaxInt32)) // #nosec G115 -- clamped to MaxInt32 on this line
 	arg := db.WebhookAttemptParams{ID: d.ID, Ok: err == nil, Status: status, Ms: ms, At: w.opt.Now()}
 	if err != nil {
 		arg.Err = err.Error()
@@ -326,7 +327,7 @@ func (w *Worker) post(ctx context.Context, d db.WebhookDueRow, msg uuid.UUID, se
 	}
 	defer resp.Body.Close()
 	said, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-	status := int32(resp.StatusCode)
+	status := int32(resp.StatusCode) // #nosec G115 -- an HTTP status code, three digits
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return &status, fmt.Errorf("%s: %s", resp.Status, strings.TrimSpace(string(said)))
 	}

@@ -118,7 +118,7 @@ func (x *Index) SearchIssues(ctx context.Context, scope []search.RepoScope, q se
 		s := ShardOf(r.Repo, x.local.shards)
 		sc := scopes[s]
 		if sc == nil {
-			sc = &pb.ShardScope{Shard: int32(s)} //nolint:gosec // small
+			sc = &pb.ShardScope{Shard: int32(s)} // #nosec G115 -- a shard is below the index's shard count, an int32 in the database
 			scopes[s] = sc
 		}
 		sc.Repos = append(sc.Repos, r.Repo[:])
@@ -159,7 +159,7 @@ func (x *Index) SearchIssues(ctx context.Context, scope []search.RepoScope, q se
 			r := replicas[s][round]
 			req := byAddr[r.Addr]
 			if req == nil {
-				req = &pb.SearchIssuesRequest{Query: iq, Limit: int32(limit)} //nolint:gosec // at most MaxResults
+				req = &pb.SearchIssuesRequest{Query: iq, Limit: int32(limit)} // #nosec G115 -- at most search.MaxResults
 				byAddr[r.Addr] = req
 			}
 			sc.Epoch = r.Epoch

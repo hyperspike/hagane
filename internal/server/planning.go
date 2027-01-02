@@ -164,7 +164,9 @@ func (s *Server) createIssueType(ctx context.Context, oid uuid.UUID, b api.Creat
 		arg.Color = string(api.ColorGray)
 	}
 	if b.Position != nil {
-		arg.Position = int32(*b.Position)
+		if arg.Position, err = int32Field("position", *b.Position); err != nil {
+			return api.IssueType{}, err
+		}
 	} else if arg.Position, err = q(ctx).NextIssueTypePosition(ctx, oid); err != nil {
 		return api.IssueType{}, internalError(err)
 	}
@@ -198,7 +200,9 @@ func (s *Server) updateIssueType(ctx context.Context, oid, id uuid.UUID, b api.U
 		arg.Color = string(*b.Color)
 	}
 	if b.Position != nil {
-		arg.Position = int32(*b.Position)
+		if arg.Position, err = int32Field("position", *b.Position); err != nil {
+			return api.IssueType{}, err
+		}
 	}
 	if t, err = q(ctx).UpdateIssueType(ctx, arg); err != nil {
 		return api.IssueType{}, planningError(err, "an issue type", arg.Name)
@@ -290,7 +294,9 @@ func (s *Server) createIssueField(ctx context.Context, oid uuid.UUID, b api.Crea
 	arg := db.CreateIssueFieldParams{OrgID: oid, Name: name, Description: b.Description, Kind: string(b.DataType), Options: opts,
 		TypeIds: append([]uuid.UUID{}, b.TypeIds...), ArchivedAt: archivedAt(b.IsEnabled, nil, s.now()), At: s.now()}
 	if b.Position != nil {
-		arg.Position = int32(*b.Position)
+		if arg.Position, err = int32Field("position", *b.Position); err != nil {
+			return api.IssueField{}, err
+		}
 	} else if arg.Position, err = q(ctx).NextIssueFieldPosition(ctx, oid); err != nil {
 		return api.IssueField{}, internalError(err)
 	}
@@ -329,7 +335,9 @@ func (s *Server) updateIssueField(ctx context.Context, oid, id uuid.UUID, b api.
 		arg.TypeIds = append([]uuid.UUID{}, *b.TypeIds...)
 	}
 	if b.Position != nil {
-		arg.Position = int32(*b.Position)
+		if arg.Position, err = int32Field("position", *b.Position); err != nil {
+			return api.IssueField{}, err
+		}
 	}
 	if f, err = q(ctx).UpdateIssueField(ctx, arg); err != nil {
 		return api.IssueField{}, planningError(err, "an issue field", arg.Name)

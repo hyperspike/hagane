@@ -573,7 +573,7 @@ func (c *corpus) sources(f *file, s *scope, src string, vals []string, line int)
 func (c *corpus) optionUses(f *file, src string, cmd command) {
 	seen := map[string]bool{}
 	for _, a := range cmd.args {
-		for _, w := range strings.FieldsFunc(a.s, func(r rune) bool { return !isIdent(byte(r)) || r > 0x7f }) {
+		for _, w := range strings.FieldsFunc(a.s, func(r rune) bool { return r > 0x7f || !isIdent(byte(r)) }) { // #nosec G115 -- only an ASCII rune reaches byte(r)
 			if !seen[w] && len(w) > 1 {
 				seen[w] = true
 				f.opts = append(f.opts, pending{src: src, name: w, line: cmd.line})

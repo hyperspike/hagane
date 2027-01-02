@@ -182,7 +182,7 @@ func (m *issueJob) walk(ctx context.Context, pulls bool, lim int, each func(rows
 	}
 	after, _ := strconv.ParseInt(p.Cursor, 10, 64)
 	for {
-		rows, err := m.q.ImportNodes(ctx, db.ImportNodesParams{ID: m.c.ID, Lease: m.c.Lease, OnlyPulls: pulls, After: after, Lim: int32(lim)})
+		rows, err := m.q.ImportNodes(ctx, db.ImportNodesParams{ID: m.c.ID, Lease: m.c.Lease, OnlyPulls: pulls, After: after, Lim: int32(lim)}) // #nosec G115 -- lim is a batch size, a source's most (at most 50) or importUnevens (100)
 		if err != nil || len(rows) == 0 {
 			return err
 		}

@@ -277,7 +277,7 @@ func nameMatches(ctx context.Context, q *db.Queries, g Graph, terms []string, pe
 	for i, t := range terms {
 		st := stem(t)
 		rows, err := q.FindCodeNodes(ctx, db.FindCodeNodesParams{GraphID: g.ID, Exact: t, Prefix: likePrefix(st),
-			Pattern: "%" + likeEscape(st) + "%", Kinds: nonNil(kinds), MaxRows: int32(perTerm)})
+			Pattern: "%" + likeEscape(st) + "%", Kinds: nonNil(kinds), MaxRows: maxRows(perTerm)})
 		if err != nil {
 			return nil, err
 		}

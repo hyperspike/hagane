@@ -87,7 +87,7 @@ func (s *Server) ListTeams(ctx context.Context, req api.ListTeamsRequestObject) 
 		return nil, err
 	}
 	limit := limitOr(req.Params.Limit)
-	rows, err := q(ctx).ListTeams(ctx, db.ListTeamsParams{OrgID: oid, After: after, Lim: int32(limit + 1)})
+	rows, err := q(ctx).ListTeams(ctx, db.ListTeamsParams{OrgID: oid, After: after, Lim: int32(limit + 1)}) // #nosec G115 -- limit is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}
@@ -211,7 +211,7 @@ func (s *Server) ListTeamMembers(ctx context.Context, req api.ListTeamMembersReq
 		return nil, err
 	}
 	limit := limitOr(req.Params.Limit)
-	rows, err := q(ctx).ListTeamMembers(ctx, db.ListTeamMembersParams{TeamID: t.ID, After: after, Lim: int32(limit + 1)})
+	rows, err := q(ctx).ListTeamMembers(ctx, db.ListTeamMembersParams{TeamID: t.ID, After: after, Lim: int32(limit + 1)}) // #nosec G115 -- limit is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}
@@ -314,7 +314,7 @@ func (s *Server) ListTeamRepositories(ctx context.Context, req api.ListTeamRepos
 		return nil, err
 	}
 	limit := limitOr(req.Params.Limit)
-	rows, err := q(ctx).ListTeamRepos(ctx, db.ListTeamReposParams{TeamID: t.ID, After: after, Lim: int32(limit + 1)})
+	rows, err := q(ctx).ListTeamRepos(ctx, db.ListTeamReposParams{TeamID: t.ID, After: after, Lim: int32(limit + 1)}) // #nosec G115 -- limit is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}
@@ -433,7 +433,7 @@ func (s *Server) ListOrgIdpGroups(ctx context.Context, req api.ListOrgIdpGroupsR
 		return nil, err
 	}
 	limit := limitOr(req.Params.Limit)
-	rows, err := q(ctx).ListIdpGroups(ctx, db.ListIdpGroupsParams{OrgID: oid, AfterName: afterName, AfterID: afterID, Lim: int32(limit + 1)})
+	rows, err := q(ctx).ListIdpGroups(ctx, db.ListIdpGroupsParams{OrgID: oid, AfterName: afterName, AfterID: afterID, Lim: int32(limit + 1)}) // #nosec G115 -- limit is at most 100, the limit parameter's maximum
 	if err != nil {
 		return nil, internalError(err)
 	}

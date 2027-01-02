@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -72,14 +73,17 @@ func (s *Server) UploadCheckRunReport(ctx context.Context, req api.UploadCheckRu
 		if err != nil {
 			return nil, bad
 		}
-		p.TestsTotal, p.TestsFailed, p.TestsErrored, p.TestsSkipped = int32(t.Total), int32(t.Failed), int32(t.Errored), int32(t.Skipped)
+		p.TestsTotal, p.TestsFailed, p.TestsErrored, p.TestsSkipped = int32(t.Total), int32(t.Failed), int32(t.Errored), int32(t.Skipped) // #nosec G115 -- the counts are of test cases in a report of at most 10 MiB
 		p.TestsSeconds, p.Truncated, failures = t.Time, t.MoreFailures, t.Failures
 	} else {
 		if cov, err = reports.Parse(format, b); err != nil {
 			return nil, bad
 		}
+		// A Go profile's block spans many lines, so a report could name more
+		// than an int32 holds (in theory; memory runs out first).
 		c, l := cov.Totals()
-		p.LinesCovered, p.LinesTotal, p.Truncated = int32(c), int32(l), cov.MoreFiles
+		c, l = min(c, math.MaxInt32), min(l, math.MaxInt32)
+		p.LinesCovered, p.LinesTotal, p.Truncated = int32(c), int32(l), cov.MoreFiles // #nosec G115 -- c and l are clamped to MaxInt32 above
 	}
 	// Failures within the run's annotations.
 	if len(failures) > 0 {
@@ -121,7 +125,7 @@ func failureAnnotation(run, rid uuid.UUID, f reports.Failure) db.AddCheckAnnotat
 		Message: cutBytes(msg, 65535), RawDetails: cutBytes(f.Details, 65535)}
 	if f.File != "" && len(f.File) <= 1024 {
 		a.Path = f.File
-		if f.Line > 0 {
+		if f.Line > 0 && f.Line <= math.MaxInt32 {
 			a.StartLine, a.EndLine = int32(f.Line), int32(f.Line)
 		}
 	}
@@ -308,7 +312,7 @@ func addedLines(patch string) []int32 {
 			if j := strings.IndexAny(rest, ", "); j >= 0 {
 				rest = rest[:j]
 			}
-			v, _ := strconv.Atoi(rest)
+			v, _ := strconv.ParseInt(rest, 10, 32)
 			n = int32(v)
 		case n == 0:
 		case strings.HasPrefix(line, "+"):
