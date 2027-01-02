@@ -81,10 +81,25 @@ export const nameTaken = (options: IssueFieldOption[], name: string, except?: st
 /** A column's limit in a view, if it has one. */
 export const limitOf = (limits: ProjectColumnLimit[], key: string): number | undefined => limits.find((l) => l.option_id === key)?.limit;
 
-/** The view's limits with one column's set, or taken off with null (or anything below 1). */
-export function withLimit(limits: ProjectColumnLimit[], key: string, limit: number | null): ProjectColumnLimit[] {
+/** Whether a column's limit is hard: the server refuses an item beyond it. */
+export const hardOf = (limits: ProjectColumnLimit[], key: string): boolean => limits.find((l) => l.option_id === key)?.hard === true;
+
+/** The view's limits with one column's set (hard, or soft), or taken off with null (or anything below 1). */
+export function withLimit(limits: ProjectColumnLimit[], key: string, limit: number | null, hard = false): ProjectColumnLimit[] {
   const rest = limits.filter((l) => l.option_id !== key);
-  return limit !== null && Number.isInteger(limit) && limit >= 1 ? [...rest, { option_id: key, limit }] : rest;
+  return limit !== null && Number.isInteger(limit) && limit >= 1 ? [...rest, { option_id: key, limit, ...(hard ? { hard } : {}) }] : rest;
+}
+
+/**
+ * Why a column refuses one more item, or undefined when it takes it: a hard
+ * limit it is at or past. total is what the reader counts, which is never
+ * more than the server's count (it counts items the reader can't read
+ * too), so a column said to be full is full; one said not to be may still
+ * be, and the server says so.
+ */
+export function fullReason(name: string, total: number, limit: number | undefined, hard: boolean): string | undefined {
+  if (!hard || !limit || total < limit) return undefined;
+  return `${name} is full: its limit of ${limit} is hard, so it takes no more items.`;
 }
 
 /** The view's hidden columns with one hidden or shown. */
@@ -99,11 +114,16 @@ export const shownLanes = <T extends Pick<LaneSpec, "value">>(lanes: T[], hidden
 /** The lanes a view hides, to show again. */
 export const hiddenLanes = <T extends Pick<LaneSpec, "value">>(lanes: T[], hidden: string[]) => lanes.filter((l) => hidden.includes(columnKey(l)));
 
-/** How a column's count reads against its limit: "5 / 4", over when past it. A limit warns; it never refuses. */
-export function countLabel(total: number, limit: number | undefined): { text: string; over: boolean; label: string } {
-  if (!limit) return { text: String(total), over: false, label: `${total} items` };
+/**
+ * How a column's count reads against its limit: "5 / 4", over when past it.
+ * A soft limit warns; a hard one is full at it, and refuses more.
+ */
+export function countLabel(total: number, limit: number | undefined, hard = false): { text: string; over: boolean; full: boolean; label: string } {
+  if (!limit) return { text: String(total), over: false, full: false, label: `${total} items` };
   const over = total > limit;
-  return { text: `${total} / ${limit}`, over, label: `${total} items, limit ${limit}${over ? ", over the limit" : ""}` };
+  const full = hard && total >= limit;
+  const said = full ? ", full: it takes no more" : over ? ", over the limit" : "";
+  return { text: `${total} / ${limit}`, over, full, label: `${total} items, ${hard ? "hard " : ""}limit ${limit}${said}` };
 }
 
 /** Whether a field's columns are edited on the board (a select's), or in its iteration settings. */

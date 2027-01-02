@@ -617,7 +617,7 @@
   {
     "name": "add_project_item",
     "title": "Add an item",
-    "description": "Add an item. An issue or pull request from any repo you can read, or a draft. Adding\none already there is 200 with it. 409 when the project has 50000 items.",
+    "description": "Add an item. An issue or pull request from any repo you can read, or a draft. Adding\none already there is 200 with it. 409 when the project has 50000 items,\nand 409 column_full when the item would land in a board column at its\nhard limit (ProjectColumnLimit).",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -29340,7 +29340,7 @@
   {
     "name": "update_project_item",
     "title": "Change an item",
-    "description": "Change an item. Set or clear field values, archive or restore it, move it in a view's\norder, or change a draft. Setting a status that status_closes names closes\nthe issue too, when you may close it.",
+    "description": "Change an item. Set or clear field values, archive or restore it, move it in a view's\norder, or change a draft. Setting a status that status_closes names closes\nthe issue too, when you may close it. 409 column_full when a value set,\nor a restore, would put the item in a board column at its hard limit\n(ProjectColumnLimit).",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

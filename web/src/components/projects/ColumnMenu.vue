@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // A board column's menu, for those who may write to the project: rename
 // it, change its colour and description, move it left or right (the
-// keyboard's way to reorder), set this view's limit, hide it from this
+// keyboard's way to reorder), set this view's limit (soft, a warning, or
+// hard, which blocks cards beyond it), hide it from this
 // view, or delete it. Only a select field's options are renamed, moved and
 // deleted here; an iteration's are in the field's settings, and "No
 // <field>" is no option at all. Deleting asks first, saying how many items
@@ -24,6 +25,8 @@ const props = defineProps<{
   /** An iteration: its own settings say the rest. */
   iteration: boolean;
   limit?: number | undefined;
+  /** Whether the limit blocks cards beyond it. */
+  hard?: boolean | undefined;
   count: number;
   canLeft: boolean;
   canRight: boolean;
@@ -35,7 +38,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: [];
   change: [c: { name: string; color: IssueTypeColor; description: string }];
-  limit: [n: number | null];
+  limit: [n: number | null, hard: boolean];
   hide: [];
   move: [by: -1 | 1];
   remove: [];
@@ -47,6 +50,7 @@ const name = ref(props.name);
 const color = ref<IssueTypeColor>((props.color as IssueTypeColor) || "gray");
 const description = ref(props.description ?? "");
 const limit = ref(props.limit ? String(props.limit) : "");
+const hard = ref(props.hard === true);
 const root = ref<HTMLElement | null>(null);
 const uid = Math.random().toString(36).slice(2, 8);
 
@@ -63,7 +67,7 @@ function saveEdit() {
 function saveLimit() {
   const n = limit.value.trim() === "" ? null : Number(limit.value);
   if (n !== null && (!Number.isInteger(n) || n < 1 || n > 10000)) return;
-  emit("limit", n);
+  emit("limit", n, n !== null && hard.value);
 }
 function key(e: KeyboardEvent) {
   if (e.key === "Escape") {
@@ -77,7 +81,7 @@ function key(e: KeyboardEvent) {
   <div ref="root" class="column-menu" role="dialog" :aria-label="`The ${name} column`" @keydown="key">
     <ul v-if="pane === 'menu'" class="items">
       <li v-if="option"><button type="button" class="item" @click="show('edit')"><Icon name="pencil" />Rename, colour, description</button></li>
-      <li><button type="button" class="item" @click="show('limit')"><Icon name="alert" />{{ props.limit ? `Limit: ${props.limit}` : "Set a limit" }}</button></li>
+      <li><button type="button" class="item" @click="show('limit')"><Icon name="alert" />{{ props.limit ? `Limit: ${props.limit}${props.hard ? ", hard" : ""}` : "Set a limit" }}</button></li>
       <li v-if="option">
         <button type="button" class="item" :disabled="!canLeft || busy" @click="emit('move', -1)"><Icon name="arrow-left" />Move left</button>
       </li>
@@ -124,11 +128,17 @@ function key(e: KeyboardEvent) {
       <div class="field">
         <label :for="`cm-limit-${uid}`">Limit in this view</label>
         <input :id="`cm-limit-${uid}`" v-model="limit" class="input input-small" type="number" min="1" max="10000" step="1" placeholder="None" />
-        <span class="small muted">More than this shows as a warning; nothing is refused.</span>
+        <span :id="`cm-limit-note-${uid}`" class="small muted">
+          {{ hard ? "A card beyond this is refused, on the board and everywhere else people and agents set it." : "More than this shows as a warning; nothing is refused." }}
+        </span>
       </div>
+      <label class="field-row small">
+        <input v-model="hard" type="checkbox" :aria-describedby="`cm-limit-note-${uid}`" />
+        Block cards beyond the limit
+      </label>
       <div class="field-row">
         <button type="submit" class="btn btn-small btn-primary" :disabled="busy">Save</button>
-        <button v-if="props.limit" type="button" class="btn btn-small" :disabled="busy" @click="emit('limit', null)">No limit</button>
+        <button v-if="props.limit" type="button" class="btn btn-small" :disabled="busy" @click="emit('limit', null, false)">No limit</button>
         <button type="button" class="btn btn-small" @click="show('menu')">Back</button>
       </div>
     </form>

@@ -25,7 +25,9 @@ patch:
   description: |
     Set or clear field values, archive or restore it, move it in a view's
     order, or change a draft. Setting a status that status_closes names closes
-    the issue too, when you may close it.
+    the issue too, when you may close it. 409 column_full when a value set,
+    or a restore, would put the item in a board column at its hard limit
+    (ProjectColumnLimit).
   tags: [projects]
   x-permission: project.write
   x-surface: both

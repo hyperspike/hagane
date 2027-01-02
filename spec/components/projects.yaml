@@ -272,11 +272,21 @@ ProjectViewLayout:
   x-enum-varnames: [ViewTable, ViewBoard, ViewRoadmap]
 ProjectColumnLimit:
   type: object
-  description: 'A board column''s limit: how many items it should hold. More is shown as a warning, never refused, as on GitHub.'
+  description: |
+    A board column's limit: how many items it should hold. A soft limit
+    (hard false, the default) is shown as a warning past it, never
+    refused, as on GitHub. A hard one refuses, 409 column_full, a person's
+    or an agent's write (addProjectItem, updateProjectItem) that would put
+    one more item in a column already holding limit items or more: every
+    unarchived item of the project with that value counts, whatever the
+    view's filter or who may read it. Moving within the column or out of
+    it is never refused, and a limit set below the count only stops more
+    coming in. Workflows and imports are not refused.
   required: [option_id, limit]
   properties:
     option_id: {type: string, maxLength: 36, description: 'The column''s option or iteration id, or none for the items without a value.'}
     limit: {type: integer, minimum: 1, maximum: 10000}
+    hard: {type: boolean, description: 'Whether the limit refuses items beyond it, rather than only warning. Left out, it doesn''t.'}
 ProjectView:
   type: object
   description: |

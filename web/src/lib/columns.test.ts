@@ -7,6 +7,8 @@ import {
   boardFieldOf,
   columnKey,
   countLabel,
+  fullReason,
+  hardOf,
   hiddenLanes,
   inputsOf,
   limitOf,
@@ -78,8 +80,33 @@ test("limits: set, replaced, taken off", () => {
   assert.deepEqual(withLimit([], "a", 1.5), []);
 });
 
+test("a hard limit: kept, and taken off when the limit is", () => {
+  let l = withLimit([], "a", 3, true);
+  assert.deepEqual(l, [{ option_id: "a", limit: 3, hard: true }]);
+  assert.ok(hardOf(l, "a"));
+  l = withLimit(l, "a", 3);
+  assert.deepEqual(l, [{ option_id: "a", limit: 3 }]);
+  assert.equal(hardOf(l, "a"), false);
+  assert.equal(hardOf(l, "b"), false);
+  assert.deepEqual(withLimit(withLimit([], "a", 3, true), "a", null), []);
+});
+
+test("a hard limit is full at it, and says why", () => {
+  assert.equal(fullReason("Doing", 2, 3, true), undefined);
+  assert.match(fullReason("Doing", 3, 3, true)!, /Doing is full: its limit of 3 is hard/);
+  assert.ok(fullReason("Doing", 5, 3, true));
+  assert.equal(fullReason("Doing", 5, 3, false), undefined);
+  assert.equal(fullReason("Doing", 5, undefined, true), undefined);
+  const c = countLabel(3, 3, true);
+  assert.ok(c.full);
+  assert.equal(c.over, false);
+  assert.match(c.label, /hard limit 3, full/);
+  assert.equal(countLabel(3, 3).full, false);
+  assert.equal(countLabel(2, 3, true).full, false);
+});
+
 test("a count against its limit warns past it", () => {
-  assert.deepEqual(countLabel(3, undefined), { text: "3", over: false, label: "3 items" });
+  assert.deepEqual(countLabel(3, undefined), { text: "3", over: false, full: false, label: "3 items" });
   assert.equal(countLabel(4, 4).over, false);
   const o = countLabel(5, 4);
   assert.equal(o.text, "5 / 4");
