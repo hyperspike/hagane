@@ -1,6 +1,6 @@
 # Planning: dependencies, sub-issues, issue types, issue fields and projects
 
-*Design, 2026-12-24. PL1 (relationships, migration 00140), PL2 (issue types and fields, 00141), PL3 (projects' backend and API, 00156), PL4 (the projects SPA), PL7 (importers, 00157) PL5 (issues and projects in the code graph, 00158 and the code graph's 00069) and PL8 (projects linked to repos, and a board's columns edited on it, 00173) are built; §11 says how they differ from this design. Nothing else is built. Dan decided the same day that planning comes before agent tasks ([roadmap](../roadmap.md) #6), and answered every question (§10): GitHub's conventions with links kept to one owner, types and fields for users too, GitHub-style projects that also go into the code graph (private ones filtered per reader), offer to close a parent, `relates_to` now, iterations now.*
+*Design, 2026-12-24. PL1 (relationships, migration 00140), PL2 (issue types and fields, 00141), PL3 (projects' backend and API, 00156), PL4 (the projects SPA), PL7 (importers, 00157) PL5 (issues and projects in the code graph, 00158 and the code graph's 00069) and PL8 (projects linked to repos, and a board's columns edited on it, 00173) are built, and so are a board's swimlanes and a roadmap's groups; §11 says how they differ from this design. Nothing else is built. Dan decided the same day that planning comes before agent tasks ([roadmap](../roadmap.md) #6), and answered every question (§10): GitHub's conventions with links kept to one owner, types and fields for users too, GitHub-style projects that also go into the code graph (private ones filtered per reader), offer to close a parent, `relates_to` now, iterations now.*
 
 Hagane has labels, milestones and issue templates, and nothing else for planning. GitHub has sub-issues, dependencies, issue types, issue fields and Projects. GitLab has work items with types, fields and statuses, and boards. Gitea and Forgejo have dependencies and boards ([gaps](../research/forge-gaps.md)). Anyone moving from those forges expects these, and the [importers](importers.md) will bring the data.
 
@@ -277,7 +277,6 @@ What it hasn't:
 What it hasn't:
 - Editing an issue's title, assignees, labels or milestone in a cell: those link to the issue. Issue fields are edited in a cell when the owner's are readable (an org's, or your own).
 - Counts on table groups other than by a select or iteration field, until every row is loaded.
-- Grouping a roadmap or a board's swimlanes.
 
 **PL8 as built** (migration 00173, 5 operations). Dan asked for it on 2026-12-24: projects reached from repos, many to many, and a proper left-to-right board with editable columns.
 - `project_repos` links a project to repos of its own owner, as GitHub's `linkProjectV2ToRepository`: at most 100 a project. `linkProjectRepo` (PUT, idempotent: only a new link emits) needs `project.admin`, and `repo.settings.write` on the repo, in the handler and again in RLS; agents may not. Either side alone takes a link away (Dan, 2026-12-25): `unlinkProjectRepo` for the project's admins, and `unlinkRepoProject` (DELETE `/repos/{owner}/{repo}/projects/{project_number}`, `repo.settings.write`) for the repo's, through `hagane_project_repo_unlink`, which reads past the policies. A project admin names a repo they can't read by its id, and a repo admin a project they can't read by its number; then the answer is 204 whether it was linked or not, so nothing is learnt. `listProjectRepos` (`project.read`) lists the linked repos you can read; `listRepoProjects` (`repo.metadata.read`, open, closed or all) lists the linked projects you can read, so a repo reader learns of no private project, by name or by count. No permission is new and no role gains one.
@@ -297,6 +296,22 @@ What it hasn't:
 - Deleting or transferring a repo removes its links without an unlink event, and a deleted project's graph node stays until the repo's next rewrite.
 - An import adds links but never takes one away on a later sync.
 - Moving a column header with the keyboard: the menu's Move left and Move right do it instead.
+
+**Swimlanes as built** (2027-01-02, the SPA only: no migration, no API change). A board's and a roadmap's grouping, as GitHub's "Swimlanes" and roadmap "Group by", from the view's `group_by`, which the API already kept for every layout and the GitHub importer already read from `groupByFields`.
+- The view's settings offer Swimlanes on a board and Group by on a roadmap, of the same fields as a table's groups; a board's own column field isn't offered, and is read as none.
+- A board with swimlanes is a grid: the column headers on top, held there as the board scrolls, then each lane's header across every column (fold, name, count) and a row of its cells. A column stays one strip across the lanes, and its count, and its limit (PL8), are of the whole column, across every lane: one `counts_by` call by the column field. Folding is the person's own, for as long as the page is open.
+- Lanes by a single select or iteration field: each cell pages on its own `listProjectItems`, with the lane's term and the column's together (`<lane field>:<option> <column field>:<option>`, `no:` for none), 20 at a time, and counts itself on its first page; one more `counts_by` call, by the lane field, counts the lanes. No API change: terms were already ANDed. A board of L lanes and C columns makes L×C + 2 calls.
+- Lanes by anything else (assignees, labels, milestone, repository, type, a number or date field, an issue field): the columns page as without lanes, and the cards loaded are put in lanes by what they read, as a table's groups are, in the values' order with "No <field>" last. Those counts show once a column has no more to load, and a column's "Show more" is under its last lane. A lane stays until the board is read again, so that moving a lane's last card out doesn't renumber the lanes under the move.
+- Moving a card to another lane, by dragging or with the keyboard (up from a cell's top and down from its end go to the same column of the next open lane), sets the lane's field in the same `updateProjectItem` as the column's value and the place. A lane of what isn't the project's to set (assignees and the issue's other columns, and issue fields) refuses it: the board says so above it, a cell of another lane is marked and takes no drop, and the keyboard says why. Moves between columns within a lane still work there.
+- A card added in a cell gets the lane's value too, when the project sets it.
+- A roadmap's rows are in groups likewise: by a select or iteration field each group pages on its own query, else the rows loaded are grouped; each group folds. A bar moves in time, not between groups.
+- A value that clears (a move to "No <field>") is now left out of the write, not sent as `null`: the API's description gives `SetProjectItemValue.value` no type, so its request check refuses a `null` (400 "Value is not nullable"), which made every move into a "No Status" column fail; a value left out clears the same. The description wants a type (or the check a nullable any) so that `null` is taken as it says.
+- Tried in headless Chromium at 1440 wide against a server of its own: lanes by a select field, a number field and assignees; keyboard moves across lanes and columns, written as one call; a lane of assignees refusing; a drop by the browser's drag events (synthetic: Playwright's mouse drag performs no HTML drop); a roadmap grouped by a select field.
+
+What it hasn't:
+- Dragging a lane to reorder the lanes (GitHub's follows the field's options, as here).
+- Folded lanes kept between visits, and a roadmap's bars dragged between groups.
+- Touch dragging of cards, which the browser's drag and drop doesn't do.
 
 ## 12. Later
 

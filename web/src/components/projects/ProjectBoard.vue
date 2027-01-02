@@ -11,23 +11,30 @@
 // hides and deletes, and a header drags to reorder. Every change to the
 // options is one updateProjectField with the whole list (ids kept);
 // limits and hidden columns are the view's own.
+//
+// With the view's group_by the board has swimlanes, as GitHub's does: a
+// row a value of that field, each with the board's columns, folding away
+// (boardGrid.ts lists and counts them). A card moved to another lane gets
+// the lane's value in the same write; a lane of the issue's own (its
+// assignees, say) refuses it. A column's count and limit are across
+// every lane.
 import { computed, ref } from "vue";
 import type { IssueTypeColor, ProjectField, ProjectItem, ProjectView } from "@/api/types";
-import Avatar from "@/components/Avatar.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
-import LabelChip from "@/components/LabelChip.vue";
-import { useLanes } from "@/lib/lanes";
+import { useBoardGrid } from "@/lib/boardGrid";
 import { useMover } from "@/lib/mover";
 import { applyEdit, boardFieldOf, columnKey, countLabel, editsOptions, limitOf, nameTaken, shownLanes, withHidden, withLimit, type ColumnEdit } from "@/lib/columns";
 import { ApiError } from "@/lib/load";
 import { COLOR_NAMES, COLORS } from "@/lib/planning";
 import { listFields, refusal, updateField, updateItem, updateView } from "@/lib/projectCalls";
 import type { ProjectCtx } from "@/lib/projectPage";
-import { afterFor, canReorder, cellText, columnsOf, issueFieldsSeen, itemTitle, lanesOf, moveWrite, valueOf, type LaneSpec } from "@/lib/projects";
+import { canReorder, columnsOf, issueFieldsSeen, lanesOf, moveWrite, type LaneSpec } from "@/lib/projects";
+import { cellAt, cellIndex, gridStep, groupingOf, laneRefusal, laneSet, withLane } from "@/lib/swimlanes";
 import AddItem from "./AddItem.vue";
+import BoardCard from "./BoardCard.vue";
 import ColumnMenu from "./ColumnMenu.vue";
-import ItemTitle from "./ItemTitle.vue";
+import SwimlaneHead from "./SwimlaneHead.vue";
 
 const props = defineProps<{ ctx: ProjectCtx }>();
 const emit = defineEmits<{ open: [it: ProjectItem]; field: [f: ProjectField]; view: [v: ProjectView] }>();
@@ -38,25 +45,60 @@ const field = computed(() => boardFieldOf(props.ctx.fields, v.value.column_field
 // The columns shown: the field's, less those this view hides.
 const specs = computed(() => (field.value ? shownLanes(lanesOf(field.value), v.value.hidden_columns ?? []) : []));
 const hiddenCount = computed(() => (field.value ? lanesOf(field.value).length - specs.value.length : 0));
-const lanes = useLanes(() =>
+// The swimlanes, if the view has them; never of the columns' own field.
+const grouping = computed(() => groupingOf(v.value.group_by, props.ctx.fields, props.ctx.issueDefs, field.value?.id));
+// The cells, lane by lane; without swimlanes, a cell is a column.
+const lanes = useBoardGrid(() =>
   field.value
     ? {
         at: props.ctx.at,
         view: props.ctx.dirty ? undefined : v.value.number,
         q: props.ctx.q,
-  archived: props.ctx.archived,
-        specs: specs.value,
-        countsBy: field.value.id,
+        archived: props.ctx.archived,
+        columns: specs.value,
+        field: field.value,
+        grouping: grouping.value,
       }
     : undefined,
 );
+const cols = computed(() => specs.value.length);
+const rowOf = (k: number) => cellAt(k, cols.value).row;
+const cell = (r: number, c: number) => cellIndex(r, c, cols.value);
+// Folded lanes, by key: the person's own, for as long as the page is open.
+const folded = ref(new Set<string>());
+const isFolded = (r: number) => folded.value.has(lanes.rows[r]?.key ?? "");
+function fold(r: number) {
+  const key = lanes.rows[r]?.key ?? "";
+  const next = new Set(folded.value);
+  if (!next.delete(key)) next.add(key);
+  folded.value = next;
+}
+// With swimlanes: a column a column of the grid (and the "+" column after
+// them), then a lane's header and its cells, lane by lane, then a row for
+// columns that page as one.
+const gridStyle = computed(() =>
+  lanes.grouped
+    ? {
+        gridTemplateColumns: `repeat(${cols.value}, 320px)${canEdit.value && editsOptions(field.value) ? " 240px" : ""}`,
+        gridTemplateRows: `auto repeat(${lanes.rows.length}, auto auto) auto`,
+      }
+    : undefined,
+);
+// What a card added to a cell gets besides its column's value: its lane's.
+const alsoSets = (r: number) => {
+  const row = lanes.rows[r];
+  const set = row && row.value !== null ? laneSet(grouping.value, row) : undefined;
+  return set ? [set] : undefined;
+};
+// Moving to another lane of the issue's own: refused, and said why.
+const laneMoveRefusal = (from: number, to: number) => (rowOf(from) !== rowOf(to) ? laneRefusal(grouping.value) : "");
 // What a card shows besides its title: the view's fields, but not the columns' own.
 const shownOnCard = computed(() => {
   const refs = issueFieldsSeen(
     lanes.lanes.flatMap((l) => l.items),
     props.ctx.issueDefs,
   );
-  return columnsOf(v.value.fields, props.ctx.fields, refs).filter((c) => !["title", "assignees", "labels", field.value?.id].includes(c.key));
+  return columnsOf(v.value.fields, props.ctx.fields, refs).filter((c) => !["title", "assignees", "labels", field.value?.id, grouping.value ? v.value.group_by : undefined].includes(c.key));
 });
 const showLabels = computed(() => v.value.fields.includes("labels"));
 
@@ -66,15 +108,22 @@ const mover = useMover({
   across: "horizontal",
   reorder,
   say: (m) => (props.ctx.say.status = m),
-  async commit(it, from, to, index) {
-    const body = moveWrite({
-      view: v.value.number,
-      field: field.value,
-      from: specs.value[from]!,
-      to: specs.value[to]!,
-      after: afterFor(lanes.lanes[to]!.items.map((x) => x.id), it.id, index),
-      reorder: reorder(),
-    });
+  step: (spot, key, sizes) => gridStep(spot, key, sizes, cols.value, (r) => !isFolded(r)),
+  refusal: laneMoveRefusal,
+  async commit(it, from, to) {
+    const a = cellAt(from, cols.value);
+    const b = cellAt(to, cols.value);
+    const body = withLane(
+      moveWrite({
+        view: v.value.number,
+        field: field.value,
+        from: specs.value[a.col]!,
+        to: specs.value[b.col]!,
+        after: lanes.afterIn(to, it.id),
+        reorder: reorder(),
+      }),
+      a.row !== b.row ? laneSet(grouping.value, lanes.rows[b.row]!) : undefined,
+    );
     if (!body) return;
     try {
       lanes.replace(await updateItem(props.ctx.at, it.id, body));
@@ -85,14 +134,7 @@ const mover = useMover({
   },
 });
 
-function laneOf(it: ProjectItem): number {
-  if (!field.value) return 0;
-  const val = valueOf(it, field.value.id);
-  const id = val?.single_select_option?.id ?? val?.iteration?.id ?? null;
-  const k = specs.value.findIndex((s) => s.value === id);
-  return k >= 0 ? k : 0;
-}
-const added = (it: ProjectItem) => lanes.add(it, laneOf(it));
+const added = (it: ProjectItem) => lanes.add(it, lanes.cellOf(it));
 
 // ---- editing the columns --------------------------------------------------
 
@@ -217,119 +259,134 @@ defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, i
     <p v-if="hiddenCount" class="small muted">
       {{ hiddenCount === 1 ? "1 column is" : `${hiddenCount} columns are` }} hidden from this view: the view's settings show {{ hiddenCount === 1 ? "it" : "them" }} again.
     </p>
-    <div class="board" :aria-label="`Board by ${field.name}`" role="region">
+    <p v-if="ctx.canWrite && laneRefusal(grouping)" class="small muted">Cards move between columns here, not between lanes: {{ laneRefusal(grouping) }}</p>
+    <div
+      class="board"
+      :class="{ grouped: lanes.grouped }"
+      :style="gridStyle"
+      :aria-label="grouping ? `Board by ${field.name}, in swimlanes by ${grouping.name}` : `Board by ${field.name}`"
+      role="region"
+    >
       <section
-        v-for="(lane, k) in lanes.lanes"
+        v-for="(lane, k) in specs"
         :key="lane.key"
         class="column"
-        :class="{ target: mover.held && mover.spot?.lane === k, 'drop-col': over === k && dragged !== k, dragging: dragged === k }"
+        :class="{ target: mover.held && mover.spot && cellAt(mover.spot.lane, cols).col === k, 'drop-col': over === k && dragged !== k, dragging: dragged === k }"
+        :style="lanes.grouped ? { gridColumn: k + 1 } : undefined"
         :aria-labelledby="`col-${lane.key}`"
       >
-        <header
-          class="column-head"
-          :class="{ movable: canEdit && isOption(lane) }"
-          :draggable="canEdit && isOption(lane) ? 'true' : undefined"
-          @dragstart="headStart($event, k)"
-          @dragover="headOver($event, k)"
-          @drop="headDrop($event, k)"
-          @dragend="headEnd"
-        >
-          <span v-if="lane.color" class="dot" :style="{ background: COLORS[lane.color as keyof typeof COLORS] }" aria-hidden="true" />
-          <h2 :id="`col-${lane.key}`" class="column-name">{{ lane.name }}</h2>
-          <span
-            class="counter"
-            :class="{ over: countLabel(lane.total, limitOf(v.column_limits ?? [], columnKey(lane))).over }"
-            :aria-label="countLabel(lane.total, limitOf(v.column_limits ?? [], columnKey(lane))).label"
+        <div class="column-top">
+          <header
+            class="column-head"
+            :class="{ movable: canEdit && isOption(lane) }"
+            :draggable="canEdit && isOption(lane) ? 'true' : undefined"
+            @dragstart="headStart($event, k)"
+            @dragover="headOver($event, k)"
+            @drop="headDrop($event, k)"
+            @dragend="headEnd"
           >
-            {{ countLabel(lane.total, limitOf(v.column_limits ?? [], columnKey(lane))).text }}
-          </span>
-          <button
-            v-if="canEdit"
-            type="button"
-            class="handle"
-            :aria-label="`Edit the ${lane.name} column`"
-            :aria-expanded="menu === lane.key"
-            aria-haspopup="dialog"
-            @click="menu = menu === lane.key ? null : lane.key"
-          >
-            <Icon name="kebab-horizontal" />
-          </button>
-          <ColumnMenu
-            v-if="menu === lane.key && field"
-            :at="ctx.at"
-            :name="lane.name"
-            :field-name="field.name"
-            :color="lane.color"
-            :description="lane.description"
-            :option="isOption(lane)"
-            :iteration="field.data_type === 'iteration' && lane.value !== null"
-            :limit="limitOf(v.column_limits ?? [], columnKey(lane))"
-            :count="lane.total"
-            :can-left="optionIndexOf(lane) > 0"
-            :can-right="optionIndexOf(lane) >= 0 && optionIndexOf(lane) < options.length - 1"
-            :last="options.length <= 1"
-            :busy="busy"
-            :taken="(n: string) => nameTaken(options, n, lane.value ?? undefined)"
-            @close="menu = null"
-            @change="(c) => change(lane, c)"
-            @limit="(n) => setLimit(lane, n)"
-            @hide="hide(lane)"
-            @move="(by) => shift(lane, by)"
-            @remove="remove(lane)"
-          />
-        </header>
-        <p v-if="lane.description || lane.dates" class="column-note small muted">{{ lane.description || lane.dates }}</p>
-        <ErrorState v-if="lane.error" :error="lane.error" />
-        <ul class="cards" @dragover="mover.dragOver($event, k)" @drop="mover.drop($event)">
-          <li
-            v-for="it in mover.shown(k)"
-            :key="it.id"
-            class="card"
-            :class="{ held: mover.isHeld(it) }"
-            :data-item="it.id"
-            :draggable="ctx.canWrite ? 'true' : undefined"
-            @dragstart="mover.dragStart($event, it, k)"
-            @dragend="mover.dragEnd()"
-          >
-            <div class="card-top">
-              <span v-if="it.content" class="where muted small">{{ it.content.repository.name }} #{{ it.content.number }}</span>
-              <span v-else class="where muted small">Draft</span>
-              <button
-                v-if="ctx.canWrite"
-                type="button"
-                class="handle"
-                :data-grab="it.id"
-                :aria-label="`Move ${itemTitle(it)}`"
-                :aria-pressed="mover.isHeld(it) && mover.keys ? 'true' : 'false'"
-                @keydown="mover.key($event, it, k)"
-              >
-                <Icon name="grabber" />
-              </button>
-              <button type="button" class="handle" :aria-label="`Details of ${itemTitle(it)}`" @click="emit('open', it)"><Icon name="kebab-horizontal" /></button>
-            </div>
-            <ItemTitle :item="it" @open="emit('open', it)" />
-            <div v-if="showLabels && it.content?.labels.length" class="chips">
-              <LabelChip v-for="l in it.content.labels" :key="l.id" :name="l.name" :color="l.color" />
-            </div>
-            <dl v-if="shownOnCard.some((c) => cellText(it, c))" class="values small">
-              <template v-for="c in shownOnCard" :key="c.key">
-                <div v-if="cellText(it, c)">
-                  <dt class="muted">{{ c.name }}</dt>
-                  <dd>{{ cellText(it, c) }}</dd>
-                </div>
-              </template>
-            </dl>
-            <span v-if="it.content?.assignees.length" class="assignees">
-              <Avatar v-for="a in it.content.assignees" :key="a.login" :name="a.login" :src="a.avatar_url" :size="20" :title="a.login" />
+            <span v-if="lane.color" class="dot" :style="{ background: COLORS[lane.color as keyof typeof COLORS] }" aria-hidden="true" />
+            <h2 :id="`col-${lane.key}`" class="column-name">{{ lane.name }}</h2>
+            <span
+              class="counter"
+              :class="{ over: countLabel(lanes.columnTotal(k), limitOf(v.column_limits ?? [], columnKey(lane))).over }"
+              :aria-label="countLabel(lanes.columnTotal(k), limitOf(v.column_limits ?? [], columnKey(lane))).label"
+            >
+              {{ countLabel(lanes.columnTotal(k), limitOf(v.column_limits ?? [], columnKey(lane))).text }}
             </span>
-          </li>
-        </ul>
-        <button v-if="lane.next" type="button" class="btn btn-small more" :disabled="lane.loading" @click="lanes.more(lane)">
-          {{ lane.loading ? "Loading…" : `Show more (${lane.items.length} of ${lane.total})` }}
-        </button>
-        <AddItem v-if="ctx.canWrite" :id="`add-${lane.key}`" :at="ctx.at" :lane="lane" :field="field" @added="added" />
+            <button
+              v-if="canEdit"
+              type="button"
+              class="handle"
+              :aria-label="`Edit the ${lane.name} column`"
+              :aria-expanded="menu === lane.key"
+              aria-haspopup="dialog"
+              @click="menu = menu === lane.key ? null : lane.key"
+            >
+              <Icon name="kebab-horizontal" />
+            </button>
+            <ColumnMenu
+              v-if="menu === lane.key && field"
+              :at="ctx.at"
+              :name="lane.name"
+              :field-name="field.name"
+              :color="lane.color"
+              :description="lane.description"
+              :option="isOption(lane)"
+              :iteration="field.data_type === 'iteration' && lane.value !== null"
+              :limit="limitOf(v.column_limits ?? [], columnKey(lane))"
+              :count="lanes.columnTotal(k)"
+              :can-left="optionIndexOf(lane) > 0"
+              :can-right="optionIndexOf(lane) >= 0 && optionIndexOf(lane) < options.length - 1"
+              :last="options.length <= 1"
+              :busy="busy"
+              :taken="(n: string) => nameTaken(options, n, lane.value ?? undefined)"
+              @close="menu = null"
+              @change="(c) => change(lane, c)"
+              @limit="(n) => setLimit(lane, n)"
+              @hide="hide(lane)"
+              @move="(by) => shift(lane, by)"
+              @remove="remove(lane)"
+            />
+          </header>
+          <p v-if="lane.description || lane.dates" class="column-note small muted">{{ lane.description || lane.dates }}</p>
+        </div>
+        <template v-for="(row, r) in lanes.rows" :key="row.key">
+          <div v-if="lanes.grouped" class="lane-gap" :style="{ gridRow: 2 + 2 * r }" aria-hidden="true" />
+          <div
+            v-if="!isFolded(r) && lanes.lanes[cell(r, k)]"
+            :id="lanes.grouped ? `cell-${row.key}-${lane.key}` : undefined"
+            class="cell"
+            :class="{ target: lanes.grouped && mover.held && mover.spot?.lane === cell(r, k), refuse: mover.held && mover.refuses(cell(r, k)) }"
+            :style="lanes.grouped ? { gridRow: 3 + 2 * r } : undefined"
+            :role="lanes.grouped ? 'group' : undefined"
+            :aria-label="lanes.grouped ? lanes.lanes[cell(r, k)]!.name : undefined"
+          >
+            <ErrorState v-if="lanes.lanes[cell(r, k)]!.error" :error="lanes.lanes[cell(r, k)]!.error!" />
+            <ul class="cards" @dragover="mover.dragOver($event, cell(r, k))" @drop="mover.drop($event)">
+              <BoardCard
+                v-for="it in mover.shown(cell(r, k))"
+                :key="it.id"
+                :item="it"
+                :can-write="ctx.canWrite"
+                :held="mover.isHeld(it)"
+                :keys="mover.keys"
+                :shown="shownOnCard"
+                :show-labels="showLabels"
+                @dragstart="mover.dragStart($event, it, cell(r, k))"
+                @dragend="mover.dragEnd()"
+                @grab="(e) => mover.key(e, it, cell(r, k))"
+                @open="emit('open', it)"
+              />
+            </ul>
+            <button v-if="lanes.lanes[cell(r, k)]!.next" type="button" class="btn btn-small more" :disabled="lanes.lanes[cell(r, k)]!.loading" @click="lanes.more(lanes.lanes[cell(r, k)]!)">
+              {{ lanes.lanes[cell(r, k)]!.loading ? "Loading…" : `Show more (${lanes.lanes[cell(r, k)]!.items.length} of ${lanes.lanes[cell(r, k)]!.total})` }}
+            </button>
+            <AddItem v-if="ctx.canWrite" :id="`add-${lanes.lanes[cell(r, k)]!.key}`" :at="ctx.at" :lane="lanes.lanes[cell(r, k)]!" :field="field" :also="alsoSets(r)" @added="added" />
+          </div>
+        </template>
+        <div v-if="lanes.columnMore(k)" class="column-foot" :style="lanes.grouped ? { gridRow: 2 + 2 * lanes.rows.length } : undefined">
+          <button type="button" class="btn btn-small more" :disabled="lanes.columnMore(k)!.loading" @click="lanes.more(lanes.columnMore(k)!)">
+            {{ lanes.columnMore(k)!.loading ? "Loading…" : `Show more of ${lane.name} (${lanes.columnMore(k)!.items.length} of ${lanes.columnMore(k)!.total})` }}
+          </button>
+        </div>
       </section>
-      <section v-if="canEdit && editsOptions(field)" class="column add-column" aria-label="Add a column">
+      <template v-if="lanes.grouped">
+        <SwimlaneHead
+          v-for="(row, r) in lanes.rows"
+          :id="`lane-${row.key}`"
+          :key="row.key"
+          class="lane"
+          :style="{ gridRow: 2 + 2 * r }"
+          :name="row.name"
+          :total="row.total"
+          :folded="isFolded(r)"
+          :color="row.color ? COLORS[row.color as keyof typeof COLORS] : undefined"
+          :note="row.dates"
+          @toggle="fold(r)"
+        />
+      </template>
+      <section v-if="canEdit && editsOptions(field)" class="column add-column" :style="lanes.grouped ? { gridColumn: cols + 1, gridRow: '1 / -1' } : undefined" aria-label="Add a column">
         <button v-if="!adding" type="button" class="btn add-btn" :disabled="options.length >= 50" :title="options.length >= 50 ? 'A field has at most 50 options' : undefined" @click="adding = true">
           <Icon name="plus" />Add a column
         </button>
@@ -384,6 +441,10 @@ defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, i
 
 .column.dragging {
   opacity: 0.6;
+}
+
+.column-top {
+  flex: none;
 }
 
 .column-head {
@@ -461,38 +522,6 @@ defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, i
   gap: var(--space-2);
 }
 
-.card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-2);
-  border: var(--border-width) solid var(--color-border-default);
-  border-radius: var(--radius-default);
-  background: var(--color-surface-box-body);
-  font-size: var(--font-size-ui-sm);
-}
-
-.card[draggable="true"] {
-  cursor: grab;
-}
-
-.card.held {
-  border-style: dashed;
-  border-color: var(--color-accent-border);
-  opacity: 0.85;
-}
-
-.card-top {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-.where {
-  flex: 1;
-  min-width: 0;
-}
-
 .handle {
   display: inline-flex;
   padding: 2px;
@@ -503,36 +532,86 @@ defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, i
   cursor: pointer;
 }
 
-.handle[aria-pressed="true"] {
-  outline: 2px solid var(--color-accent-border);
-  color: var(--color-text-strong);
-}
-
-.chips {
+/* A cell: without swimlanes the whole column under its header, its cards
+   scrolling down. */
+.cell {
+  flex: 1;
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
+  flex-direction: column;
+  min-height: 0;
 }
 
-.values {
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px var(--space-3);
+/* With swimlanes the board is a grid: the column headers on top, then a
+   lane's header across every column and a row of its cells, lane by
+   lane. A column spans every row (a subgrid), so it stays one strip with
+   its limit; the board scrolls both ways, the headers held at the top. */
+.board.grouped {
+  display: grid;
+  grid-auto-columns: 320px;
+  column-gap: var(--space-3);
+  align-items: stretch;
+  overflow: auto;
+  height: auto;
+  max-height: max(420px, calc(100vh - 310px));
 }
 
-.values div {
-  display: flex;
-  gap: 4px;
+.grouped .column {
+  display: grid;
+  grid-row: 1 / -1;
+  grid-template-rows: subgrid;
 }
 
-.values dd {
-  margin: 0;
+.grouped .column-top {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  grid-row: 1;
+  border-radius: var(--radius-default) var(--radius-default) 0 0;
+  background: var(--color-surface-inset);
 }
 
-.assignees {
-  display: flex;
-  gap: 2px;
+.grouped .cell {
+  border-bottom: var(--border-width) dashed var(--color-border-subtle);
+}
+
+.grouped .cards {
+  overflow-y: visible;
+}
+
+.grouped .cell.target {
+  outline: 2px dashed var(--color-accent-border);
+  outline-offset: -2px;
+}
+
+.cell.refuse {
+  outline: 2px dashed var(--color-danger-border, var(--color-border-input));
+  outline-offset: -2px;
+  opacity: 0.7;
+}
+
+.lane-gap {
+  min-height: 2.25rem;
+}
+
+/* A lane's header lies across the columns; its name stays in sight as the
+   board scrolls across. */
+.lane {
+  position: relative;
+  z-index: 1;
+  grid-column: 1 / -1;
+  align-self: center;
+  border-top: var(--border-width) solid var(--color-border-default);
+  border-bottom: var(--border-width) solid var(--color-border-default);
+  background: var(--color-surface-box-header);
+}
+
+.lane :deep(.fold) {
+  position: sticky;
+  left: var(--space-2);
+}
+
+.column-foot {
+  padding: var(--space-2) 0;
 }
 
 .more {

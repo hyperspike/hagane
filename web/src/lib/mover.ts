@@ -18,6 +18,10 @@ export interface MoverOptions {
   commit: (it: ProjectItem, from: number, to: number, index: number) => Promise<void>;
   /** Says something to screen readers. */
   say: (msg: string) => void;
+  /** Where an arrow key takes a held item, when the lanes aren't one row or one column (a board's swimlanes). */
+  step?: (spot: Spot, key: string, sizes: number[]) => Spot;
+  /** Why an item may not move from one lane to another, or "" when it may. */
+  refusal?: (from: number, to: number) => string;
 }
 
 export interface Mover {
@@ -27,6 +31,8 @@ export interface Mover {
   keys: boolean;
   shown: (lane: number) => ProjectItem[];
   isHeld: (it: ProjectItem) => boolean;
+  /** Whether the held item may not be dropped in a lane. */
+  refuses: (lane: number) => boolean;
   key: (e: KeyboardEvent, it: ProjectItem, lane: number) => void;
   dragStart: (e: DragEvent, it: ProjectItem, lane: number) => void;
   dragOver: (e: DragEvent, lane: number) => void;
@@ -44,6 +50,9 @@ export function useMover(o: MoverOptions): Mover {
   const laneName = (k: number) => o.lanes.lanes[k]?.name || "the list";
   const without = (k: number) => (o.lanes.lanes[k]?.items ?? []).filter((x) => x.id !== m.held?.item.id);
   const sizes = () => o.lanes.lanes.map((_, k) => without(k).length);
+  const refusal = (to: number) => (m.held && o.refusal ? o.refusal(m.held.from.lane, to) : "");
+  // The last refusal said while dragging, not to say it at every dragover.
+  let refused = -1;
 
   // Without reordering, an item stays where it was in its own lane.
   function allowed(s: Spot): Spot {
@@ -82,6 +91,7 @@ export function useMover(o: MoverOptions): Mover {
       return m.spot.lane === k ? placed(rest, m.held.item, m.spot.index) : rest;
     },
     isHeld: (it: ProjectItem) => m.held?.item.id === it.id,
+    refuses: (k: number) => !!refusal(k),
     key(e: KeyboardEvent, it: ProjectItem, lane: number) {
       if (!m.held || !m.keys) {
         if (e.key !== " " && e.key !== "Enter") return;
@@ -113,9 +123,15 @@ export function useMover(o: MoverOptions): Mover {
         m.spot = null;
         return;
       }
-      const next = allowed(step(m.spot, e.key, sizes(), o.across));
+      const next = allowed(o.step ? o.step(m.spot, e.key, sizes()) : step(m.spot, e.key, sizes(), o.across));
       if (next.lane === m.spot.lane && next.index === m.spot.index) {
         if (e.key.startsWith("Arrow")) e.preventDefault();
+        return;
+      }
+      const no = refusal(next.lane);
+      if (no) {
+        e.preventDefault();
+        o.say(no);
         return;
       }
       e.preventDefault();
@@ -129,6 +145,7 @@ export function useMover(o: MoverOptions): Mover {
       m.keys = false;
       m.held = { item: it, from: { lane, index } };
       m.spot = { lane, index };
+      refused = -1;
       if (e.dataTransfer) {
         // A handle is what is dragged; the picture is its whole row or card.
         const whole = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-item]");
@@ -139,6 +156,14 @@ export function useMover(o: MoverOptions): Mover {
     },
     dragOver(e: DragEvent, lane: number) {
       if (!m.held || m.keys) return;
+      // A lane that refuses: no drop here, so the browser shows none, and it is said once.
+      const no = refusal(lane);
+      if (no) {
+        if (refused !== lane) o.say(no);
+        refused = lane;
+        return;
+      }
+      refused = -1;
       e.preventDefault();
       if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
       const box = e.currentTarget as HTMLElement;

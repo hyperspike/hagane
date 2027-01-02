@@ -2,7 +2,8 @@
 // Adds an item at the end of a lane: a draft from words, or an issue or
 // pull request, named as owner/repo#123 or found by typing # and words.
 // Search finds only what the person can read. In a lane of a board or a
-// group, the item gets the lane's value in the same write.
+// group, the item gets the lane's value in the same write, and in a cell
+// of a board's swimlanes, the swimlane's too (also).
 import { onScopeDispose, ref } from "vue";
 import { api } from "@/api/client";
 import type { ProjectField, ProjectItem } from "@/api/types";
@@ -13,7 +14,7 @@ import { addItem, refusal, type ProjectAt } from "@/lib/projectCalls";
 import type { LaneSpec } from "@/lib/projects";
 import { parseRef } from "@/lib/relations";
 
-const props = defineProps<{ at: ProjectAt; lane: LaneSpec; field?: ProjectField | undefined; id: string }>();
+const props = defineProps<{ at: ProjectAt; lane: LaneSpec; field?: ProjectField | undefined; id: string; also?: { field: string; value: unknown }[] | undefined }>();
 const emit = defineEmits<{ added: [it: ProjectItem] }>();
 const open = ref(false);
 const text = ref("");
@@ -24,7 +25,7 @@ let seq = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 onScopeDispose(() => clearTimeout(timer));
 
-const sets = () => (props.field && props.lane.value ? [{ field: props.field.id, value: props.lane.value }] : []);
+const sets = () => [...(props.field && props.lane.value ? [{ field: props.field.id, value: props.lane.value as unknown }] : []), ...(props.also ?? [])];
 
 function look() {
   const mine = ++seq;

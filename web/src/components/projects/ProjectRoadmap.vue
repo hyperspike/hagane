@@ -7,16 +7,24 @@
 // keys move it a day (Shift and an arrow moves its end), and Space drops
 // it. An iteration's bar moves from one iteration to the next. A drop is
 // one write.
+//
+// With the view's group_by the rows are in groups, as GitHub's roadmap
+// is: by a single select or iteration field, each group pages on its own
+// query and counts_by counts them; by anything else, the rows loaded are
+// grouped (swimlanes.ts), and counted once every row is. A group folds
+// away. A bar moves in time, not between groups.
 import { computed, reactive, ref } from "vue";
 import type { ProjectItem, ProjectIteration } from "@/api/types";
 import ErrorState from "@/components/ErrorState.vue";
 import LoadMore from "@/components/LoadMore.vue";
-import { useLanes } from "@/lib/lanes";
+import { useLanes, type Lane } from "@/lib/lanes";
 import { refusal, setValue } from "@/lib/projectCalls";
+import { COLORS } from "@/lib/planning";
 import { setDates, type ProjectCtx } from "@/lib/projectPage";
 import {
   ALL_LANE,
   byStart,
+  cellText,
   dateOf,
   dateValue,
   dayNumber,
@@ -33,7 +41,9 @@ import {
   today,
   type DragMode,
 } from "@/lib/projects";
+import { groupingOf, localRowOf, localRows } from "@/lib/swimlanes";
 import ItemTitle from "./ItemTitle.vue";
+import SwimlaneHead from "./SwimlaneHead.vue";
 import ValueEditor from "./ValueEditor.vue";
 
 type Span = { start: string; end: string };
@@ -41,15 +51,55 @@ const props = defineProps<{ ctx: ProjectCtx }>();
 const emit = defineEmits<{ open: [it: ProjectItem] }>();
 const v = computed(() => props.ctx.view);
 
+const grouping = computed(() => groupingOf(v.value.group_by, props.ctx.fields, props.ctx.issueDefs));
+const byField = computed(() => (grouping.value?.kind === "field" ? grouping.value : undefined));
 const lanes = useLanes(() => ({
   at: props.ctx.at,
   view: props.ctx.dirty ? undefined : v.value.number,
   q: props.ctx.q,
   archived: props.ctx.archived,
-  specs: [ALL_LANE],
+  specs: byField.value ? byField.value.rows : [ALL_LANE],
+  countsBy: byField.value?.field.id,
 }));
-const lane = computed(() => lanes.lanes[0]);
-const items = computed(() => lane.value?.items ?? []);
+// The one lane, when the API's lanes aren't the groups.
+const lane = computed(() => (byField.value ? undefined : lanes.lanes[0]));
+const items = computed(() => lanes.lanes.flatMap((l) => l.items));
+const total = computed(() => lanes.lanes.reduce((n, l) => n + l.total, 0));
+
+// The groups shown: the API's lanes, or the rows loaded grouped here, or
+// one of every row, without a header.
+interface Group {
+  key: string;
+  name: string;
+  total: number | null;
+  items: ProjectItem[];
+  lane?: Lane | undefined;
+  color?: string | undefined;
+  dates?: string | undefined;
+}
+const groups = computed((): Group[] => {
+  const g = grouping.value;
+  if (g?.kind === "field") return lanes.lanes.map((l) => ({ key: l.key, name: l.name, total: l.total, items: l.items, lane: l, color: l.color, dates: l.dates }));
+  const l = lanes.lanes[0];
+  if (!l) return [];
+  if (!g) return [{ key: "all", name: "", total: l.total, items: l.items }];
+  const rows = localRows(
+    l.items.map((it) => cellText(it, g.column)),
+    g.name,
+  );
+  return rows
+    .map((r, k) => {
+      const its = l.items.filter((it) => localRowOf(rows, it, g.column) === k);
+      return { key: r.key, name: r.name, total: l.next || l.loading ? null : its.length, items: its };
+    })
+    .filter((x) => x.items.length || x.key !== "none");
+});
+const folded = ref(new Set<string>());
+function fold(key: string) {
+  const next = new Set(folded.value);
+  if (!next.delete(key)) next.add(key);
+  folded.value = next;
+}
 const refs = computed(() => issueFieldsSeen(items.value, props.ctx.issueDefs));
 const src = computed(() => roadmapSource(v.value.fields, props.ctx.fields, refs.value));
 const iterations = computed((): ProjectIteration[] => {
@@ -251,10 +301,10 @@ defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, i
         <option value="year">Year</option>
       </select>
     </header>
-    <ErrorState v-if="lane?.error" :error="lane.error" />
+    <template v-for="l in lanes.lanes" :key="l.key"><ErrorState v-if="l.error" :error="l.error" /></template>
     <div class="scroll">
       <div class="row head" :style="{ width: `calc(280px + ${width}px)` }">
-        <div class="name small muted">{{ lane?.total ?? 0 }} item{{ lane?.total === 1 ? "" : "s" }}</div>
+        <div class="name small muted">{{ total }} item{{ total === 1 ? "" : "s" }}</div>
         <div class="track scale" :style="{ width: `${width}px` }" aria-hidden="true">
           <span v-for="m in months" :key="m.left" class="month small" :style="{ left: `${m.left}px` }">{{ m.label }}</span>
           <template v-if="src.kind === 'iteration'">
@@ -262,52 +312,69 @@ defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, i
           </template>
         </div>
       </div>
-      <div v-for="it in items" :key="it.id" class="row" :style="{ width: `calc(280px + ${width}px)` }">
-        <div class="name">
-          <ItemTitle :item="it" @open="emit('open', it)" />
+      <template v-for="gr in groups" :key="gr.key">
+        <div v-if="grouping" class="row group" :style="{ width: `calc(280px + ${width}px)` }">
+          <SwimlaneHead
+            :id="`rm-group-${gr.key}`"
+            class="name group-name"
+            :name="gr.name"
+            :total="gr.total"
+            :folded="folded.has(gr.key)"
+            :color="gr.color ? COLORS[gr.color as keyof typeof COLORS] : undefined"
+            :note="gr.dates"
+            @toggle="fold(gr.key)"
+          />
         </div>
-        <div class="track" :style="{ width: `${width}px` }" @pointermove="move" @pointerup="up" @pointercancel="up">
-          <span v-for="w in weeks" :key="w" class="week" :style="{ left: `${w}px` }" aria-hidden="true" />
-          <span class="today" :style="{ left: `${x(on)}px` }" aria-hidden="true" />
-          <div v-if="spanShown(it)" class="bar" :class="{ moving: moving.id === it.id, busy: busy === it.id }" :style="barStyle(spanShown(it)!)">
-            <span v-if="ctx.canWrite && src.kind === 'dates'" class="edge left" aria-hidden="true" @pointerdown="down($event, it, 'start')" />
-            <button
-              type="button"
-              class="bar-body"
-              :aria-label="label(it)"
-              :aria-pressed="moving.id === it.id && moving.keys ? 'true' : 'false'"
-              :disabled="busy === it.id"
-              @pointerdown="down($event, it, 'move')"
-              @keydown="key($event, it)"
-              @click.prevent
-            >
-              <span class="bar-text">{{ itemTitle(it) }}</span>
-            </button>
-            <span v-if="ctx.canWrite && src.kind === 'dates' && src.end" class="edge right" aria-hidden="true" @pointerdown="down($event, it, 'end')" />
+        <div v-for="it in folded.has(gr.key) ? [] : gr.items" :key="it.id" class="row" :style="{ width: `calc(280px + ${width}px)` }">
+          <div class="name">
+            <ItemTitle :item="it" @open="emit('open', it)" />
           </div>
-          <div v-else-if="ctx.canWrite" class="unset" :style="{ left: `${x(on)}px` }">
-            <template v-if="setting === it.id">
-              <ValueEditor
-                v-if="src.kind === 'iteration'"
-                kind="iteration"
-                :label="`${src.field.name} of ${itemTitle(it)}`"
-                value=""
-                :iterations="src.field.configuration?.iterations"
-                :completed="src.field.configuration?.completed_iterations"
-                focus
-                @set="(raw) => setOne(it, 'iteration', raw)"
-                @cancel="setting = ''"
-              />
-              <ValueEditor v-else-if="src.kind === 'dates'" kind="date" :label="`${src.start.name} of ${itemTitle(it)}`" value="" focus @set="(raw) => setOne(it, 'start', raw)" @cancel="setting = ''" />
-            </template>
-            <button v-else type="button" class="btn btn-small" :disabled="busy === it.id" @click="setting = it.id">
-              {{ src.kind === "iteration" ? `Set ${src.field.name}` : `Set ${src.start.name}` }}
-            </button>
+          <div class="track" :style="{ width: `${width}px` }" @pointermove="move" @pointerup="up" @pointercancel="up">
+            <span v-for="w in weeks" :key="w" class="week" :style="{ left: `${w}px` }" aria-hidden="true" />
+            <span class="today" :style="{ left: `${x(on)}px` }" aria-hidden="true" />
+            <div v-if="spanShown(it)" class="bar" :class="{ moving: moving.id === it.id, busy: busy === it.id }" :style="barStyle(spanShown(it)!)">
+              <span v-if="ctx.canWrite && src.kind === 'dates'" class="edge left" aria-hidden="true" @pointerdown="down($event, it, 'start')" />
+              <button
+                type="button"
+                class="bar-body"
+                :aria-label="label(it)"
+                :aria-pressed="moving.id === it.id && moving.keys ? 'true' : 'false'"
+                :disabled="busy === it.id"
+                @pointerdown="down($event, it, 'move')"
+                @keydown="key($event, it)"
+                @click.prevent
+              >
+                <span class="bar-text">{{ itemTitle(it) }}</span>
+              </button>
+              <span v-if="ctx.canWrite && src.kind === 'dates' && src.end" class="edge right" aria-hidden="true" @pointerdown="down($event, it, 'end')" />
+            </div>
+            <div v-else-if="ctx.canWrite" class="unset" :style="{ left: `${x(on)}px` }">
+              <template v-if="setting === it.id">
+                <ValueEditor
+                  v-if="src.kind === 'iteration'"
+                  kind="iteration"
+                  :label="`${src.field.name} of ${itemTitle(it)}`"
+                  value=""
+                  :iterations="src.field.configuration?.iterations"
+                  :completed="src.field.configuration?.completed_iterations"
+                  focus
+                  @set="(raw) => setOne(it, 'iteration', raw)"
+                  @cancel="setting = ''"
+                />
+                <ValueEditor v-else-if="src.kind === 'dates'" kind="date" :label="`${src.start.name} of ${itemTitle(it)}`" value="" focus @set="(raw) => setOne(it, 'start', raw)" @cancel="setting = ''" />
+              </template>
+              <button v-else type="button" class="btn btn-small" :disabled="busy === it.id" @click="setting = it.id">
+                {{ src.kind === "iteration" ? `Set ${src.field.name}` : `Set ${src.start.name}` }}
+              </button>
+            </div>
+            <span v-else class="unset small muted" :style="{ left: `${x(on)}px` }">No dates</span>
           </div>
-          <span v-else class="unset small muted" :style="{ left: `${x(on)}px` }">No dates</span>
         </div>
-      </div>
-      <p v-if="lane && !lane.loading && !items.length" class="box-empty">{{ ctx.filter ? "No items match." : "No items yet." }}</p>
+        <div v-if="gr.lane && !folded.has(gr.key) && (gr.lane.next || gr.lane.loading)" class="row group-more">
+          <LoadMore :loading="gr.lane.loading" :label="`Show more of ${gr.name} (${gr.items.length} of ${gr.total})`" @more="gr.lane && lanes.more(gr.lane)" />
+        </div>
+      </template>
+      <p v-if="lanes.lanes.length && !lanes.lanes.some((l) => l.loading) && !items.length" class="box-empty">{{ ctx.filter ? "No items match." : "No items yet." }}</p>
     </div>
     <LoadMore v-if="lane?.next || lane?.loading" :loading="!!lane?.loading" :label="`Show more (${items.length} of ${lane?.total})`" @more="lane && lanes.more(lane)" />
   </section>
@@ -345,6 +412,21 @@ defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, i
   z-index: 2;
   min-height: 44px;
   background: var(--color-surface-box-header);
+}
+
+.row.group {
+  min-height: 32px;
+  background: var(--color-surface-box-header);
+}
+
+.group-name {
+  flex: 0 0 280px;
+  padding: 2px 4px;
+  background: var(--color-surface-box-header);
+}
+
+.group-more {
+  padding: var(--space-1) var(--space-2);
 }
 
 .name {
