@@ -11634,7 +11634,9 @@ export interface paths {
         /**
          * Add an item
          * @description An issue or pull request from any repo you can read, or a draft. Adding
-         *     one already there is 200 with it. 409 when the project has 50000 items.
+         *     one already there is 200 with it. 409 when the project has 50000 items,
+         *     and 409 column_full when the item would land in a board column at its
+         *     hard limit (ProjectColumnLimit).
          */
         post: operations["addProjectItem"];
         delete?: never;
@@ -11673,7 +11675,9 @@ export interface paths {
          * Change an item
          * @description Set or clear field values, archive or restore it, move it in a view's
          *     order, or change a draft. Setting a status that status_closes names closes
-         *     the issue too, when you may close it.
+         *     the issue too, when you may close it. 409 column_full when a value set,
+         *     or a restore, would put the item in a board column at its hard limit
+         *     (ProjectColumnLimit).
          */
         patch: operations["updateProjectItem"];
         trace?: never;
@@ -21930,11 +21934,23 @@ export interface components {
             hidden_columns?: string[];
             position?: number;
         };
-        /** @description A board column's limit: how many items it should hold. More is shown as a warning, never refused, as on GitHub. */
+        /**
+         * @description A board column's limit: how many items it should hold. A soft limit
+         *     (hard false, the default) is shown as a warning past it, never
+         *     refused, as on GitHub. A hard one refuses, 409 column_full, a person's
+         *     or an agent's write (addProjectItem, updateProjectItem) that would put
+         *     one more item in a column already holding limit items or more: every
+         *     unarchived item of the project with that value counts, whatever the
+         *     view's filter or who may read it. Moving within the column or out of
+         *     it is never refused, and a limit set below the count only stops more
+         *     coming in. Workflows and imports are not refused.
+         */
         ProjectColumnLimit: {
             /** @description The column's option or iteration id, or none for the items without a value. */
             option_id: string;
             limit: number;
+            /** @description Whether the limit refuses items beyond it, rather than only warning. Left out, it doesn't. */
+            hard?: boolean;
         };
         /**
          * @description GitHub's: item_added, item_closed, pull_merged and item_reopened set

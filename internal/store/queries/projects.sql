@@ -350,3 +350,9 @@ WHERE project_id = sqlc.arg(project_id);
 -- name: ProjectsReadable :many
 -- Of ids, the projects the caller reads: the sync hub's follows (LD1).
 SELECT x::uuid AS id FROM unnest(sqlc.arg(ids)::uuid[]) AS x WHERE 'project.read' = ANY(hagane_request_project_perms(x));
+
+-- name: CountProjectColumn :one
+-- A board column's items, for its hard limit: every unarchived item of
+-- the project with that value (col an option or iteration id, or none),
+-- under a lock on the field's columns held to the commit.
+SELECT hagane_project_column_count(sqlc.arg(project_id)::uuid, sqlc.arg(field_id)::uuid, sqlc.arg(col)::text)::bigint AS n;

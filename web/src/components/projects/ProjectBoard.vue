@@ -10,16 +10,33 @@
 // option, each header's menu renames, recolours, describes, moves, limits,
 // hides and deletes, and a header drags to reorder. Every change to the
 // options is one updateProjectField with the whole list (ids kept);
-// limits and hidden columns are the view's own.
+// limits and hidden columns are the view's own. A hard limit (the
+// server's to enforce) shows its column full at it, and a drop or an add
+// there is refused here too; a refusal the server makes (a race) puts the
+// card back and says why.
 import { computed, ref } from "vue";
 import type { IssueTypeColor, ProjectField, ProjectItem, ProjectView } from "@/api/types";
 import Avatar from "@/components/Avatar.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import Icon from "@/components/Icon.vue";
 import LabelChip from "@/components/LabelChip.vue";
-import { useLanes } from "@/lib/lanes";
+import { useLanes, type Lane } from "@/lib/lanes";
 import { useMover } from "@/lib/mover";
-import { applyEdit, boardFieldOf, columnKey, countLabel, editsOptions, limitOf, nameTaken, shownLanes, withHidden, withLimit, type ColumnEdit } from "@/lib/columns";
+import {
+  applyEdit,
+  boardFieldOf,
+  columnKey,
+  countLabel,
+  editsOptions,
+  fullReason,
+  hardOf,
+  limitOf,
+  nameTaken,
+  shownLanes,
+  withHidden,
+  withLimit,
+  type ColumnEdit,
+} from "@/lib/columns";
 import { ApiError } from "@/lib/load";
 import { COLOR_NAMES, COLORS } from "@/lib/planning";
 import { listFields, refusal, updateField, updateItem, updateView } from "@/lib/projectCalls";
@@ -60,12 +77,19 @@ const shownOnCard = computed(() => {
 });
 const showLabels = computed(() => v.value.fields.includes("labels"));
 
+// A column's limit in this view, and why it takes no more (a hard limit it is at).
+const limits = computed(() => v.value.column_limits ?? []);
+const countOf = (l: Lane) => countLabel(l.total, limitOf(limits.value, columnKey(l)), hardOf(limits.value, columnKey(l)));
+const fullOf = (l: Lane | undefined) =>
+  l ? fullReason(l.name, l.total, limitOf(limits.value, columnKey(l)), hardOf(limits.value, columnKey(l))) : undefined;
+
 const reorder = () => canReorder(v.value, props.ctx.dirty);
 const mover = useMover({
   lanes,
   across: "horizontal",
   reorder,
   say: (m) => (props.ctx.say.status = m),
+  refuses: (_it, to) => fullOf(lanes.lanes[to]),
   async commit(it, from, to, index) {
     const body = moveWrite({
       view: v.value.number,
@@ -154,8 +178,11 @@ async function saveView(body: { column_limits?: typeof v.value.column_limits; hi
 }
 const change = (l: LaneSpec, c: { name: string; color: IssueTypeColor; description: string }) =>
   saveOptions({ kind: "change", id: l.value!, ...c }, `Saved the ${c.name} column.`);
-const setLimit = (l: LaneSpec, n: number | null) =>
-  saveView({ column_limits: withLimit(v.value.column_limits ?? [], columnKey(l), n) }, n ? `${l.name} is limited to ${n}.` : `${l.name} has no limit.`);
+const setLimit = (l: LaneSpec, n: number | null, hard: boolean) =>
+  saveView(
+    { column_limits: withLimit(limits.value, columnKey(l), n, hard) },
+    n ? `${l.name} is limited to ${n}${hard ? ", and refuses cards beyond it" : ""}.` : `${l.name} has no limit.`,
+  );
 const hide = (l: LaneSpec) => saveView({ hidden_columns: withHidden(v.value.hidden_columns ?? [], columnKey(l), true) }, `${l.name} is hidden from this view.`);
 const remove = (l: LaneSpec) => saveOptions({ kind: "remove", id: l.value! }, `Deleted ${l.name}.`);
 function shift(l: LaneSpec, by: -1 | 1) {
@@ -222,7 +249,12 @@ defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, i
         v-for="(lane, k) in lanes.lanes"
         :key="lane.key"
         class="column"
-        :class="{ target: mover.held && mover.spot?.lane === k, 'drop-col': over === k && dragged !== k, dragging: dragged === k }"
+        :class="{
+          target: mover.held && mover.spot?.lane === k,
+          'drop-col': over === k && dragged !== k,
+          dragging: dragged === k,
+          refusing: !!mover.held && mover.held.from.lane !== k && !!fullOf(lane),
+        }"
         :aria-labelledby="`col-${lane.key}`"
       >
         <header
@@ -236,12 +268,8 @@ defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, i
         >
           <span v-if="lane.color" class="dot" :style="{ background: COLORS[lane.color as keyof typeof COLORS] }" aria-hidden="true" />
           <h2 :id="`col-${lane.key}`" class="column-name">{{ lane.name }}</h2>
-          <span
-            class="counter"
-            :class="{ over: countLabel(lane.total, limitOf(v.column_limits ?? [], columnKey(lane))).over }"
-            :aria-label="countLabel(lane.total, limitOf(v.column_limits ?? [], columnKey(lane))).label"
-          >
-            {{ countLabel(lane.total, limitOf(v.column_limits ?? [], columnKey(lane))).text }}
+          <span class="counter" :class="{ over: countOf(lane).over, full: countOf(lane).full }" :aria-label="countOf(lane).label">
+            <Icon v-if="countOf(lane).full" name="lock" :size="12" />{{ countOf(lane).text }}
           </span>
           <button
             v-if="canEdit"
@@ -263,7 +291,8 @@ defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, i
             :description="lane.description"
             :option="isOption(lane)"
             :iteration="field.data_type === 'iteration' && lane.value !== null"
-            :limit="limitOf(v.column_limits ?? [], columnKey(lane))"
+            :limit="limitOf(limits, columnKey(lane))"
+            :hard="hardOf(limits, columnKey(lane))"
             :count="lane.total"
             :can-left="optionIndexOf(lane) > 0"
             :can-right="optionIndexOf(lane) >= 0 && optionIndexOf(lane) < options.length - 1"
@@ -272,7 +301,7 @@ defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, i
             :taken="(n: string) => nameTaken(options, n, lane.value ?? undefined)"
             @close="menu = null"
             @change="(c) => change(lane, c)"
-            @limit="(n) => setLimit(lane, n)"
+            @limit="(n, hard) => setLimit(lane, n, hard)"
             @hide="hide(lane)"
             @move="(by) => shift(lane, by)"
             @remove="remove(lane)"
@@ -327,7 +356,8 @@ defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, i
         <button v-if="lane.next" type="button" class="btn btn-small more" :disabled="lane.loading" @click="lanes.more(lane)">
           {{ lane.loading ? "Loading…" : `Show more (${lane.items.length} of ${lane.total})` }}
         </button>
-        <AddItem v-if="ctx.canWrite" :id="`add-${lane.key}`" :at="ctx.at" :lane="lane" :field="field" @added="added" />
+        <AddItem v-if="ctx.canWrite && !fullOf(lane)" :id="`add-${lane.key}`" :at="ctx.at" :lane="lane" :field="field" @added="added" />
+        <p v-else-if="ctx.canWrite" class="full-note small muted">{{ fullOf(lane) }}</p>
       </section>
       <section v-if="canEdit && editsOptions(field)" class="column add-column" aria-label="Add a column">
         <button v-if="!adding" type="button" class="btn add-btn" :disabled="options.length >= 50" :title="options.length >= 50 ? 'A field has at most 50 options' : undefined" @click="adding = true">
@@ -399,11 +429,32 @@ defineExpose({ reload: lanes.reload, replace: lanes.replace, drop: lanes.drop, i
   cursor: grab;
 }
 
+.column.refusing {
+  border-style: dashed;
+  opacity: 0.7;
+}
+
+.full-note {
+  margin: 0;
+  padding: var(--space-1) var(--space-3) var(--space-2);
+}
+
 .counter.over {
   background: color-mix(in oklch, var(--color-attention-text) 16%, transparent);
   color: var(--color-attention-text);
   font-weight: var(--font-weight-semibold);
   box-shadow: inset 0 0 0 1px var(--color-attention-text);
+}
+
+/* Full at a hard limit: after over, so a column past one reads as full. */
+.counter.full {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: color-mix(in oklch, var(--color-danger-text) 14%, transparent);
+  color: var(--color-danger-text);
+  font-weight: var(--font-weight-semibold);
+  box-shadow: inset 0 0 0 1px var(--color-danger-text);
 }
 
 .add-column {

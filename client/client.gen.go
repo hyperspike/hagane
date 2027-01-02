@@ -17501,9 +17501,19 @@ type ProjectCollaboratorList struct {
 	Items []ProjectCollaborator `json:"items"`
 }
 
-// ProjectColumnLimit A board column's limit: how many items it should hold. More is shown as a warning, never refused, as on GitHub.
+// ProjectColumnLimit A board column's limit: how many items it should hold. A soft limit
+// (hard false, the default) is shown as a warning past it, never
+// refused, as on GitHub. A hard one refuses, 409 column_full, a person's
+// or an agent's write (addProjectItem, updateProjectItem) that would put
+// one more item in a column already holding limit items or more: every
+// unarchived item of the project with that value counts, whatever the
+// view's filter or who may read it. Moving within the column or out of
+// it is never refused, and a limit set below the count only stops more
+// coming in. Workflows and imports are not refused.
 type ProjectColumnLimit struct {
-	Limit int `json:"limit"`
+	// Hard Whether the limit refuses items beyond it, rather than only warning. Left out, it doesn't.
+	Hard  *bool `json:"hard,omitempty"`
+	Limit int   `json:"limit"`
 
 	// OptionId The column's option or iteration id, or none for the items without a value.
 	OptionId string `json:"option_id"`
@@ -32990,7 +33000,9 @@ type ClientInterface interface {
 	// AddProjectItemWithBody Add an item
 	//
 	// An issue or pull request from any repo you can read, or a draft. Adding
-	// one already there is 200 with it. 409 when the project has 50000 items.
+	// one already there is 200 with it. 409 when the project has 50000 items,
+	// and 409 column_full when the item would land in a board column at its
+	// hard limit (ProjectColumnLimit).
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -33000,7 +33012,9 @@ type ClientInterface interface {
 	// AddProjectItem Add an item
 	//
 	// An issue or pull request from any repo you can read, or a draft. Adding
-	// one already there is 200 with it. 409 when the project has 50000 items.
+	// one already there is 200 with it. 409 when the project has 50000 items,
+	// and 409 column_full when the item would land in a board column at its
+	// hard limit (ProjectColumnLimit).
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -33025,7 +33039,9 @@ type ClientInterface interface {
 	//
 	// Set or clear field values, archive or restore it, move it in a view's
 	// order, or change a draft. Setting a status that status_closes names closes
-	// the issue too, when you may close it.
+	// the issue too, when you may close it. 409 column_full when a value set,
+	// or a restore, would put the item in a board column at its hard limit
+	// (ProjectColumnLimit).
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -33036,7 +33052,9 @@ type ClientInterface interface {
 	//
 	// Set or clear field values, archive or restore it, move it in a view's
 	// order, or change a draft. Setting a status that status_closes names closes
-	// the issue too, when you may close it.
+	// the issue too, when you may close it. 409 column_full when a value set,
+	// or a restore, would put the item in a board column at its hard limit
+	// (ProjectColumnLimit).
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -50841,7 +50859,9 @@ func (c *Client) ListProjectItems(ctx context.Context, owner OwnerParam, project
 // AddProjectItemWithBody Add an item
 //
 // An issue or pull request from any repo you can read, or a draft. Adding
-// one already there is 200 with it. 409 when the project has 50000 items.
+// one already there is 200 with it. 409 when the project has 50000 items,
+// and 409 column_full when the item would land in a board column at its
+// hard limit (ProjectColumnLimit).
 //
 // Takes any type of body and a specified content type.
 //
@@ -50861,7 +50881,9 @@ func (c *Client) AddProjectItemWithBody(ctx context.Context, owner OwnerParam, p
 // AddProjectItem Add an item
 //
 // An issue or pull request from any repo you can read, or a draft. Adding
-// one already there is 200 with it. 409 when the project has 50000 items.
+// one already there is 200 with it. 409 when the project has 50000 items,
+// and 409 column_full when the item would land in a board column at its
+// hard limit (ProjectColumnLimit).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -50916,7 +50938,9 @@ func (c *Client) GetProjectItem(ctx context.Context, owner OwnerParam, projectNu
 //
 // Set or clear field values, archive or restore it, move it in a view's
 // order, or change a draft. Setting a status that status_closes names closes
-// the issue too, when you may close it.
+// the issue too, when you may close it. 409 column_full when a value set,
+// or a restore, would put the item in a board column at its hard limit
+// (ProjectColumnLimit).
 //
 // Takes any type of body and a specified content type.
 //
@@ -50937,7 +50961,9 @@ func (c *Client) UpdateProjectItemWithBody(ctx context.Context, owner OwnerParam
 //
 // Set or clear field values, archive or restore it, move it in a view's
 // order, or change a draft. Setting a status that status_closes names closes
-// the issue too, when you may close it.
+// the issue too, when you may close it. 409 column_full when a value set,
+// or a restore, would put the item in a board column at its hard limit
+// (ProjectColumnLimit).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -124736,7 +124762,9 @@ type ClientWithResponsesInterface interface {
 	// AddProjectItemWithBodyWithResponse Add an item
 	//
 	// An issue or pull request from any repo you can read, or a draft. Adding
-	// one already there is 200 with it. 409 when the project has 50000 items.
+	// one already there is 200 with it. 409 when the project has 50000 items,
+	// and 409 column_full when the item would land in a board column at its
+	// hard limit (ProjectColumnLimit).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -124746,7 +124774,9 @@ type ClientWithResponsesInterface interface {
 	// AddProjectItemWithResponse Add an item
 	//
 	// An issue or pull request from any repo you can read, or a draft. Adding
-	// one already there is 200 with it. 409 when the project has 50000 items.
+	// one already there is 200 with it. 409 when the project has 50000 items,
+	// and 409 column_full when the item would land in a board column at its
+	// hard limit (ProjectColumnLimit).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -124775,7 +124805,9 @@ type ClientWithResponsesInterface interface {
 	//
 	// Set or clear field values, archive or restore it, move it in a view's
 	// order, or change a draft. Setting a status that status_closes names closes
-	// the issue too, when you may close it.
+	// the issue too, when you may close it. 409 column_full when a value set,
+	// or a restore, would put the item in a board column at its hard limit
+	// (ProjectColumnLimit).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -124786,7 +124818,9 @@ type ClientWithResponsesInterface interface {
 	//
 	// Set or clear field values, archive or restore it, move it in a view's
 	// order, or change a draft. Setting a status that status_closes names closes
-	// the issue too, when you may close it.
+	// the issue too, when you may close it. 409 column_full when a value set,
+	// or a restore, would put the item in a board column at its hard limit
+	// (ProjectColumnLimit).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -199884,7 +199918,9 @@ func (c *ClientWithResponses) ListProjectItemsWithResponse(ctx context.Context, 
 // AddProjectItemWithBodyWithResponse Add an item
 //
 // An issue or pull request from any repo you can read, or a draft. Adding
-// one already there is 200 with it. 409 when the project has 50000 items.
+// one already there is 200 with it. 409 when the project has 50000 items,
+// and 409 column_full when the item would land in a board column at its
+// hard limit (ProjectColumnLimit).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -199900,7 +199936,9 @@ func (c *ClientWithResponses) AddProjectItemWithBodyWithResponse(ctx context.Con
 // AddProjectItemWithResponse Add an item
 //
 // An issue or pull request from any repo you can read, or a draft. Adding
-// one already there is 200 with it. 409 when the project has 50000 items.
+// one already there is 200 with it. 409 when the project has 50000 items,
+// and 409 column_full when the item would land in a board column at its
+// hard limit (ProjectColumnLimit).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -199947,7 +199985,9 @@ func (c *ClientWithResponses) GetProjectItemWithResponse(ctx context.Context, ow
 //
 // Set or clear field values, archive or restore it, move it in a view's
 // order, or change a draft. Setting a status that status_closes names closes
-// the issue too, when you may close it.
+// the issue too, when you may close it. 409 column_full when a value set,
+// or a restore, would put the item in a board column at its hard limit
+// (ProjectColumnLimit).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -199964,7 +200004,9 @@ func (c *ClientWithResponses) UpdateProjectItemWithBodyWithResponse(ctx context.
 //
 // Set or clear field values, archive or restore it, move it in a view's
 // order, or change a draft. Setting a status that status_closes names closes
-// the issue too, when you may close it.
+// the issue too, when you may close it. 409 column_full when a value set,
+// or a restore, would put the item in a board column at its hard limit
+// (ProjectColumnLimit).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

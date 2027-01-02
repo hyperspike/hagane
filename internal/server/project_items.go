@@ -467,6 +467,11 @@ func (s *Server) AddProjectItem(ctx context.Context, req api.AddProjectItemReque
 			return nil, err
 		}
 	}
+	// New to the project, it enters a column of every board: the one its
+	// values (or the item_added workflow) put it in.
+	if err := s.columnsRoom(ctx, j, fields, it, nil); err != nil {
+		return nil, err
+	}
 	out, meta, err := s.oneItem(ctx, fields, it)
 	if err != nil {
 		return nil, err
@@ -759,6 +764,20 @@ func (s *Server) UpdateProjectItem(ctx context.Context, req api.UpdateProjectIte
 	}
 	if it, err = itemOf(ctx, j, it.ID); err != nil {
 		return nil, err
+	}
+	// The columns it came into: of the fields it changed, or of every
+	// board when it was restored.
+	entered := []uuid.UUID{}
+	for _, c := range changed {
+		entered = append(entered, c.field.ID)
+	}
+	if slices.Contains(typs, "project_item.restored") {
+		entered = nil
+	}
+	if entered == nil || len(entered) > 0 {
+		if err := s.columnsRoom(ctx, j, fields, it, entered); err != nil {
+			return nil, err
+		}
 	}
 	out, meta, err := s.oneItem(ctx, fields, it)
 	if err != nil {

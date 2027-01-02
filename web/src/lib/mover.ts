@@ -18,6 +18,8 @@ export interface MoverOptions {
   commit: (it: ProjectItem, from: number, to: number, index: number) => Promise<void>;
   /** Says something to screen readers. */
   say: (msg: string) => void;
+  /** Why lane to refuses the item from another lane (a hard limit it is at), or undefined when it takes it. */
+  refuses?: (it: ProjectItem, to: number) => string | undefined;
 }
 
 export interface Mover {
@@ -45,6 +47,9 @@ export function useMover(o: MoverOptions): Mover {
   const without = (k: number) => (o.lanes.lanes[k]?.items ?? []).filter((x) => x.id !== m.held?.item.id);
   const sizes = () => o.lanes.lanes.map((_, k) => without(k).length);
 
+  // A lane other than its own that refuses the held item, and why.
+  const refused = (to: number) => (m.held && to !== m.held.from.lane ? o.refuses?.(m.held.item, to) : undefined);
+
   // Without reordering, an item stays where it was in its own lane.
   function allowed(s: Spot): Spot {
     if (!m.held || o.reorder() || s.lane !== m.held.from.lane) return s;
@@ -59,6 +64,12 @@ export function useMover(o: MoverOptions): Mover {
     if (!h || !s) return;
     if (s.lane === h.from.lane && s.index === h.from.index) {
       o.say(`${itemTitle(h.item)} is back where it was.`);
+      return;
+    }
+    const no = s.lane !== h.from.lane ? o.refuses?.(h.item, s.lane) : undefined;
+    if (no) {
+      if (m.keys) refocus(h.item.id);
+      o.say(`${no} ${itemTitle(h.item)} is back where it was.`);
       return;
     }
     o.lanes.move(h.item, h.from.lane, s.lane, s.index);
@@ -121,7 +132,9 @@ export function useMover(o: MoverOptions): Mover {
       e.preventDefault();
       m.spot = next;
       refocus(m.held.item.id);
-      o.say(`${laneName(next.lane)}, position ${next.index + 1} of ${sizes()[next.lane]! + 1}.`);
+      // A full lane is passed through, and said to be full: a drop there is refused.
+      const no = refused(next.lane);
+      o.say(no ? `${laneName(next.lane)}. ${no}` : `${laneName(next.lane)}, position ${next.index + 1} of ${sizes()[next.lane]! + 1}.`);
     },
     dragStart(e: DragEvent, it: ProjectItem, lane: number) {
       const index = o.lanes.lanes[lane]?.items.findIndex((x) => x.id === it.id) ?? -1;
@@ -139,6 +152,12 @@ export function useMover(o: MoverOptions): Mover {
     },
     dragOver(e: DragEvent, lane: number) {
       if (!m.held || m.keys) return;
+      if (refused(lane)) {
+        // Not a drop target: the browser shows no drop, and the item stays home.
+        if (e.dataTransfer) e.dataTransfer.dropEffect = "none";
+        if (m.spot?.lane !== m.held.from.lane || m.spot.index !== m.held.from.index) m.spot = { ...m.held.from };
+        return;
+      }
       e.preventDefault();
       if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
       const box = e.currentTarget as HTMLElement;

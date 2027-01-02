@@ -166,6 +166,26 @@ func (q *Queries) ConvertProjectItem(ctx context.Context, arg ConvertProjectItem
 	return i, err
 }
 
+const countProjectColumn = `-- name: CountProjectColumn :one
+SELECT hagane_project_column_count($1::uuid, $2::uuid, $3::text)::bigint AS n
+`
+
+type CountProjectColumnParams struct {
+	ProjectID uuid.UUID
+	FieldID   uuid.UUID
+	Col       string
+}
+
+// A board column's items, for its hard limit: every unarchived item of
+// the project with that value (col an option or iteration id, or none),
+// under a lock on the field's columns held to the commit.
+func (q *Queries) CountProjectColumn(ctx context.Context, arg CountProjectColumnParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countProjectColumn, arg.ProjectID, arg.FieldID, arg.Col)
+	var n int64
+	err := row.Scan(&n)
+	return n, err
+}
+
 const countProjectViews = `-- name: CountProjectViews :one
 SELECT count(*)::integer FROM project_views WHERE project_id = $1
 `

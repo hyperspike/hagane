@@ -402,7 +402,7 @@ func projectViewAPI(v db.ProjectView, fields []db.ProjectField) api.ProjectView 
 	lims, hidden := liveColumns(fields, v)
 	out.ColumnLimits, out.HiddenColumns = []api.ProjectColumnLimit{}, hidden
 	for _, k := range slices.Sorted(maps.Keys(lims)) {
-		out.ColumnLimits = append(out.ColumnLimits, api.ProjectColumnLimit{OptionId: k, Limit: lims[k]})
+		out.ColumnLimits = append(out.ColumnLimits, api.ProjectColumnLimit{OptionId: k, Limit: lims[k].Limit, Hard: lims[k].Hard})
 	}
 	return out
 }
@@ -411,8 +411,38 @@ func projectViewAPI(v db.ProjectView, fields []db.ProjectField) api.ProjectView 
 // view's column limits and hidden columns.
 const noneColumn = "none"
 
-func columnLimitsOf(v db.ProjectView) map[string]int {
-	out := map[string]int{}
+// columnLimit is a column's limit in a view: kept as a number when soft,
+// as before hard limits were, and as {"limit": n, "hard": true} when hard.
+type columnLimit struct {
+	Limit int  `json:"limit"`
+	Hard  bool `json:"hard,omitempty"`
+}
+
+func (l *columnLimit) UnmarshalJSON(b []byte) error {
+	var n int
+	if err := json.Unmarshal(b, &n); err == nil {
+		*l = columnLimit{Limit: n}
+		return nil
+	}
+	type plain columnLimit
+	var p plain
+	if err := json.Unmarshal(b, &p); err != nil {
+		return err
+	}
+	*l = columnLimit(p)
+	return nil
+}
+
+func (l columnLimit) MarshalJSON() ([]byte, error) {
+	if !l.Hard {
+		return json.Marshal(l.Limit)
+	}
+	type plain columnLimit
+	return json.Marshal(plain(l))
+}
+
+func columnLimitsOf(v db.ProjectView) map[string]columnLimit {
+	out := map[string]columnLimit{}
 	_ = json.Unmarshal(v.ColumnLimits, &out)
 	return out
 }
@@ -434,9 +464,9 @@ func columnKeys(f *db.ProjectField) map[string]bool {
 // kept for the field its board is of now, and naming a column it has. A
 // board that falls back to another field, or an option deleted as the
 // view was saved, leaves nothing stale to show or apply.
-func liveColumns(fields []db.ProjectField, v db.ProjectView) (map[string]int, []string) {
+func liveColumns(fields []db.ProjectField, v db.ProjectView) (map[string]columnLimit, []string) {
 	f := boardField(fields, v.ColumnField)
-	lims, hidden := map[string]int{}, []string{}
+	lims, hidden := map[string]columnLimit{}, []string{}
 	if f == nil || v.ColumnsField == nil || *v.ColumnsField != f.ID {
 		return lims, hidden
 	}
@@ -504,7 +534,7 @@ func viewColumns(fields []db.ProjectField, v *db.ProjectView, limits *[]api.Proj
 		v.ColumnsField = &f.ID
 	}
 	if limits != nil {
-		lims = map[string]int{}
+		lims = map[string]columnLimit{}
 		for _, l := range *limits {
 			if !keys[l.OptionId] {
 				return problem(http.StatusBadRequest, "invalid_column", "The board has no column "+l.OptionId+".")
@@ -515,7 +545,7 @@ func viewColumns(fields []db.ProjectField, v *db.ProjectView, limits *[]api.Proj
 			if l.Limit < 1 || l.Limit > 10000 {
 				return problem(http.StatusBadRequest, "invalid_column", "A column's limit is 1 to 10000.")
 			}
-			lims[l.OptionId] = l.Limit
+			lims[l.OptionId] = columnLimit{Limit: l.Limit, Hard: l.Hard}
 		}
 	}
 	if hidden != nil {

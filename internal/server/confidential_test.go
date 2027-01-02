@@ -558,6 +558,9 @@ var checkedFunctions = map[string]string{
 	// an id, nothing of the issue.
 	"hagane_issue_assignee_on": "returns only a principal's id, by whether they and the request read the issue's kind",
 	"hagane_request_on_issue":  "a policy's helper: whether the request's permissions do a level on the issue's kind, nothing of it; paired with hagane_sees_issue",
+	// A board column's count for its hard limit (00008): a number, for a
+	// project writer; it reads issues only for whether they are deleted.
+	"hagane_project_column_count": "returns a count of a project's items, nothing of any issue; for those with project.write",
 }
 
 func TestConfidentialFunctions(t *testing.T) {

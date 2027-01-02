@@ -49,7 +49,9 @@ post:
   summary: 'Add an item'
   description: |
     An issue or pull request from any repo you can read, or a draft. Adding
-    one already there is 200 with it. 409 when the project has 50000 items.
+    one already there is 200 with it. 409 when the project has 50000 items,
+    and 409 column_full when the item would land in a board column at its
+    hard limit (ProjectColumnLimit).
   tags: [projects]
   x-permission: project.write
   x-surface: both
