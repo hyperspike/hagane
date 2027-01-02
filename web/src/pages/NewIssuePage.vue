@@ -45,7 +45,7 @@ const usable = computed(() => (types.data?.items ?? []).filter((t) => t.is_enabl
 const chosenType = computed(() => usable.value.find((t) => t.name === typeName.value));
 const ownFields = computed(() => (triage.value ? fieldsFor(fields.data?.items ?? [], chosenType.value) : []));
 function fieldValues() {
-  return ownFields.value.filter((f) => values.value[f.id]?.trim()).map((f) => ({ field: f.id, value: f.data_type === "single_select" ? values.value[f.id] : parsed(f, values.value[f.id]!) }));
+  return ownFields.value.filter((f) => values.value[f.id]?.trim()).map((f) => ({ field: f.id, value: f.data_type === "single_select" ? values.value[f.id]! : parsed(f, values.value[f.id]!) }));
 }
 watch(
   chosen,

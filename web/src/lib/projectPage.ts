@@ -34,7 +34,7 @@ const issueAt = (it: ProjectItem) => {
 };
 
 /** Issue fields set on the item's issue, then the item read again. */
-export async function setIssueFields(at: ProjectAt, it: ProjectItem, values: { field: string; value: unknown }[]): Promise<ProjectItem> {
+export async function setIssueFields(at: ProjectAt, it: ProjectItem, values: { field: string; value: string | number | null }[]): Promise<ProjectItem> {
   await callSettled(api.PATCH("/repos/{owner}/{repo}/issues/{number}", { params: { path: issueAt(it) }, body: { issue_field_values: values } }));
   return getItem(at, it.id);
 }

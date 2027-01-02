@@ -168,7 +168,11 @@ SetProjectItemValue:
   required: [field]
   properties:
     field: {type: string, minLength: 1, maxLength: 64, description: 'The field''s id or name.'}
-    value: {description: 'A string for text (up to 1024 characters) and date (YYYY-MM-DD); a number for number; an option''s name or id for single_select; an iteration''s title or id, or @current, @next or @previous, for iteration. null clears it.'}
+    value:
+      description: 'A string for text (up to 1024 characters) and date (YYYY-MM-DD); a number for number; an option''s name or id for single_select; an iteration''s title or id, or @current, @next or @previous, for iteration. null clears it.'
+      anyOf: [{type: string, nullable: true}, {type: number}]
+      x-go-type: any
+      x-go-type-skip-optional-pointer: true
 ProjectItemContent:
   type: object
   description: The issue or pull request an item is, as it is now.

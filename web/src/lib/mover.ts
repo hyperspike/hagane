@@ -1,6 +1,7 @@
 // Moving items between lanes and within one, by pointer or by keyboard,
-// with no library: the browser's own drag and drop for a pointer, and for
-// a keyboard, Space or Enter to pick an item up, the arrow keys to move
+// with no library: the browser's own drag and drop for a mouse, a press
+// held still and then dragged for touch and pen (touchDrag.ts), and for a
+// keyboard, Space or Enter to pick an item up, the arrow keys to move
 // it, Space or Enter to drop it and Escape to put it back. Either way the
 // drop is one write: the lane's value and the place in the view's order
 // together (projects.ts says where).
@@ -8,6 +9,7 @@ import { nextTick, onScopeDispose, reactive } from "vue";
 import type { ProjectItem } from "@/api/types";
 import type { Lanes } from "./lanes";
 import { indexAt, itemTitle, placed, step, type Spot } from "./projects";
+import { followPress, holdStill } from "./touchDrag";
 
 export interface MoverOptions {
   lanes: Lanes;
@@ -32,6 +34,10 @@ export interface Mover {
   dragOver: (e: DragEvent, lane: number) => void;
   drop: (e: DragEvent) => void;
   dragEnd: () => void;
+  /** On an item: a touch or pen press, which picks it up when held still. */
+  pointerDown: (e: PointerEvent, it: ProjectItem, lane: number) => void;
+  /** On an item, not passive: keeps the page still while a press holds it. */
+  touchMove: (e: TouchEvent) => void;
 }
 
 // The held item's handle, found again after it is drawn in its new place:
@@ -51,6 +57,32 @@ export function useMover(o: MoverOptions): Mover {
     return m.held.from;
   }
 
+  // Where in a lane's box (the element with its items) a pointer at y drops.
+  function spotIn(box: Element, lane: number, y: number): Spot {
+    const mids = [...box.querySelectorAll<HTMLElement>("[data-item]")]
+      .filter((el) => el.dataset.item !== m.held?.item.id)
+      .map((el) => {
+        const r = el.getBoundingClientRect();
+        return r.top + r.height / 2;
+      });
+    return allowed({ lane, index: indexAt(y, mids) });
+  }
+  function moveTo(next: Spot) {
+    if (!m.spot || next.lane !== m.spot.lane || next.index !== m.spot.index) m.spot = next;
+  }
+  function pickUp(it: ProjectItem, lane: number, keys: boolean): boolean {
+    const index = o.lanes.lanes[lane]?.items.findIndex((x) => x.id === it.id) ?? -1;
+    if (index < 0) return false;
+    m.keys = keys;
+    m.held = { item: it, from: { lane, index } };
+    m.spot = { lane, index };
+    return true;
+  }
+  const putBack = () => {
+    m.held = null;
+    m.spot = null;
+  };
+
   async function finish() {
     const h = m.held;
     const s = m.spot;
@@ -65,7 +97,15 @@ export function useMover(o: MoverOptions): Mover {
     if (m.keys) refocus(h.item.id);
     try {
       await o.commit(h.item, h.from.lane, s.lane, s.index);
-      o.say(`Moved ${itemTitle(h.item)} to ${laneName(s.lane)}, position ${s.index + 1}.`);
+      let at: number | null = s.index;
+      if (!o.reorder() && s.lane !== h.from.lane) {
+        // The view's sort or the project's order places it, not the drop:
+        // the lane is read again to show where.
+        await o.lanes.refresh(s.lane);
+        const k = o.lanes.lanes[s.lane]?.items.findIndex((x) => x.id === h.item.id) ?? -1;
+        at = k >= 0 ? k : null;
+      }
+      o.say(`Moved ${itemTitle(h.item)} to ${laneName(s.lane)}${at === null ? "" : `, position ${at + 1}`}.`);
     } catch {
       // commit has said why; the lanes are read again as they are.
       void o.lanes.reload();
@@ -124,11 +164,7 @@ export function useMover(o: MoverOptions): Mover {
       o.say(`${laneName(next.lane)}, position ${next.index + 1} of ${sizes()[next.lane]! + 1}.`);
     },
     dragStart(e: DragEvent, it: ProjectItem, lane: number) {
-      const index = o.lanes.lanes[lane]?.items.findIndex((x) => x.id === it.id) ?? -1;
-      if (index < 0) return;
-      m.keys = false;
-      m.held = { item: it, from: { lane, index } };
-      m.spot = { lane, index };
+      if (!pickUp(it, lane, false)) return;
       if (e.dataTransfer) {
         // A handle is what is dragged; the picture is its whole row or card.
         const whole = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-item]");
@@ -141,15 +177,7 @@ export function useMover(o: MoverOptions): Mover {
       if (!m.held || m.keys) return;
       e.preventDefault();
       if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
-      const box = e.currentTarget as HTMLElement;
-      const mids = [...box.querySelectorAll<HTMLElement>("[data-item]")]
-        .filter((el) => el.dataset.item !== m.held!.item.id)
-        .map((el) => {
-          const r = el.getBoundingClientRect();
-          return r.top + r.height / 2;
-        });
-      const next = allowed({ lane, index: indexAt(e.clientY, mids) });
-      if (!m.spot || next.lane !== m.spot.lane || next.index !== m.spot.index) m.spot = next;
+      moveTo(spotIn(e.currentTarget as Element, lane, e.clientY));
     },
     drop(e: DragEvent) {
       if (!m.held || m.keys) return;
@@ -158,11 +186,38 @@ export function useMover(o: MoverOptions): Mover {
     },
     dragEnd() {
       // A drop outside every lane: nothing moves.
-      if (!m.keys) {
-        m.held = null;
-        m.spot = null;
-      }
+      if (!m.keys) putBack();
     },
+    pointerDown(e: PointerEvent, it: ProjectItem, lane: number) {
+      if (m.held) return;
+      // Outside every lane (data-lane on each lane's box), a lift puts it back.
+      let away = false;
+      followPress(e, {
+        start: () => {
+          if (m.held || !pickUp(it, lane, false)) return false;
+          o.say(`Picked up ${itemTitle(it)}. Drag it to a place and lift to drop it there.`);
+          return true;
+        },
+        move(x, y) {
+          if (!m.held) return;
+          const box = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-lane]");
+          const k = box ? Number(box.dataset.lane) : NaN;
+          away = !(k >= 0 && k < o.lanes.lanes.length);
+          if (!away) moveTo(spotIn(box!, k, y));
+        },
+        drop() {
+          if (!m.held) return;
+          if (away) {
+            o.say(`${itemTitle(m.held.item)} is back where it was.`);
+            putBack();
+            return;
+          }
+          void finish();
+        },
+        cancel: putBack,
+      });
+    },
+    touchMove: holdStill,
   }) as Mover;
   // A click anywhere else puts a held item back, as Escape does.
   const away = (e: PointerEvent) => {

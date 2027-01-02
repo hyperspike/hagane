@@ -93,7 +93,7 @@ export function shownValue(v: { value: unknown; single_select_option?: { name: s
 }
 
 /** What an editor's raw text is, as the API takes it: "" clears. */
-export function inputValue(kind: string, raw: string): unknown {
+export function inputValue(kind: string, raw: string): string | number | null {
   const s = raw.trim();
   if (!s) return null;
   if (kind === "number") {
