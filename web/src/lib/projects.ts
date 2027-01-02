@@ -285,6 +285,17 @@ export function moveWrite(o: {
   return body.fields || body.move ? body : null;
 }
 
+/**
+ * A write's values as the API takes them: a value that clears is left
+ * out, not sent as null. The API's description has no type for value, so
+ * its request check refuses a null (400 "Value is not nullable"); a value
+ * left out clears the field just the same.
+ */
+export function clearsAsAbsent<B extends { fields?: { field: string; value?: unknown }[] | undefined }>(body: B): B {
+  if (!body.fields?.some((f) => f.value === null)) return body;
+  return { ...body, fields: body.fields.map((f) => (f.value === null ? { field: f.field } : f)) };
+}
+
 /** A spot to drop at: a lane and an index in it, counted without the moving item. */
 export interface Spot {
   lane: number;

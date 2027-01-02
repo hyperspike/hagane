@@ -99,7 +99,13 @@ const boardField = computed(() => boardFieldOf(props.fields, props.view.column_f
 const hidden = computed(() => (boardField.value ? hiddenLanes(lanesOf(boardField.value), props.view.hidden_columns ?? []) : []));
 const unhide = (key: string) => save({ hidden_columns: withHidden(props.view.hidden_columns ?? [], key, false) });
 const columns = computed(() => allColumns(props.fields, props.issueRefs));
-const groupable = computed(() => columns.value.filter((c) => c.key !== "title" && (c.kind !== "field" || c.field.data_type !== "text")));
+// What a view groups by (a board's swimlanes): not the title nor a text
+// field, and on a board not its own columns' field.
+const groupable = computed(() =>
+  columns.value.filter(
+    (c) => c.key !== "title" && (c.kind !== "field" || c.field.data_type !== "text") && !(props.view.layout === "board" && c.key === boardField.value?.id),
+  ),
+);
 // The API sorts by neither links nor progress.
 const UNSORTED = ["linked_pull_requests", "parent_issue", "sub_issues_progress", "reviewers"];
 const sortable = computed(() => [
@@ -194,8 +200,8 @@ const val = (e: Event) => (e.target as HTMLSelectElement).value;
             <option v-for="f in lanes" :key="f.id" :value="f.id">{{ f.name }}</option>
           </select>
         </div>
-        <div v-if="view.layout === 'table'" class="field">
-          <label for="pv-group">Group by</label>
+        <div class="field">
+          <label for="pv-group">{{ view.layout === "board" ? "Swimlanes" : "Group by" }}</label>
           <select id="pv-group" class="input input-small" :value="view.group_by ?? ''" @change="save({ group_by: val($event) })">
             <option value="">None</option>
             <option v-for="c in groupable" :key="c.key" :value="c.key">{{ c.name }}</option>

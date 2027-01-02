@@ -27,6 +27,8 @@ export interface LaneSource {
   archived?: boolean | undefined;
   /** The field the lanes are the values of: counted by it in one call. */
   countsBy?: string | undefined;
+  /** A page's length: fewer for a board's many cells. */
+  limit?: number | undefined;
 }
 
 export interface Lanes {
@@ -88,7 +90,7 @@ export function useLanes(source: () => LaneSource | undefined): Lanes {
   }) as Lanes;
 
   const ask = (s: LaneSource, spec: LaneSpec, cursor?: string, count = false) =>
-    listItems(s.at, { view: s.view, q: laneQuery(s.q, spec.q), archived: s.archived, limit: LIMIT, cursor, count });
+    listItems(s.at, { view: s.view, q: laneQuery(s.q, spec.q), archived: s.archived, limit: s.limit ?? LIMIT, cursor, count });
 
   // Every lane's count in one call, by the lanes' field.
   async function counts(s: LaneSource, mine: number) {

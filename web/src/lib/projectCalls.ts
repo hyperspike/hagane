@@ -19,6 +19,7 @@ import type {
 import type { components } from "@/api/schema";
 import { ApiError, call } from "./load";
 import { callSettled, done, failure } from "./mutate";
+import { clearsAsAbsent } from "./projects";
 
 type S = components["schemas"];
 
@@ -83,9 +84,10 @@ export function listItems(at: ProjectAt, o: ItemQuery): Promise<ProjectItemPage>
 }
 const itemPath = (at: ProjectAt, id: string) => ({ ...at, item_id: id });
 export const getItem = (at: ProjectAt, id: string) => call(api.GET("/projects/{owner}/{project_number}/items/{item_id}", { params: { path: itemPath(at, id) } }));
-export const addItem = (at: ProjectAt, body: S["AddProjectItem"]) => callSettled(api.POST("/projects/{owner}/{project_number}/items", { params: { path: at }, body }));
+export const addItem = (at: ProjectAt, body: S["AddProjectItem"]) =>
+  callSettled(api.POST("/projects/{owner}/{project_number}/items", { params: { path: at }, body: clearsAsAbsent(body) }));
 export const updateItem = (at: ProjectAt, id: string, body: S["UpdateProjectItem"]): Promise<ProjectItem> =>
-  callSettled(api.PATCH("/projects/{owner}/{project_number}/items/{item_id}", { params: { path: itemPath(at, id) }, body }));
+  callSettled(api.PATCH("/projects/{owner}/{project_number}/items/{item_id}", { params: { path: itemPath(at, id) }, body: clearsAsAbsent(body) }));
 export const deleteItem = (at: ProjectAt, id: string) => done(api.DELETE("/projects/{owner}/{project_number}/items/{item_id}", { params: { path: itemPath(at, id) } }));
 export const convertItem = (at: ProjectAt, id: string, repository: string) =>
   callSettled(api.POST("/projects/{owner}/{project_number}/items/{item_id}/convert", { params: { path: itemPath(at, id) }, body: { repository } }));
